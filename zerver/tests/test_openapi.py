@@ -993,11 +993,15 @@ class OpenAPIRequestValidatorTest(ZulipTestCase):
         The tests cover both cases such as catching valid requests marked
         as invalid and making sure invalid requests are marked properly
         """
+        auth = {"Authorization": self.encode_email(self.example_email("hamlet"))}
         # `/users/me/subscriptions` doesn't require any parameters
-        validate_request("/users/me/subscriptions", "get", {}, {}, False, "200")
+        validate_request("/users/me/subscriptions", "get", {}, auth, False, "200")
+        with self.assertRaises(SchemaError):
+            # API requests must authenticate with HTTP basic auth
+            validate_request("/users/me/subscriptions", "get", {}, {}, False, "200")
         with self.assertRaises(SchemaError):
             # `/messages` POST does not work on an empty response
-            validate_request("/messages", "post", {}, {}, False, "200")
+            validate_request("/messages", "post", {}, auth, False, "200")
         # 400 responses are allowed to fail validation.
         validate_request("/messages", "post", {}, {}, False, "400")
         # `intentionally_undocumented` allows validation errors on
