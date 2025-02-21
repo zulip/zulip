@@ -1,6 +1,7 @@
 # See the Zulip URL spec at https://zulip.com/api/zulip-urls
 
 import re
+from collections.abc import Sequence
 from urllib.parse import unquote, urlsplit
 
 from django.conf import settings
@@ -161,3 +162,85 @@ def parse_narrow_url(
 
         terms.append(NarrowTerm(operator, operand, negated))
     return terms
+
+
+class Filter:
+    """Python copy of a subset of the web app's `Filter` class in
+    `web/src/filter.ts`. Each method behaves like its web app
+    counterpart unless a comment in it says otherwise.
+
+    Unlike the web app, where operands are always strings, operands
+    keep the types the given `NarrowTerm`s have (e.g., channel IDs are
+    ints).
+    """
+
+    def __init__(self, terms: Sequence[NarrowTerm]) -> None:
+        self.setup_filter(terms)
+
+    @staticmethod
+    def canonicalize_term(term: NarrowTerm) -> NarrowTerm:
+        # The web app rejects operators that aren't lowercase. We
+        # lowercase them instead.
+        operator = canonicalize_operator_synonyms(term.operator)
+        operand = list(term.operand) if isinstance(term.operand, list) else term.operand
+        match operator:
+            case "is":
+                # "is:private" was renamed to "is:dm"
+                if operand == "private":
+                    operand = "dm"
+            case "has":
+                # images -> image, etc.
+                if isinstance(operand, str):
+                    operand = operand.removesuffix("s")
+            case "channel" | "topic" | "sender" | "mentions" | "dm" | "dm-including" | "date":
+                pass
+            case "search":
+                # The mac app automatically substitutes regular quotes with curly
+                # quotes when typing in the search bar.  Curly quotes don't trigger our
+                # phrase search behavior, however.  So, we replace all instances of
+                # curly quotes with regular quotes when doing a search.  This is
+                # unlikely to cause any problems and is probably what the user wants.
+                if isinstance(operand, str):
+                    operand = re.sub(r"[\u201C\u201D]", '"', operand)
+            case "channels" | "id" | "in" | "near" | "with" | "":
+                if isinstance(operand, str):
+                    operand = operand.lower()
+            case _:
+                # The web app throws on unknown operators here. We pass
+                # them through unchanged.
+                pass
+
+        return NarrowTerm(operator, operand, term.negated)
+
+    @staticmethod
+    def term_type(term: NarrowTerm) -> str:
+        result = "not-" if term.negated else ""
+        result += term.operator
+
+        if term.operator in ["is", "has", "in", "channels"]:
+            result += "-" + str(term.operand)
+
+        return result
+
+    @staticmethod
+    def _canonicalize_terms(terms_mixed_case: Sequence[NarrowTerm]) -> list[NarrowTerm]:
+        return [Filter.canonicalize_term(term) for term in terms_mixed_case]
+
+    @staticmethod
+    def _fix_redundant_is_private(terms: Sequence[NarrowTerm]) -> list[NarrowTerm]:
+        # Every DM is a DM, so drop `is:dm` if on a DM conversation.
+        if not any(Filter.term_type(term) == "dm" for term in terms):
+            return list(terms)
+        return [term for term in terms if Filter.term_type(term) != "is-dm"]
+
+    @staticmethod
+    def fix_terms(terms: Sequence[NarrowTerm]) -> list[NarrowTerm]:
+        terms = Filter._canonicalize_terms(terms)
+        terms = Filter._fix_redundant_is_private(terms)
+        return terms
+
+    def setup_filter(self, terms: Sequence[NarrowTerm]) -> None:
+        self._terms = self.fix_terms(terms)
+
+    def terms(self) -> list[NarrowTerm]:
+        return self._terms

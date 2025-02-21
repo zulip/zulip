@@ -1,0 +1,195 @@
+[
+    {
+        "name": "channel_message_link",
+        "url": "http://testserver/#narrow/channel/13-Denmark/topic/desktop/near/555",
+        "expected_terms": [
+            {
+                "operator": "channel",
+                "operand": 13,
+                "negated": false
+            },
+            {
+                "operator": "topic",
+                "operand": "desktop",
+                "negated": false
+            },
+            {
+                "operator": "near",
+                "operand": 555,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "dm_message_link",
+        "url": "http://testserver/#narrow/dm/95-Calcifer/near/19",
+        "expected_terms": [
+            {
+                "operator": "dm",
+                "operand": [95],
+                "negated": false
+            },
+            {
+                "operator": "near",
+                "operand": 19,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "group_dm_link",
+        "url": "http://testserver/#narrow/dm/15,12,13-group",
+        "expected_terms": [
+            {
+                "operator": "dm",
+                "operand": [
+                    12,
+                    13,
+                    15
+                ],
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "legacy_pm_with_link",
+        "url": "http://testserver/#narrow/pm-with/95-Calcifer",
+        "expected_terms": [
+            {
+                "operator": "dm",
+                "operand": [95],
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "dm_including_link",
+        "url": "http://testserver/#narrow/dm-including/95-Calcifer",
+        "expected_terms": [
+            {
+                "operator": "dm-including",
+                "operand": [95],
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "redundant_is_private_dropped",
+        "url": "http://testserver/#narrow/is/private/dm/95-Calcifer",
+        "expected_terms": [
+            {
+                "operator": "dm",
+                "operand": [95],
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "legacy_is_private_link",
+        "url": "http://testserver/#narrow/is/private",
+        "expected_terms": [
+            {
+                "operator": "is",
+                "operand": "dm",
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "legacy_from_link",
+        "url": "http://testserver/#narrow/from/12-Iago",
+        "expected_terms": [
+            {
+                "operator": "sender",
+                "operand": 12,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "plural_has_operand",
+        "url": "http://testserver/#narrow/has/images",
+        "expected_terms": [
+            {
+                "operator": "has",
+                "operand": "image",
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "mixed_case_operands",
+        "url": "http://testserver/#narrow/channels/Public/in/HOME",
+        "expected_terms": [
+            {
+                "operator": "channels",
+                "operand": "public",
+                "negated": false
+            },
+            {
+                "operator": "in",
+                "operand": "home",
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "search_curly_quotes",
+        "url": "http://testserver/#narrow/search/.E2.80.9Chello.20world.E2.80.9D",
+        "expected_terms": [
+            {
+                "operator": "search",
+                "operand": "\"hello world\"",
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "with_link",
+        "url": "http://testserver/#narrow/channel/13-Denmark/topic/desktop/with/12",
+        "expected_terms": [
+            {
+                "operator": "channel",
+                "operand": 13,
+                "negated": false
+            },
+            {
+                "operator": "topic",
+                "operand": "desktop",
+                "negated": false
+            },
+            {
+                "operator": "with",
+                "operand": "12",
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "negated_term",
+        "url": "http://testserver/#narrow/channel/13-Denmark/-near/5",
+        "expected_terms": [
+            {
+                "operator": "channel",
+                "operand": 13,
+                "negated": false
+            },
+            {
+                "operator": "near",
+                "operand": 5,
+                "negated": true
+            }
+        ]
+    },
+    {
+        "name": "unknown_operator",
+        "url": "http://testserver/#narrow/unknown/x",
+        "expected_terms": [
+            {
+                "operator": "unknown",
+                "operand": "x",
+                "negated": false
+            }
+        ]
+    }
+]
