@@ -1312,6 +1312,7 @@ export class MessageListView {
     _render_group(opts: {message_groups: MessageGroup[]; use_match_properties: boolean}): JQuery {
         const message_groups = opts.message_groups;
         const use_match_properties = opts.use_match_properties;
+        const hide_channel_name = this.list.data.filter.should_hide_channel_name_in_recipient_row();
 
         for (const message_group of message_groups) {
             for (const message_container of message_group.message_containers) {
@@ -1324,6 +1325,7 @@ export class MessageListView {
                 message_groups,
                 use_match_properties,
                 message_list_id: this.list.id,
+                hide_channel_name,
             }),
         );
     }
@@ -1855,7 +1857,8 @@ export class MessageListView {
             preserved_properties,
         );
 
-        const $rendered_recipient_row = $(render_recipient_row(group));
+        const hide_channel_name = this.list.data.filter.should_hide_channel_name_in_recipient_row();
+        const $rendered_recipient_row = $(render_recipient_row({...group, hide_channel_name}));
 
         $header.replaceWith($rendered_recipient_row);
     }
