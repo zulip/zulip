@@ -172,18 +172,27 @@ def render_message_backend(
     *,
     content: Annotated[str, StringConstraints(max_length=settings.MAX_MESSAGE_LENGTH)],
     populate_url_embed_data: Json[bool] = False,
+    default_code_block_language: str | None = None,
 ) -> HttpResponse:
-    rendering_result = render_unsaved_message(user_profile, content)
+    rendering_result = render_unsaved_message(
+        user_profile, content, default_code_block_language=default_code_block_language
+    )
 
     if populate_url_embed_data:
         url_embed_data = populate_url_embed_data_for_preview(
-            user_profile, content, rendering_result.links_for_preview
+            user_profile,
+            content,
+            rendering_result.links_for_preview,
+            default_code_block_language,
         )
         # A link cached as "no preview available" (None) renders identically,
         # so only a real cached embed is worth a second render.
         if any(embed_data is not None for embed_data in url_embed_data.values()):
             rendering_result = render_unsaved_message(
-                user_profile, content, url_embed_data=url_embed_data
+                user_profile,
+                content,
+                default_code_block_language=default_code_block_language,
+                url_embed_data=url_embed_data,
             )
 
     return json_success(request, data={"rendered": rendering_result.rendered_content})

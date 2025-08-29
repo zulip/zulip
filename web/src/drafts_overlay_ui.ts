@@ -24,6 +24,7 @@ import * as overlays from "./overlays.ts";
 import * as people from "./people.ts";
 import {postprocess_content} from "./postprocess_content.ts";
 import * as rendered_markdown from "./rendered_markdown.ts";
+import * as settings_components from "./settings_components.ts";
 import * as stream_data from "./stream_data.ts";
 import type {StreamSubscription} from "./sub_store.ts";
 import * as user_card_popover from "./user_card_popover.ts";
@@ -284,9 +285,17 @@ function fetch_server_rendered_drafts(formatted_drafts: FormattedDraft[]): void 
     // for it.
     for (const draft of formatted_drafts) {
         if (markdown.contains_backend_only_syntax(draft.raw_content)) {
+            const sub =
+                draft.is_stream && draft.stream_id !== undefined
+                    ? stream_data.get_sub_by_id(draft.stream_id)
+                    : undefined;
             void channel.post({
                 url: "/json/messages/render",
-                data: {content: draft.raw_content},
+                data: {
+                    content: draft.raw_content,
+                    default_code_block_language:
+                        settings_components.get_default_code_block_language(sub),
+                },
                 success(response_data) {
                     if (!overlays.drafts_open()) {
                         return;

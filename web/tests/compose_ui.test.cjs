@@ -1621,7 +1621,7 @@ function start_render(override, preview) {
     override(channel, "post", (payload) => {
         request = payload;
     });
-    compose_ui.render_and_show_preview(preview.$container, backend_only_content);
+    compose_ui.render_and_show_preview(preview.$container, backend_only_content, "rust");
     return request;
 }
 
@@ -1685,7 +1685,7 @@ run_test("render superseding another removes its spinner", ({override}) => {
     override(loading, "destroy_indicator", () => {
         destroy_indicator_called = true;
     });
-    compose_ui.render_and_show_preview(preview.$container, "");
+    compose_ui.render_and_show_preview(preview.$container, "", "rust");
     assert.ok(destroy_indicator_called);
 });
 
@@ -1697,7 +1697,11 @@ run_test("render_and_show_preview requests URL embed data", ({override}) => {
     const preview = make_open_preview("#compose");
 
     const request = start_render(override, preview);
-    assert.deepEqual(request.data, {content: backend_only_content, populate_url_embed_data: true});
+    assert.deepEqual(request.data, {
+        content: backend_only_content,
+        default_code_block_language: "rust",
+        populate_url_embed_data: true,
+    });
 });
 
 run_test("apply_preview_embeds", ({override}) => {
@@ -1707,11 +1711,11 @@ run_test("apply_preview_embeds", ({override}) => {
 
     preview.$container.removeClass("preview_mode");
     preview.$preview_content.html(without_embed);
-    compose_ui.apply_preview_embeds(preview.$container, backend_only_content, with_embed);
+    compose_ui.apply_preview_embeds(preview.$container, backend_only_content, with_embed, "rust");
     assert.equal(preview.$preview_content.html(), without_embed);
 
     preview.$container.addClass("preview_mode");
-    compose_ui.apply_preview_embeds(preview.$container, backend_only_content, with_embed);
+    compose_ui.apply_preview_embeds(preview.$container, backend_only_content, with_embed, "rust");
     assert.equal(preview.$preview_content.html(), with_embed);
 });
 
@@ -1722,7 +1726,7 @@ run_test("render response predating an embed update is discarded", ({override}) 
     const preview = make_open_preview("#compose");
 
     const request = start_render(override, preview);
-    compose_ui.apply_preview_embeds(preview.$container, backend_only_content, with_embed);
+    compose_ui.apply_preview_embeds(preview.$container, backend_only_content, with_embed, "rust");
     request.success({msg: "", result: "success", rendered: without_embed});
     assert.equal(preview.$preview_content.html(), with_embed);
 });
@@ -1734,7 +1738,7 @@ run_test("failed render predating an embed update is discarded", ({override}) =>
     const preview = make_open_preview("#compose");
 
     const request = start_render(override, preview);
-    compose_ui.apply_preview_embeds(preview.$container, backend_only_content, with_embed);
+    compose_ui.apply_preview_embeds(preview.$container, backend_only_content, with_embed, "rust");
     request.error();
     assert.equal(preview.$preview_content.html(), with_embed);
 });
@@ -1745,7 +1749,12 @@ run_test("render requested after an embed update is applied", ({override}) => {
     override(loading, "destroy_indicator", noop);
     const preview = make_open_preview("#compose");
 
-    compose_ui.apply_preview_embeds(preview.$container, backend_only_content, without_embed);
+    compose_ui.apply_preview_embeds(
+        preview.$container,
+        backend_only_content,
+        without_embed,
+        "rust",
+    );
     const request = start_render(override, preview);
     request.success({msg: "", result: "success", rendered: with_embed});
     assert.equal(preview.$preview_content.html(), with_embed);
@@ -1759,7 +1768,12 @@ run_test("embed update to one preview leaves another's render alone", ({override
     const edit_preview = make_open_preview(".message_row");
 
     const request = start_render(override, compose_preview);
-    compose_ui.apply_preview_embeds(edit_preview.$container, backend_only_content, with_embed);
+    compose_ui.apply_preview_embeds(
+        edit_preview.$container,
+        backend_only_content,
+        with_embed,
+        "rust",
+    );
     request.success({msg: "", result: "success", rendered: with_embed});
     assert.equal(compose_preview.$preview_content.html(), with_embed);
 });
@@ -1774,6 +1788,7 @@ run_test("embed update to a /me message's preview", ({override}) => {
         preview.$container,
         "/me shares a link",
         "<p>/me shares a link</p>",
+        "rust",
     );
     assert.equal(preview.$preview_content.html(), "<p><strong>Iago</strong> shares a link</p>");
 });

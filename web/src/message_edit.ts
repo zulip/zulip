@@ -53,6 +53,7 @@ import * as resize from "./resize.ts";
 import * as resolved_topic from "./resolved_topic.ts";
 import * as rows from "./rows.ts";
 import * as saved_snippets_ui from "./saved_snippets_ui.ts";
+import * as settings_components from "./settings_components.ts";
 import {current_user, realm} from "./state_data.ts";
 import * as stream_data from "./stream_data.ts";
 import * as stream_topic_history from "./stream_topic_history.ts";
@@ -1855,12 +1856,23 @@ export function show_preview_area($element: JQuery): void {
     render_preview_area($row);
 }
 
+function get_default_code_block_language_for_row($row: JQuery): string {
+    const message = message_lists.current?.get(rows.id($row));
+    const sub =
+        message?.type === "stream" ? stream_data.get_sub_by_id(message.stream_id) : undefined;
+    return settings_components.get_default_code_block_language(sub);
+}
+
 export function render_preview_area($row: JQuery): void {
     const $msg_edit_content = $row.find<HTMLTextAreaElement>("textarea.message_edit_content");
     const content = $msg_edit_content.val();
     assert(content !== undefined);
     const $preview_message_area = $row.find(".preview_message_area");
-    compose_ui.render_and_show_preview($row, content);
+    compose_ui.render_and_show_preview(
+        $row,
+        content,
+        get_default_code_block_language_for_row($row),
+    );
     const edit_height = $msg_edit_content.height();
     $preview_message_area.css({"min-height": edit_height + "px"});
     $preview_message_area.show();
@@ -1869,10 +1881,12 @@ export function render_preview_area($row: JQuery): void {
 export function update_preview_embeds(content: string, rendered_content: string): void {
     for (const $message_edit_content of currently_editing_messages.values()) {
         if ($message_edit_content.val() === content) {
+            const $row = rows.get_closest_row($message_edit_content);
             compose_ui.apply_preview_embeds(
-                rows.get_closest_row($message_edit_content),
+                $row,
                 content,
                 rendered_content,
+                get_default_code_block_language_for_row($row),
             );
         }
     }

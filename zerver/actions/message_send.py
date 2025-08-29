@@ -52,6 +52,7 @@ from zerver.lib.mention import MentionBackend, MentionData, silent_mention_synta
 from zerver.lib.message import (
     SendMessageRequest,
     check_user_group_mention_allowed,
+    get_default_code_block_language,
     normalize_body,
     set_visibility_policy_possible,
     stream_wildcard_mention_allowed,
@@ -148,6 +149,7 @@ def render_incoming_message(
     message: Message,
     content: str,
     realm: Realm,
+    default_code_block_language: str,
     mention_data: MentionData | None = None,
     url_embed_data: dict[str, UrlEmbedData | None] | None = None,
     email_gateway: bool = False,
@@ -166,6 +168,7 @@ def render_incoming_message(
             email_gateway=email_gateway,
             no_previews=no_previews,
             acting_user=acting_user,
+            default_code_block_language=default_code_block_language,
         )
     except MarkdownRenderingError:
         raise JsonableError(_("Unable to render message"))
@@ -176,6 +179,7 @@ def render_unsaved_message(
     sender: UserProfile,
     content: str,
     *,
+    default_code_block_language: str | None = None,
     url_embed_data: dict[str, UrlEmbedData | None] | None = None,
 ) -> MessageRenderingResult:
     message = Message()
@@ -183,7 +187,11 @@ def render_unsaved_message(
     message.realm = sender.realm
     message.content = content
     return render_message_markdown(
-        message, content, realm=sender.realm, url_embed_data=url_embed_data
+        message,
+        content,
+        realm=sender.realm,
+        default_code_block_language=default_code_block_language,
+        url_embed_data=url_embed_data,
     )
 
 
@@ -196,6 +204,7 @@ def populate_url_embed_data_for_preview(
     sender: UserProfile,
     content: str,
     links_for_preview: set[str],
+    default_code_block_language: str | None,
 ) -> dict[str, UrlEmbedData | None]:
     content_hash = preview_draft_content_hash(content)
     cache_set(
@@ -219,6 +228,7 @@ def populate_url_embed_data_for_preview(
                 "type": "url_embed_data",
                 "user_id": sender.id,
                 "content": content,
+                "default_code_block_language": default_code_block_language,
                 # Needed to render the full draft.
                 "cached_urls": list(url_embed_data),
                 "urls": urls_to_fetch,
@@ -821,6 +831,8 @@ def build_message_send_dict(
         prefetched_active_user_rows=prefetched_active_user_rows,
     )
 
+    default_code_block_language = get_default_code_block_language(stream, realm)
+
     # Render our message_dicts.
     assert message.rendered_content is None
 
@@ -832,6 +844,7 @@ def build_message_send_dict(
         email_gateway=email_gateway,
         acting_user=acting_user,
         no_previews=no_previews,
+        default_code_block_language=default_code_block_language,
     )
     message.rendered_content = rendering_result.rendered_content
     message.rendered_content_version = markdown_version
@@ -1544,11 +1557,16 @@ def do_send_messages(
         send_event_on_commit(send_request.realm, event, users)
 
         if send_request.links_for_embed:
+            default_code_block_language = get_default_code_block_language(
+                send_request.stream, send_request.realm
+            )
+
             event_data = {
                 "message_id": send_request.message.id,
                 "message_content": send_request.message.content,
                 "message_realm_id": send_request.realm.id,
                 "urls": list(send_request.links_for_embed),
+                "default_code_block_language": default_code_block_language,
             }
             queue_event_on_commit("embed_links", event_data)
 

@@ -315,10 +315,15 @@ run_test("update_preview_embeds", ({override}) => {
     $message_edit_content.set_closest_results("div.message_row", $row);
     message_edit.currently_editing_messages.set(17, $message_edit_content);
 
+    override(realm, "realm_default_code_block_language", "python");
     const applied_to = [];
-    override(compose_ui, "apply_preview_embeds", ($preview_container) => {
-        applied_to.push($preview_container.selector);
-    });
+    override(
+        compose_ui,
+        "apply_preview_embeds",
+        ($preview_container, _content, _rendered_content, default_code_block_language) => {
+            applied_to.push([$preview_container.selector, default_code_block_language]);
+        },
+    );
 
     $message_edit_content.val("http://example.com/ edited");
     message_edit.update_preview_embeds(content, rendered_content);
@@ -326,7 +331,7 @@ run_test("update_preview_embeds", ({override}) => {
 
     $message_edit_content.val(content);
     message_edit.update_preview_embeds(content, rendered_content);
-    assert.deepEqual(applied_to, ["message row being edited"]);
+    assert.deepEqual(applied_to, [["message row being edited", "python"]]);
 
     message_edit.currently_editing_messages.clear();
 });
