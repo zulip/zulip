@@ -461,8 +461,8 @@ class FencedBlockPreprocessor(Preprocessor):
         output: list[str] = []
 
         default_language = None
-        if isinstance(self.md, ZulipMarkdown) and self.md.zulip_realm is not None:
-            default_language = self.md.zulip_realm.default_code_block_language
+        if isinstance(self.md, ZulipMarkdown):
+            default_language = self.md.default_code_block_language
         self.handle_lines(lines, output, default_language)
 
         while self.handlers:

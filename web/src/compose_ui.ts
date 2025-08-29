@@ -1607,6 +1607,7 @@ async function check_thumbnail_status(path_id: string): Promise<boolean> {
 async function poll_thumbnail_status(
     $preview_container: JQuery,
     content: string,
+    default_code_block_language: string,
     attempt = 1,
 ): Promise<void> {
     if (attempt > MAX_THUMBNAIL_RETRIES) {
@@ -1640,14 +1641,24 @@ async function poll_thumbnail_status(
     // while we were waiting for the thumbnail status
     if ($preview_container.hasClass("preview_mode")) {
         if (any_thumbnail_ready) {
-            render_and_show_preview($preview_container, content, false);
+            render_and_show_preview(
+                $preview_container,
+                content,
+                default_code_block_language,
+                false,
+            );
             return;
         }
 
         if (pending_thumbnail_paths.size > 0) {
             const retry_delay_secs = get_retry_backoff_seconds(undefined, attempt, true);
             thumbnail_poll_timeout = setTimeout(() => {
-                void poll_thumbnail_status($preview_container, content, attempt + 1);
+                void poll_thumbnail_status(
+                    $preview_container,
+                    content,
+                    default_code_block_language,
+                    attempt + 1,
+                );
             }, retry_delay_secs * 1000);
         }
     }
@@ -1712,6 +1723,7 @@ function apply_preview_render(
     $preview_container: JQuery,
     content: string,
     rendered_preview_html: string,
+    default_code_block_language: string,
 ): void {
     loading.destroy_indicator($preview_container.find(".markdown_preview_spinner"));
     const $preview_content_box = $preview_container.find(".preview_content");
@@ -1724,7 +1736,7 @@ function apply_preview_render(
     pending_thumbnail_paths = extract_thumbnail_paths($preview_content_box);
 
     if (pending_thumbnail_paths.size > 0) {
-        void poll_thumbnail_status($preview_container, content);
+        void poll_thumbnail_status($preview_container, content, default_code_block_language);
     }
 }
 
@@ -1732,6 +1744,7 @@ function apply_server_preview_render(
     $preview_container: JQuery,
     content: string,
     rendered_content: string,
+    default_code_block_language: string,
 ): void {
     let rendered_preview_html;
     if (markdown.is_status_message(content)) {
@@ -1744,7 +1757,12 @@ function apply_server_preview_render(
     } else {
         rendered_preview_html = rendered_content;
     }
-    apply_preview_render($preview_container, content, rendered_preview_html);
+    apply_preview_render(
+        $preview_container,
+        content,
+        rendered_preview_html,
+        default_code_block_language,
+    );
 }
 
 const preview_render_counts = new WeakMap<HTMLElement, number>();
@@ -1762,6 +1780,7 @@ function increment_preview_render_count($preview_container: JQuery): number {
 export function render_and_show_preview(
     $preview_container: JQuery,
     content: string,
+    default_code_block_language: string,
     show_spinner = true,
 ): void {
     if (prevent_next_spinner) {
@@ -1781,6 +1800,7 @@ export function render_and_show_preview(
             $preview_container,
             content,
             $t_html({defaultMessage: "Nothing to preview"}),
+            default_code_block_language,
         );
     } else {
         if (markdown.contains_backend_only_syntax(content) && show_spinner) {
@@ -1796,11 +1816,16 @@ export function render_and_show_preview(
             // echoed frontend rendering before receiving the
             // authoritative backend rendering from the server).
             const rendered_content = markdown.render(content).content;
-            apply_preview_render($preview_container, content, rendered_content);
+            apply_preview_render(
+                $preview_container,
+                content,
+                rendered_content,
+                default_code_block_language,
+            );
         }
         void channel.post({
             url: "/json/messages/render",
-            data: {content, populate_url_embed_data: true},
+            data: {content, populate_url_embed_data: true, default_code_block_language},
             success(response_data) {
                 if (response_is_stale()) {
                     // The user is no longer in preview mode, the compose
@@ -1811,7 +1836,12 @@ export function render_and_show_preview(
                     return;
                 }
                 const data = message_render_response_schema.parse(response_data);
-                apply_server_preview_render($preview_container, content, data.rendered);
+                apply_server_preview_render(
+                    $preview_container,
+                    content,
+                    data.rendered,
+                    default_code_block_language,
+                );
             },
             error() {
                 if (response_is_stale()) {
@@ -1821,6 +1851,7 @@ export function render_and_show_preview(
                     $preview_container,
                     content,
                     $t_html({defaultMessage: "Failed to generate preview"}),
+                    default_code_block_language,
                 );
             },
         });
@@ -1831,11 +1862,17 @@ export function apply_preview_embeds(
     $preview_container: JQuery,
     content: string,
     rendered_content: string,
+    default_code_block_language: string,
 ): void {
     if (!$preview_container.hasClass("preview_mode")) {
         return;
     }
     // Discards the responses to earlier renders, which may lack these embeds.
     increment_preview_render_count($preview_container);
-    apply_server_preview_render($preview_container, content, rendered_content);
+    apply_server_preview_render(
+        $preview_container,
+        content,
+        rendered_content,
+        default_code_block_language,
+    );
 }

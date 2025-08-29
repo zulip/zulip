@@ -25,6 +25,7 @@ import * as reload from "./reload.ts";
 import * as scheduled_messages from "./scheduled_messages.ts";
 import * as sent_messages from "./sent_messages.ts";
 import * as server_events_state from "./server_events_state.ts";
+import * as settings_components from "./settings_components.ts";
 import {current_user} from "./state_data.ts";
 import * as transmit from "./transmit.ts";
 import * as typing from "./typing.ts";
@@ -87,7 +88,11 @@ export function render_preview_area(): void {
     const $compose_textarea = $<HTMLTextAreaElement>("textarea#compose-textarea");
     const content = compose_state.message_content();
     const $preview_message_area = $("#compose .preview_message_area");
-    compose_ui.render_and_show_preview($("#compose"), content);
+    compose_ui.render_and_show_preview(
+        $("#compose"),
+        content,
+        settings_components.get_default_code_block_language(compose_state.stream()),
+    );
     const edit_height = $compose_textarea.height();
     $preview_message_area.css({"min-height": edit_height + "px"});
     $preview_message_area.show();
@@ -95,7 +100,12 @@ export function render_preview_area(): void {
 
 export function update_preview_embeds(content: string, rendered_content: string): void {
     if (content === compose_state.message_content()) {
-        compose_ui.apply_preview_embeds($("#compose"), content, rendered_content);
+        compose_ui.apply_preview_embeds(
+            $("#compose"),
+            content,
+            rendered_content,
+            settings_components.get_default_code_block_language(compose_state.stream()),
+        );
     }
 }
 

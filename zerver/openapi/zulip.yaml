@@ -10133,6 +10133,18 @@ paths:
                     disabled website previews.
 
                     **Changes**: New in Zulip 13.0 (feature level 513).
+                default_code_block_language:
+                  description: |
+                    The language used to render Markdown code blocks when
+                    the code block doesn't specify one.
+
+                    Passing the empty string will mean that no language
+                    will be used to render code blocks. If not specified,
+                    the organization's default code block language is used.
+
+                    **Changes**: New in Zulip 14.0 (feature level ZF-991763).
+                  type: string
+                  example: python
               required:
                 - content
             encoding:

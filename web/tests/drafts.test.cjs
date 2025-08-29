@@ -969,10 +969,12 @@ test("server_rendering_for_backend_only_syntax", ({override, mock_template}) => 
     $.set_results(".drafts-tab-pane .overlay-message-row", []);
     $.set_results(".draft-selection-checkbox", []);
 
+    override(stream_data.get_sub_by_id(30), "default_code_block_language", "rust");
     override(channel, "post", (payload) => {
         post_calls += 1;
         assert.equal(payload.url, "/json/messages/render");
         assert.equal(payload.data.content, draft_with_image.content);
+        assert.equal(payload.data.default_code_block_language, "rust");
 
         const resp = {
             msg: "",

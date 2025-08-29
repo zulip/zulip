@@ -16,6 +16,7 @@ from typing_extensions import override
 from zerver.actions.message_delete import do_delete_messages
 from zerver.actions.message_send import render_unsaved_message
 from zerver.actions.realm_settings import do_set_realm_property
+from zerver.actions.streams import do_change_default_code_block_language
 from zerver.lib.cache import (
     cache_delete,
     cache_get,
@@ -35,6 +36,7 @@ from zerver.lib.url_preview.parsers import GenericParser, OpenGraphParser
 from zerver.lib.url_preview.preview import get_link_embed_data, mark_preview_url_unavailable
 from zerver.lib.url_preview.types import UrlEmbedData, UrlOEmbedData
 from zerver.models import Message, Realm, UserMessage, UserProfile
+from zerver.models.streams import get_stream
 from zerver.worker.embed_links import FetchLinksEmbedData
 
 
@@ -391,13 +393,16 @@ class PreviewTestCase(ZulipTestCase):
         assert msg.rendered_content is not None
         self.assertIn(embedded_link, msg.rendered_content)
 
-    def render_populating_url_embed_data(self, content: str) -> tuple[str, UrlEmbedDataJob | None]:
+    def render_populating_url_embed_data(
+        self, content: str, default_code_block_language: str | None = None
+    ) -> tuple[str, UrlEmbedDataJob | None]:
+        request: dict[str, str] = {"content": content, "populate_url_embed_data": "true"}
+        if default_code_block_language is not None:
+            request["default_code_block_language"] = default_code_block_language
         with mock_queue_publish(
             "zerver.actions.message_send.queue_event_on_commit"
         ) as mock_queue_event_on_commit:
-            result = self.client_post(
-                "/json/messages/render", {"content": content, "populate_url_embed_data": "true"}
-            )
+            result = self.client_post("/json/messages/render", request)
         rendered = self.assert_json_success(result)["rendered"]
         if not mock_queue_event_on_commit.called:
             return rendered, None
@@ -514,6 +519,37 @@ class PreviewTestCase(ZulipTestCase):
 
     @responses.activate
     @override_settings(INLINE_URL_EMBED_PREVIEW=True)
+    def test_populate_url_embed_data_default_code_block_language(self) -> None:
+        user = self.example_user("hamlet")
+        self.login_user(user)
+        do_set_realm_property(
+            user.realm, "default_code_block_language", "javascript", acting_user=None
+        )
+        cached_url = "http://test.org/"
+        uncached_url = "http://example.com/"
+        self.create_mock_response(cached_url)
+        get_link_embed_data(cached_url)
+        content = f"```\nprint('Hello, Zulip!')\n```\n\n{cached_url} {uncached_url}"
+
+        with mock.patch(
+            "zerver.views.message_send.render_unsaved_message", wraps=render_unsaved_message
+        ) as mock_render:
+            rendered, job = self.render_populating_url_embed_data(content, "python")
+        # The second render bakes in the cached link's embed.
+        self.assertEqual(mock_render.call_count, 2)
+        self.assertIn(f'<a href="{cached_url}" title="The Rock">The Rock</a>', rendered)
+        self.assertIn('data-code-language="Python"', rendered)
+        assert job is not None
+        self.assertEqual(job["default_code_block_language"], "python")
+
+        self.create_mock_response(uncached_url)
+        events = self.consume_url_embed_data_job(job, expected_num_events=1)
+        rendered_content = events[0]["event"]["rendered_content"]
+        self.assertIn(f'<a href="{uncached_url}" title="The Rock">The Rock</a>', rendered_content)
+        self.assertIn('data-code-language="Python"', rendered_content)
+
+    @responses.activate
+    @override_settings(INLINE_URL_EMBED_PREVIEW=True)
     def test_render_without_populate_url_embed_data_queues_nothing(self) -> None:
         self.login("hamlet")
         with mock_queue_publish(
@@ -539,6 +575,7 @@ class PreviewTestCase(ZulipTestCase):
                 "type": "url_embed_data",
                 "user_id": user.id,
                 "content": url,
+                "default_code_block_language": None,
                 "cached_urls": [],
                 "urls": [url],
             },
@@ -1720,3 +1757,130 @@ class PreviewTestCase(ZulipTestCase):
         msg.refresh_from_db()
         expected_content = f"""<p><a href="https://www.youtube.com/watch?v=eSJTXC7Ixgg">YouTube link</a></p>\n<div class="youtube-video message_inline_image"><a data-id="eSJTXC7Ixgg" href="https://www.youtube.com/watch?v=eSJTXC7Ixgg"><img src="{get_camo_url("https://i.ytimg.com/vi/eSJTXC7Ixgg/mqdefault.jpg")}"></a></div>"""
         self.assertEqual(expected_content, msg.rendered_content)
+
+    @responses.activate
+    @override_settings(INLINE_URL_EMBED_PREVIEW=True)
+    def test_default_code_block_language_in_messages_with_embedded_links(self) -> None:
+        user = self.example_user("iago")
+        denmark_stream = get_stream("Denmark", user.realm)
+
+        do_set_realm_property(
+            user.realm, "default_code_block_language", "javascript", acting_user=user
+        )
+        do_change_default_code_block_language(denmark_stream, "python", acting_user=user)
+        self.login_user(user)
+
+        url = "http://test.org/"
+        self.create_mock_response(url)
+
+        content = f"```\nprint('Hello, World!')\n``` \n\n {url}"
+        # Check stream's default code block language is used in messages with embedded
+        # links.
+        with mock_queue_publish("zerver.actions.message_send.queue_event_on_commit") as patched:
+            msg_id = self.send_stream_message(
+                user,
+                denmark_stream.name,
+                topic_name="editing",
+                content=content,
+            )
+
+        patched.assert_called_once()
+        queue = patched.call_args[0][0]
+        self.assertEqual(queue, "embed_links")
+        event = patched.call_args[0][1]
+        self.assertEqual(event["default_code_block_language"], "python")
+
+        with self.settings(TEST_SUITE=False):
+            with self.assertLogs(level="INFO") as info_logs:
+                FetchLinksEmbedData().consume(event)
+            self.assertTrue(
+                "INFO:root:Time spent on get_link_embed_data for http://test.org/: "
+                in info_logs.output[0]
+            )
+
+        # Check that message uses the stream's default code block language
+        # even when message is re-rendered after processing of embedded links.
+        msg = Message.objects.get(id=msg_id)
+        assert msg.rendered_content is not None
+        self.assertIn('data-code-language="Python"', msg.rendered_content)
+
+        # Check stream's default code block language is used in messages with embedded
+        # links after editing them.
+        edited_content = f"```\nprint('Hello, Zulip!')\n``` \n\nPR:  {url}"
+        with mock_queue_publish("zerver.actions.message_edit.queue_event_on_commit") as patched:
+            result = self.client_patch(
+                "/json/messages/" + str(msg_id),
+                {
+                    "content": edited_content,
+                },
+            )
+            self.assert_json_success(result)
+
+        patched.assert_called_once()
+        queue = patched.call_args[0][0]
+        self.assertEqual(queue, "embed_links")
+        event = patched.call_args[0][1]
+        self.assertEqual(event["default_code_block_language"], "python")
+
+        with self.settings(TEST_SUITE=False):
+            with self.assertLogs(level="INFO") as info_logs:
+                FetchLinksEmbedData().consume(event)
+            self.assertTrue(
+                "INFO:root:Time spent on get_link_embed_data for http://test.org/: "
+                in info_logs.output[0]
+            )
+
+        msg = Message.objects.get(id=msg_id)
+        assert msg.rendered_content is not None
+        self.assertIn('data-code-language="Python"', msg.rendered_content)
+
+        # Check realm's default code block language is used for DMs.
+        with mock_queue_publish("zerver.actions.message_send.queue_event_on_commit") as patched:
+            msg_id = self.send_personal_message(user, self.example_user("hamlet"), content=content)
+
+        patched.assert_called_once()
+        queue = patched.call_args[0][0]
+        self.assertEqual(queue, "embed_links")
+        event = patched.call_args[0][1]
+        self.assertEqual(event["default_code_block_language"], "javascript")
+
+        with self.settings(TEST_SUITE=False):
+            with self.assertLogs(level="INFO") as info_logs:
+                FetchLinksEmbedData().consume(event)
+            self.assertTrue(
+                "INFO:root:Time spent on get_link_embed_data for http://test.org/: "
+                in info_logs.output[0]
+            )
+
+        msg = Message.objects.get(id=msg_id)
+        assert msg.rendered_content is not None
+        self.assertIn('data-code-language="JavaScript"', msg.rendered_content)
+
+        # Check realm's default code block language is used when editing DMs.
+        edited_content = f"```\nprint('Hello, Zulip!')\n``` \n\nPR:  {url}"
+        with mock_queue_publish("zerver.actions.message_edit.queue_event_on_commit") as patched:
+            result = self.client_patch(
+                "/json/messages/" + str(msg_id),
+                {
+                    "content": edited_content,
+                },
+            )
+            self.assert_json_success(result)
+
+        patched.assert_called_once()
+        queue = patched.call_args[0][0]
+        self.assertEqual(queue, "embed_links")
+        event = patched.call_args[0][1]
+        self.assertEqual(event["default_code_block_language"], "javascript")
+
+        with self.settings(TEST_SUITE=False):
+            with self.assertLogs(level="INFO") as info_logs:
+                FetchLinksEmbedData().consume(event)
+            self.assertTrue(
+                "INFO:root:Time spent on get_link_embed_data for http://test.org/: "
+                in info_logs.output[0]
+            )
+
+        msg = Message.objects.get(id=msg_id)
+        assert msg.rendered_content is not None
+        self.assertIn('data-code-language="JavaScript"', msg.rendered_content)

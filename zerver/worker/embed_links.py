@@ -49,6 +49,7 @@ class FetchLinksEmbedData(QueueProcessingWorker):
             self.handle_url_embed_data_request(
                 user_profile_id=event["user_id"],
                 content=event["content"],
+                default_code_block_language=event.get("default_code_block_language"),
                 cached_urls=event["cached_urls"],
                 urls=event["urls"],
             )
@@ -84,17 +85,27 @@ class FetchLinksEmbedData(QueueProcessingWorker):
                 content=message.content,
                 message_sender=message.sender,
             )
+            default_code_block_language = event.get(
+                "default_code_block_language", realm.default_code_block_language
+            )
             rendering_result = render_incoming_message(
                 message,
                 message.content,
                 realm,
                 url_embed_data=url_embed_data,
                 mention_data=mention_data,
+                default_code_block_language=default_code_block_language,
             )
             do_update_embedded_data(message.sender, message, rendering_result, mention_data)
 
     def handle_url_embed_data_request(
-        self, *, user_profile_id: int, content: str, cached_urls: list[str], urls: list[str]
+        self,
+        *,
+        user_profile_id: int,
+        content: str,
+        default_code_block_language: str | None,
+        cached_urls: list[str],
+        urls: list[str],
     ) -> None:
         try:
             sender = get_user_profile_by_id(user_profile_id)
@@ -123,10 +134,14 @@ class FetchLinksEmbedData(QueueProcessingWorker):
             rendered_content = render_unsaved_message(
                 sender,
                 content,
+                default_code_block_language=default_code_block_language,
                 url_embed_data={**previewed_url_embed_data, **fetched_url_embed_data},
             ).rendered_content
             previewed_rendered_content = render_unsaved_message(
-                sender, content, url_embed_data=previewed_url_embed_data
+                sender,
+                content,
+                default_code_block_language=default_code_block_language,
+                url_embed_data=previewed_url_embed_data,
             ).rendered_content
             if rendered_content != previewed_rendered_content:
                 do_send_url_embed_data_event(sender, content, rendered_content)
