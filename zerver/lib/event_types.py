@@ -895,6 +895,7 @@ class BasicStreamFields(BaseEventModel):
     can_subscribe_group: int | UserGroupMembersDict
     creator_id: int | None
     date_created: int
+    default_code_block_language: str
     default_push_notifications: bool
     description: str
     first_message_id: int | None
@@ -969,6 +970,7 @@ class SingleSubscription(BaseEventModel):
     can_subscribe_group: int | UserGroupMembersDict
     creator_id: int | None
     date_created: int
+    default_code_block_language: str
     default_push_notifications: bool
     description: str
     first_message_id: int | None

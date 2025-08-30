@@ -606,6 +606,9 @@ def check_stream_update(
     elif prop == "default_push_notifications":
         assert extra_keys == set()
         assert isinstance(value, bool)
+    elif prop == "default_code_block_language":
+        assert extra_keys == set()
+        assert isinstance(value, str)
     else:
         raise AssertionError(f"Unknown property: {prop}")
 
