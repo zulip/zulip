@@ -21,7 +21,7 @@ def get_recipient_from_user_profiles(
     forged: bool = False,
     *,
     prefetched_direct_message_groups: Mapping[str, DirectMessageGroup] | None = None,
-) -> Recipient:
+) -> tuple[Recipient, DirectMessageGroup | None]:
     # Avoid mutating the passed in list of recipient_profiles.
     recipient_user_ids = {user_profile.id for user_profile in recipient_profiles}
 
@@ -57,7 +57,7 @@ def get_recipient_from_user_profiles(
         id=direct_message_group.recipient_id,
         type=Recipient.DIRECT_MESSAGE_GROUP,
         type_id=direct_message_group.id,
-    )
+    ), direct_message_group
 
 
 def validate_recipient_user_profiles(
@@ -99,7 +99,7 @@ def recipient_for_user_profiles(
     create: bool = True,
     forged: bool = False,
     prefetched_direct_message_groups: Mapping[str, DirectMessageGroup] | None = None,
-) -> Recipient:
+) -> tuple[Recipient, DirectMessageGroup | None]:
     recipient_profiles = validate_recipient_user_profiles(
         user_profiles, sender, allow_deactivated=allow_deactivated
     )

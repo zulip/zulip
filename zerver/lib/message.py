@@ -195,6 +195,9 @@ class SendMessageRequest:
     # Computed during do_send_messages, for the POST /messages response.
     message_url: str | None = None
     message_link: str | None = None
+    # The DirectMessageGroup recipient, when sending to one, so its
+    # message statistics can be updated without an extra query.
+    direct_message_group: DirectMessageGroup | None = None
 
 
 @dataclass

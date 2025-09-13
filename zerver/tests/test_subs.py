@@ -3417,7 +3417,7 @@ class StreamAdminTest(ZulipTestCase):
         cordelia = self.example_user("cordelia")
         iago = self.example_user("iago")
         result = self.attempt_unsubscribe_of_principal(
-            query_count=36,
+            query_count=37,
             target_users=[cordelia],
             is_realm_admin=True,
             is_subbed=True,
@@ -3449,7 +3449,7 @@ class StreamAdminTest(ZulipTestCase):
             for name in ["cordelia", "prospero", "iago", "hamlet", "outgoing_webhook_bot"]
         ]
         result = self.attempt_unsubscribe_of_principal(
-            query_count=43,
+            query_count=44,
             cache_count=26,
             target_users=target_users,
             is_realm_admin=True,
@@ -3469,7 +3469,7 @@ class StreamAdminTest(ZulipTestCase):
         cordelia = self.example_user("cordelia")
         iago = self.example_user("iago")
         result = self.attempt_unsubscribe_of_principal(
-            query_count=39,
+            query_count=40,
             target_users=[cordelia],
             is_realm_admin=True,
             is_subbed=True,
@@ -3496,7 +3496,7 @@ class StreamAdminTest(ZulipTestCase):
         cordelia = self.example_user("cordelia")
         iago = self.example_user("iago")
         result = self.attempt_unsubscribe_of_principal(
-            query_count=40,
+            query_count=41,
             target_users=[cordelia],
             is_realm_admin=True,
             is_subbed=False,
@@ -3532,7 +3532,7 @@ class StreamAdminTest(ZulipTestCase):
         cordelia = self.example_user("cordelia")
         iago = self.example_user("iago")
         result = self.attempt_unsubscribe_of_principal(
-            query_count=36,
+            query_count=37,
             target_users=[cordelia],
             is_realm_admin=True,
             is_subbed=True,
@@ -3554,7 +3554,7 @@ class StreamAdminTest(ZulipTestCase):
 
     def test_admin_remove_multiple_users_from_stream_legacy_emails(self) -> None:
         result = self.attempt_unsubscribe_of_principal(
-            query_count=38,
+            query_count=39,
             target_users=[self.example_user("cordelia"), self.example_user("prospero")],
             is_realm_admin=True,
             is_subbed=True,
@@ -4025,7 +4025,7 @@ class StreamAdminTest(ZulipTestCase):
         self.make_stream(public_stream)
         for user in [iago, cordelia, hamlet]:
             self.subscribe(user, public_stream)
-        with self.assert_database_query_count(34):
+        with self.assert_database_query_count(35):
             self.client_delete(
                 "/json/users/me/subscriptions",
                 {
@@ -4038,7 +4038,7 @@ class StreamAdminTest(ZulipTestCase):
         self.make_stream(private_stream, invite_only=True)
         for user in [iago, cordelia, hamlet]:
             self.subscribe(user, private_stream)
-        with self.assert_database_query_count(32):
+        with self.assert_database_query_count(33):
             self.client_delete(
                 "/json/users/me/subscriptions",
                 {
@@ -5970,7 +5970,7 @@ class SubscriptionAPITest(ZulipTestCase):
         # the bot should send DMs to all the newly subscribed users, but
         # no announcement message.
         now = timezone_now()
-        with self.assert_database_query_count(40):
+        with self.assert_database_query_count(41):
             response = self.subscribe_via_post(
                 desdemona,
                 [test_channel.name],
@@ -6192,12 +6192,12 @@ class SubscriptionAPITest(ZulipTestCase):
 
         # The number of queries doesn't depend on the number of users.
         self.assertFalse(any(has_dm_conversation_with_notification_bot(user) for user in users))
-        subscribe_with_dms("first DMs to 2 users", users[:2], 40)
-        subscribe_with_dms("first DMs to 4 users", users[2:], 40)
+        subscribe_with_dms("first DMs to 2 users", users[:2], 41)
+        subscribe_with_dms("first DMs to 4 users", users[2:], 41)
         self.assertTrue(all(has_dm_conversation_with_notification_bot(user) for user in users))
 
-        subscribe_with_dms("DMs to 2 users", users[:2], 34)
-        subscribe_with_dms("DMs to 4 users", users[:4], 34)
+        subscribe_with_dms("DMs to 2 users", users[:2], 35)
+        subscribe_with_dms("DMs to 4 users", users[:4], 35)
 
     def test_update_default_code_block_language(self) -> None:
         iago = self.example_user("iago")
