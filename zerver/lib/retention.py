@@ -28,7 +28,8 @@
 # deletions.
 import logging
 import time
-from collections.abc import Iterable, Mapping
+from collections import defaultdict
+from collections.abc import Callable, Iterable, Mapping
 from datetime import timedelta
 from typing import Any
 
@@ -108,7 +109,7 @@ def move_rows(
     src_db_table: str | None = None,
     returning_id: bool = False,
     **kwargs: Composable,
-) -> list[int]:
+) -> list[tuple[int, ...]]:
     """Core helper for bulk moving rows between a table and its archive table"""
     if src_db_table is None:
         # Use base_model's db_table unless otherwise specified.
@@ -128,7 +129,8 @@ def move_rows(
             )
         )
         if returning_id:
-            return [id for (id,) in cursor.fetchall()]  # return list of row ids
+            # Return the rows named by the query's RETURNING clause.
+            return cursor.fetchall()
         else:
             return []
 
@@ -140,6 +142,7 @@ def run_archiving(
     chunk_size: int | None = MESSAGE_BATCH_SIZE,
     skip_notify: bool = False,
     acting_user: UserProfile | None = None,
+    chunk_callback: Callable[[list[tuple[int, ...]]], None] | None = None,
     **kwargs: Composable,
 ) -> int:
     # This function is carefully designed to achieve our
@@ -158,6 +161,9 @@ def run_archiving(
         start_time = time.time()
         with transaction.atomic(savepoint=False):
             archive_transaction = ArchiveTransaction.objects.create(type=type, realm=realm)
+            # Each row is (message_id, recipient_id); see the queries'
+            # RETURNING clauses. Keeping the recipient_id lets chunk_callback
+            # update per-recipient state without re-querying the messages.
             new_chunk = move_rows(
                 Message,
                 query,
@@ -167,9 +173,14 @@ def run_archiving(
                 **kwargs,
             )
             if new_chunk:
-                move_related_objects_to_archive(new_chunk)
-                delete_messages(new_chunk, realm, skip_notify=skip_notify, acting_user=acting_user)
-                message_count += len(new_chunk)
+                message_ids = [message_id for message_id, _recipient_id in new_chunk]
+                move_related_objects_to_archive(message_ids)
+                if chunk_callback is not None:
+                    chunk_callback(new_chunk)
+                delete_messages(
+                    message_ids, realm, skip_notify=skip_notify, acting_user=acting_user
+                )
+                message_count += len(message_ids)
             else:
                 archive_transaction.delete()  # Nothing was archived
         total_time = time.time() - start_time
@@ -207,6 +218,7 @@ def move_expired_messages_to_archive_by_recipient(
     chunk_size: int = MESSAGE_BATCH_SIZE,
 ) -> int:
     assert message_retention_days != -1
+    check_date = timezone_now() - timedelta(days=message_retention_days)
 
     # Uses index: zerver_message_realm_recipient_date_sent
     query = SQL(
@@ -219,10 +231,17 @@ def move_expired_messages_to_archive_by_recipient(
             AND zerver_message.date_sent < {check_date}
         LIMIT {chunk_size}
     ON CONFLICT (id) DO UPDATE SET archive_transaction_id = {archive_transaction_id}
-    RETURNING id
+    RETURNING id, recipient_id
     """
     )
-    check_date = timezone_now() - timedelta(days=message_retention_days)
+
+    # DM-group recipients need per-chunk stats updates. Other recipient types
+    # (stream, personal) don't have DirectMessageGroup stats to maintain.
+    chunk_callback = (
+        update_dm_group_stats_for_archived_chunk
+        if recipient.type == Recipient.DIRECT_MESSAGE_GROUP
+        else None
+    )
 
     return run_archiving(
         query,
@@ -232,6 +251,7 @@ def move_expired_messages_to_archive_by_recipient(
         recipient_id=Literal(recipient.id),
         check_date=Literal(check_date.isoformat()),
         chunk_size=chunk_size,
+        chunk_callback=chunk_callback,
     )
 
 
@@ -255,7 +275,7 @@ def move_expired_direct_messages_to_archive(
             AND zerver_message.date_sent < {check_date}
         LIMIT {chunk_size}
     ON CONFLICT (id) DO UPDATE SET archive_transaction_id = {archive_transaction_id}
-    RETURNING id
+    RETURNING id, recipient_id
     """
     )
 
@@ -266,6 +286,7 @@ def move_expired_direct_messages_to_archive(
         realm_id=Literal(realm.id),
         check_date=Literal(check_date.isoformat()),
         chunk_size=chunk_size,
+        chunk_callback=update_dm_group_stats_for_archived_chunk,
     )
 
     return message_count
@@ -640,7 +661,7 @@ def move_messages_to_archive(
             FROM zerver_message
             WHERE zerver_message.id IN {message_ids}
         ON CONFLICT (id) DO UPDATE SET archive_transaction_id = {archive_transaction_id}
-        RETURNING id
+        RETURNING id, recipient_id
         """
         )
 
@@ -652,6 +673,7 @@ def move_messages_to_archive(
             chunk_size=None,
             skip_notify=skip_notify,
             acting_user=acting_user,
+            chunk_callback=update_dm_group_stats_for_archived_chunk,
         )
         # Clean up attachments:
         archived_attachments = ArchivedAttachment.objects.filter(
@@ -665,6 +687,145 @@ def move_messages_to_archive(
         raise Message.DoesNotExist
 
 
+def update_dm_group_stats_for_archived_chunk(archived_rows: list[tuple[int, ...]]) -> None:
+    # archived_rows is the list of (message_id, recipient_id) tuples that
+    # move_rows returned for the messages archived in this chunk. We use the
+    # recipient_ids directly, rather than re-querying the archived messages
+    # to find which direct message groups they belong to.
+    archived_message_ids = [message_id for message_id, _recipient_id in archived_rows]
+    archived_count_by_recipient: dict[int, int] = defaultdict(int)
+    for _message_id, recipient_id in archived_rows:
+        archived_count_by_recipient[recipient_id] += 1
+
+    update_direct_message_group_stats_of_archived_messages(
+        archived_message_ids, archived_count_by_recipient
+    )
+
+
+def update_direct_message_group_stats_of_archived_messages(
+    archived_message_ids: list[int],
+    archived_count_by_recipient: dict[int, int],
+) -> None:
+    rows = sorted(archived_count_by_recipient.items())
+    values_clause = SQL(", ").join(
+        SQL("({}, {})").format(Literal(recipient_id), Literal(archived_count))
+        for recipient_id, archived_count in rows
+    )
+
+    archived_ids_literal = Literal(list(archived_message_ids))
+
+    # Recipients that aren't direct message groups (e.g. streams) match no
+    # zerver_huddle row, so the UPDATE is a no-op for them.
+    sql = SQL("""
+        WITH
+        archived_ids AS (
+            SELECT id FROM UNNEST({archived}::bigint[]) AS t(id)
+        ),
+        adjustments(recipient_id, archived_count) AS (
+            VALUES {values}
+        ),
+        locked AS (
+            SELECT id, recipient_id, first_message_id, last_message_id, total_messages
+            FROM zerver_huddle
+            WHERE recipient_id IN (SELECT recipient_id FROM adjustments)
+            ORDER BY id
+            FOR NO KEY UPDATE
+        ),
+        remaining_stats AS (
+            SELECT l.id AS dmg_id,
+                MIN(m.id) AS new_first,
+                MAX(m.id) AS new_last
+            FROM zerver_message m
+            JOIN locked l ON l.recipient_id = m.recipient_id
+            JOIN adjustments a ON a.recipient_id = l.recipient_id
+            WHERE l.total_messages > a.archived_count
+            AND (l.first_message_id IN (SELECT id FROM archived_ids)
+                OR l.last_message_id IN (SELECT id FROM archived_ids))
+            AND m.id NOT IN (SELECT id FROM archived_ids)
+            GROUP BY l.id
+        )
+        UPDATE zerver_huddle h
+        SET total_messages = l.total_messages - a.archived_count,
+            first_message_id = CASE
+                WHEN l.total_messages - a.archived_count = 0 THEN NULL
+                WHEN l.first_message_id IN (SELECT id FROM archived_ids)
+                    THEN rs.new_first
+                ELSE l.first_message_id
+            END,
+            last_message_id = CASE
+                WHEN l.total_messages - a.archived_count = 0 THEN NULL
+                WHEN l.last_message_id IN (SELECT id FROM archived_ids)
+                    THEN rs.new_last
+                ELSE l.last_message_id
+            END
+        FROM adjustments a
+        JOIN locked l ON l.recipient_id = a.recipient_id
+        LEFT JOIN remaining_stats rs ON rs.dmg_id = l.id
+        WHERE h.id = l.id;
+    """).format(
+        archived=archived_ids_literal,
+        values=values_clause,
+    )
+
+    with connection.cursor() as cursor:
+        cursor.execute(sql)
+
+
+def update_direct_message_group_stats_of_restored_messages(
+    message_ids: list[int], chunk_size: int = MESSAGE_BATCH_SIZE
+) -> None:
+    # a map from direct message group id to set of restored message ids
+    restore_data: defaultdict[int, set[int]] = defaultdict(set)
+
+    # Process in chunks to avoid overwhelming the database
+    message_ids_head = message_ids
+    while message_ids_head:
+        message_ids_chunk = message_ids_head[0:chunk_size]
+        message_ids_head = message_ids_head[chunk_size:]
+
+        affected_dm_groups = Message.objects.filter(
+            id__in=message_ids_chunk,
+            recipient__type=Recipient.DIRECT_MESSAGE_GROUP,
+        ).values_list("id", "recipient__type_id")
+
+        for message_id, dm_group_id in affected_dm_groups:
+            restore_data[dm_group_id].add(message_id)
+
+    if not restore_data:
+        return
+
+    rows = sorted(
+        (dmg_id, min(msg_ids), max(msg_ids), len(msg_ids))
+        for dmg_id, msg_ids in restore_data.items()
+    )
+    values_clause = SQL(", ").join(
+        SQL("({}, {}, {}, {})").format(Literal(dmg_id), Literal(mn), Literal(mx), Literal(cnt))
+        for dmg_id, mn, mx, cnt in rows
+    )
+
+    sql = SQL("""
+        WITH adjustments(dmg_id, min_msg, max_msg, cnt) AS (
+            VALUES {values}
+        ),
+        locked AS (
+            SELECT id FROM zerver_huddle
+            WHERE id IN (SELECT dmg_id FROM adjustments)
+            ORDER BY id
+            FOR NO KEY UPDATE
+        )
+        UPDATE zerver_huddle h
+        SET total_messages = h.total_messages + a.cnt,
+            first_message_id = LEAST(h.first_message_id, a.min_msg),
+            last_message_id = GREATEST(h.last_message_id, a.max_msg)
+        FROM adjustments a
+        WHERE h.id = a.dmg_id
+        AND h.id IN (SELECT id FROM locked);
+    """).format(values=values_clause)
+
+    with connection.cursor() as cursor:
+        cursor.execute(sql)
+
+
 def restore_messages_from_archive(archive_transaction_id: int) -> list[int]:
     query = SQL(
         """
@@ -676,13 +837,14 @@ def restore_messages_from_archive(archive_transaction_id: int) -> list[int]:
         RETURNING id
         """
     )
-    return move_rows(
+    restored_rows = move_rows(
         Message,
         query,
         src_db_table="zerver_archivedmessage",
         returning_id=True,
         archive_transaction_id=Literal(archive_transaction_id),
     )
+    return [message_id for (message_id,) in restored_rows]
 
 
 def restore_models_with_message_key_from_archive(archive_transaction_id: int) -> None:
@@ -757,6 +919,7 @@ def restore_data_from_archive(archive_transaction: ArchiveTransaction) -> int:
     # the block ends.
     with transaction.atomic(durable=True):
         msg_ids = restore_messages_from_archive(archive_transaction.id)
+        update_direct_message_group_stats_of_restored_messages(msg_ids)
         restore_models_with_message_key_from_archive(archive_transaction.id)
         restore_attachments_from_archive(archive_transaction.id)
         restore_attachment_messages_from_archive(archive_transaction.id)
