@@ -148,12 +148,9 @@ def remove_custom_profile_field_value_if_required(
         for user_profile, value in updated_user_values:
             notify_user_update_custom_profile_data(
                 user_profile,
-                {
-                    "id": field.id,
-                    "value": value,
-                    "rendered_value": None,
-                    "type": field.field_type,
-                },
+                field_id=field.id,
+                value=value,
+                rendered_value=None,
             )
         return
 
