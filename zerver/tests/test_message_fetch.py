@@ -708,6 +708,24 @@ class NarrowBuilderTest(ZulipTestCase):
             term, 'WHERE NOT (("zerver_message"."search_pgroonga" &@~ escape_html(%s)) = %s)'
         )
 
+    def test_add_term_using_reaction_operator(self) -> None:
+        term = NarrowParameter(operator="reaction", operand="octopus")
+        self._do_add_term_test(
+            term,
+            'WHERE EXISTS(SELECT %s AS "a" FROM "zerver_reaction" U0 WHERE (U0."emoji_code" = %s AND U0."message_id" = ("zerver_message"."id") AND U0."reaction_type" = %s) LIMIT 1)',
+        )
+
+    def test_add_term_using_reaction_operator_negated(self) -> None:
+        term = NarrowParameter(operator="reaction", operand="octopus", negated=True)
+        self._do_add_term_test(
+            term,
+            'WHERE NOT (EXISTS(SELECT %s AS "a" FROM "zerver_reaction" U0 WHERE (U0."emoji_code" = %s AND U0."message_id" = ("zerver_message"."id") AND U0."reaction_type" = %s) LIMIT 1))',
+        )
+
+    def test_add_term_using_reaction_operator_invalid_emoji(self) -> None:
+        term = NarrowParameter(operator="reaction", operand="non_existent_emoji")
+        self.assertRaises(BadNarrowOperatorError, self._build_query, term)
+
     def test_add_term_using_has_operator_and_attachment_operand(self) -> None:
         term = NarrowParameter(operator="has", operand="attachment")
         self._do_add_term_test(term, 'WHERE "zerver_message"."has_attachment"')
@@ -3023,6 +3041,81 @@ class GetOldMessagesTest(ZulipTestCase):
 
             for message in result["messages"]:
                 self.assertEqual(message["sender_id"], othello.id)
+
+    def test_get_messages_with_narrow_reaction(self) -> None:
+        self.login("hamlet")
+        hamlet = self.example_user("hamlet")
+        iago = self.example_user("iago")
+
+        msg_id = self.send_stream_message(hamlet, "Verona")
+        check_add_reaction(iago, msg_id, "octopus", "1f419", "unicode_emoji")
+
+        narrow = [dict(operator="reaction", operand="octopus")]
+        results = self.get_and_check_messages(dict(narrow=orjson.dumps(narrow).decode()))
+        self.assert_length(results["messages"], 1)
+        self.assertEqual(results["messages"][0]["id"], msg_id)
+
+        # Negated search excludes messages with the reaction.
+        other_msg_id = self.send_stream_message(hamlet, "Verona")
+        negated_narrow = [dict(operator="reaction", operand="octopus", negated=True)]
+        results = self.get_and_check_messages(
+            dict(narrow=orjson.dumps(negated_narrow).decode(), anchor="newest", num_before=10)
+        )
+        message_ids = [message["id"] for message in results["messages"]]
+        self.assertNotIn(msg_id, message_ids)
+        self.assertIn(other_msg_id, message_ids)
+
+    def test_get_messages_with_narrow_reaction_alias(self) -> None:
+        self.login("hamlet")
+        hamlet = self.example_user("hamlet")
+        iago = self.example_user("iago")
+
+        msg_id = self.send_stream_message(hamlet, "Verona")
+        check_add_reaction(iago, msg_id, "heart", None, None)
+
+        # Searching for an alias finds reactions added under any name
+        # of the same emoji.
+        narrow = [dict(operator="reaction", operand="love")]
+        results = self.get_and_check_messages(
+            dict(narrow=orjson.dumps(narrow).decode(), anchor="newest", num_before=10)
+        )
+        self.assertIn(msg_id, [message["id"] for message in results["messages"]])
+
+    def test_get_messages_with_narrow_reaction_realm_emoji(self) -> None:
+        self.login("hamlet")
+        hamlet = self.example_user("hamlet")
+        iago = self.example_user("iago")
+
+        msg_id = self.send_stream_message(hamlet, "Verona")
+        other_msg_id = self.send_stream_message(hamlet, "Verona")
+        check_add_reaction(iago, msg_id, "green_tick", None, None)
+
+        narrow = [dict(operator="reaction", operand="green_tick")]
+        results = self.get_and_check_messages(dict(narrow=orjson.dumps(narrow).decode()))
+        message_ids = [message["id"] for message in results["messages"]]
+        self.assertIn(msg_id, message_ids)
+        self.assertNotIn(other_msg_id, message_ids)
+
+    def test_get_messages_with_narrow_reaction_inaccessible_channel(self) -> None:
+        hamlet = self.example_user("hamlet")
+        iago = self.example_user("iago")
+
+        # A message with the reaction that Hamlet can access.
+        visible_msg_id = self.send_stream_message(hamlet, "Verona")
+        check_add_reaction(iago, visible_msg_id, "octopus", "1f419", "unicode_emoji")
+
+        # A message with the reaction in a private channel Hamlet is not in.
+        self.make_stream("secret", invite_only=True)
+        self.subscribe(iago, "secret")
+        private_msg_id = self.send_stream_message(iago, "secret")
+        check_add_reaction(iago, private_msg_id, "octopus", "1f419", "unicode_emoji")
+
+        self.login("hamlet")
+        narrow = [dict(operator="reaction", operand="octopus")]
+        results = self.get_and_check_messages(dict(narrow=orjson.dumps(narrow).decode()))
+        message_ids = [message["id"] for message in results["messages"]]
+        self.assertIn(visible_msg_id, message_ids)
+        self.assertNotIn(private_msg_id, message_ids)
 
     def _update_tsvector_index(self) -> None:
         # We use brute force here and update our text search index
