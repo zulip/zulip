@@ -16408,6 +16408,15 @@ paths:
                     **Changes**: New in Zulip 14.0 (feature level 526).
                   type: boolean
                   example: false
+                web_left_sidebar_dm_collapse_policy:
+                  type: integer
+                  description: |
+                    Whether to collapse the direct message section of the left sidebar.
+
+                    - 1 - When scrolling down (default)
+                    - 2 - Never
+
+                    **Changes**: New in Zulip 13.0 (feature level ZF-189dd6).
             encoding:
               starred_message_counts:
                 contentType: application/json
@@ -16520,6 +16529,8 @@ paths:
               web_navigate_to_sent_message:
                 contentType: application/json
               web_right_click_opens_message_actions_menu:
+                contentType: application/json
+              web_left_sidebar_dm_collapse_policy:
                 contentType: application/json
       responses:
         "200":
@@ -20269,6 +20280,15 @@ paths:
                               - 3 - No channels
 
                               **Changes**: New in Zulip 8.0 (feature level 210).
+                          web_left_sidebar_dm_collapse_policy:
+                            type: integer
+                            description: |
+                              Whether to collapse the direct message section of the left sidebar.
+
+                              - 1 - When scrolling down (default)
+                              - 2 - Never
+
+                              **Changes**: New in Zulip 13.0 (feature level ZF-189dd6).
                           hide_ai_features:
                             type: boolean
                             description: |
@@ -22746,6 +22766,15 @@ paths:
                               - 3 - No channels
 
                               **Changes**: New in Zulip 8.0 (feature level 210).
+                          web_left_sidebar_dm_collapse_policy:
+                            type: integer
+                            description: |
+                              Whether to collapse the direct message section of the left sidebar.
+
+                              - 1 - When scrolling down (default)
+                              - 2 - Never
+
+                              **Changes**: New in Zulip 13.0 (feature level ZF-189dd6).
                           hide_ai_features:
                             type: boolean
                             description: |
@@ -24571,6 +24600,15 @@ paths:
                     **Changes**: New in Zulip 14.0 (feature level 526).
                   type: boolean
                   example: false
+                web_left_sidebar_dm_collapse_policy:
+                  type: integer
+                  description: |
+                    Whether to collapse the direct message section of the left sidebar.
+
+                    - 1 - When scrolling down (default)
+                    - 2 - Never
+
+                    **Changes**: New in Zulip 13.0 (feature level ZF-189dd6).
             encoding:
               target_users:
                 contentType: application/json
@@ -24691,6 +24729,8 @@ paths:
               web_navigate_to_sent_message:
                 contentType: application/json
               web_right_click_opens_message_actions_menu:
+                contentType: application/json
+              web_left_sidebar_dm_collapse_policy:
                 contentType: application/json
       responses:
         "200":
