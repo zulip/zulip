@@ -1,0 +1,8 @@
+{{~!-- Renders an emoji, respecting the user's emoji display settings. --~}}
+{{~#if emoji_alt_code~}}
+    :{{emoji_name}}:
+    {{~else if is_realm_emoji~}}
+    <img src="{{url}}" class="emoji" alt="{{emoji_name}}" />
+    {{~else~}}
+    <span class="emoji emoji-{{emoji_code}}" role="img" aria-label="{{emoji_name}}">:{{emoji_name}}:</span>
+{{~/if~}}

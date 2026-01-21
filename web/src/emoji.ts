@@ -3,6 +3,7 @@ import type * as z from "zod/mini";
 
 import * as blueslip from "./blueslip.ts";
 import type {StateData, realm_emoji_map_schema, server_emoji_schema} from "./state_data.ts";
+import {user_settings} from "./user_settings.ts";
 
 // This is the data structure that we get from the server on initialization.
 export type ServerEmoji = z.infer<typeof server_emoji_schema>;
@@ -317,6 +318,24 @@ export function get_emoji_details_by_name(emoji_name: string): EmojiRenderingDet
         emoji_name,
         reaction_type: "unicode_emoji",
         emoji_code: codepoint,
+    };
+}
+
+export type EmojiDisplayDetails = EmojiRenderingDetails & {
+    emoji_alt_code: boolean;
+    is_realm_emoji: boolean;
+};
+
+// Like get_emoji_details_by_name, but also includes the fields that
+// templates need to render the emoji with the user's emoji settings.
+export function get_emoji_display_details_by_name(emoji_name: string): EmojiDisplayDetails {
+    const emoji_details = get_emoji_details_by_name(emoji_name);
+    return {
+        ...emoji_details,
+        emoji_alt_code: user_settings.emojiset === "text",
+        is_realm_emoji:
+            emoji_details.reaction_type === "realm_emoji" ||
+            emoji_details.reaction_type === "zulip_extra_emoji",
     };
 }
 
