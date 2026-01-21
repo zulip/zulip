@@ -692,6 +692,20 @@ test("basics", () => {
     assert.ok(!filter.is_channel_view());
     assert.ok(filter.has_exactly_channel_topic_operators());
 
+    terms = [{operator: "reaction", operand: "octopus"}];
+    filter = new Filter(terms);
+    assert.ok(!filter.is_keyword_search());
+    assert.ok(!filter.can_mark_messages_read());
+    assert.ok(!filter.contains_no_partial_conversations());
+    assert.ok(!filter.contains_only_private_messages());
+    assert.ok(!filter.allow_use_first_unread_when_narrowing());
+    assert.ok(!filter.includes_full_stream_history());
+    assert.ok(filter.can_apply_locally());
+    assert.ok(!filter.is_personal_filter());
+    assert.ok(!filter.is_conversation_view());
+    assert.ok(!filter.is_channel_view());
+    assert.ok(!filter.has_exactly_channel_topic_operators());
+
     terms = [
         {operator: "channel", operand: "channel_name"},
         {operator: "channels", operand: "public"},
@@ -1365,6 +1379,42 @@ test("predicate_basics", ({override}) => {
     predicate = get_predicate([["is", "mentioned"]]);
     assert.ok(predicate({mentioned: true}));
     assert.ok(!predicate({mentioned: false}));
+
+    predicate = get_predicate([["reaction", "octopus"]]);
+    assert.ok(
+        predicate({
+            clean_reactions: new Map([
+                [
+                    "unicode_emoji,1f419",
+                    {emoji_name: "octopus", emoji_code: "1f419", reaction_type: "unicode_emoji"},
+                ],
+            ]),
+        }),
+    );
+    assert.ok(!predicate({clean_reactions: new Map()}));
+    assert.ok(
+        !predicate({
+            clean_reactions: new Map([
+                [
+                    "unicode_emoji,1f389",
+                    {emoji_name: "tada", emoji_code: "1f389", reaction_type: "unicode_emoji"},
+                ],
+            ]),
+        }),
+    );
+
+    // An invalid emoji name matches nothing rather than throwing.
+    predicate = get_predicate([["reaction", "not_an_emoji"]]);
+    assert.ok(
+        !predicate({
+            clean_reactions: new Map([
+                [
+                    "unicode_emoji,1f419",
+                    {emoji_name: "octopus", emoji_code: "1f419", reaction_type: "unicode_emoji"},
+                ],
+            ]),
+        }),
+    );
 
     predicate = get_predicate([["in", "all"]]);
     assert.ok(predicate({}));
@@ -3556,4 +3606,11 @@ run_test("get_stringified_narrow_for_server_query", () => {
         narrow2,
         '[{"operator":"channel","operand":1,"negated":false},{"operator":"topic","operand":"bar","negated":false}]',
     );
+});
+
+run_test("is_valid_canonical_term_reaction", () => {
+    // Canonical emoji names and their aliases are both valid.
+    assert.ok(Filter.is_valid_canonical_term({operator: "reaction", operand: "heart"}));
+    assert.ok(Filter.is_valid_canonical_term({operator: "reaction", operand: "love"}));
+    assert.ok(!Filter.is_valid_canonical_term({operator: "reaction", operand: "not_an_emoji"}));
 });

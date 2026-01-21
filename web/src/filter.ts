@@ -118,6 +118,9 @@ function build_term_predicate(term: NarrowCanonicalTerm): ((message: Message) =>
                     return () => false;
             }
 
+        case "reaction":
+            return (message) => message_parser.message_has_specific_reaction(message, term.operand);
+
         case "is":
             switch (term.operand) {
                 case "dm":
@@ -690,6 +693,10 @@ export class Filter {
             case "dm":
             case "dm-including":
                 return people.is_valid_user_ids(term.operand);
+            case "reaction":
+                // Accept aliases (e.g. "love" for "heart") as well as
+                // canonical emoji names, matching the server's behavior.
+                return emoji.get_canonical_name(term.operand) !== undefined;
             case "search":
             case "":
                 return true;
@@ -826,6 +833,8 @@ export class Filter {
             case "date":
                 return "messages sent around a specific date";
 
+            case "reaction":
+                return verb + "messages with a specific reaction";
             case "near":
                 return verb + "messages around";
 

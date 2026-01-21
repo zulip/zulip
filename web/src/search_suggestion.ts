@@ -161,6 +161,7 @@ const incompatible_patterns: Record<SearchFilter, TermPattern[]> = {
     // Details: https://github.com/zulip/zulip/pull/38486#issuecomment-4310019929
     date: [{operator: "date"}, {operator: "near"}],
     near: [{operator: "date"}],
+    reaction: [],
     // These below are not currently looked up.
     has: [],
     in: [],
