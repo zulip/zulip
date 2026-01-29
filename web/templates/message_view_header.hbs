@@ -2,6 +2,11 @@
 <a class="message-header-channel-button tippy-zulip-delayed-tooltip" role="button" tabindex="0" aria-haspopup="true" data-stream-id="{{stream.stream_id}}" data-tippy-content="{{t 'Open channel actions menu' }}" data-tippy-placement="bottom">
     {{> navbar_icon_and_title . }}
 </a>
+{{#if rendered_narrow_description}}
+<button id="extend-narrow-description" class="tippy-zulip-delayed-tooltip" type="button" aria-label="{{t 'View description'}}" data-tooltip-template-id="narrow-description-tooltip-template">
+    <i class="info-icon zulip-icon zulip-icon-info" data-tooltip-template-id="narrow-description-tooltip-template" aria-hidden="true"></i>
+</button>
+{{/if}}
 <span class="narrow_description rendered_markdown single-line-rendered-markdown">
     {{#if rendered_narrow_description}}
     {{rendered_markdown rendered_narrow_description}}
@@ -18,6 +23,9 @@
     {{> navbar_icon_and_title . }}
 </span>
 {{#if description}}
+    <button id="extend-narrow-description" class="tippy-zulip-delayed-tooltip" type="button" aria-label="{{t 'View description'}}" data-tooltip-template-id="narrow-description-tooltip-template">
+        <i class="info-icon zulip-icon zulip-icon-info" data-tooltip-template-id="narrow-description-tooltip-template" aria-hidden="true"></i>
+    </button>
     <span class="narrow_description rendered_markdown single-line-rendered-markdown">{{description}}
         {{#if link}}
         <a class="help_link_widget" href="{{link}}" target="_blank" rel="noopener noreferrer">
