@@ -1,19 +1,5 @@
-#message_view_header {
-    color: var(--color-text-message-view-header);
-    z-index: 2;
-    float: left;
-    height: var(--header-height);
-    width: 100%;
-    line-height: var(--header-height);
-    display: flex;
-    align-items: baseline;
-    white-space: nowrap;
-    cursor: default;
-
-    .hidden {
-        display: none;
-    }
-
+#message_view_header,
+#extended-narrow-description-overlay {
     /* TODO: Remove the `.navbar_title` span from the `message_view_header.hbs`
        template. That span predates the use of flexbox, and makes it so that
        elements like the `.narrow_description` have different line-height and
@@ -70,6 +56,23 @@
         flex: 0 1 auto;
         overflow: hidden;
         text-overflow: ellipsis;
+    }
+}
+
+#message_view_header {
+    color: var(--color-text-message-view-header);
+    z-index: 2;
+    float: left;
+    height: var(--header-height);
+    width: 100%;
+    line-height: var(--header-height);
+    display: flex;
+    align-items: baseline;
+    white-space: nowrap;
+    cursor: default;
+
+    .hidden {
+        display: none;
     }
 
     .message-header-archived {
