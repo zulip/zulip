@@ -23,6 +23,7 @@ from zerver.actions.realm_settings import (
     do_change_realm_permission_group_setting,
     do_set_realm_property,
 )
+from zerver.actions.user_groups import check_add_user_group
 from zerver.actions.user_settings import (
     bulk_regenerate_api_keys,
     do_change_avatar_fields,
@@ -435,6 +436,14 @@ class PermissionTest(ZulipTestCase):
         hamlet = self.example_user("hamlet")
         iago = self.example_user("iago")
         old_name = hamlet.full_name
+        # Admins can still change any user's name even when they are not in
+        # the group allowed to change their own name.
+        non_admin_group = check_add_user_group(
+            iago.realm, "name-change-group", [self.example_user("cordelia")], acting_user=iago
+        )
+        do_change_realm_permission_group_setting(
+            iago.realm, "can_change_own_name_group", non_admin_group, acting_user=None
+        )
         req = dict(full_name=new_name)
         result = self.client_patch(f"/json/users/{hamlet.id}", req)
         self.assert_json_success(result)

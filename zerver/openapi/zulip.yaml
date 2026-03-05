@@ -5369,6 +5369,27 @@ paths:
                                             permission was controlled by the enum `invite_to_stream_policy`. Values
                                             were 1=Members, 2=Admins, 3=Full members, 4=Moderators.
                                         - $ref: "#/components/schemas/GroupSettingValue"
+                                    can_change_own_name_group:
+                                      allOf:
+                                        - description: |
+                                            A [group-setting value](/api/group-setting-values) defining the set of
+                                            users who have permission to [change their own name](/help/restrict-name-and-email-changes)
+                                            in the organization.
+
+                                            This is typically restricted in organizations syncing this
+                                            type of account information from an external user database
+                                            like LDAP.
+
+                                            Organization administrators can always
+                                            [change the name of any user](/help/change-a-users-name),
+                                            including their own, regardless of this setting.
+
+                                            **Changes**: New in Zulip 14.0 (feature level ZF-fca704). Previously,
+                                            this behavior was controlled by the `name_changes_disabled` boolean
+                                            setting. A value of `false` corresponded to the `role:everyone`
+                                            system group, and `true` corresponded to the `role:administrators`
+                                            system group.
+                                        - $ref: "#/components/schemas/GroupSettingValue"
                                     can_delete_any_message_group:
                                       allOf:
                                         - description: |
@@ -5888,14 +5909,6 @@ paths:
                                       type: string
                                       description: |
                                         The name of the organization, used in login pages etc.
-                                    name_changes_disabled:
-                                      type: boolean
-                                      description: |
-                                        Indicates whether users are
-                                        [allowed to change](/help/restrict-name-and-email-changes) their name
-                                        via the Zulip UI in this organization. Typically disabled
-                                        in organizations syncing this type of account information from
-                                        an external user database like LDAP.
                                     night_logo_source:
                                       type: string
                                       description: |
@@ -20740,6 +20753,29 @@ paths:
                               permission was controlled by the enum `invite_to_stream_policy`. Values
                               were 1=Members, 2=Admins, 3=Full members, 4=Moderators.
                           - $ref: "#/components/schemas/GroupSettingValue"
+                      realm_can_change_own_name_group:
+                        allOf:
+                          - description: |
+                              Present if `realm` is present in `fetch_event_types`.
+
+                              A [group-setting value](/api/group-setting-values) defining the set of
+                              users who have permission to [change their own name](/help/restrict-name-and-email-changes)
+                              in the organization.
+
+                              This is typically restricted in organizations syncing this
+                              type of account information from an external user database
+                              like LDAP.
+
+                              Organization administrators can always
+                              [change the name of any user](/help/change-a-users-name),
+                              including their own, regardless of this setting.
+
+                              **Changes**: New in Zulip 14.0 (feature level ZF-fca704). Previously,
+                              this behavior was controlled by the `realm_name_changes_disabled`
+                              boolean setting. A value of `false` corresponded to the `role:everyone`
+                              system group, and `true` corresponded to the `role:administrators`
+                              system group.
+                          - $ref: "#/components/schemas/GroupSettingValue"
                       realm_can_delete_any_message_group:
                         allOf:
                           - description: |
@@ -21308,16 +21344,6 @@ paths:
 
                           **Changes**: New in Zulip 9.0 (feature level 246). Previously, the Zulip
                           server could not be configured to enforce unique names.
-                      realm_name_changes_disabled:
-                        type: boolean
-                        description: |
-                          Present if `realm` is present in `fetch_event_types`.
-
-                          Indicates whether users are
-                          [allowed to change](/help/restrict-name-and-email-changes) their name
-                          via the Zulip UI in this organization. Typically disabled
-                          in organizations syncing this type of account information from
-                          an external user database like LDAP.
                       realm_avatar_changes_disabled:
                         type: boolean
                         description: |
@@ -22219,9 +22245,10 @@ paths:
                         description: |
                           Present if `realm` is present in `fetch_event_types`.
 
-                          Whether the server allows name changes. Similar to
-                          `realm_name_changes_disabled` but based on the `NAME_CHANGES_DISABLED`
-                          Zulip server level setting.
+                          Whether the server allows name changes, based on the
+                          `NAME_CHANGES_DISABLED` Zulip server level setting. If `true`,
+                          non-administrator users cannot change their own name, regardless
+                          of the value of `realm_can_change_own_name_group`.
                       server_needs_upgrade:
                         type: boolean
                         description: |
