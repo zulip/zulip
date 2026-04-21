@@ -105,6 +105,9 @@ const reactions = mock_esm("../src/reactions", {
 const submessage = mock_esm("../src/submessage", {
     rerender_polls_with_voters() {},
 });
+mock_esm("../src/drafts_overlay_ui", {
+    handle_users_fetched() {},
+});
 const search = mock_esm("../src/search", {
     handle_users_fetched() {},
 });
