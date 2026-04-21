@@ -1488,6 +1488,28 @@ input.invalid-input {
     width: 6em;
     border-radius: 4px;
     vertical-align: middle;
+
+    /* In lists of users, the width varies from user to user, so
+       that the shimmers read as names of different lengths. */
+    &.loading-shimmer-width-0 {
+        width: 5em;
+    }
+
+    &.loading-shimmer-width-1 {
+        width: 7.5em;
+    }
+
+    &.loading-shimmer-width-2 {
+        width: 4.5em;
+    }
+
+    &.loading-shimmer-width-3 {
+        width: 6.5em;
+    }
+
+    &.loading-shimmer-width-4 {
+        width: 7em;
+    }
 }
 
 @keyframes spin {

@@ -178,6 +178,7 @@ const config = (
                             "object_values",
                             "rendered_markdown",
                             "numberFormat",
+                            "loading_shimmer_width_class",
                             "tooltip_hotkey_hints",
                             "popover_hotkey_hints",
                             "list_each",

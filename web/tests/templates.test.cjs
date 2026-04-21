@@ -76,6 +76,14 @@ run_test("numberFormat", () => {
     assert.equal(html, "1,000,000\n");
 });
 
+run_test("loading_shimmer_width_class", () => {
+    const template = require("./templates/loading_shimmer_width_class.hbs");
+    assert.equal(template({user_id: 40}), "loading-shimmer-width-0\n");
+    assert.equal(template({user_id: 42}), "loading-shimmer-width-2\n");
+    assert.equal(template({user_id: 44}), "loading-shimmer-width-4\n");
+    assert.equal(template({user_id: 45}), "loading-shimmer-width-0\n");
+});
+
 run_test("tooltip_hotkey_hints", () => {
     const args = {
         hotkey_one: "Ctrl",
