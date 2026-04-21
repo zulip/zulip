@@ -34,6 +34,7 @@ mock_esm("../src/people", {
     get_muted_user_avatar_url: () => "fake/muted_user/avatar/url",
     maybe_get_user_by_id: noop,
     get_display_full_names: () => [],
+    merge_loading_user_ids: (user_ids) => user_ids,
     is_placeholder_user: () => false,
 });
 

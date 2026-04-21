@@ -89,6 +89,10 @@ mock_esm("../src/settings_realm_user_settings_defaults", {
 mock_esm("../src/settings_streams", {
     rerender_default_streams_for_role_change() {},
 });
+const reactions = mock_esm("../src/reactions", {
+    update_user_full_name() {},
+    update_user_full_names() {},
+});
 const narrow_title = mock_esm("../src/narrow_title", {
     update_narrow_title() {},
 });
@@ -497,6 +501,10 @@ run_test("initialize registers people callbacks", ({override}) => {
     override(message_live_update, "update_full_names_and_avatars", (users) => {
         updated_users = users;
     });
+    let reactions_user_ids;
+    override(reactions, "update_user_full_names", (user_ids) => {
+        reactions_user_ids = user_ids;
+    });
     let narrow_title_filter;
     override(narrow_title, "update_narrow_title", (filter) => {
         narrow_title_filter = filter;
@@ -520,6 +528,7 @@ run_test("initialize registers people callbacks", ({override}) => {
 
     assert.equal(narrow_title_filter, message_lists.current.data.filter);
     assert.deepEqual(updated_users, [people.get_by_user_id(isaac.user_id)]);
+    assert.deepEqual(reactions_user_ids, new Set([isaac.user_id]));
 
     // The loading shimmers stop moving while requests for users fail.
     people.notify_users_fetch_failing(true);
