@@ -2180,6 +2180,16 @@
         hsl(0deg 0% 0% / 45%)
     );
 
+    /* Loading shimmer colors */
+    --color-fill-loading-shimmer-base: light-dark(
+        hsl(0deg 0% 88%),
+        hsl(0deg 0% 25%)
+    );
+    --color-fill-loading-shimmer-highlight: light-dark(
+        hsl(0deg 0% 78%),
+        hsl(0deg 0% 35%)
+    );
+
     /* Message collapsing/condensing button colors */
     --color-show-more-less-button-background: light-dark(
         hsl(240deg 44% 56% / 8%),
