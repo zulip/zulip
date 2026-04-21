@@ -54,6 +54,7 @@ const compose_pm_pill = mock_esm("../src/compose_pm_pill", {
     update_user_pill_active_status() {},
 });
 const compose_recipient = mock_esm("../src/compose_recipient", {
+    handle_users_fetched() {},
     update_compose_area_placeholder_text() {},
     update_user_name_in_compose() {},
 });
@@ -526,6 +527,10 @@ run_test("initialize registers people callbacks", ({override}) => {
     override(reactions, "update_user_full_names", (user_ids) => {
         reactions_user_ids = user_ids;
     });
+    let compose_recipient_user_ids;
+    override(compose_recipient, "handle_users_fetched", (user_ids) => {
+        compose_recipient_user_ids = user_ids;
+    });
     let placeholder_mention_user_ids;
     override(rendered_markdown, "update_placeholder_user_mentions", (user_ids) => {
         placeholder_mention_user_ids = user_ids;
@@ -579,6 +584,7 @@ run_test("initialize registers people callbacks", ({override}) => {
     people.notify_users_fetched([isaac.user_id]);
 
     assert.ok(pm_list_updated);
+    assert.deepEqual(compose_recipient_user_ids, [isaac.user_id]);
     assert.deepEqual(placeholder_mention_user_ids, [isaac.user_id]);
     assert.deepEqual(poll_voter_ids, new Set([isaac.user_id]));
     assert.ok(compose_placeholder_text_updated);
