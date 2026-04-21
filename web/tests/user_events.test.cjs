@@ -525,6 +525,7 @@ run_test("initialize registers users_fetched callback", ({override}) => {
     override(message_live_update, "update_full_names_and_avatars", (users) => {
         updated_users = users;
     });
+    override(compose_pm_pill, "update_placeholder_user_pills", noop);
     let placeholder_mention_user_ids;
     override(rendered_markdown, "update_placeholder_user_mentions", (user_ids) => {
         placeholder_mention_user_ids = user_ids;
