@@ -1461,15 +1461,8 @@ input.invalid-input {
     background-position: 50% 0;
 }
 
-.loading-shimmer {
-    --shimmer-color-base: var(--color-fill-loading-shimmer-base);
-    --shimmer-color-highlight: var(--color-fill-loading-shimmer-highlight);
-
-    display: inline-block;
-    height: 1em;
-    width: 6em;
-    border-radius: 4px;
-    vertical-align: middle;
+.loading-shimmer,
+.pill-loading-shimmer::before {
     background: linear-gradient(
         90deg,
         var(--shimmer-color-base) 25%,
@@ -1484,6 +1477,17 @@ input.invalid-input {
     @media (prefers-reduced-motion) {
         @extend %loading-shimmer-static;
     }
+}
+
+.loading-shimmer {
+    --shimmer-color-base: var(--color-fill-loading-shimmer-base);
+    --shimmer-color-highlight: var(--color-fill-loading-shimmer-highlight);
+
+    display: inline-block;
+    height: 1em;
+    width: 6em;
+    border-radius: 4px;
+    vertical-align: middle;
 }
 
 @keyframes spin {
