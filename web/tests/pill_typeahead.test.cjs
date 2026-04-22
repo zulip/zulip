@@ -684,6 +684,30 @@ run_test("set_up_combined", ({mock_template, override, override_rewire}) => {
     assert.ok(!input_pill_typeahead_called);
 });
 
+run_test("set_up_combined leaves out placeholder users", ({override}) => {
+    const placeholder_user = people.add_placeholder_user(50);
+    const $fake_input = $.create(".input");
+    $fake_input[0].before = noop;
+    const $container = $.create(".pill-container");
+    $container.set_find_results(".input", $fake_input);
+    const $pill_widget = input_pill.create({
+        $container,
+        create_item_from_text: noop,
+        get_text_from_item: noop,
+        get_display_value_from_item: noop,
+    });
+
+    let source;
+    override(bootstrap_typeahead, "Typeahead", (_input_element, config) => {
+        source = config.source;
+    });
+    pill_typeahead.set_up_combined($fake_input, $pill_widget, {
+        user: true,
+        user_source: () => [fred, placeholder_user, mark],
+    });
+    assert.deepEqual(source(""), [fred_item, mark_item]);
+});
+
 run_test("set_up_group_setting_typeahead", ({mock_template, override, override_rewire}) => {
     mock_template("typeahead_list_item.hbs", false, (args) => {
         if (args.is_user_group) {

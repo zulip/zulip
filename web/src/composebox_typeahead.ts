@@ -705,6 +705,8 @@ function filter_persons<T>(
 
     // Exclude muted users from typeaheads.
     persons = muted_users.filter_muted_users(persons);
+    // Exclude placeholder users, whose names haven't loaded yet.
+    persons = people.filter_placeholder_users(persons);
     const person_items: UserPillData[] = persons.map((person) => ({
         type: "user",
         user: person,
