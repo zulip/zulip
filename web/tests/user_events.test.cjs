@@ -102,6 +102,9 @@ const reactions = mock_esm("../src/reactions", {
 const submessage = mock_esm("../src/submessage", {
     rerender_polls_with_voters() {},
 });
+const composebox_typeahead = mock_esm("../src/composebox_typeahead", {
+    handle_users_fetched() {},
+});
 const compose_closed_ui = mock_esm("../src/compose_closed_ui", {
     handle_users_fetched() {},
 });
@@ -559,6 +562,10 @@ run_test("initialize registers people callbacks", ({override}) => {
     override(activity_ui, "handle_users_fetched", (user_ids) => {
         buddy_list_user_ids = user_ids;
     });
+    let compose_typeahead_updated = false;
+    override(composebox_typeahead, "handle_users_fetched", () => {
+        compose_typeahead_updated = true;
+    });
 
     let typing_notifications_rendered = false;
     override(typing_events, "render_notifications_for_narrow", () => {
@@ -592,6 +599,7 @@ run_test("initialize registers people callbacks", ({override}) => {
     assert.equal(narrow_title_filter, message_lists.current.data.filter);
     assert.deepEqual(narrow_banner_user_ids, [isaac.user_id]);
     assert.deepEqual(buddy_list_user_ids, [isaac.user_id]);
+    assert.ok(compose_typeahead_updated);
     assert.ok(typing_notifications_rendered);
     assert.equal($navbar_title.text(), "Isaac Newton");
     assert.deepEqual(updated_users, [people.get_by_user_id(isaac.user_id)]);

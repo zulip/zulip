@@ -309,8 +309,8 @@ export function set_up_combined(
                     // If user_source is specified in opts, it
                     // is given priority. Otherwise we use
                     // default user_pill.typeahead_source.
-                    const users: UserPillData[] = opts
-                        .user_source()
+                    const users: UserPillData[] = people
+                        .filter_placeholder_users(opts.user_source())
                         .map((user) => ({type: "user", user}));
                     source = [...source, ...users];
                 } else {
