@@ -53,6 +53,8 @@ export type DisplayObject = {
     is_bot: boolean;
     has_unread_mention: boolean;
     includes_deactivated_user: boolean;
+    has_loading_full_name: boolean;
+    recipient_users: people.DisplayNameWithLoadingState[];
 };
 
 export function get_conversations(search_string = ""): DisplayObject[] {
@@ -96,6 +98,8 @@ export function get_conversations(search_string = ""): DisplayObject[] {
         const includes_deactivated_user = user_ids.some(
             (id) => !people.is_active_user_or_system_bot(id),
         );
+        const recipient_users = people.get_display_names_with_loading_state(user_ids);
+        const has_loading_full_name = recipient_users.some((user) => user.is_full_name_loading);
 
         let user_circle_class: string | undefined;
         let status_emoji_info: UserStatusEmojiInfo | undefined;
@@ -131,6 +135,8 @@ export function get_conversations(search_string = ""): DisplayObject[] {
             is_bot,
             has_unread_mention,
             includes_deactivated_user,
+            has_loading_full_name,
+            recipient_users,
             is_current_user,
         };
         display_objects.push(display_object);
