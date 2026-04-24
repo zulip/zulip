@@ -327,6 +327,7 @@ function refresh_ui_after_users_fetched(user_ids: number[]): void {
     reactions.update_user_full_names(new Set(user_ids));
     rendered_markdown.update_placeholder_user_mentions(user_ids);
     submessage.rerender_widgets_in_current_list();
+    activity_ui.handle_users_fetched(user_ids);
     if (narrow_state.is_message_feed_visible()) {
         narrow_title.update_narrow_title(narrow_state.filter());
         narrow_banner.handle_users_fetched(user_ids);
