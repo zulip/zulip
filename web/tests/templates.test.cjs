@@ -84,6 +84,20 @@ run_test("loading_shimmer_width_class", () => {
     assert.equal(template({user_id: 45}), "loading-shimmer-width-0\n");
 });
 
+run_test("user_full_name placeholder", () => {
+    const args = {
+        is_placeholder_user: true,
+        is_hidden: false,
+        shimmer_width_class: "loading-shimmer-width-2",
+    };
+
+    const html = require("../templates/user_full_name.hbs")(args);
+    assert.equal(
+        html,
+        '<span class="user-name"><span class="loading-shimmer loading-shimmer-width-2"></span></span>\n',
+    );
+});
+
 run_test("tooltip_hotkey_hints", () => {
     const args = {
         hotkey_one: "Ctrl",
