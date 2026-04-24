@@ -67,9 +67,32 @@ async function test_mention_typeahead_while_users_load(page: Page): Promise<void
     );
 }
 
+async function get_active_search_suggestion(page: Page): Promise<string> {
+    return await common.get_text_from_selector(page, "#searchbox_form .typeahead-item.active");
+}
+
+async function test_search_typeahead_keeps_highlight(page: Page): Promise<void> {
+    await page.click(".search_icon");
+    await page.waitForSelector("#search_query", {visible: true});
+    await page.type("#search_query", "is:");
+    await page.waitForSelector("#searchbox_form .typeahead-item", {visible: true});
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    const active_suggestion = await get_active_search_suggestion(page);
+    assert.notEqual(active_suggestion, "");
+
+    // Fetching users reruns the search typeahead's lookup; the
+    // highlighted suggestion stays highlighted.
+    const hamlet_id = await make_placeholder_user(page, "King Hamlet");
+    await fetch_user(page, hamlet_id);
+    assert.equal(await get_active_search_suggestion(page), active_suggestion);
+    await page.keyboard.press("Escape");
+}
+
 async function users_loading_tests(page: Page): Promise<void> {
     await common.log_in(page);
     await test_mention_typeahead_while_users_load(page);
+    await test_search_typeahead_keeps_highlight(page);
 }
 
 await common.run_test(users_loading_tests);
