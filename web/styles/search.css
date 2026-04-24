@@ -247,6 +247,10 @@
             width: var(--length-search-pill-image);
         }
 
+        .pill-loading-shimmer::before {
+            left: var(--length-search-pill-image);
+        }
+
         .pill-image-border {
             border: none;
         }
