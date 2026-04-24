@@ -565,7 +565,9 @@ run_test("initialize registers people callbacks", ({override}) => {
     people.add_valid_user_id(isaac.user_id);
 
     // Narrow to a DM with the fetched user so the callback refreshes the
-    // reply button and the browser tab title.
+    // reply button and titles.
+    const $navbar_title = $("#message_view_header .message-header-navbar-title");
+    $navbar_title.text("");
     message_lists.set_current(make_message_list([{operator: "dm", operand: [isaac.user_id]}]));
 
     user_events.initialize();
@@ -579,6 +581,7 @@ run_test("initialize registers people callbacks", ({override}) => {
     assert.deepEqual(narrow_banner_user_ids, [isaac.user_id]);
     assert.deepEqual(buddy_list_user_ids, [isaac.user_id]);
     assert.ok(typing_notifications_rendered);
+    assert.equal($navbar_title.text(), "Isaac Newton");
     assert.deepEqual(updated_users, [people.get_by_user_id(isaac.user_id)]);
     assert.deepEqual(reactions_user_ids, new Set([isaac.user_id]));
 
@@ -587,4 +590,15 @@ run_test("initialize registers people callbacks", ({override}) => {
     assert.ok($("body").hasClass("users-fetch-failing"));
     people.notify_users_fetch_failing(false);
     assert.ok(!$("body").hasClass("users-fetch-failing"));
+
+    // A DM title keeps its loading shimmer while any recipient is
+    // still a placeholder.
+    const placeholder = people.add_placeholder_user(33);
+    people.add_valid_user_id(placeholder.user_id);
+    message_lists.set_current(
+        make_message_list([{operator: "dm", operand: [isaac.user_id, placeholder.user_id]}]),
+    );
+    people.notify_users_fetched([isaac.user_id]);
+    assert.ok($navbar_title.html().includes("Isaac Newton"));
+    assert.ok($navbar_title.html().includes("loading-shimmer"));
 });
