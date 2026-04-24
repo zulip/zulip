@@ -104,6 +104,9 @@ const reactions = mock_esm("../src/reactions", {
     update_user_full_name() {},
     update_user_full_names() {},
 });
+mock_esm("../src/read_receipts", {
+    handle_users_fetched() {},
+});
 const submessage = mock_esm("../src/submessage", {
     rerender_polls_with_voters() {},
 });
