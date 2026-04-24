@@ -8,7 +8,7 @@
         {{/if}}
 
         <span class="conversation-partners">
-            <span class="conversation-partners-list">{{recipients}}
+            <span class="conversation-partners-list">{{#if has_loading_full_name}}{{> user_names_with_loading_state users=recipient_users}}{{else}}{{recipients}}{{/if}}
                 {{#if is_current_user}}<span class="my_user_status">{{t '(you)'}}</span>{{/if}}
                 {{> status_emoji status_emoji_info}}
                 {{#if is_bot}}
