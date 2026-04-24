@@ -286,6 +286,12 @@ export function is_display_full_name_loading(user_id: number): boolean {
     return is_placeholder_user(user_id) && !muted_users.is_user_muted(user_id);
 }
 
+// Leaves out placeholder users. We don't know their name or email
+// yet, so they can't be searched or picked.
+export function filter_placeholder_users(users: User[]): User[] {
+    return users.filter((user) => !user.is_placeholder_user);
+}
+
 // Repeating "Loading…" for every loading user in a list of names is
 // noise, so we keep only the first loading user.
 export function merge_loading_user_ids(user_ids: number[]): number[] {
