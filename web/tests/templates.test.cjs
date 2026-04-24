@@ -98,6 +98,19 @@ run_test("user_full_name placeholder", () => {
     );
 });
 
+run_test("user_names_with_loading_state", () => {
+    const args = {
+        users: [
+            {user_id: 1, name: "Alice", is_full_name_loading: false},
+            {user_id: 42, name: "Loading…", is_full_name_loading: true},
+        ],
+        use_long_list_style: true,
+    };
+
+    const html = require("../templates/user_names_with_loading_state.hbs")(args);
+    assert.equal(html, 'Alice and <span class="loading-shimmer loading-shimmer-width-2"></span>');
+});
+
 run_test("tooltip_hotkey_hints", () => {
     const args = {
         hotkey_one: "Ctrl",
