@@ -512,8 +512,12 @@ run_test("update_person rerenders the user's recent view rows", ({override}) => 
 run_test("initialize registers people callbacks", ({override}) => {
     initialize();
 
+    let pm_list_updated = false;
     let updated_users;
 
+    override(pm_list, "update_private_messages", () => {
+        pm_list_updated = true;
+    });
     override(message_live_update, "update_full_names_and_avatars", (users) => {
         updated_users = users;
     });
@@ -567,6 +571,7 @@ run_test("initialize registers people callbacks", ({override}) => {
     user_events.initialize();
     people.notify_users_fetched([isaac.user_id]);
 
+    assert.ok(pm_list_updated);
     assert.deepEqual(placeholder_mention_user_ids, [isaac.user_id]);
     assert.deepEqual(poll_voter_ids, new Set([isaac.user_id]));
     assert.ok(reply_button_updated);
