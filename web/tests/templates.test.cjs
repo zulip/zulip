@@ -98,6 +98,34 @@ run_test("user_full_name placeholder", () => {
     );
 });
 
+run_test("presence_row placeholder", () => {
+    const template = require("../templates/presence_row.hbs");
+    for (const user_list_style of [
+        {COMPACT: true, WITH_STATUS: false, WITH_AVATAR: false},
+        {COMPACT: false, WITH_STATUS: true, WITH_AVATAR: false},
+        {COMPACT: false, WITH_STATUS: false, WITH_AVATAR: true},
+    ]) {
+        const html = template({
+            href: "#narrow/dm/42-Loading",
+            name: "Loading…",
+            user_id: 42,
+            is_current_user: false,
+            is_placeholder_user: true,
+            num_unread: 0,
+            profile_picture: "/avatar/42",
+            user_circle_class: "user-circle-offline",
+            status_emoji_info: undefined,
+            status_text: undefined,
+            has_status_text: false,
+            user_list_style,
+            should_add_guest_user_indicator: false,
+            is_unsubscribed_participant: false,
+        });
+        assert.ok(html.includes('<span class="loading-shimmer loading-shimmer-width-2">'));
+        assert.ok(!html.includes("Loading…</span>"));
+    }
+});
+
 run_test("user_names_with_loading_state", () => {
     const args = {
         users: [
