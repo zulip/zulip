@@ -25,6 +25,7 @@ import * as navbar_alerts from "./navbar_alerts.ts";
 import * as people from "./people.ts";
 import * as pm_list from "./pm_list.ts";
 import * as reactions from "./reactions.ts";
+import * as read_receipts from "./read_receipts.ts";
 import * as recent_view_ui from "./recent_view_ui.ts";
 import * as rendered_markdown from "./rendered_markdown.ts";
 import * as scheduled_messages_overlay_ui from "./scheduled_messages_overlay_ui.ts";
@@ -340,6 +341,7 @@ function refresh_ui_after_users_fetched(user_ids: number[]): void {
     inbox_ui.update();
     recent_view_ui.rerender_conversations_with_users(new Set(user_ids));
     scheduled_messages_overlay_ui.handle_users_fetched();
+    read_receipts.handle_users_fetched(user_ids);
     drafts_overlay_ui.handle_users_fetched();
     search.handle_users_fetched();
     composebox_typeahead.handle_users_fetched();
