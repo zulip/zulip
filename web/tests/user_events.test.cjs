@@ -99,6 +99,9 @@ const reactions = mock_esm("../src/reactions", {
 const submessage = mock_esm("../src/submessage", {
     rerender_polls_with_voters() {},
 });
+const compose_closed_ui = mock_esm("../src/compose_closed_ui", {
+    handle_users_fetched() {},
+});
 const narrow_banner = mock_esm("../src/narrow_banner", {
     handle_users_fetched() {},
 });
@@ -525,6 +528,10 @@ run_test("initialize registers people callbacks", ({override}) => {
     override(submessage, "rerender_polls_with_voters", (user_ids) => {
         poll_voter_ids = user_ids;
     });
+    let reply_button_updated = false;
+    override(compose_closed_ui, "handle_users_fetched", () => {
+        reply_button_updated = true;
+    });
     let narrow_title_filter;
     override(narrow_title, "update_narrow_title", (filter) => {
         narrow_title_filter = filter;
@@ -549,7 +556,7 @@ run_test("initialize registers people callbacks", ({override}) => {
     people.add_valid_user_id(isaac.user_id);
 
     // Narrow to a DM with the fetched user so the callback refreshes the
-    // browser tab title.
+    // reply button and the browser tab title.
     message_lists.set_current(make_message_list([{operator: "dm", operand: [isaac.user_id]}]));
 
     user_events.initialize();
@@ -557,6 +564,7 @@ run_test("initialize registers people callbacks", ({override}) => {
 
     assert.deepEqual(placeholder_mention_user_ids, [isaac.user_id]);
     assert.deepEqual(poll_voter_ids, new Set([isaac.user_id]));
+    assert.ok(reply_button_updated);
     assert.equal(narrow_title_filter, message_lists.current.data.filter);
     assert.deepEqual(narrow_banner_user_ids, [isaac.user_id]);
     assert.ok(typing_notifications_rendered);
