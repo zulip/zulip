@@ -84,6 +84,7 @@ run_test("initialize", ({override, override_rewire, mock_template}) => {
     }
 
     let opts;
+    let typeahead_items_refreshed = false;
     override(bootstrap_typeahead, "Typeahead", (input_element, opts_) => {
         opts = opts_;
         assert.equal(input_element.$element[0], $search_query_box[0]);
@@ -99,6 +100,9 @@ run_test("initialize", ({override, override_rewire, mock_template}) => {
             },
             lookup() {
                 typeahead_forced_open = true;
+            },
+            refresh_items() {
+                typeahead_items_refreshed = true;
             },
             hide() {
                 this.shown = false;
@@ -418,6 +422,9 @@ run_test("initialize", ({override, override_rewire, mock_template}) => {
     search_enter();
     assert.deepEqual(narrowed_terms, terms);
     search_typeahead.shown = false;
+
+    search.handle_users_fetched();
+    assert.ok(typeahead_items_refreshed);
 });
 
 run_test("initiate_search", ({override_rewire}) => {
@@ -610,4 +617,63 @@ run_test("set_search_bar_contents with duplicate pills", () => {
         operand: "attachment",
         negated: false,
     });
+});
+
+run_test("update_placeholder_user_pills", () => {
+    const loading_user = {
+        email: "user105@example.com",
+        user_id: 105,
+        full_name: "Loading…",
+        is_placeholder_user: true,
+    };
+    people.add_active_user(loading_user, "server_events");
+
+    const generic_pill = {
+        item: {type: "generic_operator", operator: "is", operand: "starred", negated: false},
+        $element: {0: {}},
+    };
+    const loaded_pill = {
+        item: {type: "search_user", operator: "dm", negated: false, users: [zoe]},
+        $element: {0: {}},
+    };
+    const loading_pill = {
+        item: {
+            type: "search_user",
+            operator: "sender",
+            negated: true,
+            users: [{...loading_user, is_placeholder_user: true}],
+        },
+        $element: {0: {}},
+    };
+    const pills = [generic_pill, loaded_pill, loading_pill];
+
+    let updated_pills = [];
+    const pill_widget = {
+        items: () => pills.map((pill) => pill.item),
+        getPillByPredicate: (predicate) => pills.find((pill) => predicate(pill.item)),
+        updatePill(element, item) {
+            const updated_pill = pills.find((pill) => pill.$element[0] === element);
+            updated_pill.item = item;
+            updated_pills.push(updated_pill);
+        },
+    };
+
+    // Only the pill with a placeholder user is rebuilt, and it keeps
+    // its operator and negation.
+    people.add_active_user({
+        ...loading_user,
+        full_name: "Grace Hopper",
+        is_placeholder_user: false,
+    });
+    search_pill.update_placeholder_user_pills(pill_widget);
+    assert.deepEqual(updated_pills, [loading_pill]);
+    assert.equal(loading_pill.item.operator, "sender");
+    assert.equal(loading_pill.item.negated, true);
+    assert.equal(loading_pill.item.users[0].full_name, "Grace Hopper");
+    assert.equal(loading_pill.item.users[0].is_placeholder_user, false);
+
+    // A rebuilt pill is left alone afterwards.
+    updated_pills = [];
+    search_pill.update_placeholder_user_pills(pill_widget);
+    assert.deepEqual(updated_pills, []);
 });
