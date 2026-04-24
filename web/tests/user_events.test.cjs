@@ -69,9 +69,10 @@ const recent_view_ui = mock_esm("../src/recent_view_ui", {
 const buddy_data = new buddy_list.BuddyList();
 buddy_list.buddy_list = buddy_data;
 
-mock_esm("../src/activity_ui", {
+const activity_ui = mock_esm("../src/activity_ui", {
     redraw() {},
     get_filter_text: () => "",
+    handle_users_fetched() {},
 });
 mock_esm("../src/settings", {
     update_lock_icon_in_sidebar() {},
@@ -540,6 +541,10 @@ run_test("initialize registers people callbacks", ({override}) => {
     override(narrow_banner, "handle_users_fetched", (user_ids) => {
         narrow_banner_user_ids = user_ids;
     });
+    let buddy_list_user_ids;
+    override(activity_ui, "handle_users_fetched", (user_ids) => {
+        buddy_list_user_ids = user_ids;
+    });
 
     let typing_notifications_rendered = false;
     override(typing_events, "render_notifications_for_narrow", () => {
@@ -567,6 +572,7 @@ run_test("initialize registers people callbacks", ({override}) => {
     assert.ok(reply_button_updated);
     assert.equal(narrow_title_filter, message_lists.current.data.filter);
     assert.deepEqual(narrow_banner_user_ids, [isaac.user_id]);
+    assert.deepEqual(buddy_list_user_ids, [isaac.user_id]);
     assert.ok(typing_notifications_rendered);
     assert.deepEqual(updated_users, [people.get_by_user_id(isaac.user_id)]);
     assert.deepEqual(reactions_user_ids, new Set([isaac.user_id]));
