@@ -1,0 +1,5 @@
+{{#if use_long_list_style~}}
+    {{#list_each users style="long"}}{{#if is_full_name_loading}}<span class="loading-shimmer {{loading_shimmer_width_class user_id}}"></span>{{else}}{{name}}{{/if}}{{/list_each}}
+    {{~else~}}
+    {{#list_each users style="narrow"}}{{#if is_full_name_loading}}<span class="loading-shimmer {{loading_shimmer_width_class user_id}}"></span>{{else}}{{name}}{{/if}}{{/list_each}}
+{{~/if~}}
