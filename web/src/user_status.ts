@@ -111,6 +111,19 @@ export function set_status_emoji(event: UserStatusEvent): void {
     );
 }
 
+export function rerender_emoji_info(): void {
+    for (const [user_id, emoji_info] of user_status_emoji_info) {
+        user_status_emoji_info.set(
+            user_id,
+            emoji.get_emoji_details_for_rendering({
+                emoji_name: emoji_info.emoji_name,
+                emoji_code: emoji_info.emoji_code,
+                reaction_type: emoji_info.reaction_type,
+            }),
+        );
+    }
+}
+
 export function initialize(params: StateData["user_status"]): void {
     user_info.clear();
 
