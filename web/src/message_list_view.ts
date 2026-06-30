@@ -370,14 +370,16 @@ function maybe_restore_focus_to_message_edit_form(): void {
         // from the message edit form we are trying to restore focus to.
         // So, we simply only restore focus if the selected message is the
         // one user was editing.
+        message_id_to_focus_after_processing_message_events.id === undefined ||
         message_lists.current?.data.selected_id() !==
-        message_id_to_focus_after_processing_message_events.id
+            message_id_to_focus_after_processing_message_events.id
     ) {
         // If user has navigated away from the message they were editing,
         // we don't want to restore focus to the message edit form since
         // we don't want to capture hotkey inside the message edit form
         // when they navigate back to the message they were editing.
         reset_restore_message_edit_focus_state();
+        return;
     }
 
     setTimeout(() => {
