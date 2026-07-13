@@ -195,6 +195,7 @@
 * [Register E2EE push device to bouncer](/api/register-remote-push-device)
 * [Deactivate a server registration on the bouncer](/api/deactivate-remote-server)
 * [Check analytics upload status on the bouncer](/api/remote-server-check-analytics)
+* [Begin transferring a server registration on the bouncer](/api/transfer-remote-server-registration)
 * [Mobile notifications](/api/mobile-notifications)
 * [Send a test notification to mobile device(s)](/api/test-notify)
 * [Add an APNs device token](/api/add-apns-token)
