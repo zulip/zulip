@@ -675,7 +675,7 @@ export function rewire_message_send_error(value: typeof message_send_error): voi
     message_send_error = value;
 }
 
-export function abort_message(message: LocalMessage): void {
+function remove_locally_echoed_message(message: LocalMessage): void {
     // Update the rendered data first since it is most user visible.
     for (const msg_list of message_lists.all_rendered_message_lists()) {
         msg_list.remove_and_rerender([message.id]);
@@ -687,6 +687,13 @@ export function abort_message(message: LocalMessage): void {
 
     echo_state.remove_message_from_waiting_for_id(message.local_id);
     echo_state.remove_message_from_waiting_for_ack(message.local_id);
+}
+
+export function abort_message(message: LocalMessage): void {
+    // Dismissing keeps the draft, so move it back out of the Outbox.
+    drafts.clear_is_sending_saving(message.draft_id);
+
+    remove_locally_echoed_message(message);
 }
 
 export function display_slow_send_loading_spinner(message: Message): void {

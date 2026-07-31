@@ -18,6 +18,7 @@ const drafts = mock_esm("../src/drafts", {
     draft_model: {
         deleteDrafts: noop,
     },
+    clear_is_sending_saving: noop,
 });
 const hash_util = mock_esm("../src/hash_util");
 const local_message = mock_esm("../src/local_message");
@@ -388,6 +389,25 @@ run_test("process_from_server for messages to add to narrow", ({override}) => {
             topic_links: new_value,
         },
     ]);
+});
+
+run_test("abort_message keeps the draft and clears is_sending_saving", ({override}) => {
+    const message = {draft_id: "dismiss-me", local_id: "60.01", id: 60};
+    echo_state._patch_waiting_for_ack(new Map([["60.01", message]]));
+
+    let cleared_draft_id;
+    override(drafts, "clear_is_sending_saving", (draft_id) => {
+        cleared_draft_id = draft_id;
+    });
+    const removed_from_lists = [];
+    override(message_lists.current, "remove_and_rerender", (ids) => {
+        removed_from_lists.push(...ids);
+    });
+
+    echo.abort_message(message);
+
+    assert.equal(cleared_draft_id, "dismiss-me");
+    assert.deepEqual(removed_from_lists, [60]);
 });
 
 run_test("build_display_recipient", ({override}) => {
