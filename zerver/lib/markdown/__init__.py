@@ -2232,6 +2232,29 @@ def get_sub_registry(r: markdown.util.Registry[T], keys: list[str]) -> markdown.
 DEFAULT_MARKDOWN_KEY = -1
 
 
+class ZulipNormalizeWhitespace(markdown.preprocessors.Preprocessor):
+    """Python-Markdown's NormalizeWhitespace, without expanding tabs,
+    so that fenced code blocks keep them."""
+
+    @override
+    def run(self, lines: list[str]) -> list[str]:
+        source = "\n".join(lines)
+        source = source.replace(markdown.util.STX, "").replace(markdown.util.ETX, "")
+        source = source.replace("\r\n", "\n").replace("\r", "\n") + "\n\n"
+        source = re.sub(r"(?<=\n)[ \t]+\n", "\n", source)
+        return source.split("\n")
+
+
+class ExpandTabs(markdown.preprocessors.Preprocessor):
+    """Expands the tabs that ZulipNormalizeWhitespace keeps. It runs
+    after FencedBlockPreprocessor, which has stashed fenced code blocks
+    by then."""
+
+    @override
+    def run(self, lines: list[str]) -> list[str]:
+        return [line.expandtabs(self.md.tab_length) for line in lines]
+
+
 class ZulipMarkdown(markdown.Markdown):
     zulip_message: Message | None
     zulip_realm: Realm | None
@@ -2284,14 +2307,14 @@ class ZulipMarkdown(markdown.Markdown):
     def build_preprocessors(self) -> markdown.util.Registry[markdown.preprocessors.Preprocessor]:
         # We disable the following preprocessors from upstream:
         #
+        # normalize_whitespace - replaced by ours
         # html_block - insecure
         # reference - references don't make sense in a chat context.
         preprocessors = markdown.util.Registry[markdown.preprocessors.Preprocessor]()
         preprocessors.register(MarkdownListPreprocessor(self), "hanging_lists", 35)
-        preprocessors.register(
-            markdown.preprocessors.NormalizeWhitespace(self), "normalize_whitespace", 30
-        )
+        preprocessors.register(ZulipNormalizeWhitespace(self), "normalize_whitespace", 30)
         preprocessors.register(fenced_code.FencedBlockPreprocessor(self), "fenced_code_block", 25)
+        preprocessors.register(ExpandTabs(self), "expand_tabs", 24)
         preprocessors.register(
             AlertWordNotificationProcessor(self), "custom_text_notifications", 20
         )
