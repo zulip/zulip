@@ -113,7 +113,7 @@ FENCE_RE = re.compile(
         ^(?:~{3,}|`{3,})
     )
 
-    [ ]* # spaces
+    [ \t]*
 
     (?:
         # language, like ".py" or "{javascript}"
@@ -124,11 +124,11 @@ FENCE_RE = re.compile(
     + r"""
         ) # "py" or "javascript"
 
-        [ ]* # spaces
+        [ \t]*
 
         # header for features that use fenced block header syntax (like spoilers)
         (?P<header>
-            [^ ~`][^~`]*
+            [^ \t~`][^~`]*
         )?
         \}?
     )?
@@ -581,7 +581,9 @@ class FencedBlockPreprocessor(Preprocessor):
         quoted_paragraphs = []
         for paragraph in paragraphs:
             lines = paragraph.split("\n")
-            quoted_paragraphs.append("\n".join("> " + line for line in lines))
+            quoted_paragraphs.append(
+                "\n".join("> " + line.expandtabs(self.md.tab_length) for line in lines)
+            )
         return "\n".join(quoted_paragraphs)
 
     def format_spoiler(self, header: str | None, text: str) -> str:
