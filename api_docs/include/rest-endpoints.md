@@ -197,6 +197,7 @@
 * [Check analytics upload status on the bouncer](/api/remote-server-check-analytics)
 * [Register a server on the bouncer](/api/register-remote-server)
 * [Begin transferring a server registration on the bouncer](/api/transfer-remote-server-registration)
+* [Acknowledge a registration transfer challenge on the bouncer](/api/verify-registration-transfer-challenge)
 * [Mobile notifications](/api/mobile-notifications)
 * [Send a test notification to mobile device(s)](/api/test-notify)
 * [Add an APNs device token](/api/add-apns-token)
