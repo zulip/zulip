@@ -806,6 +806,9 @@
            text works as expected. */
         height: calc(var(--length-message-preview-embeds) + 10px);
         padding: 5px;
+        /* How far the remove preview button sits from the corner, which
+           its label lines up with: the embed's padding. */
+        --remove-preview-button-inset: 5px;
 
         .message_embed_title {
             font-size: 1.2em;
@@ -864,6 +867,124 @@
 
         .data-container {
             grid-area: data-container;
+        }
+
+        /* Own column, so the X never overlaps the title/description.
+           The column is implicit, so that it costs no width on embeds
+           where the button is not laid out. */
+        .remove-preview-container {
+            grid-column: 3;
+            grid-row: border-start / border-end;
+            align-self: start;
+        }
+    }
+
+    .message_embed,
+    .message-media-preview-image,
+    .message-media-preview-video {
+        position: relative;
+    }
+
+    /* Laid out, and revealed on hover, only for messages the viewer can
+       edit. */
+    .message_row:has(.edit_content.can-edit-content) & {
+        .remove-preview-container {
+            display: block;
+            visibility: hidden;
+        }
+
+        :is(
+            .message_embed,
+            .message-media-preview-image,
+            .message-media-preview-video
+        ) {
+            &:hover .remove-preview-container {
+                visibility: visible;
+            }
+
+            /* Dim the preview when hovering the remove button. */
+            &:has(.remove-preview-button:hover) .remove-preview-overlay {
+                visibility: visible;
+            }
+        }
+    }
+
+    .remove-preview-container {
+        display: none;
+        /* Keep above the dim overlay (z-index: 1). */
+        position: relative;
+        z-index: 2;
+    }
+
+    /* Media previews have no room for a column, so the X overlaps them. */
+    .message-media-preview-image,
+    .message-media-preview-video {
+        /* 3.5px at 14px/1em */
+        --remove-preview-button-inset: 0.25em;
+
+        .remove-preview-container {
+            position: absolute;
+            top: var(--remove-preview-button-inset);
+            inset-inline-end: var(--remove-preview-button-inset);
+        }
+    }
+
+    .remove-preview-button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        /* Reset the native button chrome. */
+        appearance: none;
+        border: none;
+        background: none;
+        /* 11.9px at 14px/1em */
+        font-size: 0.85em;
+        /* 3px at 11.9px (0.85 * 14px) */
+        padding: 0.25em;
+        cursor: pointer;
+        /* The button sits on a preview image, never on the app background,
+           so the shadow rather than the theme keeps it legible. */
+        color: var(--color-remove-preview-button);
+        text-shadow: var(--text-shadow-remove-preview-button);
+        opacity: 0.9;
+        transition: opacity 0.2s ease;
+
+        &:hover {
+            opacity: 1;
+        }
+    }
+
+    .remove-preview-overlay {
+        position: absolute;
+        inset: 0;
+        background: var(--color-background-remove-preview-overlay);
+        pointer-events: none;
+        visibility: hidden;
+        z-index: 1;
+        /* Clip a label longer than the preview. Size containment is safe
+           here: the overlay is sized by `inset`, not by its contents. */
+        overflow: hidden;
+        container: remove-preview-overlay / size;
+    }
+
+    .remove-preview-overlay::after {
+        content: attr(data-label);
+        /* On the button's row, just before it. The button is 17.85px at
+           14px/1em (an 11.9px icon with 2.975px padding on each side),
+           plus a 3.5px gap. */
+        position: absolute;
+        top: var(--remove-preview-button-inset);
+        inset-inline-end: calc(var(--remove-preview-button-inset) + 1.525em);
+        line-height: 1.275em;
+        white-space: nowrap;
+        color: var(--color-text-remove-preview-overlay);
+        text-shadow: var(--text-shadow-remove-preview-overlay);
+        font-weight: 500;
+
+        /* Show the label only where it fits; otherwise the button's
+           tooltip names the action. */
+        @container remove-preview-overlay (width < 9.5em) {
+            content: none;
         }
     }
 
