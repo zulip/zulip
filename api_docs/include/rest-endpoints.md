@@ -196,6 +196,7 @@
 * [Deactivate a server registration on the bouncer](/api/deactivate-remote-server)
 * [Check analytics upload status on the bouncer](/api/remote-server-check-analytics)
 * [Upload analytics data to the bouncer](/api/remote-server-post-analytics)
+* [Create a billing session on the bouncer](/api/remote-realm-billing-entry)
 * [Begin transferring a server registration on the bouncer](/api/transfer-remote-server-registration)
 * [Mobile notifications](/api/mobile-notifications)
 * [Send a test notification to mobile device(s)](/api/test-notify)
