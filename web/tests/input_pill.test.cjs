@@ -12,6 +12,7 @@ set_global("ClipboardEvent", ClipboardEvent);
 
 mock_esm("../src/ui_util", {
     place_caret_at_end: noop,
+    is_caret_at_end: () => true,
 });
 
 set_global("getSelection", () => ({
@@ -19,6 +20,7 @@ set_global("getSelection", () => ({
 }));
 
 const input_pill = zrequire("input_pill");
+const ui_util = zrequire("ui_util");
 
 function pill_html(value) {
     const opts = {
@@ -337,6 +339,116 @@ run_test("comma", ({mock_template}) => {
     });
 
     assert.deepEqual(widget.items(), [items.blue, items.red, items.yellow]);
+
+    // Test with allow_comma_in_item_text: true
+    {
+        $.clear_all_elements();
+        const info = set_up();
+        const config = {
+            ...info.config,
+            allow_comma_in_item_text: true,
+            create_pill_on_comma: true,
+            show_outline_on_invalid_input: true,
+        };
+        const widget = input_pill.create(config);
+        widget.appendValue("blue");
+
+        const key_handler = info.$container.get_on_handler("keydown", ".input");
+        const $pill_input = info.$pill_input;
+
+        let prevent_default_count = 0;
+        const preventDefault = () => {
+            prevent_default_count += 1;
+        };
+
+        // Allow the comma in empty input because commas can be part of an item.
+        $pill_input.text("");
+        key_handler({
+            key: ",",
+            preventDefault,
+        });
+        assert.equal(prevent_default_count, 0);
+        assert.deepEqual(widget.items(), [items.blue]);
+
+        // Allow the comma without invalid feedback while the item is incomplete.
+        $pill_input.text(" yel");
+        key_handler({
+            key: ",",
+            preventDefault,
+        });
+        assert.equal(prevent_default_count, 0);
+        assert.deepEqual(widget.items(), [items.blue]);
+        assert.equal($pill_input.text(), " yel");
+        assert.ok(!$pill_input.hasClass("input-validation-shake"));
+        assert.ok(!info.$container.hasClass("invalid"));
+
+        // Valid item SHOULD be converted to a pill and the input cleared
+        $pill_input.text(" yellow");
+        key_handler({
+            key: ",",
+            preventDefault,
+        });
+        assert.equal(prevent_default_count, 1);
+        assert.deepEqual(widget.items(), [items.blue, items.yellow]);
+        assert.equal($pill_input.text(), "");
+    }
+});
+
+const caret_is_not_at_end = () => false;
+
+run_test("comma creates a pill while editing when literal commas are disallowed", ({override}) => {
+    const {$container, $pill_input, config, items} = set_up();
+    const widget = input_pill.create(config);
+    override(ui_util, "is_caret_at_end", caret_is_not_at_end, {unused: false});
+    $pill_input.text("blue");
+
+    let prevented = false;
+    const key_handler = $container.get_on_handler("keydown", ".input");
+    key_handler({
+        key: ",",
+        preventDefault() {
+            prevented = true;
+        },
+    });
+
+    assert.deepEqual(widget.items(), [items.blue]);
+    assert.equal($pill_input.text(), "");
+    assert.ok(prevented);
+});
+
+run_test("comma while editing does not create a pill", ({override}) => {
+    const info = set_up();
+    const widget = input_pill.create({
+        ...info.config,
+        allow_comma_in_item_text: true,
+        create_pill_on_comma: true,
+    });
+    const key_handler = info.$container.get_on_handler("keydown", ".input");
+    override(ui_util, "is_caret_at_end", caret_is_not_at_end);
+    info.$pill_input.text("blue");
+    key_handler({key: ",", preventDefault: assert.fail});
+    assert.deepEqual(widget.items(), []);
+    assert.equal(info.$pill_input.text(), "blue");
+});
+
+run_test("commas in search text leave valid items unpilled", () => {
+    const info = set_up();
+    const widget = input_pill.create({
+        ...info.config,
+        allow_comma_in_item_text: true,
+        convert_to_pill_on_enter: false,
+    });
+    const key_handler = info.$container.get_on_handler("keydown", ".input");
+    // Even valid item text stays unpilled when commas belong to the search.
+    info.$pill_input.text("blue");
+    key_handler({
+        key: ",",
+        // An uncalled wrapper would leave the test below full line coverage.
+        preventDefault: assert.fail,
+    });
+    assert.equal(info.$pill_input.text(), "blue");
+    assert.deepEqual(widget.items(), []);
+    assert.ok(!info.$pill_input.hasClass("input-validation-shake"));
 });
 
 run_test("Enter key with text", ({mock_template}) => {
