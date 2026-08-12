@@ -106,6 +106,7 @@ from zerver.models import (
     RealmUserDefault,
     Recipient,
     ScheduledMessage,
+    Service,
     Stream,
     Subscription,
     UserActivity,
@@ -117,6 +118,7 @@ from zerver.models import (
     UserStatus,
     UserTopic,
 )
+from zerver.models.bots import get_default_bot_triggers
 from zerver.models.clients import Client, get_client
 from zerver.models.groups import SystemGroups
 from zerver.models.messages import ImageAttachment, SubMessage
@@ -2573,6 +2575,30 @@ class RealmImportExportTest(ExportFile):
         realm_user_default = RealmUserDefault.objects.get(realm=imported_realm)
         self.assertEqual(realm_user_default.default_language, "en")
         self.assertEqual(realm_user_default.twenty_four_hour_time, False)
+
+    def test_import_realm_with_services_without_triggers(self) -> None:
+        original_realm = Realm.objects.get(string_id="zulip")
+
+        self.export_realm_and_create_auditlog(original_realm)
+
+        # Exports from servers older than 14.0 have no service triggers.
+        realm_data = read_json("realm.json")
+        self.assertNotEqual(realm_data["zerver_service"], [])
+        for service in realm_data["zerver_service"]:
+            del service["triggers"]
+        output_dir = get_output_dir()
+        full_fn = os.path.join(output_dir, "realm.json")
+        with open(full_fn, "wb") as f:
+            f.write(orjson.dumps(realm_data))
+
+        with self.settings(BILLING_ENABLED=False), self.assertLogs(level="INFO"):
+            do_import_realm(get_output_dir(), "test-zulip")
+
+        imported_realm = Realm.objects.get(string_id="test-zulip")
+        imported_services = Service.objects.filter(user_profile__realm=imported_realm)
+        self.assert_length(imported_services, len(realm_data["zerver_service"]))
+        for service in imported_services:
+            self.assertEqual(service.triggers, get_default_bot_triggers())
 
     def test_import_third_party_export_with_archived_announcements_channel(self) -> None:
         original_realm = Realm.objects.get(string_id="zulip")

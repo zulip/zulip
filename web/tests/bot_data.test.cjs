@@ -102,7 +102,14 @@ const bot_data_params = {
             default_events_register_stream: "register stream 314",
             default_sending_stream: "sending stream 314",
             user_id: 314,
-            services: [{base_url: "http://foo.com", interface: 1, token: "basictoken12345"}],
+            services: [
+                {
+                    base_url: "http://foo.com",
+                    interface: 1,
+                    token: "basictoken12345",
+                    triggers: ["direct_messages", "channel_direct_mentions"],
+                },
+            ],
             extra: "This field should be ignored",
         },
     ],
@@ -146,6 +153,7 @@ test("test_basics", () => {
             {
                 config_data: {key: "12345678"},
                 service_name: "giphy",
+                triggers: ["channel_direct_mentions", "direct_messages"],
             },
         ],
         extra: "This field should be ignored",
@@ -173,10 +181,17 @@ test("test_basics", () => {
         assert.equal("12345678", services[0].config_data.key);
         bot_data.update(bot_id, {
             ...test_embedded_bot,
-            services: [{config_data: {key: "87654321"}, service_name: "embedded bot service"}],
+            services: [
+                {
+                    config_data: {key: "87654321"},
+                    service_name: "embedded bot service",
+                    triggers: ["direct_messages"],
+                },
+            ],
         });
         assert.equal("87654321", services[0].config_data.key);
         assert.equal("embedded bot service", services[0].service_name);
+        assert.deepEqual(["direct_messages"], services[0].triggers);
     })();
 
     (function test_all_user_ids() {
