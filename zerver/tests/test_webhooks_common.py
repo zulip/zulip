@@ -1,10 +1,8 @@
-import hashlib
-import hmac
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import requests
-from django.http import HttpRequest, QueryDict
+from django.http import HttpRequest
 from django.http.response import HttpResponse
 from django.test import override_settings
 from django.utils.encoding import force_bytes
@@ -14,7 +12,9 @@ from version import ZULIP_VERSION
 from zerver.actions.custom_profile_fields import try_add_realm_custom_profile_field
 from zerver.actions.streams import do_rename_stream
 from zerver.decorator import webhook_view
+from zerver.lib.bot_config import ConfigError, set_bot_config
 from zerver.lib.exceptions import InvalidJSONError, JsonableError
+from zerver.lib.integrations import WEBHOOK_SIGNATURE_CONFIGS
 from zerver.lib.request import RequestNotes
 from zerver.lib.send_email import FromAddress
 from zerver.lib.test_classes import WebhookTestCase, ZulipTestCase
@@ -22,9 +22,12 @@ from zerver.lib.test_helpers import HostRequestMock
 from zerver.lib.webhooks.common import (
     INVALID_JSON_MESSAGE,
     MISSING_EVENT_HEADER_MESSAGE,
+    WEBHOOK_SECRET_TOKEN_KEY,
     MissingHTTPEventHeaderError,
+    WebhookSignatureConfig,
     call_fixture_to_headers,
     check_send_webhook_message,
+    compute_webhook_signature,
     get_event_header,
     get_service_api_data,
     guess_zulip_user_from_external_account,
@@ -150,36 +153,163 @@ class WebhooksCommonTestCase(ZulipTestCase):
         expected_djangoified_headers = {"CONTENT_TYPE": "text/plain", "HTTP_X_EVENT_TYPE": "ping"}
         self.assertEqual(djangoified_headers, expected_djangoified_headers)
 
+    def build_request(
+        self,
+        webhook_bot: UserProfile,
+        payload: str,
+        signature: str | None = None,
+    ) -> HostRequestMock:
+        meta = {"HTTP_X_HUB_SIGNATURE_256": signature} if signature is not None else {}
+        request = HostRequestMock(meta_data=meta)
+        request.user = webhook_bot
+        request._body = force_bytes(payload)
+        return request
+
     @override_settings(VERIFY_WEBHOOK_SIGNATURES=True)
-    def test_validate_webhook_signature(self) -> None:
-        request = HostRequestMock()
-        request.GET = QueryDict("", mutable=True)
+    def test_validate_webhook_signature_unsupported_algorithm(self) -> None:
+        webhook_bot = get_user("webhook-bot@zulip.com", get_realm("zulip"))
+        config_invalid_algo = WebhookSignatureConfig(
+            integration_name="github",
+            header="x-hub-signature-256",
+            algorithm="nonexistent_algorithm",
+        )
+        request = self.build_request(webhook_bot, '{"key": "value"}')
+        with self.assertRaisesRegex(
+            JsonableError,
+            "The algorithm 'nonexistent_algorithm' is not supported.",
+        ):
+            validate_webhook_signature(request, webhook_bot, config_invalid_algo)
 
-        # Valid signature
+    @override_settings(VERIFY_WEBHOOK_SIGNATURES=True)
+    def test_validate_webhook_signature_missing_header(self) -> None:
+        webhook_bot = get_user("webhook-bot@zulip.com", get_realm("zulip"))
+        config = WebhookSignatureConfig(
+            integration_name="github",
+            header="x-hub-signature-256",
+            algorithm="sha256",
+        )
+        request = self.build_request(webhook_bot, '{"key": "value"}')
+        with self.assertRaisesRegex(
+            JsonableError,
+            "Webhook signature header is missing.",
+        ):
+            validate_webhook_signature(request, webhook_bot, config)
+
+    @override_settings(VERIFY_WEBHOOK_SIGNATURES=True)
+    def test_validate_webhook_signature_config_error(self) -> None:
+        webhook_bot = get_user("webhook-bot@zulip.com", get_realm("zulip"))
+        config = WebhookSignatureConfig(
+            integration_name="github",
+            header="x-hub-signature-256",
+            algorithm="sha256",
+        )
+        request = self.build_request(webhook_bot, '{"key": "value"}', "placeholder_signature")
+        with (
+            patch("zerver.lib.webhooks.common.get_bot_config", side_effect=ConfigError),
+            self.assertRaisesRegex(
+                JsonableError,
+                "Webhook secret is not configured for this bot.",
+            ),
+        ):
+            validate_webhook_signature(request, webhook_bot, config)
+
+    @override_settings(VERIFY_WEBHOOK_SIGNATURES=True)
+    def test_validate_webhook_signature_unconfigured_secret(self) -> None:
+        webhook_bot = get_user("webhook-bot@zulip.com", get_realm("zulip"))
+        config = WebhookSignatureConfig(
+            integration_name="github",
+            header="x-hub-signature-256",
+            algorithm="sha256",
+        )
+        request = self.build_request(webhook_bot, '{"key": "value"}', "placeholder_signature")
+        with (
+            patch("zerver.lib.webhooks.common.get_bot_config", return_value={}),
+            self.assertRaisesRegex(
+                JsonableError,
+                "Webhook secret is not configured for this bot.",
+            ),
+        ):
+            validate_webhook_signature(request, webhook_bot, config)
+
+    @override_settings(VERIFY_WEBHOOK_SIGNATURES=True)
+    def test_validate_webhook_signature_valid(self) -> None:
+        webhook_bot = get_user("webhook-bot@zulip.com", get_realm("zulip"))
         webhook_secret = "test_secret"
+        config = WebhookSignatureConfig(
+            integration_name="github",
+            header="x-hub-signature-256",
+            algorithm="sha256",
+        )
         payload = '{"key": "value"}'
-        signature = hmac.new(
-            force_bytes(webhook_secret), force_bytes(payload), hashlib.sha256
-        ).hexdigest()
+        signature = compute_webhook_signature(
+            force_bytes(webhook_secret), force_bytes(payload), config
+        )
+        set_bot_config(
+            webhook_bot, WEBHOOK_SECRET_TOKEN_KEY.format(integration_name="github"), webhook_secret
+        )
+        request = self.build_request(webhook_bot, payload, signature)
+        validate_webhook_signature(request, webhook_bot, config)
 
-        request.GET.update({"webhook_secret": webhook_secret})
-        validate_webhook_signature(request, payload, signature)
-
-        # Invalid signature
-        invalid_signature = "invalid_signature"
+    @override_settings(VERIFY_WEBHOOK_SIGNATURES=True)
+    def test_validate_webhook_signature_invalid_signature(self) -> None:
+        webhook_bot = get_user("webhook-bot@zulip.com", get_realm("zulip"))
+        webhook_secret = "test_secret"
+        config = WebhookSignatureConfig(
+            integration_name="github",
+            header="x-hub-signature-256",
+            algorithm="sha256",
+        )
+        set_bot_config(
+            webhook_bot, WEBHOOK_SECRET_TOKEN_KEY.format(integration_name="github"), webhook_secret
+        )
+        request = self.build_request(webhook_bot, '{"key": "value"}', "invalid_signature")
         with self.assertRaisesRegex(
             JsonableError,
             "Webhook signature verification failed.",
         ):
-            validate_webhook_signature(request, payload, invalid_signature)
+            validate_webhook_signature(request, webhook_bot, config)
 
-        # No webhook_secret parameter
-        request.GET.clear()
+    @override_settings(VERIFY_WEBHOOK_SIGNATURES=True)
+    def test_validate_webhook_signature_blank_secret(self) -> None:
+        webhook_bot = get_user("webhook-bot@zulip.com", get_realm("zulip"))
+        config = WebhookSignatureConfig(
+            integration_name="github",
+            header="x-hub-signature-256",
+            algorithm="sha256",
+        )
+        set_bot_config(webhook_bot, WEBHOOK_SECRET_TOKEN_KEY.format(integration_name="github"), "")
+        request = self.build_request(webhook_bot, '{"key": "value"}', "placeholder_signature")
         with self.assertRaisesRegex(
             JsonableError,
-            "The webhook secret is missing. Please set the webhook_secret while generating the URL.",
+            "Webhook secret is not configured for this bot.",
         ):
-            validate_webhook_signature(request, payload, signature)
+            validate_webhook_signature(request, webhook_bot, config=config)
+
+    def test_github_signature_config_matches_github_reference(self) -> None:
+        # Official test from GitHub's webhook validation docs
+        secret = b"It's a Secret to Everybody"
+        payload = b"Hello, World!"
+        expected = "sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e17"
+
+        actual = compute_webhook_signature(secret, payload, WEBHOOK_SIGNATURE_CONFIGS["github"])
+        self.assertEqual(actual, expected)
+
+    def test_compute_webhook_signature_formatter(self) -> None:
+        # Tests the custom_formatter
+        config_formatter = WebhookSignatureConfig(
+            integration_name="test",
+            header="X-Test-Signature",
+            custom_formatter=lambda d: f"sha256={d.upper()}",
+        )
+        sig_formatter = compute_webhook_signature(b"secret", b"payload", config_formatter)
+        self.assertTrue(sig_formatter.startswith("sha256="))
+
+        config_default = WebhookSignatureConfig(
+            integration_name="test",
+            header="X-Test-Signature",
+        )
+        sig_default = compute_webhook_signature(b"secret", b"payload", config_default)
+        self.assertFalse(sig_default.startswith("sha256="))
 
     def test_check_send_webhook_message_returns_id(self) -> None:
         webhook_bot = get_user("webhook-bot@zulip.com", get_realm("zulip"))
