@@ -166,7 +166,7 @@ from zerver.actions.users import (
     do_change_is_imported_stub,
     do_deactivate_user,
     do_update_bot_config_data,
-    do_update_outgoing_webhook_service,
+    do_update_bot_service,
 )
 from zerver.actions.video_calls import do_set_video_call_provider_token
 from zerver.lib import event_types
@@ -3687,7 +3687,7 @@ class NormalActionsTest(BaseAction):
         self.assertEqual(events[1]["bot"]["default_sending_stream"], "Verona")
         check_direct_message("events[2]", events[2])
 
-    def test_do_update_outgoing_webhook_service(self) -> None:
+    def test_do_update_bot_service(self) -> None:
         self.user_profile = self.example_user("iago")
         bot = self.create_test_bot(
             "test",
@@ -3698,7 +3698,7 @@ class NormalActionsTest(BaseAction):
             interface_type=Service.GENERIC,
         )
         with self.verify_action() as events:
-            do_update_outgoing_webhook_service(
+            do_update_bot_service(
                 bot,
                 interface=2,
                 base_url="http://hostname.domain2.com",
@@ -3720,11 +3720,11 @@ class NormalActionsTest(BaseAction):
         )
 
         with self.verify_action(num_events=0, state_change_expected=False) as events:
-            do_update_outgoing_webhook_service(bot, acting_user=self.user_profile)
+            do_update_bot_service(bot, acting_user=self.user_profile)
 
         # Trying to update with the same value as existing value results in no op.
         with self.verify_action(num_events=0, state_change_expected=False) as events:
-            do_update_outgoing_webhook_service(
+            do_update_bot_service(
                 bot,
                 interface=2,
                 base_url="http://hostname.domain2.com",
