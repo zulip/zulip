@@ -23,10 +23,19 @@ need further help!
 
 ZABBIX_TOPIC_TEMPLATE = "{hostname}"
 ZABBIX_MESSAGE_TEMPLATE = """
-{status} ({severity}) alert on [{hostname}]({link}):
+{severity_emoji}{status} ({severity}) alert on [{hostname}]({link}):
 * {trigger}
 * {item}
 """.strip()
+
+ZABBIX_SEVERITY_EMOJI = {
+    "Not classified": ":grey_question:",
+    "Information": ":info:",
+    "Warning": ":warning:",
+    "Average": ":orange_square:",
+    "High": ":rotating_light:",
+    "Disaster": ":sos:",
+}
 
 
 @webhook_view("Zabbix")
@@ -64,10 +73,14 @@ def get_body_for_http_request(payload: WildValue) -> str:
     item = payload["item"].tame(check_string)
     trigger = payload["trigger"].tame(check_string)
     link = payload["link"].tame(check_string)
+    severity_emoji = (
+        f"{ZABBIX_SEVERITY_EMOJI[severity]} " if severity in ZABBIX_SEVERITY_EMOJI else ""
+    )
 
     data = {
         "hostname": hostname,
         "severity": severity,
+        "severity_emoji": severity_emoji,
         "status": status,
         "item": item,
         "trigger": trigger,
