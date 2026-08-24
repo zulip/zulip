@@ -1,3 +1,4 @@
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -90,6 +91,18 @@ def get_django_sql(query: QuerySet[Any]) -> str:
     sql, params = query.query.sql_with_params()
     with connection.cursor() as cursor:
         return cursor.mogrify(sql, params).decode()
+
+
+def sort_recipient_ids_in_sql(sql: str) -> str:
+    """The order of the IDs in a `recipient_id IN (...)` clause has no
+    effect on the query's results, and is not guaranteed by the database
+    query that fetches them, so tests need to ignore it when comparing SQL.
+    """
+    return re.sub(
+        r'(?<="recipient_id" IN \()\d+(, \d+)*(?=\))',
+        lambda match: ", ".join(sorted(match[0].split(", "), key=int)),
+        sql,
+    )
 
 
 def get_recipient_id_for_channel_name(realm: Realm, channel_name: str) -> int | None:
@@ -2167,10 +2180,8 @@ class GetOldMessagesTest(ZulipTestCase):
         query_ids["hamlet_and_othello_recipient"] = self.get_dm_group_recipient(
             hamlet_user, othello_user
         ).id
-        recipients = (
-            get_public_streams_queryset(hamlet_user.realm)
-            .values_list("recipient_id", flat=True)
-            .order_by("id")
+        recipients = get_public_streams_queryset(hamlet_user.realm).values_list(
+            "recipient_id", flat=True
         )
         query_ids["public_channels_recipients"] = ", ".join(str(r) for r in recipients)
         return query_ids
@@ -4403,7 +4414,7 @@ class GetOldMessagesTest(ZulipTestCase):
 
         capture.assert_called_once()
         matched = get_django_sql(capture.call_args.args[0])
-        self.assertEqual(matched, expected)
+        self.assertEqual(sort_recipient_ids_in_sql(matched), sort_recipient_ids_in_sql(expected))
 
     def test_find_first_unread_anchor(self) -> None:
         hamlet = self.example_user("hamlet")
