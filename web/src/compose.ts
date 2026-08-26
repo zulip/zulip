@@ -295,6 +295,8 @@ export let send_message = (): void => {
             // for locally echoed messages.)
             compose_ui.hide_compose_spinner();
 
+            // With no local echo there is nothing for the Outbox to
+            // resend, so this is an ordinary draft again.
             assert(draft_id !== undefined);
             drafts.clear_is_sending_saving(draft_id);
             return;
@@ -306,9 +308,7 @@ export let send_message = (): void => {
         // We might not have updated the draft count because we assumed the
         // message would send. Ensure that the displayed count is correct.
         drafts.sync_count();
-
-        assert(draft_id !== undefined);
-        drafts.clear_is_sending_saving(draft_id);
+        // The Outbox lists this failed echo, so is_sending_saving stays set.
     }
 
     transmit.send_message(

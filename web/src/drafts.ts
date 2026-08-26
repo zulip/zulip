@@ -280,6 +280,12 @@ export function set_draft_rerender_listener(callback: (() => void) | undefined):
     draft_rerender_listener = callback;
 }
 
+export function notify_draft_rerender(): void {
+    // For changes that don't write to the draft model, such as a tracked
+    // echo failing.
+    draft_rerender_listener?.();
+}
+
 export let update_compose_draft_count = (): void => {
     const $count_container = $(".compose-drafts-count-container");
     const $count_ele = $count_container.find(".compose-drafts-count");
@@ -797,7 +803,7 @@ export function initialize(): void {
 
     // Show exact time when draft was saved in UTC format.
     tippy.delegate("body", {
-        target: ".drafts-list .recipient_row_date",
+        target: "#draft_overlay .recipient_row_date",
         appendTo: () => document.body,
         delay: [750, 20], // LONG_HOVER_DELAY
         onShow(instance) {
