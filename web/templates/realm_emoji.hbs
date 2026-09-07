@@ -1,8 +1,11 @@
 {{~!-- squash whitespace --~}}
+{{~!-- With always_animate, the emoji plays regardless of the user's
+animation setting, and carries no data-animated-url, so that
+emoji_hover_animation.ts never swaps it to its still frame. --~}}
 <img
   class="emoji{{#if custom_classes}} {{custom_classes}}{{/if}}"
-  src="{{#if (and still_url (not (eq emoji_animation_setting "always")))}}{{still_url}}{{else}}{{url}}{{/if}}"
-  {{~#if still_url}} data-animated-url="{{url}}" data-still-url="{{still_url}}"{{/if}}
+  src="{{#if (and still_url (not always_animate) (not (eq emoji_animation_setting "always")))}}{{still_url}}{{else}}{{url}}{{/if}}"
+  {{~#if (and still_url (not always_animate))}} data-animated-url="{{url}}" data-still-url="{{still_url}}"{{/if}}
   {{~#if alt}} alt="{{alt}}"{{/if}}
   {{~#if tippy_emoji_name}} data-tippy-content=":{{tippy_emoji_name}}:"{{/if}}
   {{~#if lazy}} loading="lazy"{{/if}} />
