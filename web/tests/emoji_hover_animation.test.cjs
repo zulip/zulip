@@ -66,6 +66,20 @@ run_test("realm_emoji partial", () => {
         assert.ok(!img.hasAttribute("data-still-url"));
     }
 
+    // A surface that always animates must not give the hover handler
+    // anything to swap, or it would follow the user's setting after all.
+    for (const emoji_animation_setting of ["always", "on_hover", "never", undefined]) {
+        const img = render_emoji_img({
+            url: "/animated.gif",
+            still_url: "/still.png",
+            emoji_animation_setting,
+            always_animate: true,
+        });
+        assert.equal(img.getAttribute("src"), "/animated.gif");
+        assert.ok(!img.hasAttribute("data-animated-url"));
+        assert.ok(!img.hasAttribute("data-still-url"));
+    }
+
     // Optional attributes are emitted only when given.
     const plain = render_emoji_img({url: "/static.png"});
     assert.equal(plain.getAttribute("class"), "emoji");
