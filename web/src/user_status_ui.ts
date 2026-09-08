@@ -152,7 +152,10 @@ function emoji_status_fields_changed(
 function rebuild_status_emoji_selector_ui(selected_emoji_info: Partial<UserStatusEmojiInfo>): void {
     let selected_emoji = null;
     if (selected_emoji_info && Object.keys(selected_emoji_info).length > 0) {
-        selected_emoji = selected_emoji_info;
+        selected_emoji = {
+            ...selected_emoji_info,
+            emoji_animation_setting: util.effective_web_animate_image_previews(),
+        };
     }
     const rendered_status_emoji_selector = render_status_emoji_selector({selected_emoji});
     $("#set-user-status-modal .status-emoji-wrapper").html(rendered_status_emoji_selector);
