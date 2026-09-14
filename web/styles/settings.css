@@ -9,6 +9,10 @@ label {
     font-size: 1.5em;
     font-weight: normal;
     line-height: 1.5;
+
+    .help_link_widget {
+        margin-left: 5px;
+    }
 }
 
 /* Subsection headings, used by both the settings panels and the channel
@@ -54,14 +58,6 @@ a.help_link_widget {
         color: inherit;
         opacity: 1;
         text-decoration: none;
-    }
-}
-
-.settings-subsection-title,
-.settings-table-title,
-.settings-section-title {
-    .help_link_widget {
-        margin-left: 5px;
     }
 }
 
@@ -247,10 +243,6 @@ a.help_link_widget {
     }
 }
 
-#playground-settings .new-playground-form input {
-    width: calc(100% - 10em - 6em);
-}
-
 #language_selection_modal {
     & table {
         width: 90%;
@@ -278,17 +270,6 @@ a.help_link_widget {
 
     .no-padding {
         padding: 0;
-    }
-
-    .settings-section-title {
-        font-size: 1.4em;
-        font-weight: 400;
-        margin: 10px 0;
-
-        &.transparent {
-            background-color: transparent;
-            color: inherit;
-        }
     }
 
     .table-sticky-headers {
@@ -1008,21 +989,6 @@ input[type="checkbox"] {
     }
 }
 
-.add-new-playground-box {
-    & button {
-        margin-left: calc(10em + 20px);
-    }
-    margin-bottom: 15px;
-
-    .checkbox {
-        margin-top: 5px;
-    }
-}
-
-.settings-highlight-box .wrapper {
-    margin: 10px 0;
-}
-
 .admin_profile_fields_table,
 .edit_profile_field_choices_container,
 .profile_field_choices_table,
@@ -1153,8 +1119,7 @@ input[type="checkbox"] {
     }
 }
 
-.admin-linkifier-form,
-.admin-playground-form {
+.admin-linkifier-form {
     & label {
         float: left;
         padding-top: 5px;
@@ -2177,22 +2142,6 @@ label.preferences-radio-choice-label {
         margin: auto;
     }
 
-    #playground-settings .new-playground-form input {
-        width: calc(
-            100% - 2 * var(--input-horizontal-padding) - 2 *
-                var(--input-border-width)
-        );
-    }
-
-    #playground-settings .new-playground-form label {
-        display: block;
-        width: 120px;
-        padding: 0;
-        text-align: center;
-        margin: auto;
-        float: none;
-    }
-
     #change_password_modal,
     #change_email_modal {
         width: 400px;
@@ -2216,14 +2165,6 @@ label.preferences-radio-choice-label {
         .profile_field_name,
         .profile_field_hint {
             min-width: 8em;
-        }
-    }
-
-    .add-new-playground-box {
-        .action-button {
-            margin-left: 0;
-            width: 100%;
-            box-sizing: border-box;
         }
     }
 
