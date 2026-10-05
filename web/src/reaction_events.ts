@@ -3,16 +3,21 @@ import * as z from "zod/mini";
 import * as blueslip from "./blueslip.ts";
 import * as channel from "./channel.ts";
 import * as emoji_frequency from "./emoji_frequency.ts";
+import * as left_sidebar_navigation_area from "./left_sidebar_navigation_area.ts";
 import * as message_events from "./message_events.ts";
 import * as message_helper from "./message_helper.ts";
+import * as message_lists from "./message_lists.ts";
 import * as message_store from "./message_store.ts";
 import {raw_message_schema} from "./message_store.ts";
 import type {Message} from "./message_store.ts";
+import * as message_viewport from "./message_viewport.ts";
 import * as muted_users from "./muted_users.ts";
+import * as new_reactions from "./new_reactions.ts";
 import * as reaction_notifications from "./reaction_notifications.ts";
 import * as reactions from "./reactions.ts";
 import type {ReactionEvent} from "./reactions.ts";
 import {current_user} from "./state_data.ts";
+import * as user_topics from "./user_topics.ts";
 
 const fetch_messages_response_schema = z.object({
     messages: z.array(raw_message_schema),
@@ -77,11 +82,44 @@ function reaction_event_is_notifiable(event: ReactionEvent): boolean {
     return event.message_sender_id === current_user.user_id;
 }
 
+function maybe_count_new_reactions(message: Message, message_reactions: ReactionEvent[]): void {
+    // Exclude muted channels and topics, just like notifications.
+    if (!user_topics.is_message_visible_in_home(message)) {
+        return;
+    }
+
+    // We don't count reactions in the conversation being read, even to off-screen messages.
+    const current_filter = message_lists.current?.data.filter;
+    if (
+        message_viewport.viewport_is_visible_and_focused() &&
+        current_filter?.is_conversation_view() &&
+        current_filter.predicate()(message)
+    ) {
+        return;
+    }
+
+    new_reactions.increment_new_reaction_count(message.id, message_reactions);
+}
+
 function process_reactions_to_message(message: Message, message_reactions: ReactionEvent[]): void {
     try {
         reaction_notifications.send_reaction_notifications(message, message_reactions);
     } catch (error) {
         blueslip.error("Failed to process reactions to a message", {message_id: message.id}, error);
+    }
+
+    // A failure to notify should not keep the reactions from being counted.
+    try {
+        // Reactions the user watches land need no count.
+        if (!message_viewport.is_message_on_screen(message)) {
+            maybe_count_new_reactions(message, message_reactions);
+        }
+    } catch (error) {
+        blueslip.error(
+            "Failed to count new reactions to a message",
+            {message_id: message.id},
+            error,
+        );
     }
 }
 
@@ -138,6 +176,7 @@ function settle_message_fetches(message_ids: number[]): void {
             settle_message_fetch(message);
         }
     }
+    left_sidebar_navigation_area.update_my_reactions_row();
 }
 
 function fetch_messages_for_reactions(
@@ -184,9 +223,9 @@ function fetch_messages_for_reactions(
 }
 
 export function received_reactions(events: ServerReactionEvent[]): void {
-    // Apply every reaction to its message first, so that notifying sees
-    // the updated message. Events for messages being fetched are held
-    // until the fetch settles.
+    // Apply every reaction to its message first, so that notifying and
+    // counting see the updated message. Events for messages being fetched
+    // are held until the fetch settles.
     for (const event of events) {
         try {
             apply_reaction_event(event);
@@ -205,10 +244,11 @@ export function received_reactions(events: ServerReactionEvent[]): void {
         }
         // Handled even with notifications off, since a removal dismisses an
         // earlier notification.
+        new_reactions.decrement_new_reaction_count(event);
         reaction_notifications.remove_reaction_notification(event);
     }
 
-    // Filter out events that can't notify before fetching.
+    // Filter out events that can't notify or affect counts before fetching.
     // Group by message in arrival order so each message gets one notification
     // per batch and all uncached messages share a single request.
     const reactions_by_message_id = Map.groupBy(
@@ -240,4 +280,6 @@ export function received_reactions(events: ServerReactionEvent[]): void {
     if (uncached_reactions_by_message_id.size > 0) {
         fetch_messages_for_reactions(uncached_reactions_by_message_id);
     }
+
+    left_sidebar_navigation_area.update_my_reactions_row();
 }
