@@ -174,13 +174,10 @@ function reaction_audible_notifications_enabled(): boolean {
 }
 
 export function reaction_notifications_enabled(): boolean {
-    // A desktop notification needs the browser's permission. Without it,
-    // and with sounds off, nothing can result, so reaction_events does not
-    // fetch messages for it.
-    const desktop_notifications_will_fire =
-        user_settings.enable_reaction_desktop_notifications &&
-        desktop_notifications.granted_desktop_notifications_permission();
-    return desktop_notifications_will_fire || reaction_audible_notifications_enabled();
+    return (
+        user_settings.enable_reaction_desktop_notifications ||
+        reaction_audible_notifications_enabled()
+    );
 }
 
 export function send_reaction_notifications(
