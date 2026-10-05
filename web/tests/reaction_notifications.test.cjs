@@ -19,7 +19,8 @@ const message_viewport = mock_esm("../src/message_viewport", {
     // The default for these tests is a user who is not watching the message
     // feed, and so has not already seen the reaction arrive.
     viewport_is_visible_and_focused: () => false,
-    // Nor is the message one they can see.
+    // Nor is the message one they can see, whether or not it is in the
+    // current message list.
     is_message_visible: () => false,
     // Composed from the two above, as the real one is, so that tests can
     // set focus and scroll position separately.
@@ -27,9 +28,11 @@ const message_viewport = mock_esm("../src/message_viewport", {
         message_viewport.viewport_is_visible_and_focused() &&
         message_viewport.is_message_visible(message.id, false),
 });
-// Applying a reaction to its message belongs to reaction_events' own
-// tests; these are about when a reaction held for its message's fetch is
-// applied, and what happens once it is.
+const message_lists = mock_esm("../src/message_lists", {current: undefined});
+// The count's row in the DOM belongs to the left sidebar's own tests.
+const left_sidebar_navigation_area = mock_esm("../src/left_sidebar_navigation_area", {
+    update_my_reactions_row() {},
+});
 const emoji_frequency = mock_esm("../src/emoji_frequency", {
     update_emoji_frequency_on_add_reaction_event() {},
     update_emoji_frequency_on_remove_reaction_event() {},
@@ -49,6 +52,7 @@ const muted_users = zrequire("muted_users");
 const people = zrequire("people");
 const reaction_events = zrequire("reaction_events");
 const reaction_notifications = zrequire("reaction_notifications");
+const new_reactions = zrequire("new_reactions");
 const reactions = zrequire("reactions");
 const stream_data = zrequire("stream_data");
 const user_topics = zrequire("user_topics");
@@ -100,6 +104,7 @@ function test(label, f) {
         reaction_events.clear_for_testing();
         desktop_notifications.notice_memory.clear();
         muted_users.set_muted_users([]);
+        new_reactions.mark_all_new_reactions_as_seen();
         helpers.override_rewire(reactions, "add_reaction", noop, {unused: false});
         helpers.override_rewire(reactions, "remove_reaction", noop, {unused: false});
         helpers.override(user_settings, "enable_reaction_desktop_notifications", true);
@@ -229,7 +234,7 @@ function my_channel_message(id) {
     };
 }
 
-function raw_message(id) {
+function raw_message(id, topic = "whatever") {
     return {
         avatar_url: "https://example.com/avatar.png",
         client: "website",
@@ -247,13 +252,20 @@ function raw_message(id) {
         flags: ["read"],
         type: "stream",
         stream_id: general.stream_id,
-        topic: "whatever",
+        topic,
         topic_links: [],
     };
 }
 
-function cache_message(id) {
-    message_helper.process_new_server_message(raw_message(id));
+function cache_message(id, topic) {
+    message_helper.process_new_server_message(raw_message(id, topic));
+}
+
+function serve_fetched_messages(override) {
+    override(channel, "get", (opts) => {
+        const message_ids = JSON.parse(opts.data.message_ids);
+        opts.success({messages: message_ids.map((id) => raw_message(id))});
+    });
 }
 
 function capture_fetches(override) {
@@ -345,6 +357,9 @@ test("reactions that cannot notify are dropped", () => {
     // Nor does a reaction from a muted user.
     muted_users.add_muted_user(muted_reactor.user_id);
     assert.ok(!notifies({...event, user_id: muted_reactor.user_id}));
+
+    // Only the baseline reaction counts for the left sidebar, too.
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 1);
 });
 
 test("reactions that cannot notify are dropped without a fetch", ({override}) => {
@@ -369,13 +384,14 @@ test("reactions that cannot notify are dropped without a fetch", ({override}) =>
     // organization, costs no request.
     assert.ok(!fetches({...event, message_sender_id: alice.user_id}));
 
-    // Nor is anything fetched unless a notification could result. A sound
-    // needs no browser permission, but a desktop notification does.
+    // Nor is anything fetched unless reaction notifications are enabled.
+    // The browser's permission does not matter, since a reaction counts on
+    // the left sidebar without it.
     for (const [desktop, audible, notification_sound, permission, expected] of [
         [false, false, "ding", "granted", false],
         [false, true, "ding", "denied", true],
         [false, true, "none", "denied", false],
-        [true, false, "ding", "denied", false],
+        [true, false, "ding", "denied", true],
         [true, false, "ding", "granted", true],
     ]) {
         override(user_settings, "enable_reaction_desktop_notifications", desktop);
@@ -389,7 +405,8 @@ test("reactions that cannot notify are dropped without a fetch", ({override}) =>
 
 test("reactions notify only while reaction notifications are enabled", ({override}) => {
     // Each kind of notification follows its own setting, and audible ones
-    // also need a sound to play.
+    // also need a sound to play. With neither on, a reaction is not counted
+    // on the left sidebar either.
     const sounds = count_sounds(override);
     const cases = [
         {desktop: false, audible: false, notification_sound: "ding", shown: 0, played: 0},
@@ -410,11 +427,17 @@ test("reactions notify only while reaction notifications are enabled", ({overrid
         cache_message(message_id);
         notices.shown_count = 0;
         sounds.played = 0;
+        new_reactions.mark_all_new_reactions_as_seen();
 
         received_reaction(reaction_event(message_id, alice.user_id));
         const label = `desktop ${desktop}, audible ${audible}, ${notification_sound}`;
         assert.equal(notices.shown_count, shown, label);
         assert.equal(sounds.played, played, label);
+        assert.equal(
+            new_reactions.get_new_reaction_count_for_left_sidebar(),
+            shown || played,
+            label,
+        );
     }
 });
 
@@ -846,6 +869,7 @@ test("a message being fetched is requested once for all its reactions", ({overri
 
     // A failed request drops every reaction waiting for it, and a later
     // reaction requests the message again.
+    const count_before_failure = new_reactions.get_new_reaction_count_for_left_sidebar();
     received_reaction(reaction_event(1930, alice.user_id));
     received_reaction(reaction_event(1930, bob.user_id));
     assert.equal(fetches.length, 6);
@@ -858,6 +882,7 @@ test("a message being fetched is requested once for all its reactions", ({overri
     const second_fetch_1930 = fetches.at(-1);
     second_fetch_1930.success({messages: [raw_message(1930)]});
     assert.equal(notices.last_title, "translated: Cindy reacted with 🎉");
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), count_before_failure + 1);
 });
 
 test("reactions to a message in one batch share one notification and sound", ({override}) => {
@@ -912,6 +937,8 @@ test("one message's reactions failing does not stop the rest of the batch", () =
         added(reaction_event(4310, alice.user_id)),
     ]);
     assert.equal(notices.title_by_tag.get("4310"), "translated: Alice reacted with 🎉");
+    // The reaction that failed to notify is still counted.
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 2);
 });
 
 test("reactions that arrive while their message is fetched are applied to it", ({
@@ -962,6 +989,7 @@ test("whether a held reaction is acted on is decided when its fetch settles", ({
     notices.last_title = undefined;
     fetch_4440.success({messages: [raw_message(4440)]});
     assert.equal(notices.last_title, undefined);
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 1);
 });
 
 test("a fetch settles as soon as something else caches its message", ({override}) => {
@@ -1112,4 +1140,236 @@ test("a fetch settles even when its response cannot be parsed", ({override}) => 
     assert.equal(fetches.length, 2);
     fetches.at(-1).success({messages: [raw_message(message_id)]});
     assert.equal(notices.last_title, "translated: Bob reacted with 🎉");
+});
+
+test("new reactions to your messages are counted for the left sidebar", ({override}) => {
+    serve_fetched_messages(override);
+    const message_id = 4100;
+
+    // Each distinct reaction counts, whether it is another emoji from the
+    // same user or the same emoji from another user.
+    reaction_events.received_reactions([
+        added(reaction_event(message_id, alice.user_id)),
+        added(reaction_event(message_id, alice.user_id, thumbs_up)),
+        added(reaction_event(message_id, bob.user_id)),
+    ]);
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 3);
+
+    // A duplicate event for a reaction already counted is not new activity.
+    received_reaction(reaction_event(message_id, bob.user_id));
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 3);
+
+    received_reaction(reaction_event(4200, alice.user_id));
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 4);
+
+    // Retracting a reaction stops it counting, and a reaction added and
+    // retracted within one batch nets out to nothing.
+    removed_reaction(reaction_event(message_id, alice.user_id, thumbs_up));
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 3);
+    reaction_events.received_reactions([
+        added(reaction_event(message_id, cindy.user_id)),
+        retracted(reaction_event(message_id, cindy.user_id)),
+    ]);
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 3);
+
+    // Retracting a reaction that was never counted leaves the count alone.
+    removed_reaction(reaction_event(4300, alice.user_id));
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 3);
+});
+
+test("reactions are counted only while reaction notifications are enabled", ({override}) => {
+    serve_fetched_messages(override);
+
+    // With both reaction notification settings off, reactions are dropped
+    // before anything is done with them, so they are not counted either.
+    override(user_settings, "enable_reaction_desktop_notifications", false);
+    override(user_settings, "enable_reaction_audible_notifications", false);
+    received_reaction(reaction_event(4500, alice.user_id));
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 0);
+    assert.equal(notices.shown_count, 0);
+
+    // Either setting being on is enough for a reaction to count.
+    count_sounds(override);
+    received_reaction(reaction_event(4500, bob.user_id));
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 1);
+
+    // A desktop notification needs the browser's permission, but the count
+    // does not.
+    override(user_settings, "enable_reaction_audible_notifications", false);
+    override(user_settings, "enable_reaction_desktop_notifications", true);
+    notices = stub_notification_api("denied");
+    received_reaction(reaction_event(4500, cindy.user_id));
+    assert.equal(notices.shown_count, 0);
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 2);
+});
+
+test("a reaction that fails to be counted still notifies", ({override}) => {
+    cache_message(4570);
+
+    override(message_viewport, "viewport_is_visible_and_focused", () => true);
+    override(message_lists, "current", {
+        get() {
+            throw new Error("Cannot read the current message list");
+        },
+    });
+    blueslip.expect("error", "Failed to count new reactions to a message");
+    received_reaction(reaction_event(4570, alice.user_id));
+    assert.equal(notices.title_by_tag.get("4570"), "translated: Alice reacted with 🎉");
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 0);
+});
+
+test("reactions in muted conversations are not counted", ({override}) => {
+    // Muted channels and topics leave out a reaction from the count, as they
+    // do from notifications.
+    const muted_topic_message_id = 4600;
+    cache_message(muted_topic_message_id, "muted topic");
+    received_reaction(reaction_event(muted_topic_message_id, alice.user_id));
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 0);
+    assert.equal(notices.shown_count, 0);
+
+    // This holds for a message we have to fetch to find out where it is.
+    const fetches = capture_fetches(override);
+    const uncached_muted_topic_message_id = 4610;
+    received_reaction(reaction_event(uncached_muted_topic_message_id, alice.user_id));
+    assert.equal(fetches.length, 1);
+    const muted_topic_fetch = fetches.at(-1);
+    muted_topic_fetch.success({
+        messages: [raw_message(uncached_muted_topic_message_id, "muted topic")],
+    });
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 0);
+    assert.equal(notices.shown_count, 0);
+
+    // A reaction to an uncached message in a conversation that is not muted
+    // counts once its message arrives.
+    received_reaction(reaction_event(4620, alice.user_id));
+    assert.equal(fetches.length, 2);
+    const fetch_4620 = fetches.at(-1);
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 0);
+    fetch_4620.success({messages: [raw_message(4620)]});
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 1);
+});
+
+test("muting or deleting takes a counted reaction out of the count", ({override}) => {
+    // Restored after the test, so that it can mute and unmute the channel.
+    override(general, "is_muted", false);
+
+    // Which reactions count is decided when the count is read, so unmuting
+    // puts a reaction back.
+    cache_message(4700, "later muted");
+    received_reaction(reaction_event(4700, alice.user_id));
+    received_reaction(reaction_event(4700, bob.user_id));
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 2);
+
+    const {MUTED, INHERIT} = user_topics.all_visibility_policies;
+    user_topics.update_user_topics(general.stream_id, general.name, "later muted", MUTED);
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 0);
+    user_topics.update_user_topics(general.stream_id, general.name, "later muted", INHERIT);
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 2);
+
+    general.is_muted = true;
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 0);
+    general.is_muted = false;
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 2);
+
+    // Muting a user only takes out their own reactions.
+    muted_users.add_muted_user(alice.user_id);
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 1);
+    muted_users.remove_muted_user(alice.user_id);
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 2);
+
+    // Deleting a message discards its reactions from the count.
+    new_reactions.discard_new_reactions_to_messages([4700]);
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 0);
+
+    // A message no longer cached is gone from the reactions view too.
+    cache_message(4710);
+    received_reaction(reaction_event(4710, alice.user_id));
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 1);
+    message_store.remove([4710]);
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 0);
+});
+
+test("only a reaction the user has no other way to find is counted", ({override}) => {
+    const message_id = 4700;
+    cache_message(message_id);
+    const message = message_store.get(message_id);
+
+    function list_showing(shown_message) {
+        return {get: (id) => (shown_message?.id === id ? shown_message : undefined)};
+    }
+
+    // On screen: the user watches the reaction land, so pointing them at the
+    // reactions view would be noise.
+    override(message_viewport, "viewport_is_visible_and_focused", () => true);
+    override(message_lists, "current", list_showing(message));
+    override(message_viewport, "is_message_visible", viewport_showing(message_id));
+    received_reaction(reaction_event(message_id, alice.user_id));
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 0);
+
+    // Scrolled out of sight in the conversation the user is reading.
+    override(message_viewport, "is_message_visible", viewport_showing());
+    received_reaction(reaction_event(message_id, bob.user_id));
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 0);
+
+    // That holds without a desktop notification to take them there, too.
+    override(user_settings, "enable_reaction_desktop_notifications", false);
+    count_sounds(override);
+    received_reaction(reaction_event(message_id, bob.user_id, thumbs_up));
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 0);
+    override(user_settings, "enable_reaction_desktop_notifications", true);
+    override(user_settings, "enable_reaction_audible_notifications", false);
+
+    // Narrowed to a conversation that does not contain the message, the
+    // reaction has nowhere else to show up, and counts.
+    override(message_lists, "current", list_showing(undefined));
+    received_reaction(reaction_event(message_id, cindy.user_id));
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 1);
+
+    // A reaction that arrives while the feed is not in front of the user
+    // counts too, even with the message in the current list.
+    override(message_lists, "current", list_showing(message));
+    override(message_viewport, "viewport_is_visible_and_focused", () => false);
+    received_reaction(reaction_event(message_id, alice.user_id, thumbs_up));
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 2);
+});
+
+test("the left sidebar row is updated once per batch of reactions", ({override}) => {
+    override(channel, "get", () => {});
+    let row_updates = 0;
+    override(left_sidebar_navigation_area, "update_my_reactions_row", () => {
+        row_updates += 1;
+    });
+
+    reaction_events.received_reactions([
+        added(reaction_event(4800, alice.user_id)),
+        added(reaction_event(4800, bob.user_id)),
+        added(reaction_event(4900, cindy.user_id)),
+    ]);
+    assert.equal(row_updates, 1);
+});
+
+test("the left sidebar row is updated once a fetch settles", ({override}) => {
+    const fetches = capture_fetches(override);
+    const counts_shown = [];
+    override(left_sidebar_navigation_area, "update_my_reactions_row", () => {
+        counts_shown.push(new_reactions.get_new_reaction_count_for_left_sidebar());
+    });
+
+    // The batch updates the row before its messages arrive, and the fetch
+    // updates it again once their reactions are counted.
+    reaction_events.received_reactions([
+        added(reaction_event(5000, alice.user_id)),
+        added(reaction_event(5010, bob.user_id)),
+    ]);
+    assert.deepEqual(counts_shown, [0]);
+    fetches.at(-1).success({messages: [raw_message(5000), raw_message(5010)]});
+    assert.deepEqual(counts_shown, [0, 2]);
+
+    // A failed fetch updates the row too, as a message something else cached
+    // meanwhile still has its reactions counted.
+    received_reaction(reaction_event(5020, alice.user_id));
+    assert.deepEqual(counts_shown, [0, 2, 2]);
+    cache_message(5020);
+    fetches.at(-1).error();
+    assert.deepEqual(counts_shown, [0, 2, 2, 3]);
 });
