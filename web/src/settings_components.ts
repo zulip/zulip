@@ -1054,6 +1054,7 @@ export function check_realm_default_settings_property_changed(elem: HTMLElement)
         case "color_scheme":
         case "emojiset":
         case "user_list_style":
+        case "web_left_sidebar_topics_order":
             proposed_val = get_input_element_value(elem, "radio-group");
             break;
         case "email_notifications_batching_period_seconds":

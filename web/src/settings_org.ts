@@ -887,6 +887,7 @@ export function discard_realm_default_property_element_changes(elem: HTMLElement
         case "color_scheme":
         case "emojiset":
         case "user_list_style":
+        case "web_left_sidebar_topics_order":
             // Because this widget has a radio button structure, it
             // needs custom reset code.
             assert(typeof property_value === "number" || typeof property_value === "string");
