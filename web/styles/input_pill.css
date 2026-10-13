@@ -288,6 +288,14 @@
     }
 }
 
+.pill-error-text {
+    color: var(--color-text-danger);
+}
+
+.pill-error-text:empty {
+    display: none;
+}
+
 .person_picker {
     .pill:hover {
         background-color: var(--color-background-input-pill-hover);
