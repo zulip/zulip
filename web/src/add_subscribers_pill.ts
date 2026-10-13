@@ -17,7 +17,7 @@ import * as user_pill from "./user_pill.ts";
 export function create_item_from_text(
     text: string,
     current_items: CombinedPill[],
-): CombinedPill | undefined {
+): input_pill.InputPillCreationResult<CombinedPill> {
     const funcs = [
         stream_pill.create_item_from_stream_name,
         user_group_pill.create_item_from_group_name,

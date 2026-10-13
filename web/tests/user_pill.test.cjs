@@ -100,7 +100,10 @@ test("create_item", ({override}) => {
     settings_data.user_can_access_all_other_users = () => false;
 
     test_create_item(isaac_item.user_id.toString(), [], isaac_item);
-    test_create_item(isaac_item.user_id.toString(), [isaac_item], undefined);
+    test_create_item(isaac_item.user_id.toString(), [isaac_item], {
+        kind: "error",
+        message: "translated: Isaac Newton is already added.",
+    });
 
     override(realm, "realm_bot_domain", "example.com");
     people.add_inaccessible_user(inaccessible_user_id);

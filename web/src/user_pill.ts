@@ -4,6 +4,7 @@ import render_input_pill from "../templates/input_pill.hbs";
 
 import * as blueslip from "./blueslip.ts";
 import * as group_permission_settings from "./group_permission_settings.ts";
+import {$t} from "./i18n.ts";
 import type {InputPillConfig, InputPillContainer} from "./input_pill.ts";
 import * as input_pill from "./input_pill.ts";
 import type {User} from "./people.ts";
@@ -38,8 +39,13 @@ export function create_item_from_user_id(
     user_id: string,
     current_items: CombinedPill[],
     pill_config?: InputPillConfig,
-): UserPill | undefined {
+): input_pill.InputPillCreationResult<UserPill> {
+    const existing_user = get_existing_user_from_text(user_id, current_items);
     const user = people.maybe_get_user_by_id(Number(user_id), true);
+    if (existing_user) {
+        return user_already_added_error(existing_user);
+    }
+
     if (!user) {
         return undefined;
     }
@@ -83,6 +89,52 @@ export function create_item_from_user_id(
 
 export function get_unique_full_name_from_item(item: UserPill): string {
     return people.get_unique_full_name(item.full_name, item.user_id);
+}
+
+function get_existing_user_from_text(
+    text: string,
+    current_items: CombinedPill[],
+): UserPill | undefined {
+    const query = text.trim();
+    const normalized_query = query.toLowerCase();
+
+    const parsed_user_id = Number(query);
+    const user_id =
+        query.length > 0 && Number.isSafeInteger(parsed_user_id) ? parsed_user_id : undefined;
+
+    const email_user_id = people.maybe_get_user_id_by_email(query);
+
+    return current_items.find((item): item is UserPill => {
+        if (item.type !== "user") {
+            return false;
+        }
+
+        if (
+            item.user_id === user_id ||
+            item.user_id === email_user_id ||
+            get_unique_full_name_from_item(item).toLowerCase() === normalized_query
+        ) {
+            return true;
+        }
+
+        const person = people.maybe_get_user_by_id(item.user_id, true);
+        const visible_email = person ? people.get_visible_email(person) : item.email;
+
+        return (
+            item.email.toLowerCase() === normalized_query ||
+            visible_email.toLowerCase() === normalized_query
+        );
+    });
+}
+
+function user_already_added_error(user: UserPill): input_pill.InputPillCreationError {
+    return {
+        kind: "error",
+        message: $t(
+            {defaultMessage: "{user} is already added."},
+            {user: get_unique_full_name_from_item(user)},
+        ),
+    };
 }
 
 export function create_pill_data(person: User): UserPill {

@@ -76,12 +76,15 @@ run_test("pills", ({override}) => {
 
     function test_create_item(handler) {
         (function test_rejection_path() {
-            const item = handler(othello.user_id, pills.items());
-            assert.equal(item, undefined);
+            const item = handler(String(othello.user_id), pills.items());
+            assert.deepEqual(item, {
+                kind: "error",
+                message: "translated: Othello is already added.",
+            });
         })();
 
         (function test_success_path() {
-            const res = handler(iago.user_id, pills.items());
+            const res = handler(String(iago.user_id), pills.items());
             assert.equal(typeof res, "object");
             assert.equal(res.user_id, iago.user_id);
             assert.equal(res.full_name, iago.full_name);
@@ -89,7 +92,7 @@ run_test("pills", ({override}) => {
 
         (function test_deactivated_pill() {
             people.deactivate(iago);
-            const res = handler(iago.user_id, pills.items());
+            const res = handler(String(iago.user_id), pills.items());
             assert.equal(typeof res, "object");
             assert.equal(res.user_id, iago.user_id);
             assert.equal(res.full_name, iago.full_name);
