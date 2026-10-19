@@ -843,10 +843,14 @@ export class Typeahead<ItemType extends string | object> {
 
             default:
                 // to stop typeahead from showing up momentarily
-                // when shift + tabbing to the topic field
+                // when shift + tabbing to the topic, add subscribers,
+                // or add members input field, potentially
+                // leading to an unintended selection
                 if (
                     e.key === "Shift" &&
-                    the(this.input_element.$element).id === "stream_message_recipient_topic"
+                    this.input_element.$element.closest(
+                        "#stream_message_recipient_topic, .add_subscribers_container, .add_members_container",
+                    ).length > 0
                 ) {
                     return;
                 }
