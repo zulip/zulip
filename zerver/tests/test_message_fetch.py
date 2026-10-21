@@ -1135,14 +1135,14 @@ class NarrowLibraryTest(ZulipTestCase):
         self.assertTrue(
             narrow_predicate(
                 message={},
-                flags=["mentioned"],
+                flags=["has_alert_word"],
             )
         )
 
         self.assertFalse(
             narrow_predicate(
                 message={},
-                flags=["starred"],
+                flags=["mentioned"],
             )
         )
 
