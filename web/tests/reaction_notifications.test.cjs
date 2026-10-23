@@ -548,7 +548,11 @@ test("a removal dismisses its notification even when notifications are off", ({o
     assert.deepEqual(notices.closed_tags, [message.id.toString()]);
 });
 
-test("reactions notify unless the message is on screen", ({override}) => {
+test("reactions notify unless the message is on screen", ({override, override_rewire}) => {
+    const animated = [];
+    override_rewire(reactions, "animate_reaction_arrival", (event) => {
+        animated.push(event);
+    });
     const message_id = 3700;
     cache_message(message_id);
 
@@ -565,11 +569,21 @@ test("reactions notify unless the message is on screen", ({override}) => {
     // Watching the feed with the message out of sight: it still notifies.
     override(message_viewport, "viewport_is_visible_and_focused", () => true);
     assert.equal(reactions_shown(), 1);
+    assert.deepEqual(animated, []);
 
     // The message is on screen: the reaction appears in front of the user,
-    // so we stay quiet.
+    // so it animates in place of notifying.
     override(message_viewport, "is_message_visible", viewport_showing(message_id));
     assert.equal(reactions_shown(), 0);
+    assert.deepEqual(animated, [added(reaction_event(message_id, alice.user_id))]);
+
+    // Only reactions by others to the user's own messages are animated.
+    received_reaction(reaction_event(message_id, current_user.user_id, thumbs_up));
+    received_reaction({
+        ...reaction_event(message_id, alice.user_id),
+        message_sender_id: bob.user_id,
+    });
+    assert.deepEqual(animated, [added(reaction_event(message_id, alice.user_id))]);
 });
 
 test("reaction notification body", ({override}) => {
@@ -1233,7 +1247,11 @@ test("muting or deleting takes a counted reaction out of the count", ({override}
     assert.equal(reactions.get_count(), 0);
 });
 
-test("only a reaction the user has no other way to find is counted", ({override}) => {
+test("only a reaction the user has no other way to find is counted", ({
+    override,
+    override_rewire,
+}) => {
+    override_rewire(reactions, "animate_reaction_arrival", noop);
     const message_id = 4700;
     cache_message(message_id);
     const message = message_store.get(message_id);
