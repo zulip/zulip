@@ -120,14 +120,21 @@ function process_reactions_to_message(message: Message, message_reactions: React
         blueslip.error("Failed to process reactions to a message", {message_id: message.id}, error);
     }
 
-    // A failure to notify should not keep the reactions from being counted.
+    // A failure to notify should not keep the reactions from being
+    // animated or counted.
     try {
         for (const event of message_reactions) {
-            maybe_count_new_reaction(message, event);
+            // A reaction the user watches land is animated rather than
+            // counted.
+            if (message_viewport.is_message_on_screen(message)) {
+                new_reactions.animate_reaction_arrival(event);
+            } else {
+                maybe_count_new_reaction(message, event);
+            }
         }
     } catch (error) {
         blueslip.error(
-            "Failed to count new reactions to a message",
+            "Failed to animate or count new reactions to a message",
             {message_id: message.id},
             error,
         );
@@ -242,8 +249,9 @@ function fetch_messages_for_reactions(
 
 export function received_reactions(events: ServerReactionEvent[]): void {
     // Apply every reaction to its message first, so that the rest of this
-    // batch sees the message as it now is. Reactions to a message being
-    // fetched are held instead, and applied when the fetch settles.
+    // batch sees the message as it now is; the animation looks for the
+    // reaction there. Reactions to a message being fetched are held
+    // instead, and applied when the fetch settles.
     for (const event of events) {
         try {
             apply_reaction_event(event);
