@@ -558,7 +558,11 @@ test("a removal dismisses its notification even when notifications are off", ({o
     assert.deepEqual(notices.closed_tags, [message.id.toString()]);
 });
 
-test("reactions notify unless the message is on screen", ({override}) => {
+test("reactions notify unless the message is on screen", ({override, override_rewire}) => {
+    const animated = [];
+    override_rewire(new_reactions, "animate_reaction_arrival", (event) => {
+        animated.push(event);
+    });
     const message_id = 3700;
     cache_message(message_id);
 
@@ -575,10 +579,105 @@ test("reactions notify unless the message is on screen", ({override}) => {
     // Watching the feed, but the message is out of sight.
     override(message_viewport, "viewport_is_visible_and_focused", () => true);
     assert.equal(reactions_shown(), 1);
+    assert.deepEqual(animated, []);
 
-    // The message is on screen, so the reaction does not notify.
+    // The message is on screen, so the reaction animates instead of notifying.
     override(message_viewport, "is_message_visible", viewport_showing(message_id));
     assert.equal(reactions_shown(), 0);
+    assert.deepEqual(animated, [added(reaction_event(message_id, alice.user_id))]);
+
+    // Only reactions by others to the user's own messages are animated.
+    received_reaction(reaction_event(message_id, current_user.user_id, thumbs_up));
+    received_reaction({
+        ...reaction_event(message_id, alice.user_id),
+        message_sender_id: bob.user_id,
+    });
+    assert.deepEqual(animated, [added(reaction_event(message_id, alice.user_id))]);
+
+    // Every reaction in a batch animates.
+    animated.length = 0;
+    const batch = [
+        added(reaction_event(message_id, alice.user_id)),
+        added(reaction_event(message_id, bob.user_id)),
+    ];
+    reaction_events.received_reactions(batch);
+    assert.deepEqual(animated, batch);
+
+    // A reaction on screen in a muted topic still animates.
+    const muted_topic_message_id = 3710;
+    cache_message(muted_topic_message_id, {topic: "muted topic"});
+    override(message_viewport, "is_message_visible", viewport_showing(muted_topic_message_id));
+    animated.length = 0;
+    notices.shown_count = 0;
+    received_reaction(reaction_event(muted_topic_message_id, alice.user_id));
+    assert.equal(notices.shown_count, 0);
+    assert.deepEqual(animated, [added(reaction_event(muted_topic_message_id, alice.user_id))]);
+});
+
+test("animate_reaction_arrival", ({override}) => {
+    const message_id = 99;
+    const local_id = "unicode_emoji,1f44b";
+    const event = {
+        message_id,
+        reaction_type: "unicode_emoji",
+        emoji_code: "1f44b",
+    };
+
+    function rendered_reaction(row_selector, {rendered = true} = {}) {
+        const $reaction = rendered
+            ? $.create(`${row_selector} reaction`)
+            : $.create(`${row_selector} reaction`, {elements: []});
+        const $message_reactions = $.create(`${row_selector} reactions`);
+        $message_reactions.set_find_results(
+            `[data-reaction-id='${CSS.escape(local_id)}']`,
+            $reaction,
+        );
+        const $row = $.create(row_selector);
+        $row.set_find_results(".message_reactions", $message_reactions);
+        return {$row, $reaction};
+    }
+
+    // The message is also rendered in a hidden list; only the current list's copy animates.
+    const hidden = rendered_reaction("hidden-row");
+    const current = rendered_reaction("current-row");
+    const unrendered = rendered_reaction("unrendered-row", {rendered: false});
+    override(
+        message_lists,
+        "all_rendered_row_for_message_id",
+        // istanbul ignore next
+        () => hidden.$row,
+        {unused: false},
+    );
+    override(message_lists, "current", {
+        get_row: (id) => (id === message_id ? current.$row : unrendered.$row),
+    });
+
+    let prefers_reduced_motion = false;
+    override(window, "matchMedia", (query) => {
+        assert.equal(query, "(prefers-reduced-motion: reduce)");
+        return {matches: prefers_reduced_motion};
+    });
+    const animation_events = "animationend.reaction_received animationcancel.reaction_received";
+
+    new_reactions.animate_reaction_arrival(event);
+    assert.ok(current.$reaction.hasClass("reaction-received"));
+    assert.ok(!hidden.$reaction.hasClass("reaction-received"));
+
+    // The class comes off when the animation ends, so that the next reaction can replay it.
+    current.$reaction.get_on_handler(animation_events)();
+    assert.ok(!current.$reaction.hasClass("reaction-received"));
+    new_reactions.animate_reaction_arrival(event);
+    assert.ok(current.$reaction.hasClass("reaction-received"));
+    current.$reaction.get_on_handler(animation_events)();
+
+    prefers_reduced_motion = true;
+    new_reactions.animate_reaction_arrival(event);
+    assert.ok(!current.$reaction.hasClass("reaction-received"));
+
+    // A message the current list does not show has nothing to animate.
+    prefers_reduced_motion = false;
+    new_reactions.animate_reaction_arrival({...event, message_id: 100});
+    assert.ok(!current.$reaction.hasClass("reaction-received"));
 });
 
 test("reaction notification body", ({override}) => {
@@ -1137,7 +1236,7 @@ test("a reaction that fails to be counted still notifies", ({override}) => {
             throw new Error("Cannot read the current message list");
         },
     });
-    blueslip.expect("error", "Failed to count new reactions to a message");
+    blueslip.expect("error", "Failed to animate or count new reactions to a message");
     received_reaction(reaction_event(4570, alice.user_id));
     assert.equal(notices.title_by_tag.get("4570"), "translated: Alice reacted with 🎉");
     assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 0);
@@ -1209,7 +1308,11 @@ test("muting or deleting takes a counted reaction out of the count", ({override}
     assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 0);
 });
 
-test("only a reaction the user has no other way to find is counted", ({override}) => {
+test("only a reaction the user has no other way to find is counted", ({
+    override,
+    override_rewire,
+}) => {
+    override_rewire(new_reactions, "animate_reaction_arrival", noop);
     const message_id = 4700;
     cache_message(message_id);
 

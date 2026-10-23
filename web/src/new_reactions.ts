@@ -1,7 +1,10 @@
+import {$} from "jquery";
+
+import * as message_lists from "./message_lists.ts";
 import * as message_store from "./message_store.ts";
 import * as message_viewport from "./message_viewport.ts";
 import * as muted_users from "./muted_users.ts";
-import {get_reaction_event_key} from "./reactions.ts";
+import {find_reaction_in_rows, get_local_reaction_id, get_reaction_event_key} from "./reactions.ts";
 import type {ReactionEvent} from "./reactions.ts";
 import * as user_topics from "./user_topics.ts";
 
@@ -69,4 +72,25 @@ export function get_new_reaction_count_for_left_sidebar(): number {
         }
     }
     return count;
+}
+
+export let animate_reaction_arrival = (event: ReactionEvent): void => {
+    // Animate reactions on the current message list. Other rendered lists
+    // may contain the same messages but are hidden.
+    const $row = message_lists.current?.get_row(event.message_id) ?? $();
+    const $reaction = find_reaction_in_rows($row, get_local_reaction_id(event));
+    if ($reaction.length === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        return;
+    }
+
+    $reaction
+        .addClass("reaction-received")
+        .off("animationend.reaction_received animationcancel.reaction_received")
+        .on("animationend.reaction_received animationcancel.reaction_received", () => {
+            $reaction.removeClass("reaction-received");
+        });
+};
+
+export function rewire_animate_reaction_arrival(value: typeof animate_reaction_arrival): void {
+    animate_reaction_arrival = value;
 }
