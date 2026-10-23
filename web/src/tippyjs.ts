@@ -240,6 +240,18 @@ export function initialize(): void {
     });
 
     tippy.delegate("body", {
+        target: ".settings-sidebar-lock-tooltip",
+        appendTo: () => document.body,
+        onShow(instance) {
+            /* Ensure the tooltip remains visible even when data-reference-hidden is set. */
+            $(instance.popper).find(".tippy-box").addClass("show-when-reference-hidden");
+        },
+        onHidden(instance) {
+            instance.destroy();
+        },
+    });
+
+    tippy.delegate("body", {
         target: ".toggle-subscription-tooltip",
         trigger: "mouseenter",
         delay: EXTRA_LONG_HOVER_DELAY,
