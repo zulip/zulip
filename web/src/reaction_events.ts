@@ -1,8 +1,13 @@
 import * as blueslip from "./blueslip.ts";
 import * as emoji_frequency from "./emoji_frequency.ts";
 import * as message_events from "./message_events.ts";
+import * as message_store from "./message_store.ts";
+import type {Message} from "./message_store.ts";
+import * as muted_users from "./muted_users.ts";
+import * as reaction_notifications from "./reaction_notifications.ts";
 import * as reactions from "./reactions.ts";
 import type {ReactionEvent} from "./reactions.ts";
+import {current_user} from "./state_data.ts";
 
 // Server events are not validated before they reach us, so op may be
 // something other than "add" or "remove".
@@ -29,7 +34,46 @@ function apply_reaction_event(event: ServerReactionEvent): void {
     );
 }
 
+function reaction_event_is_notifiable(event: ReactionEvent): boolean {
+    // Check eligibility using only event data.
+
+    // Don't notify for the current user's own reactions or muted users.
+    if (event.user_id === current_user.user_id || muted_users.is_user_muted(event.user_id)) {
+        return false;
+    }
+
+    // Only reactions to the current user's own messages are notifiable.
+    return event.message_sender_id === current_user.user_id;
+}
+
+function process_reactions_to_message(message: Message, message_reactions: ReactionEvent[]): void {
+    try {
+        reaction_notifications.send_reaction_notifications(message, message_reactions);
+    } catch (error) {
+        blueslip.error("Failed to process reactions to a message", {message_id: message.id}, error);
+    }
+}
+
+function get_pending_reactions(events: ServerReactionEvent[]): ServerReactionEvent[] {
+    // Keep notifiable reactions that haven't been removed, in arrival order.
+    // Re-added reactions move to the end; retracted reactions are dropped.
+    if (!reaction_notifications.reaction_notifications_enabled()) {
+        return [];
+    }
+    const pending_reactions = new Map<string, ServerReactionEvent>();
+    for (const event of events) {
+        const key = reactions.get_reaction_event_key(event);
+        pending_reactions.delete(key);
+        if (event.op === "add" && reaction_event_is_notifiable(event)) {
+            pending_reactions.set(key, event);
+        }
+    }
+    return pending_reactions.values().toArray();
+}
+
 export function received_reactions(events: ServerReactionEvent[]): void {
+    // Apply every reaction to its message first, so that notifying sees
+    // the updated message.
     for (const event of events) {
         try {
             apply_reaction_event(event);
@@ -39,6 +83,31 @@ export function received_reactions(events: ServerReactionEvent[]): void {
                 {message_id: event.message_id, op: event.op},
                 error,
             );
+        }
+    }
+
+    for (const event of events) {
+        if (event.op !== "remove") {
+            continue;
+        }
+        // Handled even with notifications off, since a removal dismisses an
+        // earlier notification.
+        reaction_notifications.remove_reaction_notification(event);
+    }
+
+    // Filter out events that can't notify. Group by message in arrival
+    // order so each message gets one notification per batch.
+    const reactions_by_message_id = Map.groupBy(
+        get_pending_reactions(events),
+        (event) => event.message_id,
+    );
+
+    for (const [message_id, message_reactions] of reactions_by_message_id) {
+        // A message this client has not cached leaves nothing to build a
+        // notification from.
+        const message = message_store.get(message_id);
+        if (message !== undefined) {
+            process_reactions_to_message(message, message_reactions);
         }
     }
 }
