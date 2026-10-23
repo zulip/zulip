@@ -1,7 +1,12 @@
+import * as z from "zod/mini";
+
 import * as blueslip from "./blueslip.ts";
+import * as channel from "./channel.ts";
 import * as emoji_frequency from "./emoji_frequency.ts";
 import * as message_events from "./message_events.ts";
+import * as message_helper from "./message_helper.ts";
 import * as message_store from "./message_store.ts";
+import {raw_message_schema} from "./message_store.ts";
 import type {Message} from "./message_store.ts";
 import * as muted_users from "./muted_users.ts";
 import * as reaction_notifications from "./reaction_notifications.ts";
@@ -9,23 +14,48 @@ import * as reactions from "./reactions.ts";
 import type {ReactionEvent} from "./reactions.ts";
 import {current_user} from "./state_data.ts";
 
+const fetch_messages_response_schema = z.object({
+    messages: z.array(raw_message_schema),
+});
+
 // Server events are not validated before they reach us, so op may be
 // something other than "add" or "remove".
 export type ServerReactionEvent = ReactionEvent & {op: string};
 
+// For each message being fetched, hold its reaction events in arrival
+// order: the initial events that triggered the fetch, followed by any
+// events received while it is in flight. Replay them once the message
+// is cached to bring it up to date; see settle_message_fetch.
+const message_fetches = new Map<number, ServerReactionEvent[]>();
+
+export function clear_for_testing(): void {
+    message_fetches.clear();
+}
+
 function apply_reaction_event(event: ServerReactionEvent): void {
-    switch (event.op) {
-        case "add":
-            reactions.add_reaction(event);
-            emoji_frequency.update_emoji_frequency_on_add_reaction_event(event);
-            break;
-        case "remove":
-            reactions.remove_reaction(event);
-            emoji_frequency.update_emoji_frequency_on_remove_reaction_event(event);
-            break;
-        default:
-            blueslip.error("Unexpected event type reaction/" + event.op);
-            return;
+    if (event.op !== "add" && event.op !== "remove") {
+        blueslip.error("Unexpected event type reaction/" + event.op);
+        return;
+    }
+    const held_events = message_fetches.get(event.message_id);
+    if (held_events === undefined) {
+        apply_reaction_to_message(event);
+    } else {
+        // Hold until the fetch settles, to preserve arrival order.
+        held_events.push(event);
+    }
+}
+
+function apply_reaction_to_message(event: ServerReactionEvent): void {
+    // Emoji frequency and the views filtered on has:reaction read the
+    // message's reactions, so they are updated after the reaction is
+    // applied to the message.
+    if (event.op === "add") {
+        reactions.add_reaction(event);
+        emoji_frequency.update_emoji_frequency_on_add_reaction_event(event);
+    } else {
+        reactions.remove_reaction(event);
+        emoji_frequency.update_emoji_frequency_on_remove_reaction_event(event);
     }
     message_events.update_views_filtered_on_message_property(
         [event.message_id],
@@ -35,7 +65,8 @@ function apply_reaction_event(event: ServerReactionEvent): void {
 }
 
 function reaction_event_is_notifiable(event: ReactionEvent): boolean {
-    // Check eligibility using only event data.
+    // Check eligibility using only event data, avoiding fetches for reactions
+    // that can never trigger a notification.
 
     // Don't notify for the current user's own reactions or muted users.
     if (event.user_id === current_user.user_id || muted_users.is_user_muted(event.user_id)) {
@@ -71,9 +102,91 @@ function get_pending_reactions(events: ServerReactionEvent[]): ServerReactionEve
     return pending_reactions.values().toArray();
 }
 
+function settle_message_fetch(message: Message): void {
+    // Called once the message is cached, by our request or anything else.
+    const message_events = message_fetches.get(message.id)!;
+    message_fetches.delete(message.id);
+    // Applying a reaction ignores an event the message already reflects,
+    // such as the reactions that prompted the fetch.
+    for (const event of message_events) {
+        try {
+            apply_reaction_to_message(event);
+        } catch (error) {
+            blueslip.error(
+                "Failed to apply a reaction event",
+                {message_id: event.message_id, op: event.op},
+                error,
+            );
+        }
+    }
+    const pending_reactions = get_pending_reactions(message_events);
+    if (pending_reactions.length > 0) {
+        process_reactions_to_message(message, pending_reactions);
+    }
+}
+
+function settle_message_fetches(message_ids: number[]): void {
+    for (const message_id of message_ids) {
+        if (!message_fetches.has(message_id)) {
+            // Already settled by a later event, after something else cached it.
+            continue;
+        }
+        const message = message_store.get(message_id);
+        if (message === undefined) {
+            message_fetches.delete(message_id);
+        } else {
+            settle_message_fetch(message);
+        }
+    }
+}
+
+function fetch_messages_for_reactions(
+    reactions_by_message_id: Map<number, ServerReactionEvent[]>,
+): void {
+    // Batch uncached messages into one request, which can be important
+    // when a user returns to an idle Zulip after receiving many events.
+    const message_ids = reactions_by_message_id.keys().toArray();
+    for (const [message_id, message_reactions] of reactions_by_message_id) {
+        message_fetches.set(message_id, [...message_reactions]);
+    }
+    void channel.get({
+        url: "/json/messages",
+        data: {
+            message_ids: JSON.stringify(message_ids),
+            allow_empty_topic_name: true,
+        },
+        success(raw_data) {
+            try {
+                const data = fetch_messages_response_schema.parse(raw_data);
+                // Cache every message, even one with no reactions left to act
+                // on, so that later reactions to it don't require another fetch.
+                for (const raw_message of data.messages) {
+                    try {
+                        message_helper.process_new_server_message(raw_message);
+                    } catch (error) {
+                        blueslip.error(
+                            "Failed to process a message fetched for reactions",
+                            {message_id: raw_message.id},
+                            error,
+                        );
+                    }
+                }
+            } finally {
+                settle_message_fetches(message_ids);
+            }
+        },
+        error() {
+            blueslip.info("Failed to fetch messages for reaction events");
+            // A message something else cached meanwhile can still settle.
+            settle_message_fetches(message_ids);
+        },
+    });
+}
+
 export function received_reactions(events: ServerReactionEvent[]): void {
     // Apply every reaction to its message first, so that notifying sees
-    // the updated message.
+    // the updated message. Events for messages being fetched are held
+    // until the fetch settles.
     for (const event of events) {
         try {
             apply_reaction_event(event);
@@ -95,19 +208,36 @@ export function received_reactions(events: ServerReactionEvent[]): void {
         reaction_notifications.remove_reaction_notification(event);
     }
 
-    // Filter out events that can't notify. Group by message in arrival
-    // order so each message gets one notification per batch.
+    // Filter out events that can't notify before fetching.
+    // Group by message in arrival order so each message gets one notification
+    // per batch and all uncached messages share a single request.
     const reactions_by_message_id = Map.groupBy(
         get_pending_reactions(events),
         (event) => event.message_id,
     );
 
-    for (const [message_id, message_reactions] of reactions_by_message_id) {
-        // A message this client has not cached leaves nothing to build a
-        // notification from.
+    // Include messages with nothing to notify about: even a removal or the
+    // user's own reaction can settle a fetch, if the message is now cached.
+    const message_ids = new Set(events.map((event) => event.message_id));
+    const uncached_reactions_by_message_id = new Map<number, ServerReactionEvent[]>();
+    for (const message_id of message_ids) {
         const message = message_store.get(message_id);
-        if (message !== undefined) {
-            process_reactions_to_message(message, message_reactions);
+        const message_reactions = reactions_by_message_id.get(message_id) ?? [];
+        if (message_fetches.has(message_id)) {
+            // If something else cached the message, settle now instead of waiting.
+            if (message !== undefined) {
+                settle_message_fetch(message);
+            }
+        } else if (message_reactions.length > 0) {
+            if (message === undefined) {
+                uncached_reactions_by_message_id.set(message_id, message_reactions);
+            } else {
+                process_reactions_to_message(message, message_reactions);
+            }
         }
+    }
+
+    if (uncached_reactions_by_message_id.size > 0) {
+        fetch_messages_for_reactions(uncached_reactions_by_message_id);
     }
 }

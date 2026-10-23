@@ -11,6 +11,7 @@ const {$} = require("./lib/zjquery.cjs");
 
 mock_esm("../src/electron_bridge");
 mock_esm("../src/spoilers", {hide_spoilers_in_notification() {}});
+const channel = mock_esm("../src/channel");
 const settings_data = mock_esm("../src/settings_data", {
     user_can_access_all_other_users: () => true,
 });
@@ -23,12 +24,13 @@ const message_viewport = mock_esm("../src/message_viewport", {
         message_viewport.is_message_visible(message.id, false),
 });
 // Applying a reaction to its message belongs to reaction_events' own
-// tests; these are about what happens once it is applied.
-mock_esm("../src/emoji_frequency", {
+// tests; these are about when a reaction held for its message's fetch is
+// applied, and what happens once it is.
+const emoji_frequency = mock_esm("../src/emoji_frequency", {
     update_emoji_frequency_on_add_reaction_event() {},
     update_emoji_frequency_on_remove_reaction_event() {},
 });
-mock_esm("../src/message_events", {
+const message_events = mock_esm("../src/message_events", {
     update_views_filtered_on_message_property() {},
 });
 
@@ -87,6 +89,7 @@ function test(label, f) {
         notices = stub_notification_api();
         stub_message_content_parsing();
         message_store.clear_for_testing();
+        reaction_events.clear_for_testing();
         desktop_notifications.notice_memory.clear();
         muted_users.set_muted_users([]);
         helpers.override_rewire(reactions, "add_reaction", noop, {unused: false});
@@ -137,6 +140,7 @@ function removed_reaction(event) {
 }
 
 function stub_notification_api(permission = "granted") {
+    // `permission` may be a function, called on each read.
     const notices = {
         last_title: undefined,
         last_body: undefined,
@@ -150,8 +154,6 @@ function stub_notification_api(permission = "granted") {
     };
 
     class StubNotification {
-        static permission = permission;
-
         constructor(title, {icon, body, tag}) {
             this.tag = tag;
             notices.last_title = title;
@@ -160,6 +162,10 @@ function stub_notification_api(permission = "granted") {
             notices.last_tag = tag;
             notices.title_by_tag.set(tag, title);
             notices.shown_count += 1;
+        }
+
+        static get permission() {
+            return typeof permission === "function" ? permission() : permission;
         }
 
         addEventListener(type, handler) {
@@ -234,6 +240,30 @@ function cache_message(id) {
     message_helper.process_new_server_message(raw_message(id));
 }
 
+function capture_fetches(override) {
+    const fetches = [];
+    override(channel, "get", (opts) => {
+        fetches.push(opts);
+    });
+    return fetches;
+}
+
+function record_applied_reactions(override_rewire) {
+    // Only a cached message has anything to apply a reaction to.
+    const applied = [];
+    for (const [op, func_name] of [
+        ["add", "add_reaction"],
+        ["remove", "remove_reaction"],
+    ]) {
+        override_rewire(reactions, func_name, (event) => {
+            if (message_store.get(event.message_id) !== undefined) {
+                applied.push([op, event.user_id]);
+            }
+        });
+    }
+    return applied;
+}
+
 function count_sounds(override) {
     override(user_settings, "enable_reaction_audible_notifications", true);
     const sounds = {played: 0};
@@ -294,6 +324,43 @@ test("reactions that cannot notify are dropped", () => {
 
     muted_users.add_muted_user(muted_reactor.user_id);
     assert.ok(!notifies({...event, user_id: muted_reactor.user_id}));
+});
+
+test("reactions that cannot notify are dropped without a fetch", ({override}) => {
+    // Checks that need only the event run before an uncached message is fetched.
+    let fetched;
+    override(channel, "get", (opts) => {
+        fetched = true;
+        // Settle the request, so that the next reaction does not wait for it.
+        opts.error();
+    });
+    const event = reaction_event(987654, alice.user_id);
+    function fetches(event) {
+        fetched = false;
+        received_reaction(event);
+        assert.equal(notices.shown_count, 0);
+        return fetched;
+    }
+
+    assert.ok(fetches(event));
+    // Most reactions in a busy organization are to other people's messages.
+    assert.ok(!fetches({...event, message_sender_id: alice.user_id}));
+
+    // A sound needs no browser permission, but a desktop notification does.
+    for (const [desktop, audible, notification_sound, permission, expected] of [
+        [false, false, "ding", "granted", false],
+        [false, true, "ding", "denied", true],
+        [false, true, "none", "denied", false],
+        [true, false, "ding", "denied", false],
+        [true, false, "ding", "granted", true],
+    ]) {
+        override(user_settings, "enable_reaction_desktop_notifications", desktop);
+        override(user_settings, "enable_reaction_audible_notifications", audible);
+        override(user_settings, "notification_sound", notification_sound);
+        notices = stub_notification_api(permission);
+        const label = `desktop ${desktop}, audible ${audible}, ${notification_sound}, ${permission}`;
+        assert.equal(fetches(event), expected, label);
+    }
 });
 
 test("reactions notify only while reaction notifications are enabled", ({override}) => {
@@ -516,6 +583,7 @@ test("reaction notification body", ({override}) => {
 test("reaction notification from an inaccessible user", ({override}) => {
     override(settings_data, "user_can_access_all_other_users", () => false);
 
+    // Cache the message, since fetching it would add the reacting user.
     const message_id = 1900;
     cache_message(message_id);
     received_reaction(reaction_event(message_id, inaccessible_user_id));
@@ -525,7 +593,55 @@ test("reaction notification from an inaccessible user", ({override}) => {
     assert.equal(notices.last_icon, `/avatar/${inaccessible_user_id}`);
 });
 
-test("a reaction retracted in the same batch does not notify", () => {
+test("received_reactions fetches the messages it needs in one request", ({override}) => {
+    // A client returning from idle gets many reactions in one batch.
+    const fetches = capture_fetches(override);
+
+    const cached_message_id = 1830;
+    cache_message(cached_message_id);
+    reaction_events.received_reactions([
+        added(reaction_event(1810, alice.user_id)),
+        added(reaction_event(1820, bob.user_id)),
+        added(reaction_event(1810, bob.user_id)),
+        // Someone else's message is not fetched.
+        added({...reaction_event(1840, alice.user_id), message_sender_id: alice.user_id}),
+        added(reaction_event(cached_message_id, alice.user_id)),
+    ]);
+    assert.equal(fetches.length, 1);
+    const fetch_1810_and_1820 = fetches.at(-1);
+    assert.deepEqual(JSON.parse(fetch_1810_and_1820.data.message_ids), [1810, 1820]);
+
+    // The cached message notified without waiting for the request.
+    assert.ok(desktop_notifications.get_notifications().has(cached_message_id.toString()));
+
+    fetch_1810_and_1820.success({messages: [raw_message(1810), raw_message(1820)]});
+    const notifications = desktop_notifications.get_notifications();
+    assert.ok(notifications.has("1810"));
+    assert.ok(notifications.has("1820"));
+    assert.ok(!notifications.has("1840"));
+    assert.equal(notices.title_by_tag.get("1810"), "translated: Bob and Alice reacted with 🎉");
+
+    // The fetched messages are now cached, so a later reaction needs no request.
+    received_reaction(reaction_event(1810, cindy.user_id));
+    assert.equal(fetches.length, 1);
+    assert.equal(notices.last_title, "translated: Cindy and 2 others reacted with 🎉");
+
+    // A message missing from the response, such as a deleted one, is fetched again next time.
+    received_reaction(reaction_event(1850, alice.user_id));
+    assert.equal(fetches.length, 2);
+    const first_fetch_1850 = fetches.at(-1);
+    first_fetch_1850.success({messages: []});
+    assert.ok(!desktop_notifications.get_notifications().has("1850"));
+
+    received_reaction(reaction_event(1850, alice.user_id));
+    assert.equal(fetches.length, 3);
+    const second_fetch_1850 = fetches.at(-1);
+    second_fetch_1850.success({messages: [raw_message(1850)]});
+    assert.ok(desktop_notifications.get_notifications().has("1850"));
+});
+
+test("a reaction retracted in the same batch does not notify", ({disallow}) => {
+    disallow(channel, "get");
     const message_id = 3600;
     cache_message(message_id);
 
@@ -554,9 +670,10 @@ test("a reaction retracted in the same batch does not notify", () => {
     assert.equal(notices.last_title, "translated: Alice reacted with 👍");
 });
 
-test("a reaction re-added within one batch is credited as the newest", () => {
+test("a reaction re-added within one batch is credited as the newest", ({disallow, override}) => {
     // Setting an existing Map key keeps its position, so it has to be deleted first.
-    const message_id = 3800;
+    disallow(channel, "get");
+    let message_id = 3800;
     cache_message(message_id);
 
     reaction_events.received_reactions([
@@ -577,6 +694,109 @@ test("a reaction re-added within one batch is credited as the newest", () => {
 
     assert.equal(notices.last_title, "translated: Bob and Alice reacted with 🎉");
     assert.equal(notices.last_icon, `/avatar/${bob.user_id}`);
+
+    // An uncached message must give the same result.
+    const fetches = capture_fetches(override);
+    message_id = 3900;
+    notices.shown_count = 0;
+
+    reaction_events.received_reactions([
+        added(reaction_event(message_id, alice.user_id)),
+        added(reaction_event(message_id, bob.user_id)),
+        retracted(reaction_event(message_id, alice.user_id)),
+        added(reaction_event(message_id, alice.user_id)),
+    ]);
+    assert.equal(fetches.length, 1);
+    const message_fetch = fetches.at(-1);
+
+    message_fetch.success({messages: [raw_message(message_id)]});
+    assert.equal(notices.shown_count, 1);
+    assert.equal(notices.last_title, "translated: Alice and Bob reacted with 🎉");
+    assert.equal(notices.last_icon, `/avatar/${alice.user_id}`);
+});
+
+test("a message being fetched is requested once for all its reactions", ({override}) => {
+    const sounds = count_sounds(override);
+    const fetches = capture_fetches(override);
+
+    // A reaction retracted in the same batch needs no fetch.
+    reaction_events.received_reactions([
+        added(reaction_event(1860, alice.user_id)),
+        retracted(reaction_event(1860, alice.user_id)),
+    ]);
+    assert.equal(fetches.length, 0);
+
+    // Only the surviving reaction notifies.
+    reaction_events.received_reactions([
+        added(reaction_event(1870, alice.user_id)),
+        added(reaction_event(1870, bob.user_id)),
+        retracted(reaction_event(1870, bob.user_id)),
+    ]);
+    assert.equal(fetches.length, 1);
+    const fetch_1870 = fetches.at(-1);
+    assert.deepEqual(JSON.parse(fetch_1870.data.message_ids), [1870]);
+    fetch_1870.success({messages: [raw_message(1870)]});
+    assert.equal(notices.last_title, "translated: Alice reacted with 🎉");
+
+    // A reaction retracted during the fetch does not notify.
+    received_reaction(reaction_event(1880, alice.user_id));
+    removed_reaction(reaction_event(1880, alice.user_id));
+    assert.equal(fetches.length, 2);
+    const fetch_1880 = fetches.at(-1);
+    notices.last_title = undefined;
+    fetch_1880.success({messages: [raw_message(1880)]});
+    assert.ok(!desktop_notifications.get_notifications().has("1880"));
+    assert.equal(notices.last_title, undefined);
+
+    // The message is now cached, so a new reaction needs no fetch.
+    received_reaction(reaction_event(1880, alice.user_id));
+    assert.equal(fetches.length, 2);
+    assert.equal(notices.last_title, "translated: Alice reacted with 🎉");
+
+    // Separate batches share one request, notification, and sound.
+    notices.shown_count = 0;
+    sounds.played = 0;
+    received_reaction(reaction_event(1890, alice.user_id));
+    received_reaction(reaction_event(1890, bob.user_id));
+    assert.equal(fetches.length, 3);
+    const fetch_1890 = fetches.at(-1);
+    fetch_1890.success({messages: [raw_message(1890)]});
+    assert.equal(notices.shown_count, 1);
+    assert.equal(sounds.played, 1);
+    assert.equal(notices.last_title, "translated: Bob and Alice reacted with 🎉");
+
+    // A reaction retracted during the fetch cancels only itself.
+    received_reaction(reaction_event(1900, alice.user_id));
+    received_reaction(reaction_event(1900, bob.user_id));
+    removed_reaction(reaction_event(1900, alice.user_id));
+    assert.equal(fetches.length, 4);
+    const fetch_1900 = fetches.at(-1);
+    fetch_1900.success({messages: [raw_message(1900)]});
+    assert.equal(notices.last_title, "translated: Bob reacted with 🎉");
+
+    // A reaction re-added during the fetch notifies.
+    received_reaction(reaction_event(1910, alice.user_id));
+    removed_reaction(reaction_event(1910, alice.user_id));
+    received_reaction(reaction_event(1910, alice.user_id));
+    assert.equal(fetches.length, 5);
+    const fetch_1910 = fetches.at(-1);
+    notices.last_title = undefined;
+    fetch_1910.success({messages: [raw_message(1910)]});
+    assert.equal(notices.last_title, "translated: Alice reacted with 🎉");
+
+    // A failed request drops its reactions, and the next reaction fetches again.
+    received_reaction(reaction_event(1930, alice.user_id));
+    received_reaction(reaction_event(1930, bob.user_id));
+    assert.equal(fetches.length, 6);
+    const first_fetch_1930 = fetches.at(-1);
+    notices.last_title = undefined;
+    first_fetch_1930.error();
+    assert.equal(notices.last_title, undefined);
+    received_reaction(reaction_event(1930, cindy.user_id));
+    assert.equal(fetches.length, 7);
+    const second_fetch_1930 = fetches.at(-1);
+    second_fetch_1930.success({messages: [raw_message(1930)]});
+    assert.equal(notices.last_title, "translated: Cindy reacted with 🎉");
 });
 
 test("reactions to a message in one batch share one notification and sound", ({override}) => {
@@ -630,4 +850,193 @@ test("one message's reactions failing does not stop the rest of the batch", () =
         added(reaction_event(4310, alice.user_id)),
     ]);
     assert.equal(notices.title_by_tag.get("4310"), "translated: Alice reacted with 🎉");
+});
+
+test("reactions that arrive while their message is fetched are applied to it", ({
+    override,
+    override_rewire,
+}) => {
+    const fetches = capture_fetches(override);
+    const applied = record_applied_reactions(override_rewire);
+    const message_id = 4400;
+
+    // The server may build its response before the later reactions exist.
+    received_reaction(reaction_event(message_id, alice.user_id));
+    received_reaction(reaction_event(message_id, bob.user_id));
+    removed_reaction(reaction_event(message_id, alice.user_id));
+    assert.equal(fetches.length, 1);
+    const message_fetch = fetches.at(-1);
+    assert.deepEqual(applied, []);
+
+    // Events are replayed in order, including the first, which the response already has.
+    message_fetch.success({messages: [raw_message(message_id)]});
+    assert.deepEqual(applied, [
+        ["add", alice.user_id],
+        ["add", bob.user_id],
+        ["remove", alice.user_id],
+    ]);
+});
+
+test("whether a held reaction is acted on is decided when its fetch settles", ({override}) => {
+    const fetches = capture_fetches(override);
+
+    // Muting a reactor during the fetch drops their reaction.
+    received_reaction(reaction_event(4430, alice.user_id));
+    received_reaction(reaction_event(4430, bob.user_id));
+    assert.equal(fetches.length, 1);
+    const fetch_4430 = fetches.at(-1);
+    muted_users.add_muted_user(alice.user_id);
+    fetch_4430.success({messages: [raw_message(4430)]});
+    assert.equal(notices.last_title, "translated: Bob reacted with 🎉");
+
+    // Turning reaction notifications off during the fetch drops held reactions too.
+    received_reaction(reaction_event(4440, bob.user_id));
+    assert.equal(fetches.length, 2);
+    const fetch_4440 = fetches.at(-1);
+    override(user_settings, "enable_reaction_desktop_notifications", false);
+    notices.last_title = undefined;
+    fetch_4440.success({messages: [raw_message(4440)]});
+    assert.equal(notices.last_title, undefined);
+});
+
+test("a fetch settles as soon as something else caches its message", ({override}) => {
+    const fetches = capture_fetches(override);
+
+    // Once something else caches the message, the next event settles the fetch.
+    received_reaction(reaction_event(4450, alice.user_id));
+    received_reaction(reaction_event(4450, bob.user_id));
+    assert.equal(fetches.length, 1);
+    const fetch_4450 = fetches.at(-1);
+    message_helper.process_new_server_message(raw_message(4450));
+    notices.shown_count = 0;
+    removed_reaction(reaction_event(4450, bob.user_id));
+    assert.equal(notices.shown_count, 1);
+    assert.equal(notices.last_title, "translated: Alice reacted with 🎉");
+
+    // Our response then has nothing left to notify about.
+    fetch_4450.success({messages: [raw_message(4450)]});
+    assert.equal(notices.shown_count, 1);
+
+    // A reaction that settles the fetch shares one notification with the held ones.
+    received_reaction(reaction_event(4460, alice.user_id));
+    assert.equal(fetches.length, 2);
+    const fetch_4460 = fetches.at(-1);
+    message_helper.process_new_server_message(raw_message(4460));
+    notices.shown_count = 0;
+    received_reaction(reaction_event(4460, cindy.user_id));
+    assert.equal(notices.shown_count, 1);
+    assert.equal(notices.last_title, "translated: Cindy and Alice reacted with 🎉");
+    fetch_4460.success({messages: [raw_message(4460)]});
+    assert.equal(notices.shown_count, 1);
+
+    // Without another event, the request settles the fetch, even if it fails.
+    received_reaction(reaction_event(4470, alice.user_id));
+    assert.equal(fetches.length, 3);
+    const fetch_4470 = fetches.at(-1);
+    message_helper.process_new_server_message(raw_message(4470));
+    notices.last_title = undefined;
+    fetch_4470.error();
+    assert.equal(notices.last_title, "translated: Alice reacted with 🎉");
+});
+
+test("a held reaction updates emoji frequency and views once it is applied", ({
+    override,
+    override_rewire,
+}) => {
+    // Both read the message's reactions, so they are updated after the reaction is applied.
+    const fetches = capture_fetches(override);
+    const calls = [];
+    override_rewire(reactions, "add_reaction", (event) => {
+        calls.push(["add_reaction", event.user_id]);
+    });
+    override_rewire(reactions, "remove_reaction", (event) => {
+        calls.push(["remove_reaction", event.user_id]);
+    });
+    override(emoji_frequency, "update_emoji_frequency_on_add_reaction_event", (event) => {
+        calls.push(["add_frequency", event.user_id]);
+    });
+    override(emoji_frequency, "update_emoji_frequency_on_remove_reaction_event", (event) => {
+        calls.push(["remove_frequency", event.user_id]);
+    });
+    override(message_events, "update_views_filtered_on_message_property", (ids, prop, value) => {
+        calls.push(["views", ids, prop, value]);
+    });
+
+    const message_id = 4480;
+    received_reaction(reaction_event(message_id, alice.user_id));
+    assert.equal(fetches.length, 1);
+    const message_fetch = fetches.at(-1);
+    calls.length = 0;
+
+    // Something else caches the message, without the held reactions.
+    message_helper.process_new_server_message(raw_message(message_id));
+    reaction_events.received_reactions([
+        added(reaction_event(message_id, bob.user_id)),
+        retracted(reaction_event(message_id, bob.user_id)),
+    ]);
+    assert.deepEqual(calls, [
+        ["add_reaction", alice.user_id],
+        ["add_frequency", alice.user_id],
+        ["views", [message_id], "has-reaction", true],
+        ["add_reaction", bob.user_id],
+        ["add_frequency", bob.user_id],
+        ["views", [message_id], "has-reaction", true],
+        ["remove_reaction", bob.user_id],
+        ["remove_frequency", bob.user_id],
+        ["views", [message_id], "has-reaction", false],
+    ]);
+
+    // Our response then has nothing left to apply.
+    calls.length = 0;
+    message_fetch.success({messages: [raw_message(message_id)]});
+    assert.deepEqual(calls, []);
+});
+
+test("a reaction or message failing during a fetch does not stop the rest", ({
+    override,
+    override_rewire,
+}) => {
+    const fetches = capture_fetches(override);
+
+    reaction_events.received_reactions([
+        added(reaction_event(4500, alice.user_id)),
+        added(reaction_event(4510, alice.user_id)),
+    ]);
+    assert.equal(fetches.length, 1);
+    const fetch_4500_and_4510 = fetches.at(-1);
+
+    // Bob's reaction arrives during the fetch, and fails to apply once the message is cached.
+    override_rewire(reactions, "add_reaction", (event) => {
+        if (event.user_id === bob.user_id && message_store.get(event.message_id) !== undefined) {
+            throw new Error("Cannot find realm emoji");
+        }
+    });
+    received_reaction(reaction_event(4510, bob.user_id));
+    assert.equal(fetches.length, 1);
+
+    // 4500 comes back malformed, and cannot be processed.
+    blueslip.expect("error", "Failed to process a message fetched for reactions");
+    blueslip.expect("error", "Failed to apply a reaction event");
+    fetch_4500_and_4510.success({
+        messages: [{...raw_message(4500), topic: undefined}, raw_message(4510)],
+    });
+    assert.ok(!notices.title_by_tag.has("4500"));
+    assert.equal(notices.title_by_tag.get("4510"), "translated: Bob and Alice reacted with 🎉");
+});
+
+test("a fetch settles even when its response cannot be parsed", ({override}) => {
+    const fetches = capture_fetches(override);
+    const message_id = 4520;
+
+    received_reaction(reaction_event(message_id, alice.user_id));
+    assert.equal(fetches.length, 1);
+    assert.throws(() => fetches.at(-1).success({messages: "not a list of messages"}), {
+        name: "$ZodError",
+    });
+
+    // The next reaction fetches again, rather than waiting for the finished request.
+    received_reaction(reaction_event(message_id, bob.user_id));
+    assert.equal(fetches.length, 2);
+    fetches.at(-1).success({messages: [raw_message(message_id)]});
+    assert.equal(notices.last_title, "translated: Bob reacted with 🎉");
 });
