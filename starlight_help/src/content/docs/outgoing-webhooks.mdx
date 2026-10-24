@@ -2,10 +2,7 @@
 title: Outgoing webhooks
 ---
 
-import {TabItem, Tabs} from "@astrojs/starlight/components";
-
-import FlattenedSteps from "../../components/FlattenedSteps.astro";
-import NavigationSteps from "../../components/NavigationSteps.astro";
+import AddOutgoingWebhookBot from "../include/_AddOutgoingWebhookBot.mdx";
 
 Outgoing webhooks allow you to build or set up Zulip integrations
 which are notified when certain types of messages are sent in Zulip.
@@ -19,20 +16,7 @@ is built on top of this API.
 
 ## Create an outgoing webhook bot user
 
-<Tabs>
-  <TabItem label="Desktop/Web">
-    <FlattenedSteps>
-      <NavigationSteps target="settings/your-bots" />
-
-      1. Click **Add a new bot**.
-      1. Set **Bot type** to **Outgoing webhook**.
-      1. Fill out the fields, with **Endpoint URL** set to the URL you'd like
-         Zulip to post to, and the outgoing webhook [format](/api/outgoing-webhook-payload)
-         you plan on using.
-      1. Click **Add**.
-    </FlattenedSteps>
-  </TabItem>
-</Tabs>
+<AddOutgoingWebhookBot />
 
 ## Triggering
 
