@@ -267,8 +267,11 @@ def check_valid_bot_service_and_config_update(
         if bot_type != UserProfile.OUTGOING_WEBHOOK_BOT:
             raise JsonableError(_("Only outgoing-webhook bots have service_interface."))
         check_valid_interface_type(service_interface)
-    if config_data is not None and bot_type != UserProfile.EMBEDDED_BOT:
-        raise JsonableError(_("Only embedded bots have config_data."))
+    if config_data is not None and bot_type not in (
+        UserProfile.EMBEDDED_BOT,
+        UserProfile.INCOMING_WEBHOOK_BOT,
+    ):
+        raise JsonableError(_("Only embedded and incoming-webhook bots have config_data."))
 
 
 def is_administrator_role(role: int) -> bool:
