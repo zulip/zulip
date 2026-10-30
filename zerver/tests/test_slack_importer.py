@@ -1532,8 +1532,8 @@ class SlackImporter(ZulipTestCase):
 
         self.assert_length(attachment, 1)
         self.assertEqual(attachment[0].file_name, "apple.png")
-        self.assertEqual(attachment[0].is_realm_public, True)
-        self.assertEqual(attachment[0].is_web_public, False)
+        self.assertIsNone(attachment[0].is_realm_public)
+        self.assertIsNone(attachment[0].is_web_public)
         self.assertEqual(attachment[0].content_type, "image/png")
 
         self.assertEqual(zerver_message[9]["has_image"], True)
