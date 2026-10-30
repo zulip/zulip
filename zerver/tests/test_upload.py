@@ -21,6 +21,7 @@ import zerver.lib.upload
 from analytics.models import RealmCount
 from zerver.actions.create_realm import do_create_realm
 from zerver.actions.create_user import do_create_user
+from zerver.actions.message_delete import do_delete_messages
 from zerver.actions.message_send import internal_send_private_message
 from zerver.actions.realm_icon import do_change_icon_source
 from zerver.actions.realm_logo import do_change_logo_source
@@ -1155,6 +1156,41 @@ class FileUploadTest(UploadSerializeMixin, ZulipTestCase):
             f"/json/messages/{web_public_message.id}", {"content": "No attachment"}
         )
         self.assert_json_success(result)
+
+        self.login("othello")
+        response = self.client_get(url)
+        self.assertEqual(response.getvalue(), b"zulip!")
+
+        self.login("cordelia")
+        response = self.client_get(url)
+        self.assertEqual(response.status_code, 403)
+        self.assert_in_response("You are not authorized to view this file.", response)
+        self.logout()
+
+        response = self.client_get(url)
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.headers["Location"].endswith(f"/login/?next={url}"))
+
+    def test_attachment_access_after_public_reference_deleted(self) -> None:
+        private_stream = self.make_stream("private-stream", invite_only=True)
+        self.subscribe(self.example_user("hamlet"), private_stream.name)
+        self.subscribe(self.example_user("othello"), private_stream.name)
+        url, _private_message, web_public_message = (
+            self.send_attachment_to_private_and_web_public_channels(private_stream)
+        )
+        attachment = Attachment.objects.get(path_id=url.removeprefix("/user_uploads/"))
+        self.assertTrue(attachment.is_realm_public)
+        self.assertTrue(attachment.is_web_public)
+
+        self.login("cordelia")
+        response = self.client_get(url)
+        self.assertEqual(response.getvalue(), b"zulip!")
+        self.logout()
+
+        response = self.client_get(url)
+        self.assertEqual(response.getvalue(), b"zulip!")
+
+        do_delete_messages(web_public_message.realm, [web_public_message], acting_user=None)
 
         self.login("othello")
         response = self.client_get(url)
