@@ -495,6 +495,10 @@ def move_related_objects_to_archive(msg_ids: list[int]) -> None:
     move_models_with_message_key_to_archive(msg_ids)
     move_attachments_to_archive(msg_ids)
     move_attachment_messages_to_archive(msg_ids)
+    # Reset the Attachment.is_*_public caches for attachments that
+    # remain referenced by other messages, since the messages being
+    # archived may have been what made them public.
+    Attachment.objects.filter(messages__in=msg_ids).update(is_realm_public=None, is_web_public=None)
 
 
 def archive_messages_by_recipient(
