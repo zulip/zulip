@@ -2352,6 +2352,12 @@ def import_attachments(data: ImportedTableData) -> None:
     re_map_foreign_keys(data, "zerver_attachment", "owner", related_table="user_profile")
     re_map_foreign_keys(data, "zerver_attachment", "realm", related_table="realm")
 
+    # The is_realm_public and is_web_public caches in the export may
+    # be stale or incorrect, so unset them to be recomputed on access.
+    for attachment in data["zerver_attachment"]:
+        attachment["is_realm_public"] = None
+        attachment["is_web_public"] = None
+
     # Configure ourselves.  Django models many-to-many (m2m)
     # relations asymmetrically. The parent here refers to the
     # Model that has the ManyToManyField.  It is assumed here

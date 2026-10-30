@@ -473,7 +473,7 @@ def download_and_export_microsoft_teams_upload_file(
             create_time=os.path.getmtime(file_output_path),
             file_name=os.path.basename(file_output_path),
             id=NEXT_ID("attachment"),
-            is_realm_public=True,
+            is_realm_public=None,
             messages=[args.message_id],
             owner=args.sender_id,
             path_id=upload_file_request.output_file_path_id,

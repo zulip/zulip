@@ -2578,6 +2578,9 @@ class RealmImportExportTest(ExportFile):
 
         self.upload_files_for_user(user)
         self.upload_files_for_realm(user)
+        # The exported attachment is not linked from any message, so
+        # these caches are stale and must not be trusted on import.
+        Attachment.objects.filter(owner=user).update(is_realm_public=True, is_web_public=True)
 
         self.export_realm_and_create_auditlog(realm)
 
@@ -2588,6 +2591,8 @@ class RealmImportExportTest(ExportFile):
         # Test attachments
         uploaded_file = Attachment.objects.get(realm=imported_realm)
         self.assert_length(b"zulip!", uploaded_file.size)
+        self.assertIsNone(uploaded_file.is_realm_public)
+        self.assertIsNone(uploaded_file.is_web_public)
 
         assert settings.LOCAL_UPLOADS_DIR is not None
         assert settings.LOCAL_FILES_DIR is not None

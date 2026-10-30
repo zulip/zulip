@@ -573,7 +573,7 @@ class AttachmentRecordData:
     create_time: float
     file_name: str
     id: int
-    is_realm_public: bool
+    is_realm_public: bool | None
     messages: list[int]
     owner: int
     path_id: str
@@ -600,7 +600,8 @@ def build_attachment(
         id=attachment_id,
         size=fileinfo["size"],
         create_time=fileinfo["created"],
-        is_realm_public=True,
+        is_realm_public=None,
+        is_web_public=None,
         path_id=s3_path,
         file_name=fileinfo["name"],
         content_type=fileinfo.get("mimetype"),
