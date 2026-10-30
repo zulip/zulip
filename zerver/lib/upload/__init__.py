@@ -347,9 +347,16 @@ def claim_attachment(
 
     assert isinstance(message, Message)
     attachment.messages.add(message)
-    attachment.is_web_public = attachment.is_web_public or is_message_web_public
-    attachment.is_realm_public = attachment.is_realm_public or is_message_realm_public
-    attachment.save(update_fields=["is_web_public", "is_realm_public"])
+    # Only save the caches being set to True; writing back the values
+    # the caller loaded could overwrite a concurrent reset of the caches.
+    update_fields = []
+    if is_message_realm_public:
+        attachment.is_realm_public = True
+        update_fields.append("is_realm_public")
+    if is_message_web_public:
+        attachment.is_web_public = True
+        update_fields.append("is_web_public")
+    attachment.save(update_fields=update_fields)
     return attachment
 
 

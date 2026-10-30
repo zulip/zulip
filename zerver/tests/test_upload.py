@@ -47,7 +47,12 @@ from zerver.lib.test_helpers import (
     get_test_image_file,
     ratelimit_rule,
 )
-from zerver.lib.upload import MAX_FILE_NAME_LENGTH, sanitize_name, upload_message_attachment
+from zerver.lib.upload import (
+    MAX_FILE_NAME_LENGTH,
+    claim_attachment,
+    sanitize_name,
+    upload_message_attachment,
+)
 from zerver.lib.upload.base import ZulipUploadBackend
 from zerver.lib.upload.local import LocalUploadBackend
 from zerver.lib.upload.s3 import S3UploadBackend
@@ -655,6 +660,73 @@ class FileUploadTest(UploadSerializeMixin, ZulipTestCase):
         self.assertEqual(Attachment.objects.get(path_id=d1_path_id).messages.count(), 4)
         self.assertTrue(Attachment.objects.get(path_id=d1_path_id).is_realm_public)
         self.assertTrue(Attachment.objects.get(path_id=d1_path_id).is_web_public)
+
+    def test_claim_attachment_preserves_concurrent_cache_reset(self) -> None:
+        hamlet = self.example_user("hamlet")
+        self.login_user(hamlet)
+        fp = StringIO("zulip!")
+        fp.name = "zulip.txt"
+        result = self.client_post("/json/user_uploads", {"file": fp})
+        path_id = re.sub(r"/user_uploads/", "", self.assert_json_success(result)["url"])
+        body = f"[zulip.txt](http://{hamlet.realm.host}/user_uploads/{path_id})"
+        self.send_stream_message(hamlet, "Denmark", body, "test")
+
+        self.make_stream("private-stream", invite_only=True)
+        self.subscribe(hamlet, "private-stream")
+        private_message = Message.objects.get(
+            id=self.send_stream_message(hamlet, "private-stream", "No attachment", "test")
+        )
+
+        # Simulate the caches being reset, for example by a message
+        # move, after the attachment was fetched for claiming.
+        stale_attachment = Attachment.objects.get(path_id=path_id)
+        self.assertTrue(stale_attachment.is_realm_public)
+        Attachment.objects.filter(path_id=path_id).update(is_realm_public=None, is_web_public=None)
+        claim_attachment(stale_attachment, private_message, is_message_realm_public=False)
+
+        attachment = Attachment.objects.get(path_id=path_id)
+        self.assertIsNone(attachment.is_realm_public)
+        self.assertIsNone(attachment.is_web_public)
+        self.assertEqual(attachment.messages.count(), 2)
+
+    def test_claim_attachment_for_private_message_preserves_unset_web_public_cache(
+        self,
+    ) -> None:
+        hamlet = self.example_user("hamlet")
+        private_stream = self.make_stream("private-stream", invite_only=True)
+        self.subscribe(hamlet, private_stream.name)
+        web_public_stream = self.subscribe(hamlet, "Rome")
+
+        self.login_user(hamlet)
+        fp = StringIO("zulip!")
+        fp.name = "zulip.txt"
+        result = self.client_post("/json/user_uploads", {"file": fp})
+        url = self.assert_json_success(result)["url"]
+        path_id = url.removeprefix("/user_uploads/")
+        body = f"[zulip.txt](http://{hamlet.realm.host}/user_uploads/{path_id})"
+        message_id = self.send_stream_message(hamlet, private_stream.name, body, "test")
+        self.logout()
+
+        response = self.client_get(url)
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.headers["Location"].endswith(f"/login/?next={url}"))
+
+        self.login_user(hamlet)
+        result = self.client_patch(
+            f"/json/messages/{message_id}",
+            {"stream_id": web_public_stream.id, "propagate_mode": "change_one"},
+        )
+        self.assert_json_success(result)
+        self.assertIsNone(Attachment.objects.get(path_id=path_id).is_web_public)
+
+        # Sharing the file in a private channel must not mark it as
+        # not web-public, since it is now in a web-public channel.
+        self.send_stream_message(hamlet, private_stream.name, body, "test")
+        self.assertIsNone(Attachment.objects.get(path_id=path_id).is_web_public)
+        self.logout()
+
+        response = self.client_get(url)
+        self.assertEqual(response.getvalue(), b"zulip!")
 
     def test_check_attachment_reference_update(self) -> None:
         f1 = StringIO("file1")
