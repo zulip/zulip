@@ -760,6 +760,13 @@ def restore_data_from_archive(archive_transaction: ArchiveTransaction) -> int:
         restore_models_with_message_key_from_archive(archive_transaction.id)
         restore_attachments_from_archive(archive_transaction.id)
         restore_attachment_messages_from_archive(archive_transaction.id)
+        # Restored attachments are copied from ArchivedAttachment rows
+        # whose is_*_public caches may be stale, and the caches of
+        # attachments that weren't deleted don't account for the
+        # restored messages.
+        Attachment.objects.filter(messages__in=msg_ids).update(
+            is_realm_public=None, is_web_public=None
+        )
 
         archive_transaction.restored = True
         archive_transaction.restored_timestamp = timezone_now()
