@@ -26,6 +26,7 @@ import {get_retry_backoff_seconds} from "./retry_backoff.ts";
 import * as spectators from "./spectators.ts";
 import {current_user} from "./state_data.ts";
 import {user_settings} from "./user_settings.ts";
+import * as util from "./util.ts";
 
 const waiting_for_server_request_ids = new Set<string>();
 
@@ -456,6 +457,7 @@ export let insert_new_reaction = (
         label: new_label,
         local_id: get_local_reaction_id(clean_reaction_object),
         emoji_alt_code: user_settings.emojiset === "text",
+        emoji_animation_setting: util.effective_web_animate_image_previews(),
         is_realm_emoji,
         vote_list: [], // Updated below
         class: reaction_class,
@@ -589,9 +591,10 @@ export function get_emojis_used_by_user_for_message_id(message_id: number): stri
 export function get_message_reactions(message: Message): MessageReactionForRendering[] {
     update_clean_reactions(message);
     const emoji_alt_code = user_settings.emojiset === "text";
+    const emoji_animation_setting = util.effective_web_animate_image_previews();
     return message.clean_reactions
         .values()
-        .map((clean_reaction) => ({...clean_reaction, emoji_alt_code}))
+        .map((clean_reaction) => ({...clean_reaction, emoji_alt_code, emoji_animation_setting}))
         .toArray();
 }
 
