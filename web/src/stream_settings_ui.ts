@@ -1268,6 +1268,11 @@ export function switch_rows(event: string): boolean {
         // Prevent switching stream rows when adding a subscriber
         return false;
     }
+    if ($(".left_sidebar_topics_order_choice").is(":focus")) {
+        // Let the arrow keys move between the radio buttons instead
+        // of switching stream rows.
+        return false;
+    }
     if (!active_data.id || active_data.$row.hasClass("notdisplayed")) {
         $switch_row = $("div.stream-row:not(.notdisplayed)").first();
         if ($("#search_stream_name").is(":focus")) {

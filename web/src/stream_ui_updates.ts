@@ -1,4 +1,5 @@
 import {$} from "jquery";
+import assert from "minimalistic-assert";
 import type * as tippy from "tippy.js";
 
 import render_announce_stream_checkbox from "../templates/stream_settings/announce_stream_checkbox.hbs";
@@ -21,6 +22,7 @@ import * as stream_data from "./stream_data.ts";
 import * as stream_edit_toggler from "./stream_edit_toggler.ts";
 import * as stream_settings_components from "./stream_settings_components.ts";
 import * as stream_settings_containers from "./stream_settings_containers.ts";
+import * as stream_settings_data from "./stream_settings_data.ts";
 import type {SettingsSubscription} from "./stream_settings_data.ts";
 import * as sub_store from "./sub_store.ts";
 import type {StreamSubscription} from "./sub_store.ts";
@@ -476,6 +478,31 @@ export function update_permissions_banner(sub: StreamSubscription): void {
 
     const rendered_tip = render_stream_settings_tip(sub);
     $settings.find(".stream-settings-tip-container").html(rendered_tip);
+}
+
+// Updates the radio group in the channel settings being edited, if
+// any, since both the channel's value and the user's default, which
+// the first option's label shows, can change. The radio buttons are
+// updated in place so that the focused one keeps its focus.
+export function update_left_sidebar_topics_order_widget(): void {
+    const $stream_row = $("#channels_overlay_container .stream-row.active");
+    if ($stream_row.length === 0) {
+        return;
+    }
+    const stream_id = Number($stream_row.attr("data-stream-id"));
+    const sub = sub_store.get(stream_id);
+    if (sub === undefined) {
+        return;
+    }
+    const options = stream_settings_data.get_left_sidebar_topics_order_options(sub);
+    $<HTMLInputElement>("#channels_overlay_container .left_sidebar_topics_order_choice").each(
+        function () {
+            const option = options.find((option) => option.code === Number(this.value));
+            assert(option !== undefined);
+            $(this).prop("checked", option.is_selected);
+            $(this).siblings(".preferences-radio-choice-text").text(option.description);
+        },
+    );
 }
 
 export function update_notification_setting_checkbox(
