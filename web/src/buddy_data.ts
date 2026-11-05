@@ -433,7 +433,8 @@ function maybe_shrink_list(
                 pm_ids_set,
                 filter_by_stream_id ? stream_id : undefined,
             ) ||
-            conversation_participants.has(user_id),
+            conversation_participants.has(user_id) ||
+            get_num_unread(user_id) > 0,
     );
 
     return user_ids;
@@ -514,6 +515,13 @@ function get_filtered_user_id_list(
         const pm_ids_set = narrow_state.pm_ids_set();
         if (pm_ids_set.size > 0) {
             const base_user_id_set = new Set([...base_user_id_list, ...pm_ids_set]);
+            base_user_id_list = [...base_user_id_set];
+        }
+
+        // Always show users with unread direct messages, even without presence data.
+        const user_ids_with_unread_dms = unread.get_user_ids_with_unread_one_on_one_dms();
+        if (user_ids_with_unread_dms.size > 0) {
+            const base_user_id_set = new Set([...base_user_id_list, ...user_ids_with_unread_dms]);
             base_user_id_list = [...base_user_id_set];
         }
 

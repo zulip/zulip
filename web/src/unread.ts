@@ -190,6 +190,16 @@ class UnreadDirectMessageCounter {
         return util.sorted_ids(ids);
     }
 
+    get_user_ids_with_unread_one_on_one_dms(): Set<number> {
+        const user_ids = new Set<number>();
+        for (const [user_ids_string, id_set] of this.bucketer) {
+            if (id_set.size > 0 && !user_ids_string.includes(",")) {
+                user_ids.add(Number.parseInt(user_ids_string, 10));
+            }
+        }
+        return user_ids;
+    }
+
     get_msg_ids_for_user_ids_string(user_ids_string: string): number[] {
         if (!user_ids_string) {
             return [];
@@ -960,6 +970,10 @@ export function declare_bankruptcy(): void {
 
 export function get_unread_pm(): DirectMessageCountInfoWithLatestMsgId {
     return unread_direct_message_counter.get_counts_with_latest_msg_id();
+}
+
+export function get_user_ids_with_unread_one_on_one_dms(): Set<number> {
+    return unread_direct_message_counter.get_user_ids_with_unread_one_on_one_dms();
 }
 
 export function get_unread_topics(): UnreadTopicCounts {
