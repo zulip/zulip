@@ -493,6 +493,39 @@ test("show offline channel subscribers for small channels", ({override_rewire}) 
     assert.deepEqual(buddy_data.get_filtered_and_sorted_user_ids(""), [me.user_id, alice.user_id]);
 });
 
+test("always show users with unread direct messages", () => {
+    // In big organizations, we don't have presence data for users who
+    // haven't been active for a long time, like Fred and Alice here.
+    people.add_active_user(fred);
+    people.add_active_user(alice);
+    assert.deepEqual(buddy_data.get_filtered_and_sorted_user_ids(""), [me.user_id]);
+
+    add_unread_dm(1, fred);
+    assert.deepEqual(buddy_data.get_filtered_and_sorted_user_ids(""), [me.user_id, fred.user_id]);
+
+    unread.mark_as_read(1);
+    assert.deepEqual(buddy_data.get_filtered_and_sorted_user_ids(""), [me.user_id]);
+
+    // Group direct messages don't count.
+    add_unread_dm(2, alice, fred);
+    assert.deepEqual(buddy_data.get_filtered_and_sorted_user_ids(""), [me.user_id]);
+
+    // With enough users, offline users are hidden too, except those with
+    // unread direct messages.
+    for (const i of _.range(2000, 2700)) {
+        people.add_active_user({
+            user_id: i,
+            full_name: `Human ${i}`,
+            email: `person${i}@example.com`,
+        });
+        set_presence(i, "offline");
+    }
+    assert.deepEqual(buddy_data.get_filtered_and_sorted_user_ids(""), [me.user_id]);
+
+    add_unread_dm(3, fred);
+    assert.deepEqual(buddy_data.get_filtered_and_sorted_user_ids(""), [me.user_id, fred.user_id]);
+});
+
 test("get_conversation_participants", () => {
     people.add_active_user(selma);
 
