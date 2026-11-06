@@ -21,6 +21,7 @@ import type {PresenceInfoFromEvent} from "./presence.ts";
 import * as sidebar_ui from "./sidebar_ui.ts";
 import {realm} from "./state_data.ts";
 import * as ui_util from "./ui_util.ts";
+import * as unread from "./unread.ts";
 import type {FullUnreadCountsData} from "./unread.ts";
 import {UserSearch} from "./user_search.ts";
 import * as util from "./util.ts";
@@ -48,6 +49,11 @@ function set_pm_count(user_ids_string: string, count: number): void {
     }
 }
 
+// Users with unread 1:1 direct messages, so we can move them in the
+// buddy list when that changes. This is undefined until the first update,
+// which happens before the buddy list is built.
+let user_ids_with_unread_one_on_one_dms: Set<number> | undefined;
+
 export function update_dom_with_unread_counts(counts: FullUnreadCountsData): void {
     // counts is just a data object that gets calculated elsewhere
     // Our job is to update some DOM elements.
@@ -59,11 +65,31 @@ export function update_dom_with_unread_counts(counts: FullUnreadCountsData): voi
             set_pm_count(user_ids_string, count);
         }
     }
+
+    const new_user_ids_with_unread_one_on_one_dms =
+        unread.get_user_ids_with_unread_one_on_one_dms();
+    if (user_ids_with_unread_one_on_one_dms !== undefined) {
+        const changed_user_ids = [
+            ...new_user_ids_with_unread_one_on_one_dms.symmetricDifference(
+                user_ids_with_unread_one_on_one_dms,
+            ),
+        ].filter((user_id) => {
+            // Bots are never shown in the buddy list, and we can't show
+            // users we don't have any data for.
+            const person = people.maybe_get_user_by_id(user_id, true);
+            return person !== undefined && !person.is_bot;
+        });
+        if (changed_user_ids.length > 0) {
+            redraw_users(changed_user_ids);
+        }
+    }
+    user_ids_with_unread_one_on_one_dms = new_user_ids_with_unread_one_on_one_dms;
 }
 
 export function clear_for_testing(): void {
     user_cursor = undefined;
     user_filter = undefined;
+    user_ids_with_unread_one_on_one_dms = undefined;
 }
 
 let user_card_is_open = false;
@@ -78,6 +104,10 @@ export function set_user_card_open(is_open: boolean): void {
 }
 
 export function redraw_user(user_id: number): void {
+    redraw_users([user_id]);
+}
+
+function redraw_users(user_ids: number[]): void {
     if (realm.realm_presence_disabled) {
         return;
     }
@@ -87,7 +117,7 @@ export function redraw_user(user_id: number): void {
         return;
     }
 
-    buddy_list.insert_or_move([user_id], get_filter_text());
+    buddy_list.insert_or_move(user_ids, get_filter_text());
     buddy_list_presence.update_indicators();
 }
 
