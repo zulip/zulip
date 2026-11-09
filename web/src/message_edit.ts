@@ -53,6 +53,7 @@ import * as resize from "./resize.ts";
 import * as resolved_topic from "./resolved_topic.ts";
 import * as rows from "./rows.ts";
 import * as saved_snippets_ui from "./saved_snippets_ui.ts";
+import * as server_time from "./server_time.ts";
 import * as settings_components from "./settings_components.ts";
 import {current_user, realm} from "./state_data.ts";
 import * as stream_data from "./stream_data.ts";
@@ -142,7 +143,7 @@ export function is_topic_editable(message: Message, edit_limit_seconds_buffer = 
     return (
         realm.realm_move_messages_within_stream_limit_seconds +
             edit_limit_seconds_buffer +
-            (message.timestamp - Date.now() / 1000) >
+            (message.timestamp - server_time.now()) >
         0
     );
 }
@@ -211,7 +212,7 @@ export function is_content_editable(message: Message, edit_limit_seconds_buffer 
         realm.realm_message_content_edit_limit_seconds === null ||
         realm.realm_message_content_edit_limit_seconds +
             edit_limit_seconds_buffer +
-            (message.timestamp - Date.now() / 1000) >
+            (message.timestamp - server_time.now()) >
             0
     ) {
         return true;
@@ -224,7 +225,7 @@ export function remaining_content_edit_time(message: Message): number {
         return 0;
     }
     const limit_seconds = realm.realm_message_content_edit_limit_seconds ?? Infinity;
-    return limit_seconds + (message.timestamp - Date.now() / 1000);
+    return limit_seconds + (message.timestamp - server_time.now());
 }
 
 export function is_stream_editable(message: Message, edit_limit_seconds_buffer = 0): boolean {
@@ -257,7 +258,7 @@ export function is_stream_editable(message: Message, edit_limit_seconds_buffer =
     return (
         realm.realm_move_messages_between_streams_limit_seconds +
             edit_limit_seconds_buffer +
-            (message.timestamp - Date.now() / 1000) >
+            (message.timestamp - server_time.now()) >
         0
     );
 }
@@ -272,7 +273,7 @@ export function remaining_message_move_time(message: Message): number {
     }
 
     const limit_seconds = realm.realm_move_messages_within_stream_limit_seconds ?? Infinity;
-    return limit_seconds + (message.timestamp - Date.now() / 1000);
+    return limit_seconds + (message.timestamp - server_time.now());
 }
 
 export function stream_and_topic_exist_in_edit_history(
