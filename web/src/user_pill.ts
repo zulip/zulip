@@ -137,6 +137,19 @@ function user_already_added_error(user: UserPill): input_pill.InputPillCreationE
     };
 }
 
+export function make_user_error(
+    user_id: number,
+    get_message: (user_name: string) => string,
+): input_pill.InputPillCreationError {
+    const user = people.get_by_user_id(user_id);
+    const user_name = people.get_unique_full_name(user.full_name, user.user_id);
+
+    return {
+        kind: "error",
+        message: get_message(user_name),
+    };
+}
+
 export function create_pill_data(person: User): UserPill {
     return {
         type: "user",

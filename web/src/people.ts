@@ -1290,6 +1290,30 @@ export function get_unique_full_name(full_name: string, user_id: number): string
     return unique_full_name;
 }
 
+export function get_user_id_from_text(text: string): number | undefined {
+    const query = text.trim();
+
+    const user_id = maybe_get_user_id_by_email(query);
+
+    if (user_id !== undefined) {
+        return user_id;
+    }
+
+    const matching_users = filter_all_persons(
+        (user) => get_visible_email(user).toLowerCase() === query.toLowerCase(),
+    );
+
+    if (matching_users.length === 1) {
+        return matching_users[0]!.user_id;
+    }
+
+    if (matching_users.length > 1) {
+        return undefined;
+    }
+
+    return get_from_unique_full_name(query)?.user_id ?? get_user_id_from_name(query);
+}
+
 export function get_mention_syntax(
     full_name: string,
     user_id?: number,
