@@ -140,7 +140,7 @@ def validate_attachment_request(
             is_realm_public=Exists(
                 Message.objects.filter(
                     # Uses index: zerver_attachment_messages_attachment_id_message_id_key
-                    realm_id=user_profile.realm_id,
+                    realm_id=attachment.realm_id,
                     attachment=OuterRef("id"),
                     recipient__stream__invite_only=False,
                 ),

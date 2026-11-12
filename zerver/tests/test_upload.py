@@ -931,6 +931,36 @@ class FileUploadTest(UploadSerializeMixin, ZulipTestCase):
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response.headers["Location"].endswith(f"/login/?next={url}"))
 
+    def test_cross_realm_file_access_fills_realm_public_cache_correctly(self) -> None:
+        hamlet = self.example_user("hamlet")
+        cordelia = self.example_user("cordelia")
+        lear_user = self.lear_user("king")
+        public_stream = self.make_stream("public-stream")
+        self.subscribe(hamlet, public_stream.name)
+
+        self.login_user(hamlet)
+        fp = StringIO("zulip!")
+        fp.name = "zulip.txt"
+        result = self.client_post("/json/user_uploads", {"file": fp})
+        url = self.assert_json_success(result)["url"]
+        fp_path_id = re.sub(r"/user_uploads/", "", url)
+        body = f"First message ...[zulip.txt](http://{hamlet.realm.host}/user_uploads/{fp_path_id})"
+        self.send_stream_message(hamlet, public_stream.name, body, "test")
+        Attachment.objects.filter(path_id=fp_path_id).update(is_realm_public=None)
+
+        self.login_user(lear_user)
+        response = self.client_get(url, subdomain="lear")
+        self.assertEqual(response.status_code, 403)
+        self.assert_in_response("You are not authorized to view this file.", response)
+        attachment = Attachment.objects.get(path_id=fp_path_id)
+        self.assertTrue(attachment.is_realm_public)
+
+        # A member who isn't subscribed to the channel can still access it.
+        self.login_user(cordelia)
+        response = self.client_get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.getvalue(), b"zulip!")
+
     def test_file_download_authorization_invite_only(self) -> None:
         hamlet = self.example_user("hamlet")
         cordelia = self.example_user("cordelia")
