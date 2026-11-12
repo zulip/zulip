@@ -1,6 +1,7 @@
 import assert from "minimalistic-assert";
 
 import * as add_subscribers_pill from "./add_subscribers_pill.ts";
+import {$t} from "./i18n.ts";
 import * as input_pill from "./input_pill.ts";
 import * as keydown_util from "./keydown_util.ts";
 import * as loading from "./loading.ts";
@@ -60,6 +61,7 @@ function expand_group_pill($pill_elem: JQuery, pill_widget: CombinedPillContaine
 export function create_item_from_text(
     text: string,
     current_items: CombinedPill[],
+    is_user_direct_member?: (user_id: number) => boolean,
 ): input_pill.InputPillCreationResult<CombinedPill> {
     const stream_item = stream_pill.create_item_from_stream_name(text, current_items);
     if (stream_item) {
@@ -88,12 +90,34 @@ export function create_item_from_text(
         return undefined;
     }
 
-    return user_pill.create_item_from_user_id(text, current_items);
+    const user_item = user_pill.create_item_from_user_id(text, current_items);
+
+    if (user_item) {
+        if ("kind" in user_item) {
+            return user_item;
+        }
+
+        if (is_user_direct_member?.(user_item.user_id)) {
+            return make_already_member_error(user_item.user_id);
+        }
+
+        return user_item;
+    }
+
+    const user_id = people.get_user_id_from_text(text);
+
+    if (user_id !== undefined && is_user_direct_member?.(user_id)) {
+        return make_already_member_error(user_id);
+    }
+
+    return undefined;
 }
 
 export function create({
     $parent_container,
     $pill_container,
+    $error_element,
+    is_user_direct_member,
     get_potential_members,
     get_potential_groups,
     with_add_button,
@@ -102,6 +126,8 @@ export function create({
 }: {
     $parent_container: JQuery;
     $pill_container: JQuery;
+    $error_element: JQuery;
+    is_user_direct_member?: (user_id: number) => boolean;
     get_potential_members: () => User[];
     get_potential_groups: () => UserGroup[];
     with_add_button: boolean;
@@ -110,7 +136,9 @@ export function create({
 }): CombinedPillContainer {
     const pill_widget = input_pill.create<CombinedPill>({
         $container: $pill_container,
-        create_item_from_text,
+        $error_element,
+        create_item_from_text: (text, existing_items) =>
+            create_item_from_text(text, existing_items, is_user_direct_member),
         get_text_from_item: add_subscribers_pill.get_text_from_item,
         get_display_value_from_item: add_subscribers_pill.get_display_value_from_item,
         generate_pill_html: add_subscribers_pill.generate_pill_html,
@@ -256,4 +284,10 @@ export function set_up_handlers({
             pill_widget.appendValue(pill_widget.getCurrentText()!);
         }
     });
+}
+
+function make_already_member_error(user_id: number): input_pill.InputPillCreationError {
+    return user_pill.make_user_error(user_id, (user_name) =>
+        $t({defaultMessage: "{user} is already a member of this group."}, {user: user_name}),
+    );
 }
