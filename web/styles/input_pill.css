@@ -349,6 +349,23 @@
     background-color: var(--color-background-pill-container-input-disabled);
 }
 
+#invitee_emails_container {
+    margin-bottom: 0;
+}
+
+.invite-email-hintline-container {
+    margin-bottom: 10px;
+}
+
+.invite-email-subtitle {
+    opacity: 0.7;
+}
+
+.invite-email-hintline-container:has(> .invite-email-error:not(:empty))
+    > .invite-email-subtitle {
+    display: none;
+}
+
 .add_subscribers_container .pill-container,
 .add_streams_container .pill-container,
 .add-user-group-container .pill-container,
