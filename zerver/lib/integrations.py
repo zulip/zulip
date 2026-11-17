@@ -170,7 +170,6 @@ class Integration:
         self.client_name = client_name if client_name is not None else name
         self.secondary_line_text = secondary_line_text
         self.legacy = legacy
-        self.doc = doc
         self.url_options = url_options
 
         self.screenshot_configs: (
@@ -294,7 +293,6 @@ class PythonAPIIntegration(Integration):
         # Assign before super(), to use self.directory_name instead of self.name
         if doc is None:
             doc = self.DEFAULT_DOC_PATH.format(directory_name=self.directory_name)
-        self.doc = doc
 
         super().__init__(
             name,
