@@ -2,6 +2,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
+import orjson
 import time_machine
 from django.test import override_settings
 from django.utils.timezone import now as timezone_now
@@ -12,6 +13,7 @@ from zerver.actions.realm_settings import do_set_realm_property
 from zerver.actions.streams import do_deactivate_stream
 from zerver.actions.user_topics import do_set_user_topic_visibility_policy
 from zerver.actions.users import do_deactivate_user
+from zerver.lib.avatar import absolute_avatar_url
 from zerver.lib.digest import (
     DigestTopic,
     _enqueue_emails_for_realm,
@@ -26,8 +28,9 @@ from zerver.lib.digest import (
     get_recently_created_streams,
     get_user_stream_map,
 )
-from zerver.lib.email_notifications import get_channel_privacy_icon
+from zerver.lib.email_notifications import build_message_list, get_channel_privacy_icon
 from zerver.lib.message import get_last_message_id
+from zerver.lib.stream_color import get_stream_colors
 from zerver.lib.streams import create_stream_if_needed
 from zerver.lib.test_classes import ZulipTestCase
 from zerver.models import (
@@ -35,6 +38,7 @@ from zerver.models import (
     Realm,
     RealmAuditLog,
     Stream,
+    Subscription,
     UserActivityInterval,
     UserProfile,
     UserTopic,
@@ -90,6 +94,29 @@ class TestDigestEmailMessages(ZulipTestCase):
         teaser_messages = hot_convo.first_few_messages.senders
         self.assertIn("some content", teaser_messages[0].content[0].plain)
         self.assertIn(teaser_messages[0].sender, expected_participants)
+
+        # Senders are shown with their avatars, rather than with their
+        # names prepended to their first message.
+        sender = next(
+            self.example_user(name)
+            for name in senders
+            if self.example_user(name).full_name == teaser_messages[0].sender
+        )
+        self.assertEqual(teaser_messages[0].avatar_url, absolute_avatar_url(sender))
+        self.assertNotIn(f"<b>{sender.full_name}</b>", teaser_messages[0].content[0].html)
+
+        # The recipient bar uses Othello's own color for the channel.
+        verona = get_stream("Verona", othello.realm)
+        self.assertEqual(hot_convo.stream_id, verona.id)
+        othello_verona_color = Subscription.objects.get(
+            user_profile=othello, recipient=verona.recipient
+        ).color
+        self.assertEqual(
+            kwargs["context"]["channel_colors"],
+            {str(verona.id): get_stream_colors(othello_verona_color)},
+        )
+        # The context is stored as JSON until the email is sent.
+        orjson.dumps(kwargs["context"])
 
         # If we run another batch, we reuse the topic queries; there
         # are 3 reused streams and one new one, for a net of two fewer
@@ -393,15 +420,15 @@ class TestDigestEmailMessages(ZulipTestCase):
 
         # make sure we don't mix up Othello and Cordelia
         streams = get_user_stream_map([othello.id, cordelia.id], one_hour_ago)
-        self.assertEqual(streams[othello.id], {scotland.id, denmark.id})
-        self.assertEqual(streams[cordelia.id], {verona.id, scotland.id, denmark.id})
+        self.assertEqual(set(streams[othello.id]), {scotland.id, denmark.id})
+        self.assertEqual(set(streams[cordelia.id]), {verona.id, scotland.id, denmark.id})
 
         self.unsubscribe(cordelia, "Denmark")
         self.subscribe(cordelia, "Denmark")
 
         streams = get_user_stream_map([othello.id, cordelia.id], one_hour_ago)
-        self.assertEqual(streams[othello.id], {scotland.id, denmark.id})
-        self.assertEqual(streams[cordelia.id], {verona.id, scotland.id})
+        self.assertEqual(set(streams[othello.id]), {scotland.id, denmark.id})
+        self.assertEqual(set(streams[cordelia.id]), {verona.id, scotland.id})
 
     def active_human_users(self, realm: Realm) -> list[UserProfile]:
         users = list(
@@ -780,6 +807,28 @@ class TestDigestEmailMessages(ZulipTestCase):
         # Verify the Plain header contains the general chat
         header_plain = hot_convo.first_few_messages.header.plain
         self.assertIn("general chat", header_plain)
+
+    def test_teaser_senders_with_same_name(self) -> None:
+        hamlet = self.example_user("hamlet")
+        othello = self.example_user("othello")
+        othello.full_name = hamlet.full_name
+        othello.save()
+        verona = get_stream("Verona", hamlet.realm)
+        message_ids = [
+            self.send_stream_message(hamlet, "Verona", "first", "topic"),
+            self.send_stream_message(othello, "Verona", "second", "topic"),
+        ]
+        messages = list(Message.objects.filter(id__in=message_ids))
+
+        # Two senders with the same name are separate sender blocks,
+        # each with their own avatar.
+        message_list = build_message_list(
+            hamlet, messages, stream_id_map={verona.id: verona}, with_sender_avatars=True
+        )
+        self.assertEqual(
+            [sender_block.avatar_url for sender_block in message_list.senders],
+            [absolute_avatar_url(hamlet), absolute_avatar_url(othello)],
+        )
 
 
 class TestDigestContentInBrowser(ZulipTestCase):
