@@ -56,6 +56,9 @@ const compose_pm_pill = mock_esm("../src/compose_pm_pill", {
 mock_esm("../src/compose_recipient", {
     update_user_name_in_compose() {},
 });
+const rendered_markdown = mock_esm("../src/rendered_markdown", {
+    update_placeholder_user_mentions() {},
+});
 const pm_list = mock_esm("../src/pm_list", {
     update_private_messages() {},
 });
@@ -507,6 +510,10 @@ run_test("initialize registers users_fetched callback", ({override}) => {
     override(message_live_update, "update_full_names_and_avatars", (users) => {
         updated_users = users;
     });
+    let placeholder_mention_user_ids;
+    override(rendered_markdown, "update_placeholder_user_mentions", (user_ids) => {
+        placeholder_mention_user_ids = user_ids;
+    });
     let widgets_rerendered = false;
     override(submessage, "rerender_widgets_in_current_list", () => {
         widgets_rerendered = true;
@@ -532,6 +539,7 @@ run_test("initialize registers users_fetched callback", ({override}) => {
     user_events.initialize();
     people.notify_users_fetched([isaac.user_id]);
 
+    assert.deepEqual(placeholder_mention_user_ids, [isaac.user_id]);
     assert.ok(widgets_rerendered);
     assert.equal(narrow_title_filter, message_lists.current.data.filter);
     assert.deepEqual(updated_users, [people.get_by_user_id(isaac.user_id)]);

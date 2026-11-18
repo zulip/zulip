@@ -21,6 +21,7 @@ import * as people from "./people.ts";
 import * as pm_list from "./pm_list.ts";
 import * as reactions from "./reactions.ts";
 import * as recent_view_ui from "./recent_view_ui.ts";
+import * as rendered_markdown from "./rendered_markdown.ts";
 import * as settings from "./settings.ts";
 import * as settings_account from "./settings_account.ts";
 import * as settings_bots from "./settings_bots.ts";
@@ -321,6 +322,7 @@ function refresh_ui_after_users_fetched(user_ids: number[]): void {
         user_ids.map((user_id) => people.get_by_user_id(user_id)),
     );
     reactions.update_user_full_names(new Set(user_ids));
+    rendered_markdown.update_placeholder_user_mentions(user_ids);
     submessage.rerender_widgets_in_current_list();
     if (narrow_state.is_message_feed_visible()) {
         narrow_title.update_narrow_title(narrow_state.filter());
