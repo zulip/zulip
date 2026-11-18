@@ -270,6 +270,12 @@ export function is_placeholder_user(user_id: number): boolean {
     return people_by_user_id_dict.get(user_id)?.is_placeholder_user ?? false;
 }
 
+// The muted users list is loaded at startup, separately from user data.
+// So a muted placeholder is displayed as "Muted user" with no loading.
+export function is_display_full_name_loading(user_id: number): boolean {
+    return is_placeholder_user(user_id) && !muted_users.is_user_muted(user_id);
+}
+
 export function direct_message_group_string(message: Message): string | undefined {
     if (message.type !== "private") {
         return undefined;
