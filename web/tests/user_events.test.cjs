@@ -56,6 +56,9 @@ const compose_pm_pill = mock_esm("../src/compose_pm_pill", {
 mock_esm("../src/compose_recipient", {
     update_user_name_in_compose() {},
 });
+const rendered_markdown = mock_esm("../src/rendered_markdown", {
+    update_placeholder_user_mentions() {},
+});
 const pm_list = mock_esm("../src/pm_list", {
     update_private_messages() {},
 });
@@ -508,6 +511,10 @@ run_test("initialize registers people callbacks", ({override}) => {
     override(reactions, "update_user_full_names", (user_ids) => {
         reactions_user_ids = user_ids;
     });
+    let placeholder_mention_user_ids;
+    override(rendered_markdown, "update_placeholder_user_mentions", (user_ids) => {
+        placeholder_mention_user_ids = user_ids;
+    });
     let poll_voter_ids;
     override(submessage, "rerender_polls_with_voters", (user_ids) => {
         poll_voter_ids = user_ids;
@@ -533,6 +540,7 @@ run_test("initialize registers people callbacks", ({override}) => {
     user_events.initialize();
     people.notify_users_fetched([isaac.user_id]);
 
+    assert.deepEqual(placeholder_mention_user_ids, [isaac.user_id]);
     assert.deepEqual(poll_voter_ids, new Set([isaac.user_id]));
     assert.equal(narrow_title_filter, message_lists.current.data.filter);
     assert.deepEqual(updated_users, [people.get_by_user_id(isaac.user_id)]);
