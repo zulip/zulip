@@ -459,6 +459,7 @@ export function update_settings_for_subscribed(slim_sub: StreamSubscription): vo
         update_left_panel_row(sub);
         stream_ui_updates.update_toggler_for_sub(sub);
         stream_ui_updates.update_stream_row_in_settings_tab(sub);
+        stream_ui_updates.hide_settings_button_loading_indicator(sub);
         stream_ui_updates.update_settings_button_for_sub(sub);
         stream_ui_updates.enable_or_disable_permission_settings_in_edit_panel(sub);
     } else {
@@ -519,6 +520,7 @@ export function update_settings_for_unsubscribed(slim_sub: StreamSubscription): 
     update_left_panel_row(sub);
     stream_edit_subscribers.update_subscribers_list(sub);
     stream_ui_updates.update_toggler_for_sub(sub);
+    stream_ui_updates.hide_settings_button_loading_indicator(sub);
     stream_ui_updates.update_settings_button_for_sub(sub);
     stream_ui_updates.update_channel_email_section(sub);
     stream_ui_updates.enable_or_disable_permission_settings_in_edit_panel(sub);
