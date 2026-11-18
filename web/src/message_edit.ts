@@ -272,6 +272,21 @@ function is_within_stream_move_time_limit(
     );
 }
 
+// Like check_time_limit_for_change_all_propagate_mode on the server,
+// only the time limits for the kinds of move requested apply.
+export function is_within_move_all_time_limits(
+    oldest_message: Message,
+    {is_topic_changed, is_stream_changed}: {is_topic_changed: boolean; is_stream_changed: boolean},
+    edit_limit_seconds_buffer = 0,
+): boolean {
+    return (
+        (!is_topic_changed ||
+            is_within_topic_move_time_limit(oldest_message, edit_limit_seconds_buffer)) &&
+        (!is_stream_changed ||
+            is_within_stream_move_time_limit(oldest_message, edit_limit_seconds_buffer))
+    );
+}
+
 export function can_move_message(message: Message): boolean {
     return is_topic_editable(message) || is_stream_editable(message);
 }

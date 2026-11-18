@@ -534,6 +534,47 @@ test("get_message_ids_in_stream", () => {
     assert.deepEqual(message_store.get_message_ids_in_stream(denmark.stream_id), [102]);
 });
 
+test("get_oldest_cached_message_in_topic", () => {
+    function make_stream_message({id, stream, topic}) {
+        return {
+            type: "stream",
+            content: "",
+            sender_full_name: alice.full_name,
+            sender_id: alice.user_id,
+            stream_id: stream.stream_id,
+            stream: stream.name,
+            display_recipient: stream.name,
+            topic,
+            id,
+            reactions: [],
+            avatar_url: `/avatar/${alice.user_id}`,
+        };
+    }
+
+    // Insert messages out of ID order, since the cache isn't sorted.
+    for (const message of [
+        make_stream_message({id: 105, stream: devel, topic: "Test"}),
+        make_stream_message({id: 103, stream: devel, topic: "test"}),
+        make_stream_message({id: 101, stream: devel, topic: "other topic"}),
+        make_stream_message({id: 102, stream: denmark, topic: "test"}),
+    ]) {
+        message_helper.process_new_message({
+            type: "local_message",
+            raw_message: message,
+        });
+    }
+
+    assert.equal(message_store.get_oldest_cached_message_in_topic(devel.stream_id, "TEST").id, 103);
+    assert.equal(
+        message_store.get_oldest_cached_message_in_topic(denmark.stream_id, "test").id,
+        102,
+    );
+    assert.equal(
+        message_store.get_oldest_cached_message_in_topic(devel.stream_id, "missing"),
+        undefined,
+    );
+});
+
 test("maybe_update_raw_content", () => {
     const message1 = {
         id: 1,

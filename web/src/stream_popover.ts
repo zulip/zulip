@@ -24,6 +24,7 @@ import {$t, $t_html} from "./i18n.ts";
 import * as keydown_util from "./keydown_util.ts";
 import * as message_edit from "./message_edit.ts";
 import * as message_lists from "./message_lists.ts";
+import * as message_store from "./message_store.ts";
 import type {Message} from "./message_store.ts";
 import * as message_util from "./message_util.ts";
 import * as message_view from "./message_view.ts";
@@ -460,6 +461,8 @@ export async function build_move_topic_to_stream_popover(
     // zerver.actions.message_edit.check_update_message
     const move_limit_buffer = 5;
 
+    let oldest_cached_message_in_topic: Message | undefined;
+
     if (message !== undefined) {
         modal_heading = $t_html(
             {defaultMessage: "Move messages from <z-stream-or-topic></z-stream-or-topic>"},
@@ -483,6 +486,10 @@ export async function build_move_topic_to_stream_popover(
 
         args.disable_topic_input = !message_edit.is_topic_editable(message, move_limit_buffer);
         disable_stream_input = !message_edit.is_stream_editable(message, move_limit_buffer);
+        oldest_cached_message_in_topic = message_store.get_oldest_cached_message_in_topic(
+            current_stream_id,
+            topic_name,
+        );
 
         // If message is in a search view, default to "move only this message" option,
         // same as if it were the last message in any view.
@@ -762,6 +769,57 @@ export async function build_move_topic_to_stream_popover(
         return {select_stream_id, new_topic_name};
     }
 
+    let $move_all_messages_option: JQuery | undefined;
+
+    // Shows "Move all messages in this topic" only if the oldest cached
+    // message in the topic is within the time limits for the requested
+    // move. The server may still find older messages, in which case it
+    // offers to move just the ones within the limits.
+    //
+    // Returns whether the selected option was changed.
+    function update_move_all_messages_option(): boolean {
+        if (message === undefined || oldest_cached_message_in_topic === undefined) {
+            return false;
+        }
+        const $select = $("#message_move_select_options");
+        $move_all_messages_option ??= $select.find("option[value='change_all']");
+
+        const {select_stream_id, new_topic_name} = get_requested_stream_id_and_topic_name();
+        let is_topic_changed = new_topic_name !== undefined;
+        let is_stream_changed = select_stream_id !== undefined;
+        if (!is_topic_changed && !is_stream_changed) {
+            // Until the user chooses a destination, apply the limits for
+            // every kind of move they can make.
+            is_topic_changed = !args.disable_topic_input;
+            is_stream_changed = !disable_stream_input;
+        }
+
+        if (
+            message_edit.is_within_move_all_time_limits(
+                oldest_cached_message_in_topic,
+                {is_topic_changed, is_stream_changed},
+                move_limit_buffer,
+            )
+        ) {
+            if ($move_all_messages_option.parent().length === 0) {
+                $select.append($move_all_messages_option);
+            }
+            return false;
+        }
+
+        const was_move_all_selected = $select.val() === "change_all";
+        // A detached option keeps its selectedness, and would be
+        // selected again when added back.
+        $move_all_messages_option.detach().prop("selected", false);
+        if (!was_move_all_selected) {
+            return false;
+        }
+        const default_option = args.message_placement === "last" ? "change_one" : "change_later";
+        $select.val(default_option);
+        update_move_messages_count_text(default_option, message.id);
+        return true;
+    }
+
     function move_topic(): void {
         const params = get_params_from_form();
 
@@ -980,6 +1038,7 @@ export async function build_move_topic_to_stream_popover(
         disable_topic_input_if_topics_are_disabled_in_channel(selected_stream.stream_id);
 
         update_submit_button_disabled_state(stream_widget_value);
+        update_move_all_messages_option();
         set_stream_topic_typeahead();
         render_selected_stream();
         maybe_show_topic_already_exists_warning();
@@ -1210,6 +1269,11 @@ export async function build_move_topic_to_stream_popover(
         $topic_input.on("input", () => {
             assert(stream_widget_value !== undefined);
             update_submit_button_disabled_state(stream_widget_value);
+            if (update_move_all_messages_option()) {
+                void warn_unsubscribed_participants(
+                    String($("#message_move_select_options").val()),
+                );
+            }
             maybe_show_topic_already_exists_warning();
             update_topic_input_placeholder();
         });
@@ -1221,6 +1285,7 @@ export async function build_move_topic_to_stream_popover(
         } else {
             // Generate unique key for this conversation
             const conversation_key = `${current_stream_id}_${topic_name}`;
+            update_move_all_messages_option();
             let selected_option = String($("#message_move_select_options").val());
 
             // If a user has changed the smart defaults of `propagate_mode` to "change_one", we
