@@ -125,6 +125,10 @@ export function is_topic_editable(message: Message, edit_limit_seconds_buffer = 
         return false;
     }
 
+    return is_within_topic_move_time_limit(message, edit_limit_seconds_buffer);
+}
+
+function is_within_topic_move_time_limit(message: Message, edit_limit_seconds_buffer = 0): boolean {
     // Organization admins and moderators can edit message topics indefinitely,
     // irrespective of the topic editing deadline, if they are in the
     // can_move_messages_between_topics_group.
@@ -241,6 +245,13 @@ export function is_stream_editable(message: Message, edit_limit_seconds_buffer =
         return false;
     }
 
+    return is_within_stream_move_time_limit(message, edit_limit_seconds_buffer);
+}
+
+function is_within_stream_move_time_limit(
+    message: Message,
+    edit_limit_seconds_buffer = 0,
+): boolean {
     // Organization admins and moderators can edit stream indefinitely,
     // irrespective of the stream editing deadline, if they are in the
     // can_move_messages_between_channels_group.
