@@ -276,6 +276,15 @@ export function is_display_full_name_loading(user_id: number): boolean {
     return is_placeholder_user(user_id) && !muted_users.is_user_muted(user_id);
 }
 
+// Repeating "Loading…" for every loading user in a list of names is
+// noise, so we keep only the first loading user.
+export function merge_loading_user_ids(user_ids: number[]): number[] {
+    const first_loading_user_id = user_ids.find((user_id) => is_display_full_name_loading(user_id));
+    return user_ids.filter(
+        (user_id) => user_id === first_loading_user_id || !is_display_full_name_loading(user_id),
+    );
+}
+
 export function direct_message_group_string(message: Message): string | undefined {
     if (message.type !== "private") {
         return undefined;
