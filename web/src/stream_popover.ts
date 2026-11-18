@@ -715,7 +715,12 @@ export async function build_move_topic_to_stream_popover(
         });
     }
 
-    function move_topic(): void {
+    // Returns the channel and topic that a move request would send to
+    // the server, where `undefined` means that it is unchanged.
+    function get_requested_stream_id_and_topic_name(): {
+        select_stream_id: number | undefined;
+        new_topic_name: string | undefined;
+    } {
         const params = get_params_from_form();
 
         const old_topic_name = params.old_topic_name.trim();
@@ -727,8 +732,6 @@ export async function build_move_topic_to_stream_popover(
         }
 
         let new_topic_name = params.new_topic_name;
-        const send_notification_to_new_thread = params.send_notification_to_new_thread === "on";
-        const send_notification_to_old_thread = params.send_notification_to_old_thread === "on";
         const current_stream_id = Number.parseInt(params.current_stream_id, 10);
 
         // Can only move to empty topic if topics are disabled in the destination channel.
@@ -754,6 +757,18 @@ export async function build_move_topic_to_stream_popover(
             // stream-change has been made.
             select_stream_id = undefined;
         }
+
+        return {select_stream_id, new_topic_name};
+    }
+
+    function move_topic(): void {
+        const params = get_params_from_form();
+
+        const old_topic_name = params.old_topic_name.trim();
+        const {select_stream_id, new_topic_name} = get_requested_stream_id_and_topic_name();
+        const send_notification_to_new_thread = params.send_notification_to_new_thread === "on";
+        const send_notification_to_old_thread = params.send_notification_to_old_thread === "on";
+        const current_stream_id = Number.parseInt(params.current_stream_id, 10);
 
         let propagate_mode = "change_all";
         if (message !== undefined) {
