@@ -266,6 +266,10 @@ export function is_known_user_id(user_id: number): boolean {
     return true;
 }
 
+export function is_placeholder_user(user_id: number): boolean {
+    return people_by_user_id_dict.get(user_id)?.is_placeholder_user ?? false;
+}
+
 export function direct_message_group_string(message: Message): string | undefined {
     if (message.type !== "private") {
         return undefined;
