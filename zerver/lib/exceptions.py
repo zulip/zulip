@@ -70,6 +70,7 @@ class ErrorCode(Enum):
     PERMISSION_DENIED = auto()
     INVALID_IDEMPOTENCY_KEY = auto()
     IDEMPOTENCY_KEY_IN_USE = auto()
+    EDIT_HISTORY_LIMIT_EXCEEDED = auto()
 
 
 class JsonableError(Exception):
@@ -788,6 +789,18 @@ class PreviousMessageContentMismatchedError(ExpectationMismatchError):
     def __init__(self) -> None:
         super().__init__()
         self.field_name = "prev_content_sha256"
+
+
+class EditHistoryLimitError(JsonableError):
+    code: ErrorCode = ErrorCode.EDIT_HISTORY_LIMIT_EXCEEDED
+
+    def __init__(self) -> None:
+        pass
+
+    @staticmethod
+    @override
+    def msg_format() -> str:
+        return _("This message has been edited too many times. Send a new message instead.")
 
 
 class SystemGroupRequiredError(JsonableError):
