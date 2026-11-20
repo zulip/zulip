@@ -733,23 +733,26 @@ def get_pull_request_review_body(helper: Helper) -> str:
     )
 
 
-def get_requested_reviewer_link(payload: WildValue) -> str:
+def get_requested_reviewer_link(helper: Helper) -> str:
+    payload = helper.payload
     # Requested review from a user
     if "requested_reviewer" in payload:
         reviewer = payload["requested_reviewer"]
-        reviewer_name = reviewer["login"].tame(check_string)
+        reviewer_login = reviewer["login"].tame(check_string)
+        mention = get_user_mention(helper, reviewer_login)
+        if mention != reviewer_login:
+            return mention
+        return f"[{reviewer_login}]({reviewer['html_url'].tame(check_string)})"
     # Requested review from a team
-    else:
-        reviewer = payload["requested_team"]
-        reviewer_name = reviewer["name"].tame(check_string)
-
+    reviewer = payload["requested_team"]
+    reviewer_name = reviewer["name"].tame(check_string)
     return f"[{reviewer_name}]({reviewer['html_url'].tame(check_string)})"
 
 
 def get_pull_request_review_requested_or_removed_body(helper: Helper) -> str:
     payload = helper.payload
     sender = get_sender_name(helper)
-    reviewer_link = get_requested_reviewer_link(payload)
+    reviewer_link = get_requested_reviewer_link(helper)
     pr_number = payload["pull_request"]["number"].tame(check_int)
     pr_title = payload["pull_request"]["title"].tame(check_string)
     pr_url = payload["pull_request"]["html_url"].tame(check_string)

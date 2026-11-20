@@ -955,6 +955,17 @@ A temporary team so that I can get some webhook fixtures!
             "pull_request__opened_with_preassigned_assignee", expected_topic_name, expected_message
         )
 
+    def test_pull_request_review_requested_silent_mention(self) -> None:
+        hamlet = self.example_user("hamlet")
+        self.set_user_external_account(hamlet, "github", "showell")
+        mention = f"@_**{hamlet.full_name}|{hamlet.id}**"
+        expected_message = f"eeshangarg requested {mention} for a review on [PR #1](https://github.com/eeshangarg/Scheduler/pull/1)."
+        self.check_webhook(
+            "pull_request__review_requested",
+            "Scheduler / PR #1 This is just a test commit",
+            expected_message,
+        )
+
 
 class GitHubSponsorsHookTests(WebhookTestCase):
     URL_TEMPLATE = "/api/v1/external/githubsponsors?stream={stream}&api_key={api_key}"
