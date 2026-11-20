@@ -966,6 +966,20 @@ A temporary team so that I can get some webhook fixtures!
             expected_message,
         )
 
+    def test_membership_silent_mention(self) -> None:
+        hamlet = self.example_user("hamlet")
+        self.set_user_external_account(hamlet, "github", "kdaigle")
+        mention = f"@_**{hamlet.full_name}|{hamlet.id}**"
+        expected_message = f"baxterthehacker added {mention} to the Contractors team."
+        self.check_webhook("membership", TOPIC_ORGANIZATION, expected_message)
+
+    def test_member_silent_mention(self) -> None:
+        hamlet = self.example_user("hamlet")
+        self.set_user_external_account(hamlet, "github", "octocat")
+        mention = f"@_**{hamlet.full_name}|{hamlet.id}**"
+        expected_message = f"baxterthehacker added {mention} to [public-repo](https://github.com/baxterthehacker/public-repo)."
+        self.check_webhook("member", TOPIC_REPO, expected_message)
+
 
 class GitHubSponsorsHookTests(WebhookTestCase):
     URL_TEMPLATE = "/api/v1/external/githubsponsors?stream={stream}&api_key={api_key}"

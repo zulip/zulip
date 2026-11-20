@@ -188,11 +188,10 @@ def get_membership_body(helper: Helper) -> str:
     member = payload["member"]
     team_name = payload["team"]["name"].tame(check_string)
 
-    return "{sender} {action} [{username}]({html_url}) {preposition} the {team_name} team.".format(
+    return "{sender} {action} {member} {preposition} the {team_name} team.".format(
         sender=get_sender_name(helper),
         action=action,
-        username=member["login"].tame(check_string),
-        html_url=member["html_url"].tame(check_string),
+        member=get_member_display(helper, member),
         preposition="from" if action == "removed" else "to",
         team_name=team_name,
     )
@@ -200,14 +199,21 @@ def get_membership_body(helper: Helper) -> str:
 
 def get_member_body(helper: Helper) -> str:
     payload = helper.payload
-    return "{} {} [{}]({}) to [{}]({}).".format(
+    return "{} {} {} to [{}]({}).".format(
         get_sender_name(helper),
         payload["action"].tame(check_string),
-        payload["member"]["login"].tame(check_string),
-        payload["member"]["html_url"].tame(check_string),
+        get_member_display(helper, payload["member"]),
         get_repository_name(payload),
         payload["repository"]["html_url"].tame(check_string),
     )
+
+
+def get_member_display(helper: Helper, member: WildValue) -> str:
+    login = member["login"].tame(check_string)
+    mention = get_user_mention(helper, login)
+    if mention != login:
+        return mention
+    return f"[{login}]({member['html_url'].tame(check_string)})"
 
 
 def get_issue_body(helper: Helper) -> str:
