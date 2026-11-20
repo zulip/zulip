@@ -987,6 +987,14 @@ A temporary team so that I can get some webhook fixtures!
         expected_message = f"GitHub Pages build, triggered by {mention}, has finished building."
         self.check_webhook("page_build", TOPIC_REPO, expected_message)
 
+    def test_push_commit_author_silent_mention(self) -> None:
+        hamlet = self.example_user("hamlet")
+        self.set_user_external_account(hamlet, "github", "Tomasz")
+        mention = f"@_**{hamlet.full_name}|{hamlet.id}**"
+        commits_info = "* Update README.md ([0d1a26e67d8](https://github.com/baxterthehacker/public-repo/commit/0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c))\n"
+        expected_message = f"""baxterthehacker [pushed](https://github.com/baxterthehacker/public-repo/compare/9049f1265b7d...0d1a26e67d8f) 6 commits to branch changes. Commits by {mention} (3), Ben (2) and baxterthehacker (1).\n\n{commits_info * 5}* Update README.md ([0d1a26e67d8](https://github.com/baxterthehacker/public-repo/commit/0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c))"""
+        self.check_webhook("push__multiple_committers", TOPIC_BRANCH, expected_message)
+
 
 class GitHubSponsorsHookTests(WebhookTestCase):
     URL_TEMPLATE = "/api/v1/external/githubsponsors?stream={stream}&api_key={api_key}"

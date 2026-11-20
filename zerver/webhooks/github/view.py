@@ -362,7 +362,7 @@ def get_push_commits_body(helper: Helper) -> str:
     commits_data = []
     for commit in payload["commits"]:
         if commit["author"].get("username"):
-            name = commit["author"]["username"].tame(check_string)
+            name = get_user_mention(helper, commit["author"]["username"].tame(check_string))
         else:
             name = commit["author"]["name"].tame(check_string)
         commits_data.append(
