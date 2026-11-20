@@ -648,7 +648,7 @@ def get_page_build_body(helper: Helper) -> str:
         )
 
     return "GitHub Pages build, triggered by {}, {}.".format(
-        payload["build"]["pusher"]["login"].tame(check_string),
+        get_user_mention(helper, payload["build"]["pusher"]["login"].tame(check_string)),
         action,
     )
 

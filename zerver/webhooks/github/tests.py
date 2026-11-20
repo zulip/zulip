@@ -980,6 +980,13 @@ A temporary team so that I can get some webhook fixtures!
         expected_message = f"baxterthehacker added {mention} to [public-repo](https://github.com/baxterthehacker/public-repo)."
         self.check_webhook("member", TOPIC_REPO, expected_message)
 
+    def test_page_build_silent_mention(self) -> None:
+        hamlet = self.example_user("hamlet")
+        self.set_user_external_account(hamlet, "github", "baxterthehacker")
+        mention = f"@_**{hamlet.full_name}|{hamlet.id}**"
+        expected_message = f"GitHub Pages build, triggered by {mention}, has finished building."
+        self.check_webhook("page_build", TOPIC_REPO, expected_message)
+
 
 class GitHubSponsorsHookTests(WebhookTestCase):
     URL_TEMPLATE = "/api/v1/external/githubsponsors?stream={stream}&api_key={api_key}"
