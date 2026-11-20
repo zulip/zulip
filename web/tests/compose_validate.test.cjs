@@ -1090,16 +1090,24 @@ test_ui("handle_users_fetched", ({mock_template, override, override_rewire}) => 
     assert.ok($("textarea#compose-textarea").prop("disabled"));
     assert.equal($("textarea#compose-textarea").val(), "draft text");
 
-    // The checks run only for a fetched recipient of a DM being composed.
+    // The placeholder text is updated for any fetched recipient, and
+    // the checks run only for a fetched recipient of a DM being composed.
     let checks_run = 0;
     override_rewire(compose_validate, "validate_and_update_send_button_status", () => {
         checks_run += 1;
     });
+    let placeholder_text_updates = 0;
+    override_rewire(compose_recipient, "update_compose_area_placeholder_text", () => {
+        placeholder_text_updates += 1;
+    });
     compose_recipient.handle_users_fetched([loading_deactivated_user_id]);
     assert.equal(checks_run, 1);
+    assert.equal(placeholder_text_updates, 1);
     compose_recipient.handle_users_fetched([alice.user_id]);
     assert.equal(checks_run, 1);
+    assert.equal(placeholder_text_updates, 1);
     compose_state.set_message_type(undefined);
     compose_recipient.handle_users_fetched([loading_deactivated_user_id]);
     assert.equal(checks_run, 1);
+    assert.equal(placeholder_text_updates, 2);
 });

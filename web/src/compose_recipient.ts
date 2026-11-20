@@ -331,6 +331,7 @@ export function handle_users_fetched(user_ids: number[]): void {
         return;
     }
     compose_pm_pill.update_placeholder_user_pills();
+    update_compose_area_placeholder_text();
     if (compose_state.get_message_type() === "private") {
         // Whether a placeholder user is a guest or deactivated is only
         // known once their data is fetched.
