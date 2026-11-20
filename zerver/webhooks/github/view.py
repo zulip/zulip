@@ -125,7 +125,7 @@ def get_opened_or_update_pull_request_body(helper: Helper) -> str:
         action = "updated"
     assignee = None
     if pull_request.get("assignee"):
-        assignee = pull_request["assignee"]["login"].tame(check_string)
+        assignee = get_user_mention(helper, pull_request["assignee"]["login"].tame(check_string))
     description = None
     changes = payload.get("changes", {})
     if action == "opened" or (
@@ -155,7 +155,7 @@ def get_assigned_or_unassigned_pull_request_body(helper: Helper) -> str:
     payload = helper.payload
     include_title = helper.include_title
     pull_request = payload["pull_request"]
-    assignee = payload["assignee"]["login"].tame(check_string)
+    assignee = get_user_mention(helper, payload["assignee"]["login"].tame(check_string))
 
     return get_pull_request_event_message(
         user_name=get_sender_name(helper),
@@ -231,7 +231,9 @@ def get_issue_body(helper: Helper) -> str:
         message=message,
         title=issue["title"].tame(check_string) if include_title else None,
         assignee_updated=(
-            payload["assignee"]["login"].tame(check_string) if "assignee" in payload else None
+            get_user_mention(helper, payload["assignee"]["login"].tame(check_string))
+            if "assignee" in payload
+            else None
         ),
     )
 

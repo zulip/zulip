@@ -930,6 +930,31 @@ A temporary team so that I can get some webhook fixtures!
         expected_message = "baxterthehacker [commented](https://github.com/baxterthehacker/public-repo/issues/2#issuecomment-99262140) on [issue #2](https://github.com/baxterthehacker/public-repo/issues/2):\n\n``` quote\nYou are totally right! I'll get this fixed right away.\n```"
         self.check_webhook("issue_comment", TOPIC_ISSUE, expected_message)
 
+    def test_issue_assigned_silent_mention(self) -> None:
+        hamlet = self.example_user("hamlet")
+        self.set_user_external_account(hamlet, "github", "sbansal1999")
+        mention = f"@_**{hamlet.full_name}|{hamlet.id}**"
+        expected_message = f"{mention} assigned {mention} to [issue #7](https://github.com/sbansal1999/testing-gh/issues/7)."
+        expected_topic_name = "testing-gh / issue #7 Testing when issue assigned!"
+        self.check_webhook("issues__assigned", expected_topic_name, expected_message)
+
+    def test_pull_request_assigned_silent_mention(self) -> None:
+        hamlet = self.example_user("hamlet")
+        self.set_user_external_account(hamlet, "github", "baxterthehacker")
+        mention = f"@_**{hamlet.full_name}|{hamlet.id}**"
+        expected_message = f"{mention} assigned {mention} to [PR #1](https://github.com/baxterthehacker/public-repo/pull/1)."
+        self.check_webhook("pull_request__assigned", TOPIC_PR, expected_message)
+
+    def test_pull_request_opened_with_preassigned_assignee_silent_mention(self) -> None:
+        hamlet = self.example_user("hamlet")
+        self.set_user_external_account(hamlet, "github", "eeshangarg")
+        mention = f"@_**{hamlet.full_name}|{hamlet.id}**"
+        expected_topic_name = "Scheduler / PR #4 Improve README"
+        expected_message = f"{mention} opened [PR #4](https://github.com/eeshangarg/Scheduler/pull/4) from `eeshangarg:improve-readme-2` to `eeshangarg:master` (assigned to {mention})."
+        self.check_webhook(
+            "pull_request__opened_with_preassigned_assignee", expected_topic_name, expected_message
+        )
+
 
 class GitHubSponsorsHookTests(WebhookTestCase):
     URL_TEMPLATE = "/api/v1/external/githubsponsors?stream={stream}&api_key={api_key}"
