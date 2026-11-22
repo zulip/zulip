@@ -1366,7 +1366,13 @@ def sanitize_url(url: str) -> str | None:
         scheme = "mailto"
     elif scheme == "" and netloc == "" and len(path) > 0 and path[0] == "/":
         # Allow domain-relative links
-        return urlunsplit(("", "", path, query, fragment))
+        relative_url = urlunsplit(("", "", path, query, fragment))
+        # Browsers read a URL starting with "//" as a link to another
+        # host, and read "\" as "/" there. urlunsplit may return such a
+        # URL here (e.g., for "////example.com").
+        if relative_url.startswith(("//", "/\\")):
+            return None
+        return relative_url
     elif (scheme, netloc, path, query) == ("", "", "", "") and len(fragment) > 0:
         # Allow fragment links
         return urlunsplit(("", "", "", "", fragment))
