@@ -878,6 +878,17 @@ class MarkdownLinkTest(ZulipTestCase):
                     f'<p><a href="{link}">{escape(fixture.mention_syntax)}</a></p>',
                 )
 
+    def test_links_to_other_hosts_without_scheme_not_rendered(self) -> None:
+        for url in [
+            "/\\evil.example/x.png",
+            "/\\/\\evil.example/x.png",
+            "////evil.example/x.png",
+            "/////evil.example/x.png",
+        ]:
+            with self.subTest(url=url):
+                converted = markdown_convert_wrapper(f"[pic]({url})")
+                self.assertEqual(converted, f"<p>[pic]({url})</p>")
+
 
 class MarkdownEmbedsTest(ZulipTestCase):
     def assert_message_content_is(
