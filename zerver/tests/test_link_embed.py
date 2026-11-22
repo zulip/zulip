@@ -1101,6 +1101,41 @@ class PreviewTestCase(ZulipTestCase):
 
     @responses.activate
     @override_settings(INLINE_URL_EMBED_PREVIEW=True)
+    def test_oembed_photo_relative_url_to_other_host_uses_camo(self) -> None:
+        url = "http://test.org/"
+        with mock_queue_publish("zerver.actions.message_send.queue_event_on_commit"):
+            msg_id = self.send_personal_message(
+                self.example_user("hamlet"),
+                self.example_user("cordelia"),
+                content=url,
+            )
+        msg = Message.objects.select_related("sender").get(id=msg_id)
+        event = {
+            "message_id": msg_id,
+            "urls": [url],
+            "message_realm_id": msg.sender.realm_id,
+            "message_content": url,
+        }
+
+        image_url = "/\\evil.example/x.png"
+        mocked_data = UrlOEmbedData(type="photo", image=image_url)
+        self.create_mock_response(url)
+        with (
+            self.settings(TEST_SUITE=False),
+            self.assertLogs(level="INFO"),
+            mock.patch(
+                "zerver.lib.url_preview.preview.get_oembed_data",
+                lambda *args, **kwargs: mocked_data,
+            ),
+        ):
+            FetchLinksEmbedData().consume(event)
+
+        msg.refresh_from_db()
+        assert msg.rendered_content is not None
+        self.assertIn(f'<img src="{get_camo_url(image_url)}">', msg.rendered_content)
+
+    @responses.activate
+    @override_settings(INLINE_URL_EMBED_PREVIEW=True)
     def test_youtube_url_title_replaces_url(self) -> None:
         url = "https://www.youtube.com/watch?v=eSJTXC7Ixgg"
         with mock_queue_publish("zerver.actions.message_send.queue_event_on_commit"):
