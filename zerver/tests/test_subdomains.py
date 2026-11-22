@@ -89,6 +89,18 @@ class SubdomainsTest(ZulipTestCase):
             self.assertTrue(test("/static/images/logo/zulip-org-logo.svg"))
             self.assertTrue(test("/anything"))
 
+        self.assertTrue(test("/user_uploads/1/ab/x.png"))
+        self.assertTrue(test("user_uploads/1/ab/x.png"))
+        self.assertFalse(test("/\\evil.example/x.png"))
+        self.assertFalse(test("\\\\evil.example/x.png"))
+        self.assertFalse(test("\\/evil.example/x.png"))
+        self.assertFalse(test("///evil.example/x.png"))
+        self.assertFalse(test("////evil.example/x.png"))
+        self.assertFalse(test("/////evil.example/x.png"))
+        self.assertFalse(test("/\t\\evil.example/x.png"))
+        self.assertFalse(test("/\t/\t/evil.example/x.png"))
+        self.assertFalse(test(" /\\evil.example/x.png"))
+
     @use_s3_backend
     def test_is_static_or_current_realm_url_with_s3(self) -> None:
         create_s3_buckets(settings.S3_AVATAR_BUCKET)[0]
