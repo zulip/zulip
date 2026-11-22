@@ -841,6 +841,14 @@ class MarkdownLinkTest(ZulipTestCase):
             f'<p><a href="user_uploads/{realm.id}/ff/file.txt">hello</a></p>',
         )
 
+        msg = f"[hello](http://zulip.testserver/user_uploads/{realm.id}/ff/image.png)"
+        self.assertEqual(
+            markdown_convert(msg, message_realm=realm, message=message).rendered_content,
+            f'<p><a href="user_uploads/{realm.id}/ff/image.png">hello</a></p>\n'
+            f'<div class="message_inline_image"><a href="user_uploads/{realm.id}/ff/image.png" title="hello">'
+            f'<img src="user_uploads/{realm.id}/ff/image.png"></a></div>',
+        )
+
         msg = "[hello](http://zulip.testserver/not:relative)"
         self.assertEqual(
             markdown_convert(msg, message_realm=realm, message=message).rendered_content,
