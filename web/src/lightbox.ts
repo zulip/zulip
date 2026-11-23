@@ -594,8 +594,14 @@ export function parse_media_data(media: HTMLMediaElement | HTMLImageElement): Me
             } else {
                 source = preview_src.replace(/\/[^/]+$/, "/" + transcoded_image);
             }
-        } else {
+        } else if (url.startsWith("/user_uploads/") || !preview_src) {
+            // For uploaded images, the `src` may be a thumbnail, so
+            // we use the original.
             source = url;
+        } else {
+            // For external images, the `src` is the full-size image
+            // through Camo; the `url` is the non-Camo'd version.
+            source = preview_src;
         }
     }
 
