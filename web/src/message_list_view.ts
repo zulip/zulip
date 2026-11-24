@@ -480,6 +480,14 @@ export function populate_group_from_message(
     };
 }
 
+// Reaction and reminder events update rendered message rows in
+// place, so each render, including a redraw of an existing message
+// group, needs to look these up again.
+function update_reactions_and_reminders(message: Message): void {
+    message.message_reactions = reactions.get_message_reactions(message);
+    message.reminders = message_reminder.get_reminders(message.id) ?? [];
+}
+
 // MessageListView is the module responsible for rendering a
 // MessageList into the DOM, and maintaining it over time.
 //
@@ -993,10 +1001,6 @@ export class MessageListView {
         };
 
         for (const message of messages) {
-            const message_reactions = reactions.get_message_reactions(message);
-            message.message_reactions = message_reactions;
-            message.reminders = message_reminder.get_reminders(message.id) ?? [];
-
             // These will be used to build the message container
             let include_recipient = false;
             let stream_url;
@@ -1285,10 +1289,7 @@ export class MessageListView {
     }
 
     _get_message_template(message_container: MessageContainer): string {
-        const msg_reactions = reactions.get_message_reactions(message_container.msg);
-        message_container.msg.message_reactions = msg_reactions;
-        message_container.msg.reminders =
-            message_reminder.get_reminders(message_container.msg.id) ?? [];
+        update_reactions_and_reminders(message_container.msg);
         let invite_only;
         let is_web_public;
         let is_archived;
@@ -1311,6 +1312,12 @@ export class MessageListView {
     _render_group(opts: {message_groups: MessageGroup[]; use_match_properties: boolean}): JQuery {
         const message_groups = opts.message_groups;
         const use_match_properties = opts.use_match_properties;
+
+        for (const message_group of message_groups) {
+            for (const message_container of message_group.message_containers) {
+                update_reactions_and_reminders(message_container.msg);
+            }
+        }
 
         return $(
             render_message_group({
