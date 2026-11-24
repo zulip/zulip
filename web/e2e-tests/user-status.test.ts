@@ -1,6 +1,10 @@
+import assert from "node:assert/strict";
+
 import type {Page} from "puppeteer";
 
 import * as common from "./lib/common.ts";
+
+const laughing_emoji_selector = ".emoji-1f606";
 
 async function open_set_user_status_modal(page: Page): Promise<void> {
     await page.click("#personal-menu");
@@ -41,7 +45,6 @@ async function test_user_status(page: Page): Promise<void> {
 
     // Manually adding everything.
     await page.type(".user-status", "Busy");
-    const laughing_emoji_selector = ".emoji-1f606";
     await pick_status_emoji(page, laughing_emoji_selector);
     await page.waitForSelector(`.selected-emoji${laughing_emoji_selector}`);
 
@@ -72,25 +75,58 @@ async function test_user_status_with_text_emojiset(page: Page): Promise<void> {
     await switch_emojiset(page, "text");
     await open_set_user_status_modal(page);
 
-    // Pick an emoji other than the one already set, since otherwise
-    // the Save button stays disabled.
+    // The modal shows the current status emoji, and picking it again
+    // isn't a change.
+    await page.waitForSelector(`.selected-emoji${laughing_emoji_selector}`);
+    await pick_status_emoji(page, laughing_emoji_selector);
+    assert.notEqual(await page.$("#set-user-status-modal .dialog_submit_button:disabled"), null);
+
+    // Save a status with only an emoji.
     const grinning_emoji_selector = ".emoji-1f600";
     await pick_status_emoji(page, grinning_emoji_selector);
-    await page.waitForFunction(
-        () =>
-            document.querySelector(".status-emoji-wrapper .emoji_alt_code")?.textContent?.trim() ===
-            ":grinning:",
-    );
-
+    await page.waitForSelector(`.selected-emoji${grinning_emoji_selector}`);
+    await common.clear_and_type(page, ".user-status", "");
     await page.click("#set-user-status-modal .dialog_submit_button");
     await page.waitForSelector("#set-user-status-modal", {hidden: true});
 
+    // Status emoji are hidden with the plain-text emoji set.
+    const my_status_selector = ".user_sidebar_entry_me .user-presence-link";
     await page.waitForFunction(
-        () =>
-            document
-                .querySelector(".user_sidebar_entry_me .user-presence-link .emoji_alt_code")
-                ?.textContent?.trim() === ":grinning:",
+        (selector) => document.querySelector(`${selector} .status-text`)?.textContent === "",
+        {},
+        my_status_selector,
     );
+    assert.equal(await page.$(`${my_status_selector} :is(.status-emoji, .emoji_alt_code)`), null);
+
+    // The personal menu and the user's own user card still let the
+    // user edit or clear the status.
+    await common.open_personal_menu(page);
+    await page.waitForSelector("#personal-menu-dropdown .personal-menu-no-status-text", {
+        visible: true,
+    });
+    assert.equal(await page.$("#personal-menu-dropdown .status_emoji"), null);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("#personal-menu-dropdown", {hidden: true});
+
+    await page.click(".user_sidebar_entry_me .user-profile-picture");
+    await page.waitForSelector("#user_card_popover .personal-menu-no-status-text", {visible: true});
+    assert.equal(await page.$("#user_card_popover .status_emoji"), null);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("#user_card_popover", {hidden: true});
+
+    // Status emoji are shown again once the user switches back.
+    await switch_emojiset(page, "google");
+    await page.waitForSelector(`${my_status_selector} .status-emoji${grinning_emoji_selector}`);
+
+    // The hidden status emoji can be cleared in the modal.
+    await switch_emojiset(page, "text");
+    await open_set_user_status_modal(page);
+    await page.waitForSelector(`.selected-emoji${grinning_emoji_selector}`);
+    await page.click("#clear_status_message_button");
+    await page.click("#set-user-status-modal .dialog_submit_button");
+    await page.waitForSelector("#set-user-status-modal", {hidden: true});
+    await switch_emojiset(page, "google");
+    assert.equal(await page.$(`${my_status_selector} .status-emoji`), null);
 }
 
 async function user_status_test(page: Page): Promise<void> {

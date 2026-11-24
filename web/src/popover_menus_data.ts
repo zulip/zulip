@@ -414,6 +414,7 @@ export function get_personal_menu_content_context(): PersonalMenuContext {
     const invisible_mode = !user_settings.presence_enabled;
     const status_text = user_status.get_status_text(my_user_id);
     const status_emoji_info = user_status.get_status_emoji(my_user_id);
+    const has_status_emoji = user_status.get_status_emoji_for_editing(my_user_id) !== undefined;
     return {
         user_id: my_user_id,
         invisible_mode,
@@ -429,8 +430,8 @@ export function get_personal_menu_content_context(): PersonalMenuContext {
         user_type: people.get_user_type(my_user_id),
 
         // user status
-        status_content_available: Boolean(status_text ?? status_emoji_info),
-        show_placeholder_for_status_text: !status_text && status_emoji_info !== undefined,
+        status_content_available: Boolean(status_text) || has_status_emoji,
+        show_placeholder_for_status_text: !status_text && has_status_emoji,
         status_text,
         status_emoji_info,
 
