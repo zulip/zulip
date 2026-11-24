@@ -4,6 +4,10 @@ const assert = require("node:assert/strict");
 
 const _ = require("lodash");
 
+const {make_user_group} = require("./lib/example_group.cjs");
+const {make_realm} = require("./lib/example_realm.cjs");
+const {make_stream} = require("./lib/example_stream.cjs");
+const {make_message_list} = require("./lib/message_list.cjs");
 const {mock_esm, set_global, zrequire} = require("./lib/namespace.cjs");
 const {run_test, noop} = require("./lib/test.cjs");
 const {$} = require("./lib/zjquery.cjs");
@@ -18,6 +22,7 @@ mock_esm("../src/timerender", {
     stringify_time(time) {
         return time.toString("h:mm TT");
     },
+    get_full_datetime: () => "formatted delivery time",
 });
 
 mock_esm("../src/people", {
@@ -28,21 +33,36 @@ mock_esm("../src/people", {
     small_avatar_url: () => "fake/small/avatar/url",
     get_muted_user_avatar_url: () => "fake/muted_user/avatar/url",
     maybe_get_user_by_id: noop,
+    get_display_full_names: () => [],
+});
+
+mock_esm("../src/message_edit", {
+    is_topic_editable: () => false,
+});
+mock_esm("../src/message_lists", {
+    all_rendered_row_for_message_id: () => ({length: 0}),
 });
 
 const {Filter} = zrequire("../src/filter");
 const {MessageListView} = zrequire("../src/message_list_view");
 const message_list = zrequire("message_list");
 const {MessageListData} = zrequire("message_list_data");
+const message_reminder = zrequire("message_reminder");
+const message_store = zrequire("message_store");
 const muted_users = zrequire("muted_users");
+const reactions = zrequire("reactions");
+const {set_current_user, set_realm} = zrequire("state_data");
+const stream_data = zrequire("stream_data");
+const user_groups = zrequire("user_groups");
+const {initialize_user_settings} = zrequire("user_settings");
 
 let next_timestamp = 1500000000;
 
 function test(label, f) {
-    run_test(label, ({override, mock_template}) => {
+    run_test(label, ({override, override_rewire, mock_template}) => {
         muted_users.set_muted_users([]);
         mock_template("message_list.hbs", false, () => "<message-list-stub>");
-        f({override, mock_template});
+        f({override, override_rewire, mock_template});
     });
 }
 
@@ -1236,6 +1256,129 @@ test("set_subscription_dividers_and_markers ignores non-channel narrows", () => 
     assert.doesNotThrow(() => {
         view.set_subscription_dividers_and_markers([], "bottom");
     });
+});
+
+test("rendering shows current reactions and reminders", ({mock_template, override_rewire}) => {
+    let rendered_html;
+    mock_template("message_group.hbs", true, (_data, html) => {
+        rendered_html = html;
+        return html;
+    });
+    const everyone = make_user_group({
+        id: 1,
+        name: "role:everyone",
+        members: new Set([10]),
+        is_system_group: true,
+        direct_subgroup_ids: new Set(),
+    });
+    user_groups.initialize({realm_user_groups: [everyone]});
+    set_realm(make_realm({realm_can_resolve_topics_group: everyone.id}));
+    set_current_user({user_id: 10});
+    initialize_user_settings({user_settings: {}});
+    stream_data.add_sub_for_tests(make_stream({stream_id: 2, name: "Denmark", subscribed: true}));
+
+    function make_message(message) {
+        return {
+            type: "stream",
+            is_stream: true,
+            stream_id: 2,
+            display_recipient: "Denmark",
+            topic: "Test topic 1",
+            topic_links: [],
+            sender_id: 10,
+            content: "<p>test</p>",
+            url: "#narrow/near",
+            clean_reactions: new Map(),
+            ...message,
+        };
+    }
+
+    const view = make_message_list([]).view;
+
+    // A first render draws several groups at once, and each group's
+    // messages need their reactions and reminders looked up.
+    const rendered_message = make_message({id: 101, timestamp: (next_timestamp += 1)});
+    const other_topic_message = make_message({
+        id: 102,
+        topic: "Test topic 2",
+        timestamp: (next_timestamp += 1),
+    });
+    view._message_groups = view.build_message_groups([rendered_message, other_topic_message]);
+    assert.equal(view._message_groups.length, 2);
+    view._render_group({
+        message_groups: view._message_groups,
+        use_match_properties: false,
+    });
+    assert.ok(!rendered_html.includes('class="message_reactions"'));
+    assert.ok(!rendered_html.includes('class="message-reminders"'));
+
+    // A reaction and a reminder arrive through their events, which
+    // update rendered rows in place; this test has no such rows.
+    override_rewire(reactions, "insert_new_reaction", noop);
+    message_store.update_message_cache({type: "server_message", message: rendered_message});
+    reactions.add_reaction({
+        message_id: rendered_message.id,
+        user_id: 10,
+        reaction_type: "unicode_emoji",
+        emoji_name: "octopus",
+        emoji_code: "1f419",
+    });
+    message_reminder.add_reminders([
+        {
+            reminder_id: 7,
+            reminder_target_message_id: rendered_message.id,
+            scheduled_delivery_timestamp: next_timestamp + 3600,
+        },
+    ]);
+
+    // An older message in the same topic joins the rendered group,
+    // which render() then redraws in place. We call the steps of
+    // render() that do this directly, since render() itself needs
+    // much more of the DOM.
+    const older_message = make_message({id: 100, timestamp: next_timestamp - 60});
+    const message_actions = view.merge_message_groups(
+        view.build_message_groups([older_message]),
+        "top",
+    );
+    assert.deepEqual(
+        message_actions.rerender_groups.map((group) =>
+            group.message_containers.map((message_container) => message_container.msg.id),
+        ),
+        [[older_message.id, rendered_message.id]],
+    );
+
+    view._render_group({
+        message_groups: message_actions.rerender_groups,
+        use_match_properties: false,
+    });
+    assert.ok(rendered_html.includes('data-reaction-id="unicode_emoji,1f419"'));
+    assert.ok(rendered_html.includes('data-reminder-id="7"'));
+
+    // A newer message in the last group's topic is appended to that
+    // group, which render() draws one message at a time.
+    const newer_message = make_message({
+        id: 103,
+        topic: "Test topic 2",
+        timestamp: (next_timestamp += 1),
+    });
+    message_reminder.add_reminders([
+        {
+            reminder_id: 8,
+            reminder_target_message_id: newer_message.id,
+            scheduled_delivery_timestamp: next_timestamp + 3600,
+        },
+    ]);
+    const {append_messages} = view.merge_message_groups(
+        view.build_message_groups([newer_message]),
+        "bottom",
+    );
+    assert.deepEqual(
+        append_messages.map((message_container) => message_container.msg.id),
+        [newer_message.id],
+    );
+    const appended_html = view._get_message_template(append_messages[0]);
+    assert.ok(!appended_html.includes('class="message_reactions"'));
+    assert.ok(appended_html.includes('data-reminder-id="8"'));
 });
 
 test("render_windows", ({mock_template}) => {
