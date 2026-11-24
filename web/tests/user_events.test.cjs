@@ -93,6 +93,9 @@ const reactions = mock_esm("../src/reactions", {
     update_user_full_name() {},
     update_user_full_names() {},
 });
+const submessage = mock_esm("../src/submessage", {
+    rerender_polls_with_voters() {},
+});
 const narrow_title = mock_esm("../src/narrow_title", {
     update_narrow_title() {},
 });
@@ -505,6 +508,10 @@ run_test("initialize registers people callbacks", ({override}) => {
     override(reactions, "update_user_full_names", (user_ids) => {
         reactions_user_ids = user_ids;
     });
+    let poll_voter_ids;
+    override(submessage, "rerender_polls_with_voters", (user_ids) => {
+        poll_voter_ids = user_ids;
+    });
     let narrow_title_filter;
     override(narrow_title, "update_narrow_title", (filter) => {
         narrow_title_filter = filter;
@@ -526,6 +533,7 @@ run_test("initialize registers people callbacks", ({override}) => {
     user_events.initialize();
     people.notify_users_fetched([isaac.user_id]);
 
+    assert.deepEqual(poll_voter_ids, new Set([isaac.user_id]));
     assert.equal(narrow_title_filter, message_lists.current.data.filter);
     assert.deepEqual(updated_users, [people.get_by_user_id(isaac.user_id)]);
     assert.deepEqual(reactions_user_ids, new Set([isaac.user_id]));

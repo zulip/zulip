@@ -39,6 +39,17 @@ export function get_message_ids(): number[] {
     return generic_widget_map.keys().toArray();
 }
 
+export function get_message_ids_of_polls_with_voters(user_ids: Set<number>): number[] {
+    return generic_widget_map
+        .entries()
+        .filter(([, generic_widget]) => {
+            const widget_data = generic_widget.get_widget_data();
+            return widget_data.widget_type === "poll" && widget_data.data.has_voter_in(user_ids);
+        })
+        .map(([message_id]) => message_id)
+        .toArray();
+}
+
 function set_widget_in_message($row: JQuery, $widget_elem: JQuery): void {
     const $content_holder = $row.find(".message_content");
     $content_holder.empty().append($widget_elem);

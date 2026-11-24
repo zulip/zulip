@@ -252,6 +252,12 @@ export class PollData {
         return this.input_mode;
     }
 
+    has_voter_in(user_ids: Set<number>): boolean {
+        return this.key_to_option
+            .values()
+            .some((option) => option.votes.keys().some((user_id) => user_ids.has(user_id)));
+    }
+
     get_widget_data(): WidgetData {
         const options: PollOptionData[] = [];
 

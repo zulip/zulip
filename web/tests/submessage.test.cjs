@@ -145,6 +145,27 @@ run_test("handle_event", () => {
     assert.deepEqual(message.submessages[0], event);
 });
 
+run_test("rerender_polls_with_voters", () => {
+    const message = {id: 42, submessages: []};
+    widgetize.get_message_ids_of_polls_with_voters = (user_ids) => {
+        assert.deepEqual(user_ids, new Set([7]));
+        return [41, 42];
+    };
+    // Message 41 is no longer in the message store.
+    message_store.get = (message_id) => (message_id === 42 ? message : undefined);
+
+    const rerendered = [];
+    widgetize.rerender = (opts) => {
+        rerendered.push(opts);
+    };
+
+    submessage.rerender_polls_with_voters(new Set([7]));
+
+    assert.equal(rerendered.length, 1);
+    assert.equal(rerendered[0].message, message);
+    assert.equal(typeof rerendered[0].post_to_server, "function");
+});
+
 run_test("is_poll_message", () => {
     // Empty submessages
     assert.equal(submessage.is_poll_message({submessages: []}), false);
