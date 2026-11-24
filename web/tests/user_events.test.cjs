@@ -489,7 +489,7 @@ run_test("update_person rerenders the user's recent view rows", ({override}) => 
     assert.equal(users_at_rerender.length, changes_recent_view_shows.length);
 });
 
-run_test("initialize registers users_fetched callback", ({override}) => {
+run_test("initialize registers people callbacks", ({override}) => {
     initialize();
 
     let narrow_title_filter;
@@ -514,4 +514,10 @@ run_test("initialize registers users_fetched callback", ({override}) => {
     people.notify_users_fetched([isaac.user_id]);
 
     assert.equal(narrow_title_filter, message_lists.current.data.filter);
+
+    // The loading shimmers stop moving while requests for users fail.
+    people.notify_users_fetch_failing(true);
+    assert.ok($("body").hasClass("users-fetch-failing"));
+    people.notify_users_fetch_failing(false);
+    assert.ok(!$("body").hasClass("users-fetch-failing"));
 });
