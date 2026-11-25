@@ -358,9 +358,7 @@ def cache_get(key: str, cache_name: str | None = None) -> Any:
     else:
         ret = cache_backend.get(final_key)
     remote_cache_stats_finish()
-    if isinstance(ret, _CacheFillSentinel):
-        # A read_through_cache fill is in progress (or recently aborted);
-        # the sentinel is an internal marker, not a value to return.
+    if isinstance(ret, _CacheMarker):
         return None
     return ret
 
@@ -369,11 +367,7 @@ def cache_get_many(keys: list[str], cache_name: str | None = None) -> dict[str, 
     if any(_is_buffered_fill(op) for op in map(_get_buffer(cache_name).lookup, keys) if op):
         # Revalidating a buffered fill takes its cas id.
         with_cas = cache_gets_many(keys, cache_name)
-        return {
-            key: val
-            for key, (val, _) in with_cas.items()
-            if not isinstance(val, _CacheFillSentinel)
-        }
+        return {key: val for key, (val, _) in with_cas.items() if not isinstance(val, _CacheMarker)}
 
     buffer = get_buffer()
     result: dict[str, Any] = {}
@@ -396,7 +390,7 @@ def cache_get_many(keys: list[str], cache_name: str | None = None) -> dict[str, 
         raw = get_cache_backend(cache_name).get_many(final_keys)
         remote_cache_stats_finish()
         for fk, val in raw.items():
-            if isinstance(val, _CacheFillSentinel):
+            if isinstance(val, _CacheMarker):
                 continue
             result[fk.removeprefix(KEY_PREFIX)] = val
     return result
@@ -519,11 +513,21 @@ def _flush_buffered_ops(ops: dict[str, PendingOp]) -> None:
         _cache_fill_race_detected += lost
 
 
+class _CacheMarker:
+    """Base for the placeholders the cache layer stores in a slot in place
+    of a value.  cache_get and cache_get_many hide them from callers, so
+    a slot holding one reads as a miss; the read-through helpers inspect
+    them via cache_gets and cache_gets_many.
+    """
+
+    __slots__ = ()
+
+
 def _get_cache_fill_sentinel() -> "_CacheFillSentinel":
     return _CACHE_FILL_SENTINEL
 
 
-class _CacheFillSentinel:
+class _CacheFillSentinel(_CacheMarker):
     """Marker stored during a read-through fill to detect concurrent invalidation.
 
     read_through_cache() writes this value via add(get_cas=True), keeps the
@@ -552,6 +556,35 @@ _CACHE_FILL_SENTINEL = _CacheFillSentinel()
 CACHE_FILL_SENTINEL_TIMEOUT = 30
 
 
+def _get_cache_tombstone() -> "_CacheTombstone":
+    return _CACHE_TOMBSTONE
+
+
+class _CacheTombstone(_CacheMarker):
+    """Marker for a slot that was recently emptied.
+
+    An empty slot tells a reader nothing about when it was emptied.  A
+    reader that fills a slot holding a tombstone claims it with a cas
+    against the tombstone's cas id, as it would add() into an empty
+    slot.
+
+    Like the sentinel, the tombstone pickles to a stable singleton.
+    """
+
+    __slots__ = ()
+
+    @override
+    def __reduce__(self) -> tuple[Any, tuple[Any, ...]]:
+        return (_get_cache_tombstone, ())
+
+
+_CACHE_TOMBSTONE = _CacheTombstone()
+
+
+# Lifetime of a tombstone.
+CACHE_TOMBSTONE_TIMEOUT = 60
+
+
 def _backend_gets(backend: BaseCache, pre_make_key: str) -> tuple[Any, int | None]:
     """Memcached gets(); returns (None, None) on miss."""
     if hasattr(backend, "gets"):
@@ -573,24 +606,24 @@ def _backend_cas(
 
 
 def _backend_add(
-    backend: BaseCache, pre_make_key: str, value: Any, timeout: int | None
+    backend: BaseCache, pre_make_key: str, value: Any, timeout: int | None, expected_cas: int
 ) -> tuple[bool, int | None]:
-    """Memcached add(); returns the new cas id on success."""
+    """Claim a slot; returns the new cas id on success.  With expected_cas
+    of 0 this is memcached add(), which succeeds only if the slot is
+    empty.  Otherwise it is a cas() against that id, which succeeds only
+    if the slot still holds it; that claims a slot holding a tombstone."""
     if hasattr(backend, "add_cas"):
-        return backend.add_cas(pre_make_key, value, timeout=timeout)
-    raw_key = backend.make_key(pre_make_key)
-    return backend._cache.add(  # type: ignore[attr-defined] # not in stubs
-        raw_key, value, backend.get_backend_timeout(timeout), get_cas=True
+        return backend.add_cas(pre_make_key, value, timeout=timeout, expected_cas=expected_cas)
+    if expected_cas == 0:
+        raw_key = backend.make_key(pre_make_key)
+        return backend._cache.add(  # type: ignore[attr-defined] # not in stubs
+            raw_key, value, backend.get_backend_timeout(timeout), get_cas=True
+        )
+    # bmemcached's cas() doesn't return the new cas id; set_multi_cas does.
+    added = _backend_add_multi(
+        backend, {pre_make_key: value}, timeout, {pre_make_key: expected_cas}
     )
-
-
-def _backend_delete_cas(backend: BaseCache, pre_make_key: str, cas_id: int) -> None:
-    """Memcached delete(), conditional on a matching cas_token."""
-    if hasattr(backend, "delete_cas"):
-        backend.delete_cas(pre_make_key, cas_id)
-        return
-    raw_key = backend.make_key(pre_make_key)
-    backend._cache.delete(raw_key, cas_id)  # type: ignore[attr-defined] # not in stubs
+    return (True, added[pre_make_key]) if pre_make_key in added else (False, None)
 
 
 def _backend_gets_multi(backend: BaseCache, pre_make_keys: list[str]) -> dict[str, tuple[Any, int]]:
@@ -605,16 +638,18 @@ def _backend_gets_multi(backend: BaseCache, pre_make_keys: list[str]) -> dict[st
 
 
 def _backend_add_multi(
-    backend: BaseCache, items: dict[str, Any], timeout: int | None
+    backend: BaseCache, items: dict[str, Any], timeout: int | None, expected_cas: dict[str, int]
 ) -> dict[str, int]:
-    """Pipelined add across N keys; returns cas ids of successful adds."""
+    """Pipelined claim across N keys; returns the new cas id of each
+    successful claim.  Keys absent from expected_cas are claimed with
+    add; the rest with a cas against the given id."""
     if hasattr(backend, "add_multi_cas"):
-        return backend.add_multi_cas(items, timeout=timeout)
+        return backend.add_multi_cas(items, timeout=timeout, expected_cas=expected_cas)
     raw_to_orig = {backend.make_key(k): k for k in items}
-    # bmemcached.set_multi_cas with a (key, cas=0) mapping turns into a
-    # pipelined add, with per-key new cas ids returned for successful adds
-    # and None for keys that already existed.
-    raw_mappings = {(rk, 0): items[raw_to_orig[rk]] for rk in raw_to_orig}
+    # bmemcached.set_multi_cas issues a pipelined add for a (key, 0)
+    # mapping and a cas-conditional set otherwise.  It returns the new
+    # cas id of each key, or None where the add or cas failed.
+    raw_mappings = {(rk, expected_cas.get(k, 0)): items[k] for rk, k in raw_to_orig.items()}
     raw_result: dict[str, int | None] = backend._cache.set_multi_cas(  # type: ignore[attr-defined] # not in stubs
         raw_mappings, backend.get_backend_timeout(timeout)
     )
@@ -665,13 +700,16 @@ def cache_gets(key: str, cache_name: str | None = None) -> tuple[Any, int | None
 
 
 def cache_add(
-    key: str, val: Any, timeout: int, cache_name: str | None = None
+    key: str, val: Any, timeout: int, cache_name: str | None = None, *, expected_cas: int = 0
 ) -> tuple[bool, int | None]:
-    """Add-if-absent that returns the cas id of the just-added value.
+    """Claim a slot, returning the cas id of the just-written value.
 
-    On success returns (True, cas_id); on failure (key already present)
-    returns (False, None).  The cas id can be passed to a later cache_cas()
-    to write conditionally on the value still being ours.
+    With the default expected_cas of 0 this is add-if-absent.  Passing
+    the cas id of a tombstone found in the slot claims the slot in
+    place of the tombstone instead.  On success returns (True, cas_id);
+    on failure (the slot is occupied, or its cas id no longer matches)
+    returns (False, None).  The cas id can be passed to a later
+    cache_cas() to write conditionally on the value still being ours.
 
     Inside a transaction we still hit memcached -- cache_add writes the
     sentinel directly so it claims the slot from other connections via
@@ -695,7 +733,9 @@ def cache_add(
 
     remote_cache_stats_start()
     try:
-        added, cas_id = _backend_add(get_cache_backend(cache_name), final_key, val, timeout)
+        added, cas_id = _backend_add(
+            get_cache_backend(cache_name), final_key, val, timeout, expected_cas
+        )
     except MemcachedException:
         logger.exception("Error while storing to cache")
         added, cas_id = False, None
@@ -744,25 +784,14 @@ def cache_cas(
     return ok
 
 
-def cache_delete_cas(key: str, cas_id: int, cache_name: str | None = None) -> None:
-    """Delete the key only if it still holds the value that cas_id was
-    issued for; used to give up a claim made with cache_add()."""
-    final_key = KEY_PREFIX + key
-    validate_cache_key(final_key)
+def cache_release_claim(key: str, cas_id: int, cache_name: str | None = None) -> None:
+    """Give up a claim made with cache_add(), if the slot still holds it.
 
-    buffer = _get_buffer(cache_name)
-    op = buffer.lookup(key)
-    if op is not None and op[0] == "set" and op[3] == cas_id:
-        # The claim is also buffered, for a cas at commit that will
-        # now never be wanted.
-        buffer.discard(key)
-
-    remote_cache_stats_start()
-    try:
-        _backend_delete_cas(get_cache_backend(cache_name), final_key, cas_id)
-    except MemcachedException:
-        logger.exception("Error while deleting from cache")
-    remote_cache_stats_finish()
+    The slot is left holding a tombstone rather than empty.  The claim
+    may itself have replaced a tombstone, and the slot must go on
+    showing that it was recently emptied.
+    """
+    cache_release_claims({key: cas_id}, cache_name=cache_name)
 
 
 def cache_gets_many(keys: list[str], cache_name: str | None = None) -> dict[str, tuple[Any, int]]:
@@ -803,9 +832,15 @@ def cache_gets_many(keys: list[str], cache_name: str | None = None) -> dict[str,
 
 
 def cache_add_many(
-    items: dict[str, Any], timeout: int, cache_name: str | None = None
+    items: dict[str, Any],
+    timeout: int,
+    cache_name: str | None = None,
+    *,
+    expected_cas: dict[str, int] | None = None,
 ) -> dict[str, int]:
-    """Pipelined add_many returning the new cas id for each successful add.
+    """Pipelined cache_add returning the new cas id for each successful
+    claim.  expected_cas maps each key whose slot holds a tombstone to
+    the tombstone's cas id; other keys are added only if absent.
 
     Like cache_add, the memcached add hits the server even inside a
     transaction so the sentinel claims slots from other connections;
@@ -829,7 +864,12 @@ def cache_add_many(
 
     remote_cache_stats_start()
     try:
-        added_raw = _backend_add_multi(get_cache_backend(cache_name), eligible_final_items, timeout)
+        added_raw = _backend_add_multi(
+            get_cache_backend(cache_name),
+            eligible_final_items,
+            timeout,
+            {KEY_PREFIX + k: cas for k, cas in (expected_cas or {}).items()},
+        )
     except MemcachedException:
         logger.exception("Error while storing to cache")
         added_raw = {}
@@ -875,12 +915,28 @@ def cache_cas_many(
     return {fk.removeprefix(KEY_PREFIX) for fk in committed_raw}
 
 
-def cache_delete_cas_many(cas_ids: dict[str, int], cache_name: str | None = None) -> None:
-    """cache_delete_cas for each key.  bmemcached has no pipelined
-    conditional delete, so this is a round-trip per key; callers only
-    have claims to give up in rare cases."""
+def cache_release_claims(cas_ids: dict[str, int], cache_name: str | None = None) -> None:
+    """Pipelined cache_release_claim."""
+    buffer = _get_buffer(cache_name)
+    final_items: dict[str, tuple[Any, int]] = {}
     for key, cas_id in cas_ids.items():
-        cache_delete_cas(key, cas_id, cache_name=cache_name)
+        final_key = KEY_PREFIX + key
+        validate_cache_key(final_key)
+        op = buffer.lookup(key)
+        if op is not None and op[0] == "set" and op[3] == cas_id:
+            # The claim is also buffered, for a cas at commit that will
+            # now never be wanted.
+            buffer.discard(key)
+        final_items[final_key] = (_CACHE_TOMBSTONE, cas_id)
+    if not final_items:
+        return
+
+    remote_cache_stats_start()
+    try:
+        _backend_cas_multi(get_cache_backend(cache_name), final_items, CACHE_TOMBSTONE_TIMEOUT)
+    except MemcachedException:
+        logger.exception("Error while storing to cache")
+    remote_cache_stats_finish()
 
 
 def read_through_cache(
@@ -904,6 +960,9 @@ def read_through_cache(
     existing sentinel -- fall back to the DB directly and do not write to
     the cache.
 
+    A slot that holds a tombstone is a miss too.  We claim it with a cas
+    against the tombstone's cas id, in place of the add().
+
     If the fetcher raises, the claim is released -- provided the slot
     still holds our sentinel -- and the exception propagates.
 
@@ -919,19 +978,28 @@ def read_through_cache(
     global _cache_fill_hit, _cache_fill_won, _cache_fill_race_detected
     global _cache_fill_claim_lost, _cache_fill_saw_sentinel
 
-    val, _cas_id = cache_gets(key, cache_name=cache_name)
+    val, cas_id = cache_gets(key, cache_name=cache_name)
 
     if isinstance(val, _CacheFillSentinel):
         _cache_fill_saw_sentinel += 1
         return fetcher()
-    if val is not None:
+    expected_cas = 0
+    if isinstance(val, _CacheTombstone):
+        # Claim the slot in place of the tombstone.
+        assert cas_id is not None
+        expected_cas = cas_id
+    elif val is not None:
         _cache_fill_hit += 1
         return val[0] if pickled_tupled else val
 
     # Genuine miss.  Claim the fill; the cas id we get back is our
     # ownership token for the subsequent cas-commit.
     claimed, our_cas = cache_add(
-        key, _CACHE_FILL_SENTINEL, CACHE_FILL_SENTINEL_TIMEOUT, cache_name=cache_name
+        key,
+        _CACHE_FILL_SENTINEL,
+        CACHE_FILL_SENTINEL_TIMEOUT,
+        cache_name=cache_name,
+        expected_cas=expected_cas,
     )
     if not claimed:
         _cache_fill_claim_lost += 1
@@ -943,7 +1011,7 @@ def read_through_cache(
     except Exception:
         # Give up our claim, so that the key is not left uncacheable
         # until the sentinel expires.
-        cache_delete_cas(key, our_cas, cache_name=cache_name)
+        cache_release_claim(key, our_cas, cache_name=cache_name)
         raise
 
     payload: Any = (value,) if pickled_tupled else value
@@ -1028,10 +1096,16 @@ def generic_bulk_cached_fetch(
     # Drop sentinel entries -- a concurrent filler has written a sentinel we
     # should not return to this caller.  These keys are treated as misses; our
     # own add() below will fail, and we'll return the DB value without caching.
+    # Tombstones are misses too, claimed below in place of the tombstone
+    # via its cas id.
     cached_objects: dict[str, CacheItemT] = {}
-    for key, (val, _cas) in initial.items():
+    expected_cas: dict[str, int] = {}
+    for key, (val, cas) in initial.items():
         if isinstance(val, _CacheFillSentinel):
             _cache_fill_saw_sentinel += 1
+            continue
+        if isinstance(val, _CacheTombstone):
+            expected_cas[key] = cas
             continue
         cached_objects[key] = extractor(val)
     _cache_fill_hit += len(cached_objects)
@@ -1050,6 +1124,7 @@ def generic_bulk_cached_fetch(
         owned_cas_ids = cache_add_many(
             {key: _CACHE_FILL_SENTINEL for _, key in needed},
             CACHE_FILL_SENTINEL_TIMEOUT,
+            expected_cas=expected_cas,
         )
         _cache_fill_claim_lost += len(needed) - len(owned_cas_ids)
 
@@ -1064,11 +1139,11 @@ def generic_bulk_cached_fetch(
                 if key in owned_cas_ids:
                     items_to_cas[key] = (setter(item), owned_cas_ids[key])
         except Exception:
-            cache_delete_cas_many(owned_cas_ids)
+            cache_release_claims(owned_cas_ids)
             raise
 
         # Give up the claims on ids the query did not return.
-        cache_delete_cas_many(
+        cache_release_claims(
             {key: cas for key, cas in owned_cas_ids.items() if key not in items_to_cas}
         )
 
