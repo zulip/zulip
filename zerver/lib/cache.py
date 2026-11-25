@@ -22,6 +22,7 @@ from typing_extensions import ParamSpec, override
 
 from scripts.lib.zulip_tools import DEPLOYMENTS_DIR, get_recent_deployments
 from zerver.lib.cache_invalidation_buffer import CacheInvalidationBuffer, PendingOp, get_buffer
+from zerver.lib.snapshot_isolation import get_repeatable_read_context
 
 if TYPE_CHECKING:
     # These modules have to be imported for type annotations but
@@ -49,6 +50,7 @@ _cache_fill_won = 0
 _cache_fill_race_detected = 0
 _cache_fill_claim_lost = 0
 _cache_fill_saw_sentinel = 0
+_cache_fill_snapshot_stale = 0
 
 
 def get_remote_cache_time() -> float:
@@ -74,6 +76,7 @@ def get_cache_fill_counts() -> dict[str, int]:
         "race_detected": _cache_fill_race_detected,
         "claim_lost": _cache_fill_claim_lost,
         "saw_sentinel": _cache_fill_saw_sentinel,
+        "snapshot_stale": _cache_fill_snapshot_stale,
     }
 
 
@@ -573,6 +576,9 @@ class _CacheTombstone(_CacheMarker):
     against the tombstone's cas id, as it would add() into an empty
     slot.
 
+    A reader inside repeatable_read_atomic leaves a tombstoned slot
+    alone; see _snapshot_fill_allowed.
+
     Like the sentinel, the tombstone pickles to a stable singleton.
     Tombstones are written under every deployment's key prefix, so
     processes running other versions of the code unpickle them, by the
@@ -591,6 +597,46 @@ _CACHE_TOMBSTONE = _CacheTombstone()
 
 # Lifetime of a tombstone.
 CACHE_TOMBSTONE_TIMEOUT = 60
+
+# Memcached counts an item's lifetime in whole seconds of its own
+# clock, starting from the second in which the item was stored.  An
+# item can thus expire up to this long before its timeout.
+MEMCACHED_EXPIRY_GRANULARITY = 1
+
+# How old a repeatable_read_atomic transaction may be and still fill an
+# empty slot.  A tombstone written after the transaction's snapshot was
+# taken outlasts a transaction of this age, so one that finds the slot
+# empty knows there was none.  The limit is well under the tombstone's
+# lifetime because of the sentinel's lifetime; see below.
+SNAPSHOT_FILL_MAX_AGE = 25
+
+# A filler that claims a tombstoned slot and then dies leaves a sentinel
+# that expires into an empty slot, sooner than the tombstone would have.
+# That is safe only if every transaction young enough to trust an empty
+# slot began after the sentinel was written, so the sentinel has to
+# outlast such a transaction even when it expires early.
+assert CACHE_FILL_SENTINEL_TIMEOUT - MEMCACHED_EXPIRY_GRANULARITY > SNAPSHOT_FILL_MAX_AGE
+
+
+def _snapshot_fill_allowed(*, found_tombstone: bool) -> bool:
+    """Whether a reader may fill the slot it just missed on.
+
+    Outside repeatable_read_atomic, always.  Inside it, the reader's
+    database reads come from a snapshot that may predate a concurrent
+    commit, so the value it would cache may already have been
+    invalidated:
+
+      * A tombstone shows that the key was invalidated recently,
+        perhaps after the snapshot was taken.  Never fill over one.
+      * An empty slot shows nothing.  Fill it only while the
+        transaction is younger than SNAPSHOT_FILL_MAX_AGE.
+    """
+    context = get_repeatable_read_context()
+    if context is None:
+        return True
+    if found_tombstone:
+        return False
+    return context.age() <= SNAPSHOT_FILL_MAX_AGE
 
 
 def _backend_gets(backend: BaseCache, pre_make_key: str) -> tuple[Any, int | None]:
@@ -984,7 +1030,7 @@ def read_through_cache(
     any wrapped real value.
     """
     global _cache_fill_hit, _cache_fill_won, _cache_fill_race_detected
-    global _cache_fill_claim_lost, _cache_fill_saw_sentinel
+    global _cache_fill_claim_lost, _cache_fill_saw_sentinel, _cache_fill_snapshot_stale
 
     val, cas_id = cache_gets(key, cache_name=cache_name)
 
@@ -993,12 +1039,18 @@ def read_through_cache(
         return fetcher()
     expected_cas = 0
     if isinstance(val, _CacheTombstone):
+        if not _snapshot_fill_allowed(found_tombstone=True):
+            _cache_fill_snapshot_stale += 1
+            return fetcher()
         # Claim the slot in place of the tombstone.
         assert cas_id is not None
         expected_cas = cas_id
     elif val is not None:
         _cache_fill_hit += 1
         return val[0] if pickled_tupled else val
+    elif not _snapshot_fill_allowed(found_tombstone=False):
+        _cache_fill_snapshot_stale += 1
+        return fetcher()
 
     # Genuine miss.  Claim the fill; the cas id we get back is our
     # ownership token for the subsequent cas-commit.
@@ -1093,7 +1145,7 @@ def generic_bulk_cached_fetch(
         )
 
     global _cache_fill_hit, _cache_fill_won, _cache_fill_race_detected
-    global _cache_fill_claim_lost, _cache_fill_saw_sentinel
+    global _cache_fill_claim_lost, _cache_fill_saw_sentinel, _cache_fill_snapshot_stale
 
     cache_keys: dict[ObjKT, str] = {oid: cache_key_function(oid) for oid in object_ids}
 
@@ -1105,15 +1157,21 @@ def generic_bulk_cached_fetch(
     # should not return to this caller.  These keys are treated as misses; our
     # own add() below will fail, and we'll return the DB value without caching.
     # Tombstones are misses too, claimed below in place of the tombstone
-    # via its cas id.
+    # via its cas id -- unless we are reading from a snapshot, in which
+    # case the key is left uncached.
     cached_objects: dict[str, CacheItemT] = {}
     expected_cas: dict[str, int] = {}
+    unfillable: set[str] = set()
     for key, (val, cas) in initial.items():
         if isinstance(val, _CacheFillSentinel):
             _cache_fill_saw_sentinel += 1
             continue
         if isinstance(val, _CacheTombstone):
-            expected_cas[key] = cas
+            if _snapshot_fill_allowed(found_tombstone=True):
+                expected_cas[key] = cas
+            else:
+                _cache_fill_snapshot_stale += 1
+                unfillable.add(key)
             continue
         cached_objects[key] = extractor(val)
     _cache_fill_hit += len(cached_objects)
@@ -1129,12 +1187,15 @@ def generic_bulk_cached_fetch(
     # write them.
     owned_cas_ids: dict[str, int] = {}
     if needed:
-        owned_cas_ids = cache_add_many(
-            {key: _CACHE_FILL_SENTINEL for _, key in needed},
-            CACHE_FILL_SENTINEL_TIMEOUT,
-            expected_cas=expected_cas,
-        )
-        _cache_fill_claim_lost += len(needed) - len(owned_cas_ids)
+        to_claim = {key: _CACHE_FILL_SENTINEL for _, key in needed if key not in unfillable}
+        if to_claim and not _snapshot_fill_allowed(found_tombstone=False):
+            _cache_fill_snapshot_stale += len(to_claim)
+            to_claim = {}
+        if to_claim:
+            owned_cas_ids = cache_add_many(
+                to_claim, CACHE_FILL_SENTINEL_TIMEOUT, expected_cas=expected_cas
+            )
+            _cache_fill_claim_lost += len(to_claim) - len(owned_cas_ids)
 
         # Collect values for pipelined cas writes.  Keys we don't own are still
         # returned to the caller but never cached.

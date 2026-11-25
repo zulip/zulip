@@ -19,6 +19,7 @@ from zerver.lib.cache import (
     CACHE_FILL_SENTINEL_TIMEOUT,
     CACHE_TOMBSTONE_TIMEOUT,
     MEMCACHED_MAX_KEY_LENGTH,
+    SNAPSHOT_FILL_MAX_AGE,
     InvalidCacheKeyError,
     _CacheFillSentinel,
     _CacheTombstone,
@@ -1593,3 +1594,58 @@ class SnapshotIsolationTest(ZulipTestCase):
             assert context is not None
             self.assertGreaterEqual(context.age(), 0)
         self.assertIsNone(get_repeatable_read_context())
+
+    def _bulk_fetch_user(self, user_id: int) -> dict[int, UserProfile]:
+        return bulk_cached_fetch(
+            cache_key_function=user_profile_by_id_cache_key,
+            query_function=lambda ids: list(UserProfile.objects.filter(id__in=ids)),
+            object_ids=[user_id],
+            id_fetcher=get_user_id,
+        )
+
+    def test_tombstone_blocks_fill_inside_repeatable_read(self) -> None:
+        """A tombstone may postdate the reader's snapshot, so the reader
+        leaves the slot alone -- on both read paths."""
+        hamlet = self.example_user("hamlet")
+        key = "SnapshotIsolationTest:tombstoned"
+        cache_delete(key)
+        cache_delete(user_profile_by_id_cache_key(hamlet.id))
+        counts_before = get_cache_fill_counts()
+        fetcher = Mock(return_value="fresh")
+        with repeatable_read_atomic():
+            self.assertEqual(read_through_cache(key, fetcher), "fresh")
+            self.assertEqual(self._bulk_fetch_user(hamlet.id), {hamlet.id: hamlet})
+        fetcher.assert_called_once()
+        self.assertIs(cache_gets(key)[0], _CACHE_TOMBSTONE)
+        self.assertIs(cache_gets(user_profile_by_id_cache_key(hamlet.id))[0], _CACHE_TOMBSTONE)
+        self.assertEqual(
+            get_cache_fill_counts()["snapshot_stale"] - counts_before["snapshot_stale"], 2
+        )
+
+        # A reader outside a snapshot still refills the slot.
+        self.assertEqual(read_through_cache(key, fetcher), "fresh")
+        self.assertEqual(cache_get(key), ("fresh",))
+
+    def test_old_repeatable_read_transaction_stops_filling(self) -> None:
+        """Once the transaction is older than SNAPSHOT_FILL_MAX_AGE, a
+        tombstone written just after its snapshot may already have
+        expired, so even an empty slot can't be trusted."""
+        hamlet = self.example_user("hamlet")
+        young_key = "SnapshotIsolationTest:young"
+        old_key = "SnapshotIsolationTest:old"
+        for key in (young_key, old_key, user_profile_by_id_cache_key(hamlet.id)):
+            clear_slot(key)
+        counts_before = get_cache_fill_counts()
+        with repeatable_read_atomic():
+            self.assertEqual(read_through_cache(young_key, Mock(return_value="young")), "young")
+            context = get_repeatable_read_context()
+            assert context is not None
+            context.started_at -= SNAPSHOT_FILL_MAX_AGE + 1
+            self.assertEqual(read_through_cache(old_key, Mock(return_value="old")), "old")
+            self.assertEqual(self._bulk_fetch_user(hamlet.id), {hamlet.id: hamlet})
+        self.assertEqual(cache_get(young_key), ("young",))
+        self.assertEqual(cache_gets(old_key), (None, None))
+        self.assertEqual(cache_gets(user_profile_by_id_cache_key(hamlet.id)), (None, None))
+        counts = get_cache_fill_counts()
+        self.assertEqual(counts["won"] - counts_before["won"], 1)
+        self.assertEqual(counts["snapshot_stale"] - counts_before["snapshot_stale"], 2)
