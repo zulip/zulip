@@ -169,6 +169,12 @@ cache keys that might contain data that was modified by the
 data), and then sends a bulk delete request to `memcached` to remove
 those keys from the cache (if present).
 
+Strictly, the keys are not left empty. Each is replaced with a
+short-lived marker, called a tombstone, which records that the key was
+invalidated recently. `cache_get` treats a tombstone like a missing
+key, and the next read through `cache_with_key` replaces it with a
+fresh value, so most code never notices the difference.
+
 Maintaining these flush functions requires some care (every time we
 add a new cache, we need to look through them), but overall it's a
 pretty simple algorithm: If the changed data appears in any form in a

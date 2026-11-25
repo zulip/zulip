@@ -427,7 +427,7 @@ def cache_delete_many(items: Iterable[str], cache_name: str | None = None) -> No
     items_list = list(items)
     buffer = _get_buffer(cache_name)
     if buffer.in_transaction():
-        # Defer the memcached delete to commit-time so that a rollback
+        # Defer the invalidation to commit-time so that a rollback
         # leaves memcached untouched.  Within this transaction, reads of
         # the buffered key are forced to miss (see cache_get / cache_gets).
         for key in items_list:
@@ -447,7 +447,9 @@ def _do_cache_delete_many(items: list[str], cache_name: str | None) -> None:
         for key in batch:
             validate_cache_key(key, auto_prepend_prefix=False)
         try:
-            get_cache_backend(cache_name).delete_many(batch)
+            get_cache_backend(cache_name).set_many(
+                dict.fromkeys(batch, _CACHE_TOMBSTONE), timeout=CACHE_TOMBSTONE_TIMEOUT
+            )
         except MemcachedException:
             # Log rather than raise, like the set paths: the buffered
             # flush runs from an on_commit hook, where an exception
@@ -561,14 +563,20 @@ def _get_cache_tombstone() -> "_CacheTombstone":
 
 
 class _CacheTombstone(_CacheMarker):
-    """Marker for a slot that was recently emptied.
+    """What cache_delete leaves in a slot, for CACHE_TOMBSTONE_TIMEOUT.
 
-    An empty slot tells a reader nothing about when it was emptied.  A
-    reader that fills a slot holding a tombstone claims it with a cas
+    A plain memcached delete would leave the slot empty, and an empty
+    slot tells a reader nothing about when it was emptied.  The
+    tombstone records that the key was invalidated recently.
+
+    A reader that fills a slot holding a tombstone claims it with a cas
     against the tombstone's cas id, as it would add() into an empty
     slot.
 
     Like the sentinel, the tombstone pickles to a stable singleton.
+    Tombstones are written under every deployment's key prefix, so
+    processes running other versions of the code unpickle them, by the
+    name of _get_cache_tombstone.
     """
 
     __slots__ = ()
