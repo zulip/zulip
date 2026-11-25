@@ -227,6 +227,30 @@ changes data:
 The details are documented at the top of
 `zerver/lib/cache_invalidation_buffer.py`.
 
+### Reading from a database snapshot
+
+Fetching messages runs in a `REPEATABLE READ` transaction, so that
+every query in the request sees the database as of the same moment.
+That moment can be before another process commits a change and
+invalidates the cache. If the request then found the key missing, it
+would read the old data from its snapshot, and store it in the cache
+after the invalidation.
+
+Tombstones are what prevent this. Code that reads from a snapshot
+must open its transaction with `repeatable_read_atomic` (in
+`zerver/lib/snapshot_isolation.py`). Inside it, the cache still serves
+hits as usual, but is more careful about storing values:
+
+- A key that holds a tombstone was invalidated recently, perhaps after
+  the snapshot was taken. The value is read from the database and
+  returned, but not cached.
+- A missing key is filled only while the transaction is less than 25
+  seconds old. A tombstone lasts 60 seconds, so until then, one left
+  after the snapshot was taken would still be there to see.
+
+Anything skipped this way is cached by the next reader that is not
+working from a snapshot, or once the tombstone has expired.
+
 ### Production deployments and database migrations
 
 When upgrading a Zulip server, it's important to avoid having one
