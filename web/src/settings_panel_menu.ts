@@ -304,8 +304,11 @@ export class SettingsPanelMenu {
         const $li_for_section = this.li_for_section(section);
         if ($li_for_section.length === 0) {
             // This happens when there is no such section or the user does not have
-            // permission to view that section.
-            section = this.current_tab;
+            // permission to view that section. Fall back to the section of
+            // $curr_li, since current_tab may already have been set to the
+            // requested section.
+            section = this.$curr_li.attr("data-section")!;
+            settings_tab = this.get_settings_tab(section);
         } else {
             this.$curr_li = $li_for_section;
         }
