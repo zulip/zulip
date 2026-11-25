@@ -246,10 +246,14 @@ img.responsive-width {
 /* Like the web app's recipient bar; the background color is the
    recipient's own channel color, set in digest.html. */
 .hot_convo_recipient_header {
-    border-bottom: 1px solid #d6d6d6;
-    /* 7px block radius less its 1px border, so the header's
-       background doesn't poke out past the rounded corners. */
-    border-radius: 6px 6px 0 0;
+    /* Shows 1px of the block's own background around the header.
+       Email clients that apply their own dark colors change
+       backgrounds and borders differently, so a border in the
+       background's color would not match it there. */
+    margin: 1px;
+    /* 7px block radius less its 1px border and the 1px margin, so
+       the header's corners follow the block's. */
+    border-radius: 5px 5px 0 0;
     font-size: 15px;
     font-weight: bold;
     line-height: 1.2;
@@ -406,10 +410,6 @@ img.responsive-width {
 
     .hot_convo_recipient_block {
         background-color: #272845 !important;
-    }
-
-    .hot_convo_recipient_block,
-    .hot_convo_recipient_header {
         border-color: #3a3b64 !important;
     }
 
