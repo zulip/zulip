@@ -547,9 +547,34 @@ function handle_inline_topic_edit_change(elem: HTMLInputElement, stream_id: numb
     }
 }
 
-function timer_text(seconds_left: number): string {
+export function timer_text(seconds_left: number): string {
+    const days = Math.floor(seconds_left / 86400);
+    const hours = Math.floor(seconds_left / 3600);
     const minutes = Math.floor(seconds_left / 60);
     const seconds = seconds_left % 60;
+    if (days >= 1) {
+        const remaining_hours = hours % 24;
+        if (remaining_hours === 0) {
+            return $t(
+                {defaultMessage: "{days, plural, one {# day} other {# days}} to edit"},
+                {days},
+            );
+        }
+        return $t(
+            {defaultMessage: "{days, plural, one {# day} other {# days}} and {hours} hr to edit"},
+            {days, hours: remaining_hours.toString()},
+        );
+    }
+    if (hours >= 1) {
+        const remaining_minutes = minutes % 60;
+        if (remaining_minutes === 0) {
+            return $t({defaultMessage: "{hours} hr to edit"}, {hours: hours.toString()});
+        }
+        return $t(
+            {defaultMessage: "{hours} hr and {minutes} min to edit"},
+            {hours: hours.toString(), minutes: remaining_minutes.toString()},
+        );
+    }
     if (minutes >= 1) {
         return $t({defaultMessage: "{minutes} min to edit"}, {minutes: minutes.toString()});
     }
