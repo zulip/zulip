@@ -42,6 +42,7 @@ from zerver.lib.cache import (
     user_profile_by_id_cache_key,
     validate_cache_key,
 )
+from zerver.lib.snapshot_isolation import get_repeatable_read_context, repeatable_read_atomic
 from zerver.lib.test_cache_backends import CASCapableLocMemCache
 from zerver.lib.test_classes import ZulipTestCase
 from zerver.models import UserProfile
@@ -1579,3 +1580,16 @@ class TombstoneTest(ZulipTestCase):
             self.assertIs(cache_gets(self.key)[0], _CACHE_TOMBSTONE)
             traveller.shift(timedelta(seconds=2))
             self.assertEqual(cache_gets(self.key), (None, None))
+
+
+class SnapshotIsolationTest(ZulipTestCase):
+    """Unit tests of repeatable_read_atomic's context; the
+    cross-transaction tests live in zerver/transaction_tests."""
+
+    def test_context_is_set_only_inside_repeatable_read_atomic(self) -> None:
+        self.assertIsNone(get_repeatable_read_context())
+        with repeatable_read_atomic():
+            context = get_repeatable_read_context()
+            assert context is not None
+            self.assertGreaterEqual(context.age(), 0)
+        self.assertIsNone(get_repeatable_read_context())
