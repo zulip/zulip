@@ -3660,6 +3660,9 @@ class InternalPrepTest(ZulipTestCase):
         recipient_users_and_contents = [
             (hamlet, f"@_**Iago|{iago.id}** subscribed you to #**Verona**."),
             (cordelia, f"@_**Iago|{iago.id}** subscribed you to #**Verona**."),
+            # The bot isn't one of the messages' users or the acting user, so
+            # preparing this message makes its own query. Unlike a human's, a
+            # bot's row is used even when it isn't a recipient.
             (othello, f"@**Outgoing Webhook|{outgoing_webhook_bot.id}** can help."),
             (default_bot, "Hello, bot!"),
         ]
