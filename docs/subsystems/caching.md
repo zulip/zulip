@@ -238,8 +238,9 @@ after the invalidation.
 
 Tombstones are what prevent this. Code that reads from a snapshot
 must open its transaction with `repeatable_read_atomic` (in
-`zerver/lib/snapshot_isolation.py`). Inside it, the cache still serves
-hits as usual, but is more careful about storing values:
+`zerver/lib/snapshot_isolation.py`), which a linter rule enforces.
+Inside it, the cache still serves hits as usual, but is more careful
+about storing values:
 
 - A key that holds a tombstone was invalidated recently, perhaps after
   the snapshot was taken. The value is read from the database and
