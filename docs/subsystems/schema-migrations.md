@@ -262,7 +262,8 @@ the actual drop concurrently. Put the `AlterField` in
 `zerver.lib.migrate`) in `database_operations`; like
 `remove_index`, it drops the indexes `CONCURRENTLY` when
 `MIGRATIONS_ADD_REMOVE_INDEXES_CONCURRENTLY` is set, so the
-migration needs the same `atomic` setting.
+migration needs the same `atomic` setting. See
+`0819_userpresence_remove_single_column_indexes.py` for an example.
 
 ### Renaming indexes
 
