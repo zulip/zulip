@@ -845,3 +845,14 @@ class TusdPreTerminateTest(ZulipTestCase):
             {"filename": "slack.zip", "key": confirmation_key},
         )
         self.check_pre_terminate(info, rejected=True)
+
+    def test_tusd_pre_terminate_hook_other_realm(self) -> None:
+        self.login("hamlet")
+
+        # Uploads outside the user's realm can't be terminated, even
+        # before they are in Attachments.
+        info = self.store_upload(self.lear_user("cordelia"))
+        self.check_pre_terminate(info, rejected=True)
+
+        info = self.upload_info("import/1/abcdef/slack.zip", {"filename": "slack.zip"})
+        self.check_pre_terminate(info, rejected=True)
