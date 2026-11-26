@@ -344,6 +344,12 @@ def handle_tusd_hook(
         else:
             return HttpResponseNotFound()
 
+    # Unauthenticated requests are only used to upload data exports
+    # during realm creation, which never terminates uploads.  tusd
+    # ignores RejectUpload for this hook, so we must reject explicitly.
+    if hook_name == "pre-terminate":
+        return tusd_json_response({"RejectTermination": True})
+
     # Check if unauthenticated requests are for realm creation
     key = payload.event.upload.meta_data.get("key")
     if key is None:
