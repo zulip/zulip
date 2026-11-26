@@ -914,3 +914,32 @@ class TusdPreTerminateTest(ZulipTestCase):
 
         # The terminate should get rejected now
         self.check_pre_terminate(info, rejected=True)
+
+    def test_tusd_pre_terminate_hook_unauthenticated(self) -> None:
+        hamlet = self.example_user("hamlet")
+        info = self.store_upload(hamlet)
+
+        # Unauthenticated terminations are rejected, both before and
+        # after the upload is in Attachments.
+        self.check_pre_terminate(info, rejected=True)
+        create_attachment("zulip.txt", info.id, "text/plain", b"zulip!", hamlet, hamlet.realm)
+        self.check_pre_terminate(info, rejected=True)
+
+    def test_tusd_pre_terminate_hook_realm_import(self) -> None:
+        email = "ete-slack-import@zulip.com"
+        self.submit_realm_creation_form(
+            email,
+            realm_subdomain="ete-slack-import",
+            realm_name="Slack import end to end",
+            import_from="slack",
+        )
+        prereg_realm = PreregistrationRealm.objects.get(email=email)
+        confirmation_key = find_key_by_email(email)
+        assert confirmation_key is not None
+
+        # Even with a valid realm-creation key, terminations are rejected.
+        info = self.upload_info(
+            f"import/{prereg_realm.id}/abcdef/slack.zip",
+            {"filename": "slack.zip", "key": confirmation_key},
+        )
+        self.check_pre_terminate(info, rejected=True)
