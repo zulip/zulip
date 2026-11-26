@@ -19,7 +19,7 @@ from zerver.lib.upload import (
 )
 from zerver.lib.upload.s3 import S3UploadBackend
 from zerver.lib.utils import assert_is_not_none
-from zerver.models import Attachment, PreregistrationRealm, Realm
+from zerver.models import Attachment, PreregistrationRealm, Realm, UserProfile
 from zerver.models.realms import get_realm
 from zerver.views.tusd import TusEvent, TusHook, TusHTTPRequest, TusUpload
 
@@ -861,57 +861,56 @@ class TusdPreTerminateTest(ZulipTestCase):
             ),
         )
 
-    def test_tusd_pre_terminate_hook(self) -> None:
-        self.login("hamlet")
-        hamlet = self.example_user("hamlet")
-
-        # Act like tusd does -- put the file and its .info in place
-        path_id = generate_message_upload_path(str(hamlet.realm.id), sanitize_name("zulip.txt"))
-        store_message_attachment(
-            path_id, "zulip.txt", "text/plain", b"zulip!", hamlet, hamlet.realm
-        )
-
-        info = TusUpload(
-            id=path_id,
+    def upload_info(self, upload_id: str, meta_data: dict[str, str]) -> TusUpload:
+        return TusUpload(
+            id=upload_id,
             size=len("zulip!"),
             offset=0,
             size_is_deferred=False,
-            meta_data={
-                "filename": "zulip.txt",
-                "filetype": "text/plain",
-                "name": "zulip.txt",
-                "type": "text/plain",
-            },
+            meta_data=meta_data,
             is_final=False,
             is_partial=False,
             partial_uploads=None,
             storage=None,
         )
 
-        # Try to terminate the upload before it's in Attachments
+    def store_upload(self, user_profile: UserProfile) -> TusUpload:
+        # Act like tusd does -- put the file and its .info in place
+        path_id = generate_message_upload_path(
+            str(user_profile.realm_id), sanitize_name("zulip.txt")
+        )
+        store_message_attachment(
+            path_id, "zulip.txt", "text/plain", b"zulip!", user_profile, user_profile.realm
+        )
+        return self.upload_info(
+            path_id,
+            {
+                "filename": "zulip.txt",
+                "filetype": "text/plain",
+                "name": "zulip.txt",
+                "type": "text/plain",
+            },
+        )
+
+    def check_pre_terminate(self, info: TusUpload, *, rejected: bool) -> None:
         result = self.client_post(
             "/api/internal/tusd",
             self.request(info).model_dump(),
             content_type="application/json",
         )
         self.assertEqual(result.status_code, 200)
-        self.assertEqual(result.json(), {})
+        self.assertEqual(result.json(), {"RejectTermination": True} if rejected else {})
+
+    def test_tusd_pre_terminate_hook(self) -> None:
+        self.login("hamlet")
+        hamlet = self.example_user("hamlet")
+        info = self.store_upload(hamlet)
+
+        # Try to terminate the upload before it's in Attachments
+        self.check_pre_terminate(info, rejected=False)
 
         # Make the attachment
-        create_attachment(
-            "zulip.txt",
-            path_id,
-            "text/plain",
-            b"zulip!",
-            hamlet,
-            hamlet.realm,
-        )
+        create_attachment("zulip.txt", info.id, "text/plain", b"zulip!", hamlet, hamlet.realm)
 
         # The terminate should get rejected now
-        result = self.client_post(
-            "/api/internal/tusd",
-            self.request(info).model_dump(),
-            content_type="application/json",
-        )
-        self.assertEqual(result.status_code, 200)
-        self.assertEqual(result.json(), {"RejectTermination": True})
+        self.check_pre_terminate(info, rejected=True)
