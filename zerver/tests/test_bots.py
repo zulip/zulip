@@ -2318,6 +2318,29 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         result = self.client_post("/json/bots", bot_info)
         self.assert_json_error(result, "Invalid payload_url: Value error, Not a URL")
 
+    def test_add_outgoing_webhook_bot_requires_payload_url(self) -> None:
+        hamlet = self.example_user("hamlet")
+        self.fail_to_create_test_bot(
+            short_name="outgoingservicebot",
+            user_profile=hamlet,
+            bot_type=UserProfile.OUTGOING_WEBHOOK_BOT,
+            assert_json_error_msg="Outgoing-webhook bots require a payload_url.",
+        )
+        self.fail_to_create_test_bot(
+            short_name="outgoingservicebot",
+            user_profile=hamlet,
+            bot_type=UserProfile.OUTGOING_WEBHOOK_BOT,
+            payload_url=orjson.dumps("").decode(),
+            assert_json_error_msg="Invalid payload_url: Value error, Not a URL",
+        )
+        self.fail_to_create_test_bot(
+            short_name="outgoingservicebot",
+            user_profile=hamlet,
+            bot_type=UserProfile.OUTGOING_WEBHOOK_BOT,
+            payload_url=orjson.dumps("   ").decode(),
+            assert_json_error_msg="Invalid payload_url: Value error, Not a URL",
+        )
+
     def test_get_bot_handler(self) -> None:
         # Test for valid service.
         test_service_name = "converter"
