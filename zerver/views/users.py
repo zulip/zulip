@@ -633,7 +633,7 @@ def add_bot_backend(
     ] = None,
     full_name_raw: Annotated[str, ApiParamConfig("full_name")],
     interface_type: Json[int] | None = None,
-    payload_url: Json[Annotated[str, AfterValidator(check_url)]] = "",
+    payload_url: Json[Annotated[str, AfterValidator(check_url)]] | None = None,
     service_name: str | None = None,
     short_name_raw: Annotated[str, ApiParamConfig("short_name")],
 ) -> HttpResponse:
@@ -681,7 +681,7 @@ def add_bot_backend(
     check_can_create_bot(user_profile, bot_type)
     check_valid_bot_type(user_profile, bot_type)
 
-    if payload_url and bot_type != UserProfile.OUTGOING_WEBHOOK_BOT:
+    if payload_url is not None and bot_type != UserProfile.OUTGOING_WEBHOOK_BOT:
         raise JsonableError(_("Only outgoing-webhook bots have payload_url."))
     if interface_type is not None and bot_type != UserProfile.OUTGOING_WEBHOOK_BOT:
         raise JsonableError(_("Only outgoing-webhook bots have interface_type."))
@@ -700,6 +700,8 @@ def add_bot_backend(
         config_data = {}
 
     if bot_type == UserProfile.OUTGOING_WEBHOOK_BOT:
+        if not payload_url:
+            raise JsonableError(_("Outgoing-webhook bots require a payload_url."))
         if interface_type is not None:
             check_valid_interface_type(interface_type)
     elif bot_type == UserProfile.EMBEDDED_BOT:
@@ -751,7 +753,7 @@ def add_bot_backend(
         add_service(
             name=service_name,
             user_profile=bot_profile,
-            base_url=payload_url,
+            base_url=payload_url or "",
             interface=interface_type or Service.GENERIC,
             token=generate_api_key(),
         )
