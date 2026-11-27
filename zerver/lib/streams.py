@@ -19,6 +19,7 @@ from zerver.lib.exceptions import (
     JsonableError,
     MissingAuthenticationError,
     OrganizationOwnerRequiredError,
+    PermissionDeniedError,
 )
 from zerver.lib.internal_event_types import InternalStreamCreateEvent, InternalStreamDeleteEvent
 from zerver.lib.partial import partial
@@ -246,11 +247,11 @@ def check_channel_creation_permissions(
     message_retention_days: str | int | None,
 ) -> None:
     if invite_only and not user_profile.can_create_private_streams():
-        raise JsonableError(_("Insufficient permission"))
+        raise PermissionDeniedError
     if not invite_only and not user_profile.can_create_public_streams():
-        raise JsonableError(_("Insufficient permission"))
+        raise PermissionDeniedError
     if is_default_stream and not user_profile.is_realm_admin:
-        raise JsonableError(_("Insufficient permission"))
+        raise PermissionDeniedError
     if invite_only and is_default_stream:
         raise JsonableError(_("A default channel cannot be private."))
     if is_web_public:
@@ -259,7 +260,7 @@ def check_channel_creation_permissions(
         if not user_profile.can_create_web_public_streams():
             # We set can_create_web_public_channel_group to allow only organization
             # owners to create web-public streams, because of their sensitive nature.
-            raise JsonableError(_("Insufficient permission"))
+            raise PermissionDeniedError
     if message_retention_days is not None:
         if not user_profile.is_realm_owner:
             raise OrganizationOwnerRequiredError
@@ -1074,9 +1075,10 @@ def check_stream_name_available(realm: Realm, name: str) -> None:
     check_stream_name(name)
     try:
         get_stream(name, realm)
-        raise ChannelExistsError(name)
     except Stream.DoesNotExist:
-        pass
+        return
+
+    raise ChannelExistsError(name)
 
 
 def access_stream_by_name(
