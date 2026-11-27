@@ -632,7 +632,7 @@ def add_bot_backend(
         str | None, ApiParamConfig("default_sending_stream")
     ] = None,
     full_name_raw: Annotated[str, ApiParamConfig("full_name")],
-    interface_type: Json[int] = Service.GENERIC,
+    interface_type: Json[int] | None = None,
     payload_url: Json[Annotated[str, AfterValidator(check_url)]] = "",
     service_name: str | None = None,
     short_name_raw: Annotated[str, ApiParamConfig("short_name")],
@@ -680,10 +680,11 @@ def add_bot_backend(
 
     check_can_create_bot(user_profile, bot_type)
     check_valid_bot_type(user_profile, bot_type)
-    check_valid_interface_type(interface_type)
 
     if payload_url and bot_type != UserProfile.OUTGOING_WEBHOOK_BOT:
         raise JsonableError(_("Only outgoing-webhook bots have payload_url."))
+    if interface_type is not None and bot_type != UserProfile.OUTGOING_WEBHOOK_BOT:
+        raise JsonableError(_("Only outgoing-webhook bots have interface_type."))
     if config_data is not None and bot_type not in (
         UserProfile.EMBEDDED_BOT,
         UserProfile.INCOMING_WEBHOOK_BOT,
@@ -698,11 +699,14 @@ def add_bot_backend(
     if config_data is None:
         config_data = {}
 
-    if bot_type == UserProfile.INCOMING_WEBHOOK_BOT:
-        check_valid_incoming_webhook_bot_config(config_data)
+    if bot_type == UserProfile.OUTGOING_WEBHOOK_BOT:
+        if interface_type is not None:
+            check_valid_interface_type(interface_type)
     elif bot_type == UserProfile.EMBEDDED_BOT:
         assert isinstance(service_name, str)
         check_valid_embedded_bot_config(service_name, config_data)
+    elif bot_type == UserProfile.INCOMING_WEBHOOK_BOT:
+        check_valid_incoming_webhook_bot_config(config_data)
 
     avatar_source = None
     if len(request.FILES) == 1:
@@ -748,7 +752,7 @@ def add_bot_backend(
             name=service_name,
             user_profile=bot_profile,
             base_url=payload_url,
-            interface=interface_type,
+            interface=interface_type or Service.GENERIC,
             token=generate_api_key(),
         )
 
