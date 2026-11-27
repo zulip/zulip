@@ -180,6 +180,28 @@ class CreateCustomProfileFieldTest(CustomProfileFieldTestCase):
         result = self.client_post("/json/realm/profile_fields", info=data)
         self.assert_json_success(result)
 
+    def test_create_checkboxes_field(self) -> None:
+        self.login("iago")
+        data: dict[str, str | int] = {
+            "name": "Favorite board games",
+            "field_type": CustomProfileField.CHECKBOXES,
+            "field_data": orjson.dumps({}).decode(),
+        }
+        result = self.client_post("/json/realm/profile_fields", info=data)
+        self.assert_json_error(result, "Field must have at least one choice.")
+
+        field_data = {
+            "0": {"text": "Chess", "order": "1"},
+            "1": {"text": "Go", "order": "2"},
+        }
+        data["field_data"] = orjson.dumps(field_data).decode()
+        result = self.client_post("/json/realm/profile_fields", info=data)
+        self.assert_json_success(result)
+
+        field = CustomProfileField.objects.get(id=result.json()["id"])
+        self.assertEqual(field.field_type, CustomProfileField.CHECKBOXES)
+        self.assertEqual(orjson.loads(field.field_data), field_data)
+
     def test_create_default_external_account_field(self) -> None:
         self.login("iago")
         realm = get_realm("zulip")
@@ -1097,6 +1119,57 @@ class UpdateCustomProfileFieldTest(CustomProfileFieldTestCase):
         self.assertTrue(
             CustomProfileFieldValue.objects.filter(field_id=field.id, value="1").exists()
         )
+
+    def create_checkboxes_field(self) -> CustomProfileField:
+        return try_add_realm_custom_profile_field(
+            self.realm,
+            "Favorite board games",
+            CustomProfileField.CHECKBOXES,
+            field_data={
+                "0": {"text": "Chess", "order": "1"},
+                "1": {"text": "Go", "order": "2"},
+                "2": {"text": "Shogi", "order": "3"},
+            },
+        )
+
+    def test_update_invalid_checkboxes_field(self) -> None:
+        field = self.create_checkboxes_field()
+        self.assert_error_update_invalid_value(
+            field.name,
+            ["0", "foobar"],
+            f"'foobar' is not a valid choice for '{field.name}'.",
+        )
+        self.assert_error_update_invalid_value(field.name, "0", f"{field.name} is not a list")
+        self.assert_error_update_invalid_value(field.name, [0], f"{field.name}[0] is not a string")
+        self.assertFalse(CustomProfileFieldValue.objects.filter(field=field).exists())
+
+    def test_removing_option_from_checkboxes_field(self) -> None:
+        self.login("iago")
+        field = self.create_checkboxes_field()
+        iago = self.example_user("iago")
+        cordelia = self.example_user("cordelia")
+        hamlet = self.example_user("hamlet")
+        self.set_user_custom_profile_data(iago, [{"id": field.id, "value": ["0", "1"]}])
+        self.set_user_custom_profile_data(cordelia, [{"id": field.id, "value": ["0"]}])
+        self.set_user_custom_profile_data(hamlet, [{"id": field.id, "value": ["1", "2"]}])
+
+        new_options = {
+            "1": {"text": "Go", "order": "2"},
+            "2": {"text": "Shogi", "order": "3"},
+        }
+        result = self.client_patch(
+            f"/json/realm/profile_fields/{field.id}",
+            info={"name": field.name, "field_data": orjson.dumps(new_options).decode()},
+        )
+        self.assert_json_success(result)
+
+        stored_values = {
+            field_value.user_profile_id: orjson.loads(field_value.value)
+            for field_value in CustomProfileFieldValue.objects.filter(field=field)
+        }
+        # Someone who selected other choices as well keeps those, and
+        # someone whose only selection was removed has no value left.
+        self.assertEqual(stored_values, {iago.id: ["1"], hamlet.id: ["1", "2"]})
 
     def test_default_external_account_type_field(self) -> None:
         self.login("iago")
