@@ -634,7 +634,7 @@ def add_bot_backend(
     config_data: Json[Mapping[str, str]] | None = None,
     full_name_raw: Annotated[str, ApiParamConfig("full_name")],
     interface_type: Json[int] = Service.GENERIC,
-    payload_url: Json[Annotated[str, AfterValidator(check_url)]] = "",
+    payload_url: Json[Annotated[str, AfterValidator(check_url)]] | None = None,
     service_name: str | None = None,
     short_name_raw: Annotated[str, ApiParamConfig("short_name")],
 ) -> HttpResponse:
@@ -685,6 +685,9 @@ def add_bot_backend(
     check_valid_bot_type(user_profile, bot_type)
     check_valid_interface_type(interface_type)
 
+    if bot_type == UserProfile.OUTGOING_WEBHOOK_BOT and not payload_url:
+        raise JsonableError(_("Outgoing-webhook bots require a payload_url."))
+
     avatar_source = None
     if len(request.FILES) == 1:
         avatar_source = UserProfile.AVATAR_FROM_USER
@@ -718,7 +721,7 @@ def add_bot_backend(
         add_service(
             name=service_name,
             user_profile=bot_profile,
-            base_url=payload_url,
+            base_url=payload_url or "",
             interface=interface_type,
             token=generate_api_key(),
         )
