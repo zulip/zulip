@@ -915,11 +915,12 @@ class UpdateCustomProfileFieldTest(CustomProfileFieldTestCase):
     def test_update_profile_data_successfully(self) -> None:
         self.login("iago")
         realm = get_realm("zulip")
-        fields: list[tuple[str, str | list[int]]] = [
+        fields: list[tuple[str, str | list[int] | list[str]]] = [
             ("Phone number", "*short* text data"),
             ("Biography", "~~short~~ **long** text data"),
             ("Favorite food", "long short text data"),
             ("Favorite editor", "0"),
+            ("Favorite programming languages", ["0", "2"]),
             ("Birthday", "1909-03-05"),
             ("Favorite website", "https://zulip.com"),
             ("Mentor", [self.example_user("cordelia").id]),
@@ -1142,6 +1143,30 @@ class UpdateCustomProfileFieldTest(CustomProfileFieldTestCase):
         self.assert_error_update_invalid_value(field.name, "0", f"{field.name} is not a list")
         self.assert_error_update_invalid_value(field.name, [0], f"{field.name}[0] is not a string")
         self.assertFalse(CustomProfileFieldValue.objects.filter(field=field).exists())
+
+    def test_update_checkboxes_field_successfully(self) -> None:
+        iago = self.example_user("iago")
+        self.login_user(iago)
+        field = self.create_checkboxes_field()
+
+        def iago_value() -> ProfileDataElementValue | None:
+            return {item["id"]: item["value"] for item in iago.profile_data()}[field.id]
+
+        self.assertIsNone(iago_value())
+
+        for selected_values in (["0", "2"], ["1"]):
+            data = [{"id": field.id, "value": selected_values}]
+            result = self.client_patch(
+                "/json/users/me/profile_data", {"data": orjson.dumps(data).decode()}
+            )
+            self.assert_json_success(result)
+            self.assertEqual(iago_value(), selected_values)
+
+        result = self.client_delete(
+            "/json/users/me/profile_data", {"data": orjson.dumps([field.id]).decode()}
+        )
+        self.assert_json_success(result)
+        self.assertIsNone(iago_value())
 
     def test_removing_option_from_checkboxes_field(self) -> None:
         self.login("iago")
