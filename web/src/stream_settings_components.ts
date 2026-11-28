@@ -202,8 +202,7 @@ function hide_subscribe_toggle_spinner($stream_row: JQuery): void {
 }
 
 export function ajaxSubscribe(
-    stream: string,
-    color: string,
+    sub: StreamSubscription,
     $stream_row: JQuery | undefined,
     $button_elem: JQuery | undefined,
 ): void {
@@ -216,7 +215,7 @@ export function ajaxSubscribe(
     }
     void channel.post({
         url: "/json/users/me/subscriptions",
-        data: {subscriptions: JSON.stringify([{name: stream, color}])},
+        data: {subscriptions: JSON.stringify([{stream_id: sub.stream_id, color: sub.color}])},
         success(_resp, _statusText, xhr) {
             if (overlays.streams_open()) {
                 $("#create_stream_name").val("");
@@ -263,7 +262,6 @@ function ajaxUnsubscribe(
     $stream_row: JQuery | undefined,
     $button_elem: JQuery | undefined,
 ): void {
-    // TODO: use stream_id when backend supports it
     if ($stream_row !== undefined) {
         display_subscribe_toggle_spinner($stream_row);
     }
@@ -272,7 +270,7 @@ function ajaxUnsubscribe(
     }
     void channel.del({
         url: "/json/users/me/subscriptions",
-        data: {subscriptions: JSON.stringify([sub.name])},
+        data: {subscriptions: JSON.stringify([sub.stream_id])},
         success() {
             $(".stream_change_property_info").hide();
             // The rest of the work is done via the unsubscribe event we will get
@@ -351,7 +349,7 @@ export function sub_or_unsub(
         }
         ajaxUnsubscribe(sub, $stream_row, $button_elem);
     } else {
-        ajaxSubscribe(sub.name, sub.color, $stream_row, $button_elem);
+        ajaxSubscribe(sub, $stream_row, $button_elem);
     }
 }
 

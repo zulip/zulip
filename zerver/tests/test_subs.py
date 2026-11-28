@@ -4315,6 +4315,24 @@ class SubscriptionAPITest(ZulipTestCase):
                 self.test_id,
             )
 
+    def test_successful_subscriptions_add_by_id(self) -> None:
+        """Test subscribing to a stream using its ID."""
+        stream = get_stream(self.streams[0], self.test_realm)
+
+        # Unsubscribe first so the API request creates a new subscription.
+        self.unsubscribe(self.test_user, stream.name)
+
+        result = self.api_post(
+            self.test_user,
+            "/api/v1/users/me/subscriptions",
+            {"subscriptions": orjson.dumps([{"stream_id": stream.id}]).decode()},
+        )
+        json = self.assert_json_success(result)
+
+        self.assertEqual(json["subscribed"][self.test_id], [stream.name])
+        self.assertEqual(json["already_subscribed"], {})
+        self.assertEqual(sorted(self.get_streams(self.test_user)), sorted(self.streams))
+
     def test_successful_subscriptions_add_with_announce(self) -> None:
         """
         Calling POST /json/users/me/subscriptions should successfully add
@@ -5503,6 +5521,23 @@ class SubscriptionAPITest(ZulipTestCase):
             self.test_email,
             [self.streams[0]],
             self.test_realm,
+        )
+
+    def test_successful_subscriptions_remove_by_id(self) -> None:
+        """Test unsubscribing from a stream using its ID."""
+        stream = get_stream(self.streams[0], self.test_realm)
+
+        result = self.client_delete(
+            "/json/users/me/subscriptions",
+            {"subscriptions": orjson.dumps([stream.id]).decode()},
+        )
+        json = self.assert_json_success(result)
+
+        self.assertEqual(json["removed"], [stream.name])
+        self.assertEqual(json["not_removed"], [])
+        self.assertEqual(
+            sorted(self.get_streams(self.test_user)),
+            sorted(self.streams[1:]),
         )
 
     def test_subscriptions_remove_fake_stream(self) -> None:

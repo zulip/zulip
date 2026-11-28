@@ -88,6 +88,7 @@ class StreamDict(TypedDict, total=False):
     """
 
     name: str
+    stream_id: int
     default_push_notifications: bool
     description: str
     invite_only: bool
@@ -1665,30 +1666,57 @@ def list_to_streams(
     """
     # Validate all streams, getting extant ones, then get-or-creating the rest.
 
-    stream_set = {stream_dict["name"] for stream_dict in streams_raw}
+    stream_names = {
+        stream_dict["name"] for stream_dict in streams_raw if stream_dict.get("stream_id") is None
+    }
 
-    for stream_name in stream_set:
-        # Stream names should already have been stripped by the
-        # caller, but it makes sense to verify anyway.
+    for stream_name in stream_names:
         assert stream_name == stream_name.strip()
         check_stream_name(stream_name)
 
+    stream_ids = {
+        stream_dict["stream_id"]
+        for stream_dict in streams_raw
+        if stream_dict.get("stream_id") is not None
+    }
+
+    existing_stream_map = bulk_get_streams(user_profile.realm, stream_names)
+
+    streams_by_id = Stream.objects.filter(
+        id__in=stream_ids,
+        realm=user_profile.realm,
+    ).select_related(
+        "can_send_message_group",
+        "can_send_message_group__named_user_group",
+    )
+    existing_stream_id_map = {stream.id: stream for stream in streams_by_id}
+
+    for stream_id in stream_ids:
+        if stream_id not in existing_stream_id_map:
+            raise JsonableError(_("Invalid channel ID: {channel_id}").format(channel_id=stream_id))
+
     existing_streams: list[Stream] = []
     missing_stream_dicts: list[StreamDict] = []
-    existing_stream_map = bulk_get_streams(user_profile.realm, stream_set)
-
-    if unsubscribing_others and not bulk_can_remove_subscribers_from_streams(
-        list(existing_stream_map.values()), user_profile
-    ):
-        raise JsonableError(_("Insufficient permission"))
 
     for stream_dict in streams_raw:
+        requested_stream_id = stream_dict.get("stream_id")
+
+        if requested_stream_id is not None:
+            existing_streams.append(existing_stream_id_map[requested_stream_id])
+            continue
+
         stream_name = stream_dict["name"]
         stream = existing_stream_map.get(stream_name.lower())
+
         if stream is None:
             missing_stream_dicts.append(stream_dict)
         else:
             existing_streams.append(stream)
+
+    if unsubscribing_others:
+        unique_existing_streams = list({stream.id: stream for stream in existing_streams}.values())
+        if not bulk_can_remove_subscribers_from_streams(unique_existing_streams, user_profile):
+            raise JsonableError(_("Insufficient permission"))
 
     if len(missing_stream_dicts) == 0:
         # This is the happy path for callers who expected all of these
@@ -1705,10 +1733,10 @@ def list_to_streams(
             )
 
         assert request_settings_dict is not None
-        stream_names = [stream_dict["name"] for stream_dict in missing_stream_dicts]
+        missing_stream_names = [stream_dict["name"] for stream_dict in missing_stream_dicts]
         stream_group_settings_map, anonymous_group_membership = (
             access_requested_group_permissions_for_streams(
-                stream_names,
+                missing_stream_names,
                 user_profile,
                 user_profile.realm,
                 request_settings_dict,

@@ -828,7 +828,7 @@ function handle_remove_stream_subscription(
         // Self unsubscribe.
         void channel.del({
             url: "/json/users/me/subscriptions",
-            data: {subscriptions: JSON.stringify([sub.name])},
+            data: {subscriptions: JSON.stringify([sub.stream_id])},
             success,
             error: failure,
         });

@@ -16,15 +16,14 @@ export function add_user_ids_to_stream(
     success: (data: unknown) => void,
     failure: (xhr: JQuery.jqXHR<unknown>) => void,
 ): void {
-    // TODO: use stream_id when backend supports it
-    const stream_name = sub.name;
+    const stream_id = sub.stream_id;
     if (user_ids.length === 1 && people.is_my_user_id(Number(user_ids[0]))) {
         // Self subscribe
         const color = sub.color;
         void channel.post({
             url: "/json/users/me/subscriptions",
             data: {
-                subscriptions: JSON.stringify([{name: stream_name, color}]),
+                subscriptions: JSON.stringify([{stream_id, color}]),
                 send_new_subscription_messages,
             },
             success,
@@ -35,7 +34,7 @@ export function add_user_ids_to_stream(
     void channel.post({
         url: "/json/users/me/subscriptions",
         data: {
-            subscriptions: JSON.stringify([{name: stream_name}]),
+            subscriptions: JSON.stringify([{stream_id}]),
             principals: JSON.stringify(user_ids),
             send_new_subscription_messages,
         },
@@ -50,11 +49,12 @@ export function remove_user_id_from_stream(
     success: (data: unknown) => void,
     failure: (xhr: JQuery.jqXHR<unknown>) => void,
 ): void {
-    // TODO: use stream_id when backend supports it
-    const stream_name = sub.name;
     void channel.del({
         url: "/json/users/me/subscriptions",
-        data: {subscriptions: JSON.stringify([stream_name]), principals: JSON.stringify([user_id])},
+        data: {
+            subscriptions: JSON.stringify([sub.stream_id]),
+            principals: JSON.stringify([user_id]),
+        },
         success,
         error: failure,
     });

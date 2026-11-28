@@ -560,14 +560,19 @@ def list_subscriptions_backend(
 
 
 class AddSubscriptionData(BaseModel):
-    name: str
+    name: str | None = None
+    stream_id: int | None = None
     color: str | None = None
     description: ChannelDescription = None
 
     @model_validator(mode="after")
     def validate_terms(self) -> "AddSubscriptionData":
+        if (self.name is None) == (self.stream_id is None):
+            raise ValueError("Exactly one of name or stream_id must be provided")
+
         if self.color is not None:
             self.color = check_color("color", self.color)
+
         return self
 
 
@@ -578,13 +583,16 @@ def remove_subscriptions_backend(
     *,
     principals: Json[list[str] | list[int]] | None = None,
     send_messages_to_removed_subscribers: Json[bool] = True,
-    streams_raw: Annotated[Json[list[str]], ApiParamConfig("subscriptions")],
+    streams_raw: Annotated[Json[list[str | int]], ApiParamConfig("subscriptions")],
 ) -> HttpResponse:
     realm = user_profile.realm
 
-    streams_as_dict: list[StreamDict] = [
-        {"name": stream_name.strip()} for stream_name in streams_raw
-    ]
+    streams_as_dict: list[StreamDict] = []
+    for stream in streams_raw:
+        if isinstance(stream, str):
+            streams_as_dict.append({"name": stream.strip()})
+        else:
+            streams_as_dict.append({"stream_id": stream})
 
     unsubscribing_others = False
     if principals:
@@ -854,7 +862,7 @@ def add_subscriptions_backend(
 ) -> HttpResponse:
     realm = user_profile.realm
     stream_dicts = []
-    color_map = {}
+    color_map: dict[str | int, str] = {}
     # UserProfile ids or emails.
     if principals is None:
         principals = []
@@ -869,13 +877,20 @@ def add_subscriptions_backend(
         raise JsonableError(_("Insufficient permission"))
 
     for stream_obj in streams_raw:
-        # 'color' field is optional
-        # check for its presence in the streams_raw first
-        if stream_obj.color is not None:
-            color_map[stream_obj.name] = stream_obj.color
-
         stream_dict_copy: StreamDict = {}
-        stream_dict_copy["name"] = stream_obj.name.strip()
+
+        if stream_obj.stream_id is not None:
+            stream_dict_copy["stream_id"] = stream_obj.stream_id
+
+            if stream_obj.color is not None:
+                color_map[stream_obj.stream_id] = stream_obj.color
+        else:
+            assert stream_obj.name is not None
+            stream_name = stream_obj.name.strip()
+            stream_dict_copy["name"] = stream_name
+
+            if stream_obj.color is not None:
+                color_map[stream_name] = stream_obj.color
 
         if stream_obj.description is not None:
             stream_dict_copy["description"] = stream_obj.description

@@ -13284,57 +13284,93 @@ paths:
                     An array of objects containing information about the
                     channels that users will be subscribed to.
 
-                    For each channel, there must be a key `name` and value
-                    specifying the name of the channel. If a channel with that
-                    name does not exist, then a new channel is created.
+                    For each channel, either a `name` key (string) specifying the
+                    name of the channel or a `stream_id` key (integer) specifying
+                    the ID of an existing channel must be provided, but not both.
+                    If a channel specified by `name` does not exist, then a new
+                    channel is created. Channels specified by `stream_id` must
+                    already exist in the organization and are never created by
+                    this endpoint.
+
+                    **Changes**: Support for specifying existing channels by
+                    `stream_id` is new in Zulip 14.0 (feature level ZF-b0c3b3).
                   type: array
                   items:
-                    type: object
-                    additionalProperties: false
-                    properties:
-                      name:
-                        type: string
-                        description: |
-                          The name of the channel.
+                    oneOf:
+                      - type: object
+                        additionalProperties: false
+                        properties:
+                          name:
+                            type: string
+                            description: |
+                              The name of the channel. Cannot be specified together
+                              with `stream_id`.
 
-                          Clients should use the `max_stream_name_length` returned by the
-                          [`POST /register`](/api/register-queue) endpoint to determine
-                          the maximum channel name length.
-                      description:
-                        type: string
-                        description: |
-                          The [description](/help/change-the-channel-description)
-                          to use for a new channel being created, in text/markdown format.
+                              Clients should use the `max_stream_name_length` returned by the
+                              [`POST /register`](/api/register-queue) endpoint to determine
+                              the maximum channel name length.
+                          description:
+                            type: string
+                            description: |
+                              The [description](/help/change-the-channel-description)
+                              to use for a new channel being created, in text/markdown format.
 
-                          See the help center article on [message
-                          formatting](/help/format-your-message-using-markdown)
-                          for details on Zulip-flavored Markdown.
+                              See the help center article on [message
+                              formatting](/help/format-your-message-using-markdown)
+                              for details on Zulip-flavored Markdown.
 
-                          Clients should use the `max_stream_description_length` returned
-                          by the [`POST /register`](/api/register-queue) endpoint to
-                          determine the maximum channel description length.
-                      color:
-                        type: string
-                        description: |
-                          The hex value of the user's display color for the channel.
-                          The server will return an error if the value is not a valid
-                          hex color code.
+                              Clients should use the `max_stream_description_length` returned
+                              by the [`POST /register`](/api/register-queue) endpoint to
+                              determine the maximum channel description length.
+                          color:
+                            type: string
+                            description: |
+                              The hex value of the user's display color for the channel.
+                              The server will return an error if the value is not a valid
+                              hex color code.
 
-                          This color is only applied to subscriptions that are newly
-                          created by this request. Users who are already subscribed to
-                          the channel, or who were subscribed to it in the past, keep
-                          their existing display color. If this key is omitted, the
-                          server assigns each new subscriber a display color, preferring
-                          one that they are not already using for another channel.
+                              This color is only applied to subscriptions that are newly
+                              created by this request. Users who are already subscribed to
+                              the channel, or who were subscribed to it in the past, keep
+                              their existing display color. If this key is omitted, the
+                              server assigns each new subscriber a display color, preferring
+                              one that they are not already using for another channel.
 
-                          Some clients compute a placeholder color when displaying the
-                          current user's unsubscribed channels so that they don't all
-                          show up in a list with the same color. If a client does this,
-                          then it should pass the placeholder color here so that the
-                          channel's color doesn't change when the current user is
-                          subscribed.
-                    required:
-                      - name
+                              Some clients compute a placeholder color when displaying the
+                              current user's unsubscribed channels so that they don't all
+                              show up in a list with the same color. If a client does this,
+                              then it should pass the placeholder color here so that the
+                              channel's color doesn't change when the current user is
+                              subscribed.
+                        required:
+                          - name
+                      - type: object
+                        additionalProperties: false
+                        properties:
+                          stream_id:
+                            type: integer
+                            description: |
+                              The ID of the existing channel. Cannot be specified
+                              together with `name`.
+
+                              **Changes**: New in Zulip 14.0 (feature level ZF-b0c3b3).
+                          description:
+                            type: string
+                            description: |
+                              The [description](/help/change-the-channel-description)
+                              to use for a new channel being created, in text/markdown format.
+                              Ignored when subscribing to an existing channel by `stream_id`.
+                          color:
+                            type: string
+                            description: |
+                              The hex value of the user's display color for the channel.
+                              The server will return an error if the value is not a valid
+                              hex color code.
+
+                              This color is only applied to subscriptions that are newly
+                              created by this request.
+                        required:
+                          - stream_id
                     example:
                       no-description:
                         value: {"name": "Verona"}
@@ -13342,6 +13378,8 @@ paths:
                         value: {"name": "Verona", "description": "Italian city"}
                       with-color:
                         value: {"name": "Verona", "color": "#e79ab5"}
+                      by-id:
+                        value: {"stream_id": 15}
                   example: [{"name": "Verona", "description": "Italian city"}]
                 principals:
                   $ref: "#/components/schemas/Principals"
@@ -13662,11 +13700,17 @@ paths:
               properties:
                 subscriptions:
                   description: |
-                    A list of channel names to unsubscribe from. This parameter is called
-                    `streams` in our Python API.
+                    A list of channel names (strings) or channel IDs (integers)
+                    to unsubscribe from. This parameter is called `streams` in
+                    our Python API.
+
+                    **Changes**: Support for specifying channels by integer
+                    channel ID is new in Zulip 14.0 (feature level ZF-b0c3b3).
                   type: array
                   items:
-                    type: string
+                    oneOf:
+                      - type: string
+                      - type: integer
                   example: ["Verona", "Denmark"]
                 principals:
                   $ref: "#/components/schemas/Principals"
