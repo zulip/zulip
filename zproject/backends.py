@@ -4266,16 +4266,21 @@ class GenericOpenIdConnectBackend(SocialAuthMixin, OpenIdConnectAuth):
         # Unlike the shared social IdPs (Google/GitHub), a generic OIDC IdP
         # is a single, administrator-configured identity source. email_verified
         # is an optional OIDC claim: when the IdP omits it, we accept the email.
-        # We reject only when the IdP explicitly tells us the address is
-        # reported as unverified, since otherwise a user could log in with
-        # an email they have not proven they control.
+        # When the claim is present, we accept the email only if the claim
+        # says it is verified, since otherwise a user could log in with an
+        # email they have not proven they control.
         # We expected this to be a very rare situation - a reasonably-configured
         # IdP for OIDC should only send us trustable email values.
+        #
+        # Accepting the string "true" is a workaround for providers that
+        # don't comply with OIDC Core, which requires email_verified to be
+        # a boolean. For example, Amazon Cognito's UserInfo endpoint sends
+        # it as the string "true" or "false".
         details = kwargs["details"]
         email_verified = details.get("email_verified")
-        if email_verified is not None and not email_verified:
-            return []
-        return [details["email"]]
+        if email_verified is None or email_verified is True or email_verified == "true":
+            return [details["email"]]
+        return []
 
     @override
     def get_key_and_secret(self) -> tuple[str, str]:
