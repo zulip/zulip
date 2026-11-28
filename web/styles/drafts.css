@@ -70,6 +70,13 @@
         }
     }
 
+    .draft-selection-tooltip {
+        border: 0;
+        background: transparent;
+        padding: 0;
+        color: inherit;
+    }
+
     .draft-selection-checkbox {
         margin-top: 0.25em;
         /* Required to make sure that the checkbox icon stays inside

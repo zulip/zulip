@@ -1221,6 +1221,8 @@ div.overlay .flex.overlay-content > .overlay-container,
 
 .copy-button {
     display: flex;
+    border: 0;
+    background: transparent;
     border-radius: 4px;
     color: var(--color-copy-button);
     /* 2px at 16px/1em */

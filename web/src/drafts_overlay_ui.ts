@@ -398,9 +398,12 @@ function setup_event_handlers(): void {
         update_bulk_delete_ui();
     });
 
-    $("#drafts_table .overlay_message_controls .draft-selection-checkbox").on("click", (e) => {
-        const is_checked = is_checkbox_icon_checked($(e.target));
-        toggle_checkbox_icon_state($(e.target), !is_checked);
+    $("#drafts_table .overlay_message_controls .draft-selection-tooltip").on("click", function () {
+        const $button = $(this);
+        const $checkbox = $button.find(".draft-selection-checkbox");
+        const is_checked = is_checkbox_icon_checked($checkbox);
+        toggle_checkbox_icon_state($checkbox, !is_checked);
+        $button.attr("aria-pressed", (!is_checked).toString());
         update_bulk_delete_ui();
     });
 }
@@ -511,7 +514,11 @@ export function is_checkbox_icon_checked($checkbox: JQuery): boolean {
 }
 
 export function toggle_checkbox_icon_state($checkbox: JQuery, checked: boolean): void {
-    $checkbox.parent().attr("aria-checked", checked.toString());
+    if ($checkbox.hasClass("draft-selection-checkbox")) {
+        $checkbox.closest(".draft-selection-tooltip").attr("aria-pressed", checked.toString());
+    } else {
+        $checkbox.parent().attr("aria-checked", checked.toString());
+    }
     if (checked) {
         $checkbox.removeClass("fa-square-o").addClass("fa-check-square");
     } else {
