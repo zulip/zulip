@@ -135,26 +135,36 @@ run_test("server", () => {
 
     let sent_data;
     let success;
+    let error;
 
     channel.post = (opts) => {
         sent_data = opts.data;
         assert.equal(opts.url, "/json/users/me/status");
         success = opts.success;
+        error = opts.error;
     };
 
     assert.equal(sent_data, undefined);
 
     let called;
+    let error_xhr;
 
     user_status.server_update_status({
         status_text: "out to lunch",
         success() {
             called = true;
         },
+        error(xhr) {
+            error_xhr = xhr;
+        },
     });
 
     success();
     assert.ok(called);
+
+    const xhr = {};
+    error(xhr);
+    assert.equal(error_xhr, xhr);
 });
 
 run_test("defensive checks", () => {
