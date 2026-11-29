@@ -128,6 +128,9 @@ class NarrowParameter(BaseModel):
         except ValidationError as error:
             raise JsonableError(error.message)
 
+        if isinstance(self.operand, str) and "\x00" in self.operand:
+            raise JsonableError(_("Narrow operand must not contain null bytes"))
+
         # whitelist the fields we care about for now
         return self
 
