@@ -280,7 +280,7 @@ def get_pull_request_event_message(
         assignees
         or assignee
         or (target_branch and base_branch)
-        or title is None
+        or not title
         # Once we get here, we know that the message ends with a title
         # which could already have punctuation at the end
         or title[-1] not in string.punctuation
@@ -386,7 +386,7 @@ def get_push_tag_event_message(
         tag=tag_part,
     )
 
-    if tag_name[-1] not in string.punctuation:
+    if not tag_name or tag_name[-1] not in string.punctuation:
         message = f"{message}."
 
     return message
