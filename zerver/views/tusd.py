@@ -51,7 +51,7 @@ class TusUpload(BaseModel):
 class TusHTTPRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True, alias_generator=to_pascal)
     method: str
-    uri: Annotated[str, Field(alias="URI")]
+    url: Annotated[str, Field(alias="URI")]
     remote_addr: str
     header: dict[str, list[str]]
 

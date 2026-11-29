@@ -32,7 +32,7 @@ class TusdHooksTest(ZulipTestCase):
             type="pre-create",
             event=TusEvent(
                 http_request=TusHTTPRequest(
-                    method="PATCH", uri="/api/v1/tus/thing", remote_addr="12.34.56.78", header={}
+                    method="PATCH", url="/api/v1/tus/thing", remote_addr="12.34.56.78", header={}
                 ),
                 upload=TusUpload(
                     id="",
@@ -74,7 +74,7 @@ class TusdHooksTest(ZulipTestCase):
             type="bogus",
             event=TusEvent(
                 http_request=TusHTTPRequest(
-                    method="PATCH", uri="/api/v1/tus/thing", remote_addr="12.34.56.78", header={}
+                    method="PATCH", url="/api/v1/tus/thing", remote_addr="12.34.56.78", header={}
                 ),
                 upload=TusUpload(
                     id="",
@@ -114,7 +114,7 @@ class TusdPreCreateTest(ZulipTestCase):
             type="pre-create",
             event=TusEvent(
                 http_request=TusHTTPRequest(
-                    method="PATCH", uri="/api/v1/tus/thing", remote_addr="12.34.56.78", header={}
+                    method="PATCH", url="/api/v1/tus/thing", remote_addr="12.34.56.78", header={}
                 ),
                 upload=TusUpload(
                     id="",
@@ -361,7 +361,7 @@ class TusdPreCreateTest(ZulipTestCase):
                 upload=info,
                 http_request=TusHTTPRequest(
                     method="PATCH",
-                    uri=f"/api/v1/tus/{info.id}",
+                    url=f"/api/v1/tus/{info.id}",
                     remote_addr="12.34.56.78",
                     header={},
                 ),
@@ -487,7 +487,7 @@ class TusdPreFinishTest(ZulipTestCase):
                 upload=info,
                 http_request=TusHTTPRequest(
                     method="PATCH",
-                    uri=f"/api/v1/tus/{info.id}",
+                    url=f"/api/v1/tus/{info.id}",
                     remote_addr="12.34.56.78",
                     header={},
                 ),
@@ -863,7 +863,7 @@ class TusdPreTerminateTest(ZulipTestCase):
                 upload=info,
                 http_request=TusHTTPRequest(
                     method="PATCH",
-                    uri=f"/api/v1/tus/{info.id}",
+                    url=f"/api/v1/tus/{info.id}",
                     remote_addr="12.34.56.78",
                     header={},
                 ),
