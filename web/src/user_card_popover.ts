@@ -21,6 +21,7 @@ import * as compose_ui from "./compose_ui.ts";
 import * as confirm_dialog from "./confirm_dialog.ts";
 import {show_copied_confirmation} from "./copied_tooltip.ts";
 import * as dialog_widget from "./dialog_widget.ts";
+import type {EmojiRenderingDetails} from "./emoji.ts";
 import {is_overlay_hash} from "./hash_parser.ts";
 import * as hash_util from "./hash_util.ts";
 import {$t, $t_html} from "./i18n.ts";
@@ -227,7 +228,7 @@ type UserCardPopoverData = {
     user_type: string | undefined;
     status_content_available: boolean;
     status_text: string | undefined;
-    status_emoji_info: user_status.UserStatusEmojiInfo | undefined;
+    status_emoji_info: EmojiRenderingDetails | undefined;
     show_placeholder_for_status_text: boolean;
     user_mention_syntax: string;
     date_joined: string | undefined;

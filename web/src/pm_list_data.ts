@@ -1,12 +1,12 @@
 import * as blueslip from "./blueslip.ts";
 import * as buddy_data from "./buddy_data.ts";
+import type {EmojiRenderingDetails} from "./emoji.ts";
 import * as hash_util from "./hash_util.ts";
 import * as narrow_state from "./narrow_state.ts";
 import * as people from "./people.ts";
 import * as pm_conversations from "./pm_conversations.ts";
 import * as unread from "./unread.ts";
 import * as user_status from "./user_status.ts";
-import type {UserStatusEmojiInfo} from "./user_status.ts";
 
 // Maximum number of conversation threads to show in default view.
 const max_conversations_to_show = 8;
@@ -47,7 +47,7 @@ export type DisplayObject = {
     is_zero: boolean;
     is_active: boolean;
     url: string;
-    status_emoji_info: UserStatusEmojiInfo | undefined;
+    status_emoji_info: EmojiRenderingDetails | undefined;
     user_circle_class: string | undefined;
     is_group: boolean;
     is_bot: boolean;
@@ -98,7 +98,7 @@ export function get_conversations(search_string = ""): DisplayObject[] {
         );
 
         let user_circle_class: string | undefined;
-        let status_emoji_info: UserStatusEmojiInfo | undefined;
+        let status_emoji_info: EmojiRenderingDetails | undefined;
         let is_bot = false;
         let is_current_user = false;
 

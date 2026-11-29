@@ -6,6 +6,7 @@ import render_search_list_item from "../templates/search_list_item.hbs";
 import render_search_user_pill from "../templates/search_user_pill.hbs";
 
 import * as date_util from "./date_util.ts";
+import type {EmojiRenderingDetails} from "./emoji.ts";
 import {Filter} from "./filter.ts";
 import {$t} from "./i18n.ts";
 import * as input_pill from "./input_pill.ts";
@@ -21,7 +22,6 @@ import type {NarrowCanonicalTerm, NarrowTermSuggestion} from "./state_data.ts";
 import * as stream_data from "./stream_data.ts";
 import type {StreamSubscription} from "./sub_store.ts";
 import * as user_status from "./user_status.ts";
-import type {UserStatusEmojiInfo} from "./user_status.ts";
 import * as util from "./util.ts";
 
 export type SearchUserPill = {
@@ -36,7 +36,7 @@ export type SearchUserPillContext = {
         user_id: number;
         email: string;
         img_src: string;
-        status_emoji_info: UserStatusEmojiInfo | undefined;
+        status_emoji_info: EmojiRenderingDetails | undefined;
         should_add_guest_user_indicator: boolean;
         deactivated: boolean;
     }[];
