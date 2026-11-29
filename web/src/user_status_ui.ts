@@ -46,11 +46,8 @@ export function submit_button(): JQuery {
 }
 
 export function open_user_status_modal(): void {
-    const user_id = people.my_current_user_id();
-    const selected_emoji_info = user_status.get_status_emoji(user_id) ?? {};
     const rendered_set_status_overlay = render_set_status_overlay({
         default_status_messages_and_emoji_info: get_default_status_messages_and_emoji_info(),
-        selected_emoji_info,
     });
 
     dialog_widget.launch({
