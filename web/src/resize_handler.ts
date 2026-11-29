@@ -61,6 +61,8 @@ export function handler(): void {
         message_lists.current !== undefined &&
         message_lists.current.selected_id() !== -1
     ) {
-        message_viewport.scroll_to_selected();
+        // A resize can rewrap messages or move the edges of the
+        // visible feed, which can hide the selected message.
+        message_viewport.scroll_to_selected_if_out_of_view();
     }
 }
