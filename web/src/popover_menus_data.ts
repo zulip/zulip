@@ -5,6 +5,7 @@ import assert from "minimalistic-assert";
 
 import * as buddy_data from "./buddy_data.ts";
 import type {QuoteMenuSelection} from "./compose_reply.ts";
+import type {EmojiRenderingDetails} from "./emoji.ts";
 import * as gear_menu_util from "./gear_menu_util.ts";
 import * as hash_util from "./hash_util.ts";
 import {$t} from "./i18n.ts";
@@ -29,7 +30,6 @@ import * as timerender from "./timerender.ts";
 import {num_unread_for_topic} from "./unread.ts";
 import {user_settings} from "./user_settings.ts";
 import * as user_status from "./user_status.ts";
-import type {UserStatusEmojiInfo} from "./user_status.ts";
 import * as user_topics from "./user_topics.ts";
 import type {AllVisibilityPolicies} from "./user_topics.ts";
 import * as util from "./util.ts";
@@ -105,7 +105,7 @@ type PersonalMenuContext = {
     status_content_available: boolean;
     show_placeholder_for_status_text: boolean;
     status_text: string | undefined;
-    status_emoji_info: UserStatusEmojiInfo | undefined;
+    status_emoji_info: EmojiRenderingDetails | undefined;
     user_color_scheme: number;
     color_scheme_values: ColorSchemeValues;
     web_font_size_px: number;

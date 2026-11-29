@@ -12,12 +12,11 @@ import * as keydown_util from "./keydown_util.ts";
 import * as people from "./people.ts";
 import * as ui_report from "./ui_report.ts";
 import * as user_status from "./user_status.ts";
-import type {UserStatusEmojiInfo} from "./user_status.ts";
 
-let selected_emoji_info: Partial<UserStatusEmojiInfo> = {};
+let selected_emoji_info: Partial<EmojiRenderingDetails> = {};
 let default_status_messages_and_emoji_info: {status_text: string; emoji: EmojiRenderingDetails}[];
 
-export function set_selected_emoji_info(emoji_info: Partial<UserStatusEmojiInfo>): void {
+export function set_selected_emoji_info(emoji_info: Partial<EmojiRenderingDetails>): void {
     selected_emoji_info = {...emoji_info};
     rebuild_status_emoji_selector_ui(selected_emoji_info);
     toggle_clear_status_button();
@@ -116,8 +115,8 @@ export function toggle_clear_status_button(): void {
 }
 
 function emoji_status_fields_changed(
-    selected_emoji_info: Partial<UserStatusEmojiInfo>,
-    old_emoji_info?: UserStatusEmojiInfo,
+    selected_emoji_info: Partial<EmojiRenderingDetails>,
+    old_emoji_info?: EmojiRenderingDetails,
 ): boolean {
     if (old_emoji_info === undefined && Object.keys(selected_emoji_info).length === 0) {
         return false;
@@ -134,7 +133,9 @@ function emoji_status_fields_changed(
     return true;
 }
 
-function rebuild_status_emoji_selector_ui(selected_emoji_info: Partial<UserStatusEmojiInfo>): void {
+function rebuild_status_emoji_selector_ui(
+    selected_emoji_info: Partial<EmojiRenderingDetails>,
+): void {
     let selected_emoji = null;
     if (selected_emoji_info && Object.keys(selected_emoji_info).length > 0) {
         selected_emoji = selected_emoji_info;

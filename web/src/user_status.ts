@@ -8,7 +8,6 @@ import {user_settings} from "./user_settings.ts";
 import {user_status_schema} from "./user_status_types.ts";
 
 export type UserStatus = z.infer<typeof user_status_schema>;
-export type UserStatusEmojiInfo = EmojiRenderingDetails;
 
 const user_status_event_schema = z.intersection(
     z.object({
@@ -84,7 +83,7 @@ export function set_status_text(opts: {user_id: number; status_text: string}): v
     user_info.set(opts.user_id, opts.status_text);
 }
 
-export function get_status_emoji(user_id: number): UserStatusEmojiInfo | undefined {
+export function get_status_emoji(user_id: number): EmojiRenderingDetails | undefined {
     const emoji_info = user_status_emoji_info.get(user_id);
     // The plain-text emoji set is for users who find lots of images
     // distracting, so we don't show them status emoji.
@@ -96,7 +95,7 @@ export function get_status_emoji(user_id: number): UserStatusEmojiInfo | undefin
 
 // Unlike get_status_emoji, this ignores the plain-text emoji set; it's
 // for UI where users edit their own status.
-export function get_status_emoji_for_editing(user_id: number): UserStatusEmojiInfo | undefined {
+export function get_status_emoji_for_editing(user_id: number): EmojiRenderingDetails | undefined {
     return user_status_emoji_info.get(user_id);
 }
 
