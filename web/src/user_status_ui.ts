@@ -10,6 +10,7 @@ import type {EmojiRenderingDetails} from "./emoji.ts";
 import {$t, $t_html} from "./i18n.ts";
 import * as keydown_util from "./keydown_util.ts";
 import * as people from "./people.ts";
+import * as ui_report from "./ui_report.ts";
 import {user_settings} from "./user_settings.ts";
 import * as user_status from "./user_status.ts";
 import type {UserStatusEmojiInfo} from "./user_status.ts";
@@ -88,6 +89,10 @@ export function submit_new_status(): void {
         reaction_type: selected_emoji_info.reaction_type ?? "",
         success() {
             dialog_widget.close();
+        },
+        error(xhr) {
+            ui_report.error($t_html({defaultMessage: "Failed"}), xhr, $("#dialog_error"));
+            dialog_widget.hide_dialog_spinner();
         },
     });
 }
