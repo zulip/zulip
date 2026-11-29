@@ -4333,6 +4333,48 @@ class SubscriptionAPITest(ZulipTestCase):
         self.assertEqual(json["already_subscribed"], {})
         self.assertEqual(sorted(self.get_streams(self.test_user)), sorted(self.streams))
 
+    def test_successful_subscriptions_add_by_id_with_color(self) -> None:
+        """Test subscribing to a stream using its ID and setting its color."""
+        stream = self.make_stream("new_stream_by_id_with_color", realm=self.test_realm)
+        color = "#c2c2c2"
+
+        result = self.api_post(
+            self.test_user,
+            "/api/v1/users/me/subscriptions",
+            {"subscriptions": orjson.dumps([{"stream_id": stream.id, "color": color}]).decode()},
+        )
+        json = self.assert_json_success(result)
+
+        self.assertEqual(json["subscribed"][self.test_id], [stream.name])
+        subscription = self.get_subscription(self.test_user, stream.name)
+        self.assertEqual(subscription.color, color)
+
+    def test_subscriptions_add_with_invalid_stream_id(self) -> None:
+        """Test that subscribing with an invalid stream ID returns an error."""
+        invalid_stream_id = 999999999
+
+        result = self.api_post(
+            self.test_user,
+            "/api/v1/users/me/subscriptions",
+            {"subscriptions": orjson.dumps([{"stream_id": invalid_stream_id}]).decode()},
+        )
+
+        self.assert_json_error(result, f"Invalid channel ID: {invalid_stream_id}")
+
+    def test_subscriptions_add_missing_name_and_id_rejected(self) -> None:
+        """Test providing neither name nor stream_id fails validation."""
+        result = self.api_post(
+            self.test_user,
+            "/api/v1/users/me/subscriptions",
+            {"subscriptions": orjson.dumps([{}]).decode()},
+            intentionally_undocumented=True,
+        )
+
+        self.assert_json_error(
+            result,
+            "Invalid subscriptions[0]: Value error, Exactly one of name or stream_id must be provided",
+        )
+
     def test_successful_subscriptions_add_with_announce(self) -> None:
         """
         Calling POST /json/users/me/subscriptions should successfully add
