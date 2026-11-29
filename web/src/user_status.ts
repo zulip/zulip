@@ -32,6 +32,7 @@ export function server_update_status(opts: {
     emoji_code: string;
     reaction_type?: string;
     success?: () => void;
+    error?: (xhr: JQuery.jqXHR) => void;
 }): void {
     void channel.post({
         url: "/json/users/me/status",
@@ -44,6 +45,11 @@ export function server_update_status(opts: {
         success() {
             if (opts.success) {
                 opts.success();
+            }
+        },
+        error(xhr) {
+            if (opts.error) {
+                opts.error(xhr);
             }
         },
     });
