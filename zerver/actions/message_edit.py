@@ -626,7 +626,9 @@ def update_message_content(
     event.followed_topic_email_user_ids = list(info.followed_topic_email_user_ids)
     event.muted_sender_user_ids = list(info.muted_sender_user_ids)
     event.prior_mention_user_ids = list(prior_mention_user_ids)
-    event.presence_idle_user_ids = filter_presence_idle_user_ids(info.active_user_ids)
+    event.presence_idle_user_ids = filter_presence_idle_user_ids(
+        realm_ids={realm.id}, user_ids=info.active_user_ids
+    )
     event.all_bot_user_ids = list(info.all_bot_user_ids)
     event.push_device_registered_user_ids = list(info.push_device_registered_user_ids)
     if rendering_result.mentions_stream_wildcard:
