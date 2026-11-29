@@ -1236,6 +1236,15 @@ using another authentication method. You can configure automatic
 account creation on first login attempt by setting
 `"auto_signup": True` in the IdP configuration dictionary.
 
+:::{warning}
+
+Zulip trusts the email addresses sent by your OIDC provider, unless
+its `email_verified` claim marks one as unverified. If the provider
+lets users register or change their own email address, make sure it
+requires them to verify the address before it's used to sign in.
+
+:::
+
 The global setting `SOCIAL_AUTH_OIDC_FULL_NAME_VALIDATED` controls how
 Zulip uses the Full Name provided by the IdP. By default, Zulip
 prefills that value in the new account creation form, but gives the
