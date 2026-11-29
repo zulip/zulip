@@ -570,6 +570,15 @@ export async function open_personal_menu(page: Page): Promise<void> {
     await page.click(menu_selector);
 }
 
+export async function navigate_to_settings_preferences(page: Page): Promise<void> {
+    await open_personal_menu(page);
+    await page.waitForSelector("#personal-menu-dropdown a[href^='#settings']", {visible: true});
+    await page.click("#personal-menu-dropdown a[href^='#settings']");
+    await page.waitForSelector("#settings_overlay_container.show", {visible: true});
+    await page.waitForSelector('[data-section="preferences"]', {visible: true});
+    await page.click('[data-section="preferences"]');
+}
+
 export async function manage_organization(page: Page): Promise<void> {
     const menu_selector = "#settings-dropdown";
     await page.waitForSelector(menu_selector, {visible: true});
