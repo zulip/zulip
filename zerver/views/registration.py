@@ -533,7 +533,6 @@ def registration_helper(
                     "type": "import_slack_data",
                     "preregistration_realm_id": prereg_realm.id,
                     "filename": prereg_realm.data_import_metadata["uploaded_import_file_path_id"],
-                    "slack_access_token": prereg_realm.data_import_metadata["slack_access_token"],
                 },
             )
             # Avoid starting the import process multiple times.

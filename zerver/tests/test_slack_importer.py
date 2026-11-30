@@ -2858,7 +2858,6 @@ To Do
                 "type": "import_slack_data",
                 "preregistration_realm_id": prereg_realm.id,
                 "filename": f"import/{prereg_realm.id}/test/slack.zip",
-                "slack_access_token": access_token,
             },
         )
 
@@ -2917,7 +2916,6 @@ To Do
                     "type": "import_slack_data",
                     "preregistration_realm_id": prereg_realm.id,
                     "filename": f"import/{prereg_realm.id}/slack.zip",
-                    "slack_access_token": access_token,
                 },
             )
         self.assertTrue(mocked_save_attachment.called)
@@ -3040,7 +3038,7 @@ To Do
             string_id="test-realm-slack-import",
             name="Test Realm",
             email="test_import_slack_data_user@example.com",
-            data_import_metadata={"import_from": "slack"},
+            data_import_metadata={"import_from": "slack", "slack_access_token": "xoxb-valid-token"},
         )
 
         # do_import_realm creates the realm (with the importing user) during
@@ -3062,14 +3060,13 @@ To Do
         event = {
             "preregistration_realm_id": prereg_realm.id,
             "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         import_slack_data(event)
 
         mock_save_attachment_contents.assert_called_once()
         mock_do_convert_zipfile.assert_called_once_with(
-            mock.ANY, mock.ANY, event["slack_access_token"], convert_slack_threads=True
+            mock.ANY, mock.ANY, "xoxb-valid-token", convert_slack_threads=True
         )
         mock_do_import_realm.assert_called_once_with(
             mock.ANY, prereg_realm.string_id, on_realm_created=mock.ANY
@@ -3103,7 +3100,7 @@ To Do
             string_id="test-realm-inactive-owner",
             name="Test Realm",
             email="importer@example.com",
-            data_import_metadata={"import_from": "slack"},
+            data_import_metadata={"import_from": "slack", "slack_access_token": "xoxb-valid-token"},
         )
 
         def fake_do_import_realm(*args: object, **kwargs: object) -> Realm:
@@ -3122,7 +3119,6 @@ To Do
         event = {
             "preregistration_realm_id": prereg_realm.id,
             "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         import_slack_data(event)
@@ -3153,7 +3149,7 @@ To Do
             string_id="test-realm-bot-owner",
             name="Test Realm",
             email="bot-importer@example.com",
-            data_import_metadata={"import_from": "slack"},
+            data_import_metadata={"import_from": "slack", "slack_access_token": "xoxb-valid-token"},
         )
 
         def fake_do_import_realm(*args: object, **kwargs: object) -> Realm:
@@ -3176,7 +3172,6 @@ To Do
         event = {
             "preregistration_realm_id": prereg_realm.id,
             "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         import_slack_data(event)
@@ -3215,6 +3210,8 @@ To Do
         confirmation_key = find_key_by_email(email)
         assert confirmation_key is not None
         prereg_realm = PreregistrationRealm.objects.get(email=email)
+        prereg_realm.data_import_metadata["slack_access_token"] = "xoxb-valid-token"
+        prereg_realm.save(update_fields=["data_import_metadata"])
 
         # do_import_realm creates the realm during the import; mock it to do
         # so, matching production where the realm does not exist until the
@@ -3230,14 +3227,13 @@ To Do
         event = {
             "preregistration_realm_id": prereg_realm.id,
             "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         import_slack_data(event)
 
         mock_save_attachment_contents.assert_called_once()
         mock_do_convert_zipfile.assert_called_once_with(
-            mock.ANY, mock.ANY, event["slack_access_token"], convert_slack_threads=True
+            mock.ANY, mock.ANY, "xoxb-valid-token", convert_slack_threads=True
         )
         mock_do_import_realm.assert_called_once_with(
             mock.ANY, prereg_realm.string_id, on_realm_created=mock.ANY
@@ -3315,14 +3311,13 @@ To Do
             string_id="test-realm",
             name="Test Realm",
             email="test@example.com",
-            data_import_metadata={"import_from": "slack"},
+            data_import_metadata={"import_from": "slack", "slack_access_token": "xoxb-valid-token"},
         )
         mock_do_import_realm.side_effect = SlackImportInvalidFileError("Invalid file")
 
         event = {
             "preregistration_realm_id": prereg_realm.id,
             "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         with (
@@ -3388,7 +3383,6 @@ To Do
         event = {
             "preregistration_realm_id": prereg_realm.id,
             "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
         with (
             self.assertLogs("zulip.registration", "INFO") as logs,
@@ -3517,7 +3511,7 @@ To Do
             string_id="test-realm",
             name="Test Realm",
             email="test@example.com",
-            data_import_metadata={"import_from": "slack"},
+            data_import_metadata={"import_from": "slack", "slack_access_token": "xoxb-valid-token"},
         )
 
         def create_realm_then_fail(*args: object, **kwargs: object) -> Realm:
@@ -3528,7 +3522,6 @@ To Do
         event = {
             "preregistration_realm_id": prereg_realm.id,
             "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         with (
@@ -3561,7 +3554,7 @@ To Do
             string_id="test-realm",
             name="Test Realm",
             email="test@example.com",
-            data_import_metadata={"import_from": "slack"},
+            data_import_metadata={"import_from": "slack", "slack_access_token": "xoxb-valid-token"},
         )
 
         def create_realm_then_conflict(*args: object, **kwargs: object) -> Realm:
@@ -3577,7 +3570,6 @@ To Do
         event = {
             "preregistration_realm_id": prereg_realm.id,
             "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         with (
@@ -3618,7 +3610,7 @@ To Do
             string_id="test-realm",
             name="Test Realm",
             email="test@example.com",
-            data_import_metadata={"import_from": "slack"},
+            data_import_metadata={"import_from": "slack", "slack_access_token": "xoxb-valid-token"},
         )
 
         def create_realm_then_unrelated_conflict(*args: object, **kwargs: object) -> Realm:
@@ -3629,7 +3621,6 @@ To Do
         event = {
             "preregistration_realm_id": prereg_realm.id,
             "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         with (
@@ -3679,7 +3670,6 @@ To Do
         event = {
             "preregistration_realm_id": prereg_realm.id,
             "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         with self.assertLogs("zulip.registration", "ERROR") as logs:
@@ -3717,7 +3707,11 @@ To Do
             string_id="test-realm",
             name="Test Realm",
             email="test@example.com",
-            data_import_metadata={"import_from": "slack", "is_import_work_queued": True},
+            data_import_metadata={
+                "import_from": "slack",
+                "slack_access_token": "xoxb-valid-token",
+                "is_import_work_queued": True,
+            },
         )
         # The orphan left behind by the crashed prior attempt, stamped as ours.
         orphan = do_create_realm(string_id=prereg_realm.string_id, name=prereg_realm.name)
@@ -3739,7 +3733,6 @@ To Do
         event = {
             "preregistration_realm_id": prereg_realm.id,
             "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         with self.assertLogs("zulip.registration", "INFO") as logs:
@@ -3785,7 +3778,6 @@ To Do
         event = {
             "preregistration_realm_id": prereg_realm.id,
             "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         with self.assertLogs("zulip.registration", "INFO") as logs:
