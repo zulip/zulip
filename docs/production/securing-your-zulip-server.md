@@ -84,8 +84,9 @@ system. Reading the following guides will give you a good starting point:
   servers to fetch images, improving privacy.
 
 - By default, Zulip will provide image previews inline in the body of
-  messages when a message contains a link to an image. You can
-  control this using the `INLINE_IMAGE_PREVIEW` setting.
+  messages when a message contains a link to an image. Organization
+  administrators can [disable these
+  previews](https://zulip.com/help/image-video-and-website-previews#configure-whether-previews-of-linked-images-and-videos-are-shown).
 
 - Zulip may make outgoing HTTP connections to other servers in a
   number of cases:

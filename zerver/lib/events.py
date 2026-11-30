@@ -401,8 +401,8 @@ def fetch_initial_state_data(
         # value). For such settings, we prefer the following naming
         # scheme:
         #
-        # * realm_inline_image_preview (current realm setting)
-        # * server_inline_image_preview (server-level default)
+        # * realm_inline_url_embed_preview (current realm setting)
+        # * server_inline_url_embed_preview (server-level default)
         #
         # In situations where for backwards-compatibility reasons we
         # have an unadorned name, we should arrange that clients using
@@ -542,7 +542,7 @@ def fetch_initial_state_data(
         state["password_min_length"] = settings.PASSWORD_MIN_LENGTH
         state["password_max_length"] = settings.PASSWORD_MAX_LENGTH
         state["password_min_guesses"] = settings.PASSWORD_MIN_GUESSES
-        state["server_inline_image_preview"] = settings.INLINE_IMAGE_PREVIEW
+        state["server_inline_image_preview"] = True
         state["server_inline_url_embed_preview"] = settings.INLINE_URL_EMBED_PREVIEW
         state["server_thumbnail_formats"] = [
             {

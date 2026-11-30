@@ -131,7 +131,7 @@ exports.make_realm = (opts = {}) => {
         server_avatar_changes_disabled: false,
         server_can_summarize_topics: false,
         server_emoji_data_url: "",
-        server_inline_image_preview: false,
+        server_inline_image_preview: true,
         server_inline_url_embed_preview: false,
         server_max_deactivated_realm_deletion_days: null,
         server_min_deactivated_realm_deletion_days: null,

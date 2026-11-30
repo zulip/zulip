@@ -1267,13 +1267,7 @@ class MarkdownEmbedsTest(ZulipTestCase):
             message_id = self.send_message_content(content)
             self.assert_message_content_is(message_id, expected)
 
-    @override_settings(INLINE_IMAGE_PREVIEW=False)
     def test_image_preview_enabled(self) -> None:
-        ret = image_preview_enabled()
-        self.assertFalse(ret)
-
-        settings.INLINE_IMAGE_PREVIEW = True
-
         sender_user_profile = self.example_user("othello")
         message = Message(
             sender=sender_user_profile,
@@ -1299,6 +1293,18 @@ class MarkdownEmbedsTest(ZulipTestCase):
 
         ret = image_preview_enabled(message, no_previews=True)
         self.assertFalse(ret)
+
+        realm.inline_image_preview = False
+        realm.save(update_fields=["inline_image_preview"])
+
+        ret = image_preview_enabled(message, realm)
+        self.assertFalse(ret)
+
+        ret = image_preview_enabled(message)
+        self.assertFalse(ret)
+
+        ret = image_preview_enabled()
+        self.assertTrue(ret)
 
     def test_url_embed_preview_enabled(self) -> None:
         sender_user_profile = self.example_user("othello")

@@ -22137,13 +22137,18 @@ paths:
                           The maximum avatar size that can be uploaded to this Zulip server.
                       server_inline_image_preview:
                         type: boolean
+                        deprecated: true
                         description: |
                           Present if `realm` is present in `fetch_event_types`.
 
-                          Whether the server is configured with support for inline image previews.
-                          Clients containing administrative UI for changing
-                          `realm_inline_image_preview` should consult this field before offering
-                          that feature.
+                          Always `true`.
+
+                          **Changes**: **Deprecated** in Zulip 14.0 (feature level ZF-5f7844),
+                          when the `INLINE_IMAGE_PREVIEW` server setting was removed. Previously,
+                          this was whether the server was configured with support for inline
+                          image previews, and clients containing administrative UI for changing
+                          `realm_inline_image_preview` were expected to consult this field
+                          before offering that feature.
                       server_inline_url_embed_preview:
                         type: boolean
                         description: |

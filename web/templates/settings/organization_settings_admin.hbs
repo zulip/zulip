@@ -267,14 +267,12 @@
                 </select>
             </div>
 
-            {{#if server_inline_image_preview}}
             {{> settings_checkbox
               setting_name="realm_inline_image_preview"
               prefix="id_"
               is_checked=realm_inline_image_preview
               label=admin_settings_label.realm_inline_image_preview
               help_link="/help/image-video-and-website-previews"}}
-            {{/if}}
 
             {{#if server_inline_url_embed_preview}}
             {{> settings_checkbox

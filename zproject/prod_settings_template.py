@@ -744,13 +744,8 @@ SOCIAL_AUTH_SAML_SUPPORT_CONTACT = {
 ## Previews.
 
 ########
-## Image and URL previews.
+## URL previews.
 ##
-## Controls whether or not Zulip will provide inline image preview when
-## a link to an image is referenced in a message.  Note: this feature
-## can also be disabled in a realm's organization settings.
-# INLINE_IMAGE_PREVIEW = True
-
 ## Controls whether or not Zulip will provide inline previews of
 ## websites that are referenced in links in messages.  Note: this feature
 ## can also be disabled in a realm's organization settings.

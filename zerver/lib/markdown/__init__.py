@@ -349,9 +349,6 @@ def url_embed_preview_enabled(
 def image_preview_enabled(
     message: Message | None = None, realm: Realm | None = None, no_previews: bool = False
 ) -> bool:
-    if not settings.INLINE_IMAGE_PREVIEW:
-        return False
-
     if no_previews:
         return False
 

@@ -180,7 +180,6 @@ So for example, the following server settings will eventually be
 replaced with realm settings:
 
 - `NAME_CHANGES_DISABLED`
-- `INLINE_IMAGE_PREVIEW`
 - `ENABLE_GRAVATAR`
 - Which authentication methods are allowed should probably appear in
   both places; in server settings indicating the capabilities of the
