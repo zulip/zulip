@@ -1,3 +1,4 @@
+import {parseISO} from "date-fns";
 import flatpickr from "flatpickr";
 import {$} from "jquery";
 import assert from "minimalistic-assert";
@@ -231,6 +232,17 @@ export function initialize_profile_user_type_pills(user_id: number): void {
     }
 }
 
+export function parse_date_field_value(date_str: string): Date {
+    // Date parses "YYYY-MM-DD" strings as midnight UTC, which is the
+    // previous day in time zones west of UTC, so parse them as local
+    // dates instead. Other formats, like "MM/DD/YYYY", are already
+    // parsed in the local time zone by Date.
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date_str)) {
+        return parseISO(date_str);
+    }
+    return new Date(date_str);
+}
+
 export function format_date(date: Date | undefined, format: string): string {
     if (date === undefined || date.toString() === "Invalid Date") {
         return "Invalid Date";
@@ -332,7 +344,7 @@ export function initialize_custom_date_type_fields(
         // This helps us in accepting inputs in other formats
         // like MM/DD/YYYY and basically any other format
         // which is accepted by Date.
-        parseDate: (date_str) => new Date(date_str),
+        parseDate: parse_date_field_value,
         // We pass allowInvalidPreload as true because we handle
         // invalid values typed in the input ourselves. Also,
         // formatDate function is customized to handle "undefined"
@@ -377,7 +389,7 @@ export function initialize_custom_date_type_fields(
         .on("change", function () {
             const instance = the($(this).parent().find(".datepicker"))._flatpickr;
             assert(instance !== undefined);
-            const date = new Date($(this).val()!);
+            const date = parse_date_field_value($(this).val()!);
             const date_str = format_date(date, "Y-m-d");
             update_date(instance, date_str);
         });
