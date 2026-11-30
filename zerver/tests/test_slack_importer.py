@@ -3400,6 +3400,10 @@ To Do
             import_slack_data(event)
         self.assertEqual([record.levelname for record in logs.records], ["INFO"] * 3)
         self.assertEqual(
+            logs.output[0],
+            "INFO:zulip.registration:(test-realm) Starting Slack import from import/test/slack.zip",
+        )
+        self.assertEqual(
             logs.output[-1],
             "INFO:zulip.registration:"
             "(test-realm) Slack import has invalid user emails: alexmv@zulip.c",
