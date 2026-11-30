@@ -157,7 +157,7 @@ export function get_current_values($inputs: JQuery): Record<string, unknown> {
             }
 
             assert(typeof value === "string");
-            const date_str = new Date(value);
+            const date_str = custom_profile_fields_ui.parse_date_field_value(value);
             current_values[name] = custom_profile_fields_ui.format_date(date_str, "Y-m-d");
         }
     });
