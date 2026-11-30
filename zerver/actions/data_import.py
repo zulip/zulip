@@ -90,12 +90,7 @@ def import_slack_data(event: dict[str, Any]) -> None:
         prefix=f"import-{preregistration_realm.id}-converted-",
         dir=settings.IMPORT_TMPFILE_DIRECTORY,
     )
-    logger.info(
-        "(%s) Starting Slack import from %s / %s",
-        string_id,
-        event["filename"],
-        event["slack_access_token"],
-    )
+    logger.info("(%s) Starting Slack import from %s", string_id, event["filename"])
 
     try:
         with tempfile.NamedTemporaryFile(
