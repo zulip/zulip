@@ -107,7 +107,7 @@ def import_slack_data(event: dict[str, Any]) -> None:
                 do_convert_zipfile(
                     fh.name,
                     output_dir,
-                    event["slack_access_token"],
+                    preregistration_realm.data_import_metadata["slack_access_token"],
                     convert_slack_threads=True,
                 )
             except InvalidEmailsInImportError as e:
