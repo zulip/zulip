@@ -11,7 +11,14 @@ _Unreleased_
 
 ### Upgrade notes for 14.0
 
-- None yet.
+- The `INLINE_IMAGE_PREVIEW` server setting has been removed, since
+  the existing organization-level setting for [previews of linked
+  images](https://zulip.com/help/image-video-and-website-previews#configure-whether-previews-of-linked-images-and-videos-are-shown)
+  already controls this. If your server had disabled
+  `INLINE_IMAGE_PREVIEW`, the upgrade disables that setting for all
+  organizations on the server, so you should delete
+  `INLINE_IMAGE_PREVIEW` from `/etc/zulip/settings.py` **after**
+  completing the upgrade.
 
 ## Zulip Server 13.x series
 
