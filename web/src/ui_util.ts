@@ -207,17 +207,21 @@ export function do_new_unread_animation($target: JQuery): void {
     // very smooth rendering, as no visual properties
     // get tied to JavaScript's event loop.
     $target.on("animationend animationcancel", (): void => {
-        $target.removeClass("new-unread");
-        // We remove the transition-managing highlight
-        // some time after the animation has run; how
-        // long after doesn't really matter, as the
-        // transition will run as soon as .new-unread
-        // is removed above. This just ensures that we
-        // *do* see a transition on the background color.
-        setTimeout(() => {
-            $target.removeClass("new-unread-highlight");
-        }, 2000);
+        end_new_unread_animation($target);
     });
+}
+
+function end_new_unread_animation($target: JQuery): void {
+    $target.removeClass("new-unread");
+    // We remove the transition-managing highlight
+    // some time after the animation has run; how
+    // long after doesn't really matter, as the
+    // transition will run as soon as .new-unread
+    // is removed above. This just ensures that we
+    // *do* see a transition on the background color.
+    setTimeout(() => {
+        $target.removeClass("new-unread-highlight");
+    }, 2000);
 }
 
 /**
