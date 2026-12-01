@@ -1,5 +1,6 @@
 import {$} from "jquery";
 import assert from "minimalistic-assert";
+import type * as tippy from "tippy.js";
 
 import render_message_view_header from "../templates/message_view_header.hbs";
 
@@ -9,6 +10,7 @@ import {$t} from "./i18n.ts";
 import * as inbox_util from "./inbox_util.ts";
 import * as narrow_state from "./narrow_state.ts";
 import {page_params} from "./page_params.ts";
+import * as popover_menus from "./popover_menus.ts";
 import * as recent_view_util from "./recent_view_util.ts";
 import * as rendered_markdown from "./rendered_markdown.ts";
 import * as search from "./search.ts";
@@ -133,6 +135,14 @@ export function colorize_message_view_header(): void {
 
 function append_and_display_title_area(context: MessageViewHeaderContext): void {
     const $message_view_header_elem = $("#message_view_header");
+    // Close any menu opened, or about to open, from the channel button,
+    // since the button is about to be replaced, and the menu's items may
+    // no longer apply.
+    const channel_button = $message_view_header_elem.find<tippy.ReferenceElement>(
+        ".message-header-channel-button",
+    )[0];
+    channel_button?._tippy?.clearDelayTimeouts();
+    popover_menus.hide_current_popover_if_visible(channel_button?._tippy ?? null);
     $message_view_header_elem.html(render_message_view_header(context));
     if (context.stream_settings_link) {
         colorize_message_view_header();
