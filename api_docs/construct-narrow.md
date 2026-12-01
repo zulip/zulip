@@ -62,9 +62,10 @@ as an empty string.
   filter, `channels:archived`, which returns messages the current user
   received in channels that have been [archived](/help/archive-a-channel).
 
-* In Zulip 12.0 (feature level 446), add the `mentions` operator,
-  matching messages that contain a direct personal mention of the
-  specified user.
+* In Zulip 12.0 (feature level 446), support was added for a new filter
+  operator, `mentions`, matching messages that contain a direct personal
+  [mention](/help/mention-a-user-or-group) of the user specified by the
+  operand.
 
 * In Zulip 10.0 (feature level 366), support was added for a new
   `is:muted` operator combination, matching messages in topics and
@@ -149,9 +150,10 @@ experience for links to private channels with protected history.
 
 ## Narrows that use channel and user IDs
 
-There are a few additional narrow/search options (new in Zulip 2.1)
-that use either channel IDs or user IDs that are not documented in the
-help center because they are primarily useful to API clients.
+There are a few additional narrow/search options (new in Zulip 2.1,
+unless otherwise noted) that use either channel IDs or user IDs that are
+not documented in the help center because they are primarily useful to
+API clients.
 
 !!! tip ""
 
@@ -161,6 +163,8 @@ help center because they are primarily useful to API clients.
 
 * `channel:1234`: Search messages sent to the channel with ID `1234`.
 * `sender:1234`: Search messages sent by user ID `1234`.
+* `mentions:1234`: Search messages where user ID `1234` is
+  [mentioned](/help/mention-a-user-or-group).
 * `dm:1234`: Search the direct message conversation between
   the current user and user ID `1234`.
 * `dm:1234,5678`: Search the direct message conversation between
@@ -177,6 +181,13 @@ be encoded as an integer ID.
 
 When using a user ID, the operand for the `sender` operator must be
 encoded as an integer ID.
+
+### The `mentions` operator
+
+When using a user ID, the operand for the `mentions` operator must be
+encoded as an integer ID.
+
+**Changes**: New in Zulip 12.0 (feature level 446).
 
 ### The `dm` operator
 
