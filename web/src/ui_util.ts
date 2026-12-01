@@ -210,9 +210,11 @@ export function do_new_unread_animation($target: JQuery): void {
     // and any other effects. Doing so also gives us
     // very smooth rendering, as no visual properties
     // get tied to JavaScript's event loop.
-    $target.on("animationend animationcancel", (): void => {
-        end_new_unread_animation($target);
-    });
+    $target
+        .off("animationend.new_unread animationcancel.new_unread")
+        .on("animationend.new_unread animationcancel.new_unread", (): void => {
+            end_new_unread_animation($target);
+        });
 }
 
 function end_new_unread_animation($target: JQuery): void {
