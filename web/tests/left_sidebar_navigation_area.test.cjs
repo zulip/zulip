@@ -193,7 +193,7 @@ run_test("new mention highlight ends after pulse", () => {
     start_new_mention_highlight();
     const $mentions_li = $(".top_left_mentions");
 
-    $mentions_li.get_on_handler("animationend animationcancel")();
+    $mentions_li.get_on_handler("animationend.new_unread animationcancel.new_unread")();
     assert.ok(!$mentions_li.hasClass("new-unread"));
     assert.ok($mentions_li.hasClass("new-unread-highlight"));
     assert.equal(timeouts.length, 1);
@@ -223,8 +223,24 @@ run_test("new mention highlight ends when mention is read", () => {
     assert.equal(timeouts.length, 1);
 
     // The animationcancel from a running pulse changes nothing more.
-    $mentions_li.get_on_handler("animationend animationcancel")();
+    $mentions_li.get_on_handler("animationend.new_unread animationcancel.new_unread")();
     assert.equal(timeouts.length, 1);
     timeouts[0]();
     assert.ok(!$mentions_li.hasClass("new-unread-highlight"));
+});
+
+run_test("second mention during pulse", () => {
+    const timeouts = capture_timeouts();
+    const counts = start_new_mention_highlight();
+    const $mentions_li = $(".top_left_mentions");
+
+    // zjquery fails on a second handler for the same events, so this
+    // checks that the new mention replaces the animation handler
+    // rather than adding another one.
+    counts.mentioned_message_count = 2;
+    left_sidebar_navigation_area.update_dom_with_unread_counts(counts, false);
+
+    $mentions_li.get_on_handler("animationend.new_unread animationcancel.new_unread")();
+    assert.ok(!$mentions_li.hasClass("new-unread"));
+    assert.equal(timeouts.length, 1);
 });
