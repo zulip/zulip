@@ -2307,6 +2307,7 @@ class StreamAdminTest(ZulipTestCase):
 
         # Verify that we render topic permalinks in the description depending
         # on whether the acting_user has access to that channel.
+        do_set_realm_property(stream.realm, "send_channel_events_messages", True, acting_user=None)
         hamlet = self.example_user("hamlet")
         core_stream = self.make_stream("core", realm, True, history_public_to_subscribers=True)
 
@@ -2325,6 +2326,9 @@ class StreamAdminTest(ZulipTestCase):
             stream.rendered_description,
             "<p>#<strong>core&gt;testing</strong></p>",
         )
+        latest_message_content = self.get_last_message().rendered_content
+        assert latest_message_content is not None
+        self.assertIn("<p>#<strong>core&gt;testing</strong></p>", latest_message_content)
 
         self.subscribe(user_profile, "core")
 
@@ -2339,6 +2343,12 @@ class StreamAdminTest(ZulipTestCase):
         self.assertEqual(
             stream.rendered_description,
             f'<p><a class="stream-topic" data-stream-id="{core_stream.id}" href="/#narrow/channel/{core_stream.id}-core/topic/testing/with/{msg_id}">#{core_stream.name} &gt; testing</a></p>',
+        )
+        latest_message_content = self.get_last_message().rendered_content
+        assert latest_message_content is not None
+        self.assertIn(
+            f'<a class="stream-topic" data-stream-id="{core_stream.id}" href="/#narrow/channel/{core_stream.id}-core/topic/testing/with/{msg_id}">#{core_stream.name} &gt; testing</a>',
+            latest_message_content,
         )
 
     def test_change_stream_message_retention_days_notifications(self) -> None:

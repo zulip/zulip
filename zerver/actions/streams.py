@@ -1589,6 +1589,7 @@ def send_change_stream_description_notification(
             stream,
             notification_string,
             archived_channel_notice=stream.deactivated,
+            acting_user=acting_user,
         )
 
 
