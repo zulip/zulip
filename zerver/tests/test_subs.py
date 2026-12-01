@@ -1505,6 +1505,29 @@ class StreamAdminTest(ZulipTestCase):
         for um in UserMessage.objects.filter(message=message):
             self.assertTrue(um.flags & UserMessage.flags.read)
 
+    def test_archive_and_unarchive_notices_link_private_channel(self) -> None:
+        iago = self.example_user("iago")
+        stream = self.make_stream("private_channel", invite_only=True)
+        self.subscribe(iago, stream.name)
+        channel_link = (
+            f'<a class="stream" data-stream-id="{stream.id}" '
+            f'href="/#narrow/channel/{stream.id}-private_channel">#private_channel</a>'
+        )
+
+        result = self.api_delete(iago, f"/api/v1/streams/{stream.id}")
+        self.assert_json_success(result)
+        message = self.get_last_message()
+        self.assertEqual(
+            message.rendered_content, f"<p>Channel {channel_link} has been archived.</p>"
+        )
+
+        result = self.api_patch(iago, f"/api/v1/streams/{stream.id}", {"is_archived": "false"})
+        self.assert_json_success(result)
+        message = self.get_last_message()
+        self.assertEqual(
+            message.rendered_content, f"<p>Channel {channel_link} has been unarchived.</p>"
+        )
+
     def test_deactivate_stream_removes_default_stream(self) -> None:
         stream = self.make_stream("new_stream")
         do_add_default_stream(stream)
