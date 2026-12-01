@@ -16,7 +16,7 @@
                 <span class="popover-menu-label">{{t "Mark all messages as read"}}</span>
             </a>
         </li>
-        {{else}}
+        {{else if stream.subscribed}}
         <li role="none" class="link-item popover-menu-list-item hidden-for-spectators">
             <a role="menuitem" class="mark_stream_as_unread popover-menu-link" tabindex="0">
                 <i class="popover-menu-icon zulip-icon zulip-icon-mark-as-unread" aria-hidden="true"></i>
@@ -55,6 +55,7 @@
             </a>
         </li>
         {{#unless stream.is_archived}}
+        {{#if stream.subscribed}}
         <li role="none" class="link-item popover-menu-list-item hidden-for-spectators">
             <a role="menuitem" class="pin_to_top popover-menu-link" tabindex="0">
                 {{#if stream.pin_to_top}}
@@ -90,6 +91,7 @@
                 <span class="popover-menu-label">{{t "Change color"}}</span>
             </a>
         </li>
+        {{/if}}
         {{/unless}}
     </ul>
 </div>
