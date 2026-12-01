@@ -64,7 +64,7 @@ const pm_list = mock_esm("../src/pm_list", {
     update_private_messages() {},
 });
 const recent_view_ui = mock_esm("../src/recent_view_ui", {
-    rerender_conversations_with_user() {},
+    rerender_conversations_with_users() {},
 });
 
 const buddy_data = new buddy_list.BuddyList();
@@ -477,7 +477,9 @@ run_test("update_person rerenders the user's recent view rows", ({override}) => 
     // Recent view rerenders from the user's data, so each change has to
     // be in that data by the time recent view is called.
     const users_at_rerender = [];
-    override(recent_view_ui, "rerender_conversations_with_user", (user_id) => {
+    override(recent_view_ui, "rerender_conversations_with_users", (user_ids) => {
+        assert.equal(user_ids.size, 1);
+        const [user_id] = user_ids;
         users_at_rerender.push({...people.get_by_user_id(user_id)});
     });
     override(message_live_update, "update_user_full_name", noop);
