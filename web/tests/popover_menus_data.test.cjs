@@ -254,6 +254,7 @@ test("my_message_all_actions", ({override}) => {
     assert.equal(response.editability_menu_item, "translated: Edit message");
     assert.equal(response.move_message_menu_item, "translated: Move messages");
     assert.equal(response.should_display_mark_as_unread, true);
+    assert.equal(response.should_display_mark_as_unread_single, true);
     assert.equal(response.view_source_menu_item, undefined);
     assert.equal(response.should_display_collapse, true);
     assert.equal(response.should_display_uncollapse, false);
