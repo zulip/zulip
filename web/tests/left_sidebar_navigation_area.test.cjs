@@ -200,3 +200,31 @@ run_test("new mention highlight ends after pulse", () => {
     timeouts[0]();
     assert.ok(!$mentions_li.hasClass("new-unread-highlight"));
 });
+
+run_test("new mention highlight ends when mention is read", () => {
+    const timeouts = capture_timeouts();
+    const counts = start_new_mention_highlight();
+    const $mentions_li = $(".top_left_mentions");
+
+    // Other unread count changes leave the highlight alone.
+    counts.home_unread_messages = 5;
+    left_sidebar_navigation_area.update_dom_with_unread_counts(counts, false);
+    assert.ok($mentions_li.hasClass("new-unread"));
+    assert.equal(timeouts.length, 0);
+
+    // Reading the mention hides the count. That cancels a running
+    // pulse animation, but if the count wasn't rendered (e.g., the
+    // left sidebar was hidden), the pulse never ran, and no
+    // animation event will arrive.
+    counts.mentioned_message_count = 0;
+    left_sidebar_navigation_area.update_dom_with_unread_counts(counts, false);
+    assert.ok(!$mentions_li.hasClass("new-unread"));
+    assert.ok($mentions_li.hasClass("new-unread-highlight"));
+    assert.equal(timeouts.length, 1);
+
+    // The animationcancel from a running pulse changes nothing more.
+    $mentions_li.get_on_handler("animationend animationcancel")();
+    assert.equal(timeouts.length, 1);
+    timeouts[0]();
+    assert.ok(!$mentions_li.hasClass("new-unread-highlight"));
+});
