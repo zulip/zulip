@@ -202,6 +202,7 @@ def do_deactivate_stream(stream: Stream, *, acting_user: UserProfile | None) -> 
             ),
             archived_channel_notice=True,
             limit_unread_user_ids=set(),
+            acting_user=acting_user,
         )
 
 
@@ -322,6 +323,7 @@ def do_unarchive_stream(stream: Stream, new_name: str, *, acting_user: UserProfi
             sender,
             stream,
             _("Channel #**{channel_name}** has been unarchived.").format(channel_name=new_name),
+            acting_user=acting_user,
         )
 
 
