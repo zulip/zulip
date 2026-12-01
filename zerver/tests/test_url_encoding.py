@@ -2,13 +2,16 @@ import os
 
 import orjson
 
+from zerver.lib.narrow_helpers import NarrowTerm
 from zerver.lib.test_classes import ZulipTestCase
+from zerver.lib.url_decoding import parse_narrow_url
 from zerver.lib.url_encoding import (
     encode_channel,
     encode_hash_component,
     encode_user_full_name_and_id,
     encode_user_ids,
     message_link_url,
+    search_terms_to_hash,
     stream_message_url,
 )
 from zerver.models.messages import Message
@@ -65,6 +68,84 @@ class URLEncodeTest(ZulipTestCase):
         self.assertEqual(encode_user_full_name_and_id("User--Name", 205), "205-User--Name")
         self.assertEqual(encode_user_full_name_and_id("User%%Name", 206), "206-User-Name")
         self.assertEqual(encode_user_full_name_and_id("User_Name", 5), "5-User_Name")
+
+    def test_search_terms_to_hash(self) -> None:
+        channel_names = {9: "Verona", 10: "design team"}
+        user_full_names = {12: "King Hamlet", 35: "Iago", 8: "Bob :) (he/him)", 7: "Zoë"}
+
+        def assert_url(terms: list[NarrowTerm], expected_url: str) -> None:
+            url = search_terms_to_hash(
+                terms, channel_names=channel_names, user_full_names=user_full_names
+            )
+            self.assertEqual(url, expected_url)
+
+        assert_url([], "#narrow")
+        assert_url(
+            [
+                NarrowTerm(operator="channel", operand=10, negated=False),
+                NarrowTerm(operator="topic", operand="desktop / web (beta)", negated=False),
+                NarrowTerm(operator="near", operand=555, negated=False),
+            ],
+            "#narrow/channel/10-design-team/topic/desktop.20.2F.20web.20.28beta.29/near/555",
+        )
+        assert_url(
+            [
+                NarrowTerm(operator="channel", operand=9, negated=False),
+                NarrowTerm(operator="topic", operand="", negated=False),
+                NarrowTerm(operator="with", operand="12", negated=False),
+            ],
+            "#narrow/channel/9-Verona/topic//with/12",
+        )
+        assert_url(
+            [
+                NarrowTerm(operator="dm", operand=[12], negated=False),
+                NarrowTerm(operator="near", operand=19, negated=False),
+            ],
+            "#narrow/dm/12-King-Hamlet/near/19",
+        )
+        assert_url(
+            [NarrowTerm(operator="dm", operand=[15, 12, 13], negated=False)],
+            "#narrow/dm/15,12,13-group",
+        )
+        assert_url(
+            [NarrowTerm(operator="dm-including", operand=[35], negated=False)],
+            "#narrow/dm-including/35-Iago",
+        )
+        assert_url(
+            [
+                NarrowTerm(operator="sender", operand=12, negated=False),
+                NarrowTerm(operator="mentions", operand=35, negated=True),
+                NarrowTerm(operator="has", operand="image", negated=False),
+                NarrowTerm(operator="search", operand='"hello world"', negated=False),
+            ],
+            "#narrow/sender/12-King-Hamlet/-mentions/35-Iago/has/image/search/.22hello.20world.22",
+        )
+
+        # Name hints are encoded, so that they don't break Markdown links.
+        assert_url(
+            [
+                NarrowTerm(operator="sender", operand=8, negated=False),
+                NarrowTerm(operator="dm", operand=[7], negated=False),
+            ],
+            "#narrow/sender/8-Bob-.3A.29-.28he-him.29/dm/7-Zo.C3.AB",
+        )
+        assert_url([NarrowTerm(operator="dm", operand=[], negated=False)], "#narrow/dm/")
+        assert_url(
+            [
+                NarrowTerm(operator="sender", operand="me", negated=False),
+                NarrowTerm(operator="mentions", operand="me", negated=True),
+                NarrowTerm(operator="dm-including", operand="me", negated=False),
+            ],
+            "#narrow/sender/me/-mentions/me/dm-including/me",
+        )
+
+        # IDs with no known name are encoded without a name hint.
+        terms = [
+            NarrowTerm(operator="channel", operand=99, negated=False),
+            NarrowTerm(operator="sender", operand=404, negated=False),
+        ]
+        assert_url(terms, "#narrow/channel/99/sender/404")
+        self.assertEqual(parse_narrow_url("#narrow/channel/99/sender/404"), terms)
 
     def test_stream_message_url(self) -> None:
         realm = get_realm("zulip")
