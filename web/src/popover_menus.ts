@@ -354,6 +354,58 @@ export const left_sidebar_tippy_options: Partial<tippy.Props> = {
     },
 };
 
+function get_center_x_within(element: HTMLElement, container: HTMLElement): number {
+    const rect = element.getBoundingClientRect();
+    return rect.left + rect.width / 2 - container.getBoundingClientRect().left;
+}
+
+export function is_message_view_header_channel_button(
+    element: tippy.ReferenceElement,
+): element is tippy.ReferenceElement & HTMLElement {
+    return (
+        element instanceof HTMLElement &&
+        element.classList.contains("message-header-channel-button")
+    );
+}
+
+export function get_message_view_header_tippy_options(
+    reference: tippy.ReferenceElement & HTMLElement,
+): Partial<tippy.Props> {
+    return {
+        theme: "popover-menu",
+        placement: "bottom-start",
+        // The reference's data-tippy-* attributes are for its tooltip.
+        ignoreAttributes: true,
+        arrow: false,
+        // Line up the popover's icons with the icon in the navbar. We
+        // measure their positions, since the popover's padding scales
+        // with the font size, but the spacing in the navbar doesn't.
+        offset() {
+            const popper = reference._tippy!.popper;
+            const navbar_icon = util.the($(reference).find(".navbar-icon"));
+            const popover_icon = [...$(popper).find(".popover-menu-icon")].find(
+                (icon) => icon.getClientRects().length,
+            )!;
+            return [
+                get_center_x_within(navbar_icon, reference) -
+                    get_center_x_within(popover_icon, popper),
+                NAVBAR_POPOVER_OFFSET[1],
+            ];
+        },
+        popperOptions: {
+            strategy: "fixed",
+            modifiers: [
+                {
+                    name: "eventListeners",
+                    options: {
+                        scroll: false,
+                    },
+                },
+            ],
+        },
+    };
+}
+
 export function on_show_prep(instance: tippy.Instance): void {
     $(instance.popper).on("click", (e) => {
         // Popover is not hidden on click inside it unless the click handler for the

@@ -11,6 +11,21 @@ import * as stream_data from "./stream_data.ts";
 import * as stream_settings_api from "./stream_settings_api.ts";
 import * as ui_util from "./ui_util.ts";
 
+const color_picker_tippy_options: Partial<tippy.Props> = {
+    theme: "popover-menu",
+    placement: "right",
+    popperOptions: {
+        modifiers: [
+            {
+                name: "flip",
+                options: {
+                    fallbackPlacements: ["bottom", "left"],
+                },
+            },
+        ],
+    },
+};
+
 const update_color_picker_preview = (color: string, $popper: JQuery): void => {
     const $stream_header = $popper.find(".message_header_stream");
     stream_color.update_stream_recipient_color($stream_header, color);
@@ -116,18 +131,9 @@ export function toggle_color_picker_popover(
     stream_id: number,
 ): void {
     popover_menus.toggle_popover_menu(target, {
-        theme: "popover-menu",
-        placement: "right",
-        popperOptions: {
-            modifiers: [
-                {
-                    name: "flip",
-                    options: {
-                        fallbackPlacements: ["bottom", "left"],
-                    },
-                },
-            ],
-        },
+        ...(popover_menus.is_message_view_header_channel_button(target)
+            ? popover_menus.get_message_view_header_tippy_options(target)
+            : color_picker_tippy_options),
         onShow(instance) {
             ui_util.show_left_sidebar_menu_icon(target);
             popover_menus.popover_instances.color_picker_popover = instance;

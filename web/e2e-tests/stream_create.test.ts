@@ -101,6 +101,10 @@ async function create_stream(page: Page): Promise<void> {
 
     await page.waitForSelector(".message-header-channel-button");
     await page.click(".message-header-channel-button");
+    await page.waitForSelector("#stream-actions-menu-popover .open_stream_settings", {
+        visible: true,
+    });
+    await page.click("#stream-actions-menu-popover .open_stream_settings");
     await page.waitForSelector(".stream_section");
     await page.waitForSelector(
         `xpath///*[${common.has_class_x("stream-name-title")} and text()="Puppeteer"]`,
