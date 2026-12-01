@@ -286,6 +286,14 @@ export function initialize({
                 popover_menus.hide_current_popover_if_visible(instance);
             });
 
+            $popper.one("click", ".mark_as_unread_single", (e) => {
+                const message_id = Number($(e.currentTarget).attr("data-message-id"));
+                unread_ops.mark_single_as_unread(message_id);
+                e.preventDefault();
+                e.stopPropagation();
+                popover_menus.hide_current_popover_if_visible(instance);
+            });
+
             $popper.one("click", ".popover_toggle_collapse", (e) => {
                 const message_id = Number($(e.currentTarget).attr("data-message-id"));
                 assert(message_lists.current !== undefined);

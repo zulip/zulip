@@ -41,6 +41,7 @@ type ActionPopoverContext = {
     move_message_menu_item: string | undefined;
     view_source_menu_item: string | undefined;
     should_display_mark_as_unread: boolean;
+    should_display_mark_as_unread_single: boolean;
     should_display_remind_me_option: boolean;
     should_display_collapse: boolean;
     should_display_uncollapse: boolean;
@@ -252,6 +253,11 @@ export function get_actions_popover_content_context(
     const should_display_mark_as_unread =
         !message.unread && not_spectator && (!stream_message || subscribed_to_stream);
 
+    // For marking a single message as unread, we just need the message
+    // to be currently read and the user not to be a spectator.
+    const should_display_mark_as_unread_single =
+        !message.unread && not_spectator;
+
     let stream_id;
     if (stream_message) {
         stream_id = message.stream_id;
@@ -319,6 +325,7 @@ export function get_actions_popover_content_context(
         editability_menu_item,
         move_message_menu_item,
         should_display_mark_as_unread,
+        should_display_mark_as_unread_single,
         should_display_remind_me_option,
         view_source_menu_item,
         should_display_collapse,

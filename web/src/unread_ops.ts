@@ -932,6 +932,12 @@ export function mark_pm_as_read(user_ids_string: string): void {
     message_flags.mark_as_read(unread_msg_ids);
 }
 
+export function mark_single_as_unread(message_id: number): void {
+    assert(message_lists.current !== undefined);
+    message_lists.current.prevent_reading();
+    message_flags.mark_as_unread([message_id]);
+}
+
 export function initialize(): void {
     $(window).on("focus", () => {
         // Update many places on the DOM to reflect unread
