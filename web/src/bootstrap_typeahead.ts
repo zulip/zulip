@@ -239,6 +239,7 @@ export class Typeahead<ItemType extends string | object> {
     // returns a string to show in typeahead items or false.
     option_label: (matching_items: ItemType[], item: ItemType) => string | false;
     suppressKeyPressRepeat = false;
+    is_composing = false;
     query = "";
     mouse_moved_since_typeahead = false;
     shown = false;
@@ -682,6 +683,16 @@ export class Typeahead<ItemType extends string | object> {
 
     listen(): void {
         $(this.input_element.$element)
+            .on("compositionstart", () => {
+                this.is_composing = true;
+            })
+            .on("compositionend", () => {
+                // Defer clearing slightly so a confirming keydown/keyup right
+                // after compositionend still sees composition as active.
+                setTimeout(() => {
+                    this.is_composing = false;
+                }, 0);
+            })
             .on("blur", this.blur.bind(this))
             .on("keypress", this.keypress.bind(this))
             .on("keyup", this.keyup.bind(this))
@@ -707,10 +718,25 @@ export class Typeahead<ItemType extends string | object> {
     unlisten(): void {
         this.hide();
         this.$container.remove();
-        const events = ["blur", "keydown", "keyup", "keypress", "click", "focus"];
+        const events = [
+            "blur",
+            "keydown",
+            "keyup",
+            "keypress",
+            "click",
+            "focus",
+            "compositionstart",
+            "compositionend",
+        ];
         for (const event of events) {
             $(this.input_element.$element).off(event);
         }
+    }
+
+    is_composing_event(
+        e?: JQuery.KeyDownEvent | JQuery.KeyUpEvent | JQuery.KeyPressEvent,
+    ): boolean {
+        return this.is_composing || Boolean(e?.originalEvent?.isComposing);
     }
 
     resizeHandler(): void {
@@ -770,7 +796,7 @@ export class Typeahead<ItemType extends string | object> {
     }
 
     keydown(e: JQuery.KeyDownEvent): void {
-        if (this.trigger_selection(e)) {
+        if (!this.is_composing_event(e) && this.trigger_selection(e)) {
             if (!this.shown) {
                 return;
             }
@@ -804,8 +830,8 @@ export class Typeahead<ItemType extends string | object> {
                 break;
 
             case "Tab":
-                // If the typeahead is not shown or tabIsEnter option is not set, do nothing and return
-                if (!this.tabIsEnter || !this.shown) {
+                // If the typeahead is not shown, tabIsEnter is not set, or IME is composing, do nothing and return
+                if (!this.tabIsEnter || !this.shown || this.is_composing_event(e)) {
                     return;
                 }
 
@@ -822,7 +848,7 @@ export class Typeahead<ItemType extends string | object> {
                 break;
 
             case "Enter":
-                if (!this.shown) {
+                if (!this.shown || this.is_composing_event(e)) {
                     return;
                 }
                 this.select(e);

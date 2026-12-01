@@ -2119,3 +2119,64 @@ test("sort_recipients surfaces groups whose names match a diacritic query", () =
     assert.equal(result.length, 1);
     assert.equal(result[0].id, diacritic_group.id);
 });
+test("Typeahead ignores selection keys during IME composition", () => {
+    const ta = Object.create(bootstrap_typeahead.Typeahead.prototype);
+    ta.is_composing = false;
+    ta.tabIsEnter = true;
+    ta.shown = true;
+    ta.input_element = {$element: {0: {id: "ime-test-input"}}};
+
+    let selected_count = 0;
+    ta.select = () => {
+        selected_count += 1;
+        return ta;
+    };
+
+    const composing_enter = {
+        key: "Enter",
+        originalEvent: {isComposing: true},
+        preventDefault() {},
+        stopPropagation() {},
+    };
+    const normal_enter = {
+        key: "Enter",
+        originalEvent: {isComposing: false},
+        preventDefault() {},
+        stopPropagation() {},
+    };
+    const composing_tab = {
+        key: "Tab",
+        originalEvent: {isComposing: true},
+        preventDefault() {},
+        stopPropagation() {},
+    };
+    const normal_tab = {
+        key: "Tab",
+        originalEvent: {isComposing: false},
+        preventDefault() {},
+        stopPropagation() {},
+    };
+
+    assert.equal(ta.is_composing_event(normal_enter), false);
+    assert.equal(ta.is_composing_event(composing_enter), true);
+
+    ta.keydown(composing_enter);
+    assert.equal(selected_count, 0);
+
+    ta.keyup(composing_enter);
+    ta.keyup(composing_tab);
+    assert.equal(selected_count, 0);
+
+    ta.is_composing = true;
+    assert.equal(ta.is_composing_event(normal_enter), true);
+    ta.keydown(normal_enter);
+    ta.keyup(normal_enter);
+    ta.keyup(normal_tab);
+    assert.equal(selected_count, 0);
+
+    ta.is_composing = false;
+    assert.equal(ta.is_composing_event(normal_enter), false);
+    ta.keyup(normal_enter);
+    ta.keyup(normal_tab);
+    assert.equal(selected_count, 2);
+});
