@@ -37,6 +37,8 @@ export function get_reload_hash(): string {
 }
 
 export function encode_operand(term: NarrowCanonicalTerm): string {
+    // There's a Python copy of this function in `zerver/lib/url_encoding.py`
+    // called `encode_operand`, the two should be kept roughly in sync.
     switch (term.operator) {
         case "dm-including":
         case "dm":
@@ -155,6 +157,9 @@ export function by_stream_topic_permalink(
 // corresponding hash: the # component
 // of the narrow URL
 export function search_terms_to_hash(terms?: NarrowCanonicalTerm[]): string {
+    // There's a Python copy of this function in `zerver/lib/url_encoding.py`
+    // called `search_terms_to_hash`, the two should be kept roughly in sync.
+
     // Note: This does not return the correct hash for combined feed, recent and inbox view.
     // These views can have multiple hashes that lead to them, so this function cannot support them.
     let hash = "#";

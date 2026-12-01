@@ -1,11 +1,14 @@
 # See the Zulip URL spec at https://zulip.com/api/zulip-urls
 
 import urllib.parse
+from collections.abc import Mapping, Sequence
 from typing import Any
 from urllib.parse import urlsplit
 
 import re2
+import regex
 
+from zerver.lib.narrow_helpers import NarrowTerm
 from zerver.lib.topic import get_topic_from_message_info
 from zerver.lib.types import UserDisplayRecipient
 from zerver.models import Realm, Stream, UserProfile
@@ -94,6 +97,71 @@ def encode_user_full_name_and_id(full_name: str, user_id: int, with_operator: bo
     if with_operator:
         return f"dm/{direct_message_slug}"
     return direct_message_slug
+
+
+def user_ids_to_slug(user_ids: list[int], user_full_names: Mapping[int, str]) -> str:
+    # Matches the web app's `people.user_ids_to_slug`.
+    ids = ",".join(str(user_id) for user_id in user_ids)
+    if len(user_ids) > 1:
+        return ids + "-group"
+    if len(user_ids) == 0 or user_ids[0] not in user_full_names:
+        return ids
+    # Matches the web app's `people.get_slug_from_full_name`.
+    name_hint = regex.sub(
+        r"""
+        (?:
+            [ "%/<>`]  # Spaces and characters with special meaning in URLs, HTML, or Markdown
+            | \p{C}    # Control and other invisible characters
+        )+
+        """,
+        "-",
+        user_full_names[user_ids[0]],
+        flags=regex.VERBOSE,
+    )
+    return ids + "-" + encode_hash_component(name_hint)
+
+
+def encode_operand(
+    term: NarrowTerm, *, channel_names: Mapping[int, str], user_full_names: Mapping[int, str]
+) -> str:
+    # Matches the web app's `hash_util.encode_operand`.
+    operand = term.operand
+    match term.operator:
+        case "dm" | "dm-including" | "sender" | "mentions" if operand == "me":
+            return "me"
+        case "dm" | "dm-including":
+            assert isinstance(operand, list)
+            return user_ids_to_slug(operand, user_full_names)
+        case "sender" | "mentions":
+            assert isinstance(operand, int)
+            return user_ids_to_slug([operand], user_full_names)
+        case "channel":
+            assert isinstance(operand, int)
+            if operand not in channel_names:
+                return str(operand)
+            return encode_channel(operand, channel_names[operand])
+        case _:
+            return encode_hash_component(str(operand))
+
+
+def search_terms_to_hash(
+    terms: Sequence[NarrowTerm],
+    *,
+    channel_names: Mapping[int, str],
+    user_full_names: Mapping[int, str],
+) -> str:
+    """Builds a relative narrow URL out of `terms`, like the web app's
+    `hash_util.search_terms_to_hash`. The names are only hints in the
+    URL; IDs missing from `channel_names` or `user_full_names` are
+    encoded without one.
+    """
+    url = "#narrow"
+    for term in terms:
+        sign = "-" if term.negated else ""
+        operator = encode_hash_component(term.operator)
+        operand = encode_operand(term, channel_names=channel_names, user_full_names=user_full_names)
+        url += f"/{sign}{operator}/{operand}"
+    return url
 
 
 def personal_narrow_url(*, realm: Realm, sender_id: int, sender_full_name: str) -> str:
