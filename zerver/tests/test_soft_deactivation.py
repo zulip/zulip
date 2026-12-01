@@ -26,7 +26,12 @@ from zerver.lib.soft_deactivation import (
 )
 from zerver.lib.stream_subscription import get_subscriptions_for_send_message
 from zerver.lib.test_classes import ZulipTestCase
-from zerver.lib.test_helpers import get_subscription, get_user_messages, make_client
+from zerver.lib.test_helpers import (
+    get_subscription,
+    get_user_messages,
+    make_client,
+    most_recent_usermessage,
+)
 from zerver.lib.user_message import bulk_insert_all_ums
 from zerver.models import (
     AlertWord,
@@ -1016,6 +1021,14 @@ class SoftDeactivationMessageTest(ZulipTestCase):
         # Test UserMessage row is not created while user is deactivated if
         # anyone is mentioned but the user.
         assert_stream_message_not_sent_to_idle_user("Test @**Cordelia, Lear's daughter**  mention")
+
+        # Test UserMessage row is created while user is deactivated if
+        # a user group they belong to is mentioned.
+        assert_stream_message_sent_to_idle_user(
+            "Test @*hamletcharacters* mention",
+            possibly_mentioned_user_ids={long_term_idle_user.id},
+        )
+        self.assertTrue(most_recent_usermessage(long_term_idle_user).flags.mentioned)
 
         # Test UserMessage row is created while user is deactivated if
         # there is a stream wildcard mention such as @all or @everyone
