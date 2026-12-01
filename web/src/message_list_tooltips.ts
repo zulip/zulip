@@ -184,7 +184,12 @@ export function initialize(): void {
                 (instance.reference.matches(".narrows_by_topic") ||
                     instance.reference.matches(
                         ".message_header_private_message .narrows_by_recipient",
-                    ))
+                    ) ||
+                    // In a topic view (channel + topic), suppress the stream
+                    // link tooltip since we're already in that channel.
+                    (current_filter.has_operator("channel") &&
+                        current_filter.has_operator("topic") &&
+                        instance.reference.matches(".message_header_stream .narrows_by_recipient")))
             ) {
                 return false;
             }
