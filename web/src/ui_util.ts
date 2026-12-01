@@ -197,7 +197,18 @@ export function update_unread_mention_info_in_dom(
     $unread_mention_info_span.text("@");
 }
 
+const new_unread_highlight_removal_timeouts = new WeakMap<
+    HTMLElement,
+    ReturnType<typeof setTimeout>
+>();
+
 export function do_new_unread_animation($target: JQuery): void {
+    // A previous new unread's pending removal of
+    // .new-unread-highlight would cut short this
+    // one's fade-out.
+    for (const elem of $target) {
+        clearTimeout(new_unread_highlight_removal_timeouts.get(elem));
+    }
     // The .new-unread-highlight class manages the
     // transition on the target element's background.
     // The pulse effect on unread counts, by contrast,
@@ -228,9 +239,12 @@ function end_new_unread_animation($target: JQuery): void {
     // transition will run as soon as .new-unread
     // is removed above. This just ensures that we
     // *do* see a transition on the background color.
-    setTimeout(() => {
+    const timeout = setTimeout(() => {
         $target.removeClass("new-unread-highlight");
     }, 2000);
+    for (const elem of $target) {
+        new_unread_highlight_removal_timeouts.set(elem, timeout);
+    }
 }
 
 /**
