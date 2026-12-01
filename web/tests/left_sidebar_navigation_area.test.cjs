@@ -14,6 +14,7 @@ const {Filter} = zrequire("../src/filter");
 const left_sidebar_navigation_area = zrequire("left_sidebar_navigation_area");
 const scheduled_messages = zrequire("scheduled_messages");
 const message_reminder = zrequire("message_reminder");
+const ui_util = zrequire("ui_util");
 
 run_test("narrowing", ({override_rewire}) => {
     override_rewire(
@@ -159,10 +160,19 @@ run_test("update_count_in_dom", () => {
 });
 
 function capture_timeouts() {
+    // Each callback doubles as its own timer ID, so that
+    // clearTimeout can remove it from the pending list.
     const timeouts = [];
     set_global("setTimeout", (f, delay) => {
         assert.equal(delay, 2000);
         timeouts.push(f);
+        return f;
+    });
+    set_global("clearTimeout", (f) => {
+        const index = timeouts.indexOf(f);
+        if (index !== -1) {
+            timeouts.splice(index, 1);
+        }
     });
     return timeouts;
 }
@@ -243,4 +253,29 @@ run_test("second mention during pulse", () => {
     $mentions_li.get_on_handler("animationend.new_unread animationcancel.new_unread")();
     assert.ok(!$mentions_li.hasClass("new-unread"));
     assert.equal(timeouts.length, 1);
+});
+
+run_test("second mention soon after pulse", () => {
+    const timeouts = capture_timeouts();
+    const counts = start_new_mention_highlight();
+    const $mentions_li = $(".top_left_mentions");
+    $mentions_li.get_on_handler("animationend.new_unread animationcancel.new_unread")();
+    assert.equal(timeouts.length, 1);
+
+    // Another row's new highlight leaves this row's removal pending.
+    ui_util.do_new_unread_animation($("#direct-messages-section-header"));
+    assert.equal(timeouts.length, 1);
+
+    // The new mention's highlight needs .new-unread-highlight for its
+    // own fade-out, so the earlier highlight's removal of it is
+    // cancelled.
+    counts.mentioned_message_count = 2;
+    left_sidebar_navigation_area.update_dom_with_unread_counts(counts, false);
+    assert.equal(timeouts.length, 0);
+    assert.ok($mentions_li.hasClass("new-unread-highlight"));
+
+    $mentions_li.get_on_handler("animationend.new_unread animationcancel.new_unread")();
+    assert.equal(timeouts.length, 1);
+    timeouts[0]();
+    assert.ok(!$mentions_li.hasClass("new-unread-highlight"));
 });
