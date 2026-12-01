@@ -171,6 +171,10 @@ export function update_unread_count_in_dom($unread_count_elem: JQuery, count: nu
     if (count === 0) {
         $unread_count_span.addClass("hide");
         $unread_count_span.text("");
+        // A new-unread highlight normally ends with the count's pulse
+        // animation, which never runs if the count wasn't rendered
+        // (e.g., the left sidebar was hidden) before the message was read.
+        end_new_unread_animation($unread_count_elem);
         return;
     }
 
@@ -212,9 +216,12 @@ export function do_new_unread_animation($target: JQuery): void {
 }
 
 function end_new_unread_animation($target: JQuery): void {
+    if (!$target.hasClass("new-unread")) {
+        return;
+    }
     $target.removeClass("new-unread");
     // We remove the transition-managing highlight
-    // some time after the animation has run; how
+    // some time after removing .new-unread; how
     // long after doesn't really matter, as the
     // transition will run as soon as .new-unread
     // is removed above. This just ensures that we
