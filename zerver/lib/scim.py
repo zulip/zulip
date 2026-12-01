@@ -10,9 +10,13 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.http import HttpRequest
+from django.http.response import HttpResponseBase
 from django.urls import resolve
+from django.utils.log import log_response
+from django_scim import views as scim_views
 from django_scim.adapters import SCIMGroup, SCIMUser
 from scim2_filter_parser.attr_paths import AttrPath
+from typing_extensions import override
 
 from zerver.actions.create_user import do_create_user, do_reactivate_user
 from zerver.actions.custom_profile_fields import do_update_user_custom_profile_data_if_changed
@@ -826,3 +830,23 @@ class ConflictError(scim_exceptions.IntegrityError):
     """
 
     scim_type = "uniqueness"
+
+
+class ServiceProviderConfigView(scim_views.SCIMView):
+    """Subclass of SCIMView for /scim/v2/ServiceProviderConfig that logs
+    intentional 501 Not Implemented responses at WARNING level instead of ERROR.
+    """
+
+    @override
+    def dispatch(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
+        response = super().dispatch(request, *args, **kwargs)
+        if response.status_code == 501:
+            log_response(
+                "%s: %s",
+                response.reason_phrase,
+                request.path,
+                response=response,
+                request=request,
+                level="warning",
+            )
+        return response

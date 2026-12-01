@@ -6,6 +6,7 @@ from unittest import mock
 
 import orjson
 from django.conf import settings
+from django.http import HttpResponse
 from typing_extensions import override
 
 from zerver.actions.user_groups import check_add_user_group, do_deactivate_user_group
@@ -1887,9 +1888,32 @@ class TestRemainingUnsupportedSCIMFeatures(SCIMTestCase):
             "/scim/v2/Me",
             "/scim/v2/ResourceTypes",
             "/scim/v2/Schemas",
-            "/scim/v2/ServiceProviderConfig",
         ]:
             with self.assertLogs("django.request", "ERROR") as m:
                 result = self.client_get(url, {}, **self.scim_headers())
             self.assertEqual(result.status_code, 501)
             self.assertEqual(m.output, [f"ERROR:django.request:Not Implemented: {url}"])
+
+    def test_service_provider_config_logged_at_warning(self) -> None:
+        with self.assertLogs("django.request", "WARNING") as m:
+            result = self.client_get("/scim/v2/ServiceProviderConfig", {}, **self.scim_headers())
+        self.assertEqual(result.status_code, 501)
+        self.assertEqual(
+            m.output,
+            ["WARNING:django.request:Not Implemented: /scim/v2/ServiceProviderConfig"],
+        )
+
+    def test_service_provider_config_500_still_logged_at_error(self) -> None:
+        with (
+            mock.patch(
+                "django_scim.views.SCIMView.dispatch",
+                return_value=HttpResponse(status=500),
+            ),
+            self.assertLogs("django.request", "ERROR") as m,
+        ):
+            result = self.client_get("/scim/v2/ServiceProviderConfig", {}, **self.scim_headers())
+        self.assertEqual(result.status_code, 500)
+        self.assertEqual(
+            m.output,
+            ["ERROR:django.request:Internal Server Error: /scim/v2/ServiceProviderConfig"],
+        )

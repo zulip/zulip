@@ -929,6 +929,8 @@ urls += [path("saml/metadata.xml", saml_sp_metadata)]
 
 from django_scim import views as scim_views
 
+from zerver.lib.scim import ServiceProviderConfigView
+
 urls += [
     # Everything below here are features that we don't yet support and we want
     # to explicitly mark them to return "Not Implemented" rather than running
@@ -940,7 +942,7 @@ urls += [
     re_path(r"^scim/v2/Me$", scim_views.SCIMView.as_view(implemented=False)),
     re_path(
         r"^scim/v2/ServiceProviderConfig$",
-        scim_views.SCIMView.as_view(implemented=False),
+        ServiceProviderConfigView.as_view(implemented=False),
     ),
     re_path(
         r"^scim/v2/ResourceTypes(?:/(?P<uuid>[^/]+))?$",
