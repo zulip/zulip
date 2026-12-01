@@ -219,7 +219,7 @@ export const update_person = function update(event: UserUpdate): void {
         "role" in event ||
         "avatar_url" in event
     ) {
-        recent_view_ui.rerender_conversations_with_user(event.user_id);
+        recent_view_ui.rerender_conversations_with_users(new Set([event.user_id]));
     }
 
     if ("custom_profile_field" in event) {
