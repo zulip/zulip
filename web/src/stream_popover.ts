@@ -114,14 +114,20 @@ function build_stream_popover(opts: {elt: HTMLElement; stream_id: number}): void
     }
 
     const is_triggered_from_inbox = elt.classList.contains("inbox-stream-menu");
+    const is_triggered_from_message_view_header =
+        popover_menus.is_message_view_header_channel_button(elt);
     const stream_hash = hash_util.channel_url_by_user_setting(stream_id);
+    // In the left sidebar, clicking the channel opens the user's default
+    // channel view, so the menu there doesn't offer it again.
+    const offer_default_channel_view =
+        is_triggered_from_inbox || is_triggered_from_message_view_header;
     const show_go_to_channel_feed =
-        (is_triggered_from_inbox ||
+        (offer_default_channel_view ||
             user_settings.web_channel_default_view !==
                 web_channel_default_view_values.channel_feed.code) &&
         !stream_data.is_empty_topic_only_channel(stream_id);
     const show_go_to_list_of_topics =
-        (is_triggered_from_inbox ||
+        (offer_default_channel_view ||
             user_settings.web_channel_default_view !==
                 web_channel_default_view_values.list_of_topics.code) &&
         !stream_data.is_empty_topic_only_channel(stream_id);
@@ -152,6 +158,8 @@ function build_stream_popover(opts: {elt: HTMLElement; stream_id: number}): void
         has_unread_messages,
         show_go_to_channel_feed,
         show_go_to_list_of_topics,
+        show_channel_name: !is_triggered_from_message_view_header,
+        show_pin_to_top: !is_triggered_from_message_view_header,
     });
 
     popover_menus.toggle_popover_menu(
@@ -161,7 +169,9 @@ function build_stream_popover(opts: {elt: HTMLElement; stream_id: number}): void
             // `onShow` is called after `hideOnClick`.
             // See https://github.com/atomiks/tippyjs/issues/230 for more details.
             delay: [100, 0],
-            ...left_sidebar_tippy_options,
+            ...(is_triggered_from_message_view_header
+                ? popover_menus.get_message_view_header_tippy_options(elt)
+                : left_sidebar_tippy_options),
             onCreate(instance) {
                 const $popover = $(instance.popper);
                 $popover.addClass("stream-popover-root");
@@ -259,7 +269,7 @@ function build_stream_popover(opts: {elt: HTMLElement; stream_id: number}): void
             get_focus_return_element(reference) {
                 // When the popover is triggered from the left sidebar,
                 // return focus to the whole row. From inbox channel
-                // headers there is no `.selectable_sidebar_block`
+                // headers or the navbar there is no `.selectable_sidebar_block`
                 // ancestor, so fall back to the nearest focusable
                 // ancestor (or the reference itself) rather than
                 // crashing in `util.the`.
@@ -1300,6 +1310,36 @@ export function initialize(): void {
         function (this: HTMLElement, e) {
             if (keydown_util.is_enter_event(e)) {
                 on_sidebar_menu_icon_press(this, e);
+            }
+        },
+    );
+
+    function on_message_view_header_channel_button_press(
+        element: HTMLElement,
+        e: JQuery.ClickEvent | JQuery.KeyDownEvent,
+    ): void {
+        e.preventDefault();
+        e.stopPropagation();
+
+        build_stream_popover({
+            elt: element,
+            stream_id: elem_to_stream_id($(element)),
+        });
+    }
+    $("#message_view_header").on(
+        "click",
+        ".message-header-channel-button",
+        function (this: HTMLElement, e) {
+            on_message_view_header_channel_button_press(this, e);
+        },
+    );
+
+    $("#message_view_header").on(
+        "keydown",
+        ".message-header-channel-button",
+        function (this: HTMLElement, e) {
+            if (keydown_util.is_enter_event(e)) {
+                on_message_view_header_channel_button_press(this, e);
             }
         },
     );
