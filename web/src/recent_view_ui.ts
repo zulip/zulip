@@ -1288,28 +1288,30 @@ export function rewire_inplace_rerender(value: typeof inplace_rerender): void {
     inplace_rerender = value;
 }
 
-function conversation_shows_user(conversation: ConversationData, user_id: number): boolean {
+function conversation_shows_any_user(
+    conversation: ConversationData,
+    user_ids: Set<number>,
+): boolean {
     const message = message_store.get(conversation.last_msg_id);
     assert(message !== undefined);
     if (message.type === "private") {
-        return people.get_participants_from_user_ids_string(message.to_user_ids).has(user_id);
+        return !people
+            .get_participants_from_user_ids_string(message.to_user_ids)
+            .isDisjointFrom(user_ids);
     }
-    const message_ids = recent_senders.get_topic_message_ids_for_sender(
-        message.stream_id,
-        message.topic,
-        user_id,
-    );
-    return message_ids.size > 0;
+    return recent_senders
+        .get_topic_recent_senders(message.stream_id, message.topic)
+        .some((sender_id) => user_ids.has(sender_id));
 }
 
-export function rerender_conversations_with_user(user_id: number): void {
+export function rerender_conversations_with_users(user_ids: Set<number>): void {
     if (!recent_view_util.is_visible()) {
         return;
     }
     const is_searching = get_search_keyword() !== "";
     const conversation_keys = new Set<string>();
     for (const [key, conversation] of recent_view_data.conversations) {
-        if (!conversation_shows_user(conversation, user_id)) {
+        if (!conversation_shows_any_user(conversation, user_ids)) {
             continue;
         }
         const has_row = get_conversation_row(key).length > 0;
