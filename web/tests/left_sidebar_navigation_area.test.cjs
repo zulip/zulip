@@ -157,3 +157,46 @@ run_test("update_count_in_dom", () => {
     assert.ok($(".top_left_scheduled_messages").hasClass("hidden-by-filters"));
     assert.ok($(".top_left_reminders").hasClass("hidden-by-filters"));
 });
+
+function capture_timeouts() {
+    const timeouts = [];
+    set_global("setTimeout", (f, delay) => {
+        assert.equal(delay, 2000);
+        timeouts.push(f);
+    });
+    return timeouts;
+}
+
+function start_new_mention_highlight() {
+    for (const selector of [
+        ".top_left_mentions",
+        ".selected-home-view",
+        ".top_left_condensed_unread_marker",
+    ]) {
+        $(selector).set_find_results(".unread_count", $.create(`${selector} .unread_count`));
+    }
+    const counts = {
+        mentioned_message_count: 0,
+        home_unread_messages: 0,
+    };
+    left_sidebar_navigation_area.update_dom_with_unread_counts(counts, true);
+
+    counts.mentioned_message_count = 1;
+    left_sidebar_navigation_area.update_dom_with_unread_counts(counts, false);
+    assert.ok($(".top_left_mentions").hasClass("new-unread"));
+    assert.ok($(".top_left_mentions").hasClass("new-unread-highlight"));
+    return counts;
+}
+
+run_test("new mention highlight ends after pulse", () => {
+    const timeouts = capture_timeouts();
+    start_new_mention_highlight();
+    const $mentions_li = $(".top_left_mentions");
+
+    $mentions_li.get_on_handler("animationend animationcancel")();
+    assert.ok(!$mentions_li.hasClass("new-unread"));
+    assert.ok($mentions_li.hasClass("new-unread-highlight"));
+    assert.equal(timeouts.length, 1);
+    timeouts[0]();
+    assert.ok(!$mentions_li.hasClass("new-unread-highlight"));
+});
