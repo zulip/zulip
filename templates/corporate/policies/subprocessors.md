@@ -1,8 +1,9 @@
-# Subprocessors for Zulip Cloud
+# Subprocessors for Zulip Services
 
 [Learn about GDPR compliance with Zulip.](/help/gdpr-compliance)
 
-To support delivery of our Services, Kandra Labs, Inc. may engage and
+To support delivery of our Services (including Zulip Cloud and the Zulip
+push notification service), Kandra Labs, Inc. may engage and
 use data processors with access to certain Customer Data (each, a
 "Subprocessor").  This section provides important information about
 the identity, location and role of each Subprocessor.  Terms used on

@@ -7,7 +7,7 @@
 * [Age of consent](/policies/age-of-consent)
 * [Data Processing Addendum](/static/images/policies/Zulip-Data-Processing-Addendum.pdf)
 * [Web application accessibility report (ACR)](/policies/web-app-accessibility-report)
-* [Subprocessors for Zulip Cloud](/policies/subprocessors)
+* [Subprocessors for Zulip Services](/policies/subprocessors)
 
 ## Archive
 * [Terms of Service in 2021](/policies/terms-before-2022)
