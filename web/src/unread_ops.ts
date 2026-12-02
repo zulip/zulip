@@ -395,6 +395,9 @@ function process_newly_read_message(
     }
     desktop_notifications.close_notification(message.id);
 }
+export function mark_message_as_unread(message_id: number): void {
+    do_mark_unread_by_ids([message_id]);
+}
 
 export function mark_as_unread_from_here(message_id: number): void {
     assert(message_lists.current !== undefined);
