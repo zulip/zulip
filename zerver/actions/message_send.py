@@ -349,6 +349,7 @@ def get_recipient_info(
     sender_id: int,
     stream_topic: StreamTopicTarget | None,
     possibly_mentioned_user_ids: AbstractSet[int] = set(),
+    possibly_mentioned_user_group_member_ids: AbstractSet[int] = set(),
     possible_topic_wildcard_mention: bool = True,
     possible_stream_wildcard_mention: bool = True,
     dm_involved_user_ids: set[int] | None = None,
@@ -393,7 +394,10 @@ def get_recipient_info(
                 topic_name=stream_topic.topic_name,
                 possible_stream_wildcard_mention=possible_stream_wildcard_mention,
                 topic_participant_user_ids=topic_participant_user_ids,
-                possibly_mentioned_user_ids=possibly_mentioned_user_ids,
+                # Mentioned soft-deactivated subscribers need UserMessage
+                # rows, whether they're mentioned by name or via a group.
+                possibly_mentioned_user_ids=possibly_mentioned_user_ids
+                | possibly_mentioned_user_group_member_ids,
             )
             .annotate(
                 user_profile_email_notifications=F(
@@ -806,6 +810,7 @@ def build_message_send_dict(
         sender_id=message.sender_id,
         stream_topic=stream_topic,
         possibly_mentioned_user_ids=mention_data.get_user_ids(),
+        possibly_mentioned_user_group_member_ids=mention_data.get_group_member_ids(),
         possible_topic_wildcard_mention=mention_data.message_has_topic_wildcards(),
         possible_stream_wildcard_mention=mention_data.message_has_stream_wildcards(),
         dm_involved_user_ids=dm_involved_user_ids,
