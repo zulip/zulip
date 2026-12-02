@@ -604,6 +604,9 @@ export function pm_with_url(message: Message | MessageWithBooleans): string | un
         suffix = "group";
     } else {
         const person = maybe_get_user_by_id(user_ids[0]);
+        if (person?.is_placeholder_user) {
+            return "#narrow/dm/" + user_ids_to_dm_slug(user_ids);
+        }
         if (person?.full_name) {
             suffix = get_slug_from_full_name(person.full_name);
         } else {
@@ -642,8 +645,11 @@ export function user_ids_to_slug(user_ids: number[]): string {
     return ids + "-" + get_slug_from_full_name(get_by_user_id(user_id).full_name);
 }
 
-export function user_ids_string_to_slug(user_ids_string: string): string {
-    const user_ids = user_ids_string_to_ids_array(user_ids_string);
+export function user_ids_to_dm_slug(user_ids: number[]): string {
+    const user_id = user_ids[0];
+    if (user_ids.length === 1 && user_id !== undefined && is_placeholder_user(user_id)) {
+        return dm_perma_slug(util.sorted_ids([user_id, my_user_id]));
+    }
     return user_ids_to_slug(user_ids);
 }
 
