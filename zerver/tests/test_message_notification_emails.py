@@ -14,11 +14,13 @@ from django.core.mail.message import EmailMultiAlternatives
 from django.test import override_settings
 from django_stubs_ext import StrPromise
 
+from zerver.actions.alert_words import do_remove_alert_words
 from zerver.actions.create_user import do_create_user
 from zerver.actions.message_send import internal_send_private_message
 from zerver.actions.user_groups import add_subgroups_to_user_group, check_add_user_group
 from zerver.actions.user_settings import do_change_user_setting
 from zerver.actions.user_topics import do_set_user_topic_visibility_policy
+from zerver.lib.alert_words import user_alert_words
 from zerver.lib.email_notifications import (
     MissedMessageData,
     fix_emojis,
@@ -1832,6 +1834,9 @@ class TestMessageNotificationEmails(ZulipTestCase):
         othello = self.example_user("othello")
         cordelia = self.example_user("cordelia")
         zulip_realm = get_realm("zulip")
+        # Remove Hamlet's alert words, so that only the mentions below
+        # make him a recipient while he's soft-deactivated.
+        do_remove_alert_words(hamlet, user_alert_words(hamlet))
 
         # user groups having upto 'MAX_GROUP_SIZE_FOR_MENTION_REACTIVATION'
         # members are small user groups.
