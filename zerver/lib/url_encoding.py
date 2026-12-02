@@ -61,6 +61,8 @@ def encode_user_ids(
     e.g., "dm/13,23,9-group"
 
     """
+    # Matches the web app's `people.pm_perma_link`, except that it
+    # leaves out the "-dm" tag for conversations with 1 or 2 users.
     assert len(user_ids) > 0
 
     # For 3 or more user ids we use the "-group" decoration tag.
