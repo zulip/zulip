@@ -135,18 +135,21 @@ function take_params(): string {
     return params;
 }
 
-const PAGE_PARAMS_RETRY_CAP = 5;
+const PARSE_FAILURE_RETRY_CAP = 5;
 
-function reload_with_deferred_state_data(): boolean {
+// Schedules a reload of the page, counting attempts in the given URL
+// parameter. Returns false, without scheduling a reload, once the
+// retry cap is reached.
+export function reload_with_deferred_state_data(retry_param: string): boolean {
     const url = new URL(window.location.href);
-    const previous_retries = Number.parseInt(url.searchParams.get("page_params_retry") ?? "0", 10);
-    if (previous_retries >= PAGE_PARAMS_RETRY_CAP) {
-        clear_page_params_retry_from_url();
+    const previous_retries = Number.parseInt(url.searchParams.get(retry_param) ?? "0", 10);
+    if (previous_retries >= PARSE_FAILURE_RETRY_CAP) {
+        clear_retry_param_from_url(retry_param);
         show_loading_error();
         return false;
     }
     url.searchParams.set("state_data", "deferred");
-    url.searchParams.set("page_params_retry", String(previous_retries + 1));
+    url.searchParams.set(retry_param, String(previous_retries + 1));
     const backoff_ms =
         get_retry_backoff_seconds(undefined, previous_retries + 1, false, true) * 1000;
     setTimeout(() => {
@@ -155,10 +158,10 @@ function reload_with_deferred_state_data(): boolean {
     return true;
 }
 
-function clear_page_params_retry_from_url(): void {
+export function clear_retry_param_from_url(retry_param: string): void {
     const url = new URL(window.location.href);
-    if (url.searchParams.has("page_params_retry")) {
-        url.searchParams.delete("page_params_retry");
+    if (url.searchParams.has(retry_param)) {
+        url.searchParams.delete(retry_param);
         window.history.replaceState(window.history.state, "", url);
     }
 }
@@ -166,10 +169,10 @@ function clear_page_params_retry_from_url(): void {
 function parse_page_params(): z.infer<typeof page_params_schema> {
     try {
         const params = page_params_schema.parse(JSON.parse(take_params()));
-        clear_page_params_retry_from_url();
+        clear_retry_param_from_url("page_params_retry");
         return params;
     } catch (error) {
-        if (reload_with_deferred_state_data()) {
+        if (reload_with_deferred_state_data("page_params_retry")) {
             // Halt module loading without logging to Sentry; the
             // user self-heals on the scheduled reload. The matching
             // entry in sentry.ts's ignoreErrors keeps this quiet.
