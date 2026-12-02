@@ -465,6 +465,17 @@ class MentionData:
     def get_group_members(self, user_group_id: int) -> set[int]:
         return self.user_group_members.get(user_group_id, set())
 
+    def get_group_member_ids(self) -> set[int]:
+        """
+        Returns the IDs of members of the user groups that might have
+        been mentioned by this content. Like get_user_ids, this will
+        overestimate, since it doesn't know about escaping/code blocks.
+        """
+        member_ids: set[int] = set()
+        for members in self.user_group_members.values():
+            member_ids |= members
+        return member_ids
+
     def get_stream_name_map(
         self, stream_names: set[str], acting_user: UserProfile | None
     ) -> dict[str, int]:

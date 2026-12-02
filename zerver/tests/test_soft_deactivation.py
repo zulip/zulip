@@ -1013,6 +1013,19 @@ class SoftDeactivationMessageTest(ZulipTestCase):
             false_alarm_row=True,
         )
 
+        # Test UserMessage row is created while user is deactivated if
+        # a group they're in is mentioned.
+        assert_stream_message_sent_to_idle_user(
+            "Test @*hamletcharacters* mention",
+            possibly_mentioned_user_ids={long_term_idle_user.id, cordelia.id},
+        )
+
+        assert_stream_message_not_sent_to_idle_user(
+            "Test `@*hamletcharacters*` mention",
+            possibly_mentioned_user_ids={long_term_idle_user.id, cordelia.id},
+            false_alarm_row=True,
+        )
+
         # Test UserMessage row is not created while user is deactivated if
         # anyone is mentioned but the user.
         assert_stream_message_not_sent_to_idle_user("Test @**Cordelia, Lear's daughter**  mention")

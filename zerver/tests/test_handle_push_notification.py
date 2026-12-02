@@ -11,11 +11,13 @@ from typing_extensions import override
 
 from analytics.models import RealmCount
 from corporate.lib.stripe import BillingUserCounts
+from zerver.actions.alert_words import do_remove_alert_words
 from zerver.actions.message_delete import do_delete_messages
 from zerver.actions.message_edit import check_update_message
 from zerver.actions.user_groups import add_subgroups_to_user_group, check_add_user_group
 from zerver.actions.user_settings import do_change_user_setting
 from zerver.actions.user_topics import do_set_user_topic_visibility_policy
+from zerver.lib.alert_words import user_alert_words
 from zerver.lib.push_notifications import (
     UserPushIdentityCompat,
     handle_push_notification,
@@ -978,6 +980,9 @@ class HandlePushNotificationTest(PushNotificationTestCase):
         othello = self.example_user("othello")
         cordelia = self.example_user("cordelia")
         zulip_realm = get_realm("zulip")
+        # Remove Hamlet's alert words, so that only the mentions below
+        # make him a recipient while he's soft-deactivated.
+        do_remove_alert_words(self.user_profile, user_alert_words(self.user_profile))
         self.register_push_device_token(self.user_profile.id)
 
         # user groups having upto 'MAX_GROUP_SIZE_FOR_MENTION_REACTIVATION'
