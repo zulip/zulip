@@ -9,7 +9,6 @@ import {$t} from "./i18n.ts";
 import * as inbox_util from "./inbox_util.ts";
 import * as narrow_state from "./narrow_state.ts";
 import {page_params} from "./page_params.ts";
-import * as peer_data from "./peer_data.ts";
 import * as recent_view_util from "./recent_view_util.ts";
 import * as rendered_markdown from "./rendered_markdown.ts";
 import * as search from "./search.ts";
@@ -22,9 +21,6 @@ type MessageViewHeaderContext = {
     title_html?: string | undefined;
     description?: string;
     link?: string;
-    is_spectator?: boolean;
-    sub_count?: string | number;
-    formatted_sub_count?: string;
     rendered_narrow_description?: string;
     is_admin?: boolean;
     stream?: StreamSubscription;
@@ -97,7 +93,6 @@ function get_message_view_header_context(filter: Filter | undefined): MessageVie
         title,
         description,
         link,
-        is_spectator: page_params.is_spectator,
     });
 
     if (filter.has_operator("channel")) {
@@ -107,8 +102,6 @@ function get_message_view_header_context(filter: Filter | undefined): MessageVie
         if (!current_stream) {
             return {
                 ...context,
-                sub_count: "0",
-                formatted_sub_count: "0",
                 rendered_narrow_description: $t({
                     defaultMessage: "This channel does not exist or is private.",
                 }),
@@ -118,12 +111,10 @@ function get_message_view_header_context(filter: Filter | undefined): MessageVie
         // We can now be certain that the narrow
         // involves a stream which exists and
         // the current user can access.
-        const sub_count = peer_data.get_subscriber_count(current_stream.stream_id);
         return {
             ...context,
             is_admin: current_user.is_admin,
             rendered_narrow_description: current_stream.rendered_description,
-            sub_count,
             stream: current_stream,
             stream_settings_link: hash_util.channels_settings_edit_url(current_stream, "general"),
         };
