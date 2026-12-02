@@ -86,7 +86,7 @@
         "expected_output": [
             {
                 "operator": "dm",
-                "operand": 95,
+                "operand": [95],
                 "negated": false
             }
         ]
@@ -97,7 +97,7 @@
         "expected_output": [
             {
                 "operator": "dm",
-                "operand": 15,
+                "operand": [15],
                 "negated": false
             },
             {
@@ -113,7 +113,7 @@
         "expected_output": [
             {
                 "operator": "dm",
-                "operand": [15,12,13],
+                "operand": [12,13,15],
                 "negated": false
             }
         ]
@@ -124,7 +124,7 @@
         "expected_output": [
             {
                 "operator": "dm",
-                "operand": [15,12,13],
+                "operand": [12,13,15],
                 "negated": false
             },
             {
@@ -190,6 +190,112 @@
     {
         "name": "broken_link_invalid_message_operand",
         "near_link": "http://testserver/#narrow/near/13-Denmark",
+        "expected_output": null
+    },
+    {
+        "name": "channel_link_without_name",
+        "near_link": "http://testserver/#narrow/channel/99",
+        "expected_output": [
+            {
+                "operator": "channel",
+                "operand": 99,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "dm_link_without_tag",
+        "near_link": "http://testserver/#narrow/dm/9,10/near/5",
+        "expected_output": [
+            {
+                "operator": "dm",
+                "operand": [9, 10],
+                "negated": false
+            },
+            {
+                "operator": "near",
+                "operand": 5,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "sender_link_with_multiple_users",
+        "near_link": "http://testserver/#narrow/sender/1,2-group/near/5",
+        "expected_output": [
+            {
+                "operator": "sender",
+                "operand": -1,
+                "negated": false
+            },
+            {
+                "operator": "near",
+                "operand": 5,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "mentions_link_with_invalid_user_id",
+        "near_link": "http://testserver/#narrow/mentions/abc",
+        "expected_output": [
+            {
+                "operator": "mentions",
+                "operand": -1,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "dm_link_with_unknown_user",
+        "near_link": "http://testserver/#narrow/dm/-1",
+        "expected_output": [
+            {
+                "operator": "dm",
+                "operand": [-1],
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "broken_link_channel_with_multiple_ids",
+        "near_link": "http://testserver/#narrow/channel/1,2-foo",
+        "expected_output": null
+    },
+    {
+        "name": "broken_link_empty_dm_operand",
+        "near_link": "http://testserver/#narrow/dm/",
+        "expected_output": null
+    },
+    {
+        "name": "me_operands",
+        "near_link": "http://testserver/#narrow/sender/me/mentions/me/dm/me/dm-including/me",
+        "expected_output": [
+            {
+                "operator": "sender",
+                "operand": "me",
+                "negated": false
+            },
+            {
+                "operator": "mentions",
+                "operand": "me",
+                "negated": false
+            },
+            {
+                "operator": "dm",
+                "operand": "me",
+                "negated": false
+            },
+            {
+                "operator": "dm-including",
+                "operand": "me",
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "broken_link_channel_me",
+        "near_link": "http://testserver/#narrow/channel/me",
         "expected_output": null
     }
 ]
