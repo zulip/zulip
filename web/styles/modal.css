@@ -64,7 +64,16 @@
     display: flex;
     justify-content: center;
     align-items: center;
-    z-index: 105;
+    /* We keep this at 107 so it remains over the top
+       of the emoji picker overlay background at narrow
+       screen widths; that picker overlay background
+       has a z-index of 106. However, that background
+       gets attached to <body>, whereas the emoji picker
+       becomes a child of `.modal__overlay`. So despite
+       the picker having a Tippy-assigned z-index of 9999,
+       the lower value here ultimately determines the
+       stacking order. */
+    z-index: 107;
 }
 
 .modal__container {
