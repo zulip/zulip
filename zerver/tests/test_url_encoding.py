@@ -8,11 +8,11 @@ from zerver.lib.url_decoding import parse_narrow_url
 from zerver.lib.url_encoding import (
     encode_channel,
     encode_hash_component,
-    encode_user_full_name_and_id,
     encode_user_ids,
     message_link_url,
     search_terms_to_hash,
     stream_message_url,
+    user_ids_to_slug,
 )
 from zerver.models.messages import Message
 from zerver.models.realms import get_realm
@@ -52,22 +52,27 @@ class URLEncodeTest(ZulipTestCase):
         with self.assertRaises(AssertionError):
             encode_user_ids([])
 
-    def test_encode_user_full_name_and_id(self) -> None:
-        self.assertEqual(encode_user_full_name_and_id("King Hamlet", 9), "9-King-Hamlet")
-        self.assertEqual(
-            encode_user_full_name_and_id("King Hamlet", 9, with_operator=True), "dm/9-King-Hamlet"
-        )
-        self.assertEqual(encode_user_full_name_and_id("ZOE", 1), "1-ZOE")
-        self.assertEqual(encode_user_full_name_and_id("  User Name  ", 100), "100-User-Name")
-        self.assertEqual(encode_user_full_name_and_id("User  Name", 101), "101-User-Name")
-        self.assertEqual(encode_user_full_name_and_id("User/Name", 200), "200-User-Name")
-        self.assertEqual(encode_user_full_name_and_id("User%Name", 201), "201-User-Name")
-        self.assertEqual(encode_user_full_name_and_id("User<Name>", 202), "202-User-Name-")
-        self.assertEqual(encode_user_full_name_and_id('User"Name`', 203), "203-User-Name-")
-        self.assertEqual(encode_user_full_name_and_id('User/ % < > ` " Name', 204), "204-User-Name")
-        self.assertEqual(encode_user_full_name_and_id("User--Name", 205), "205-User--Name")
-        self.assertEqual(encode_user_full_name_and_id("User%%Name", 206), "206-User-Name")
-        self.assertEqual(encode_user_full_name_and_id("User_Name", 5), "5-User_Name")
+    def test_user_ids_to_slug(self) -> None:
+        def assert_name_hint(full_name: str, expected_slug: str) -> None:
+            self.assertEqual(user_ids_to_slug([9], {9: full_name}), expected_slug)
+
+        assert_name_hint("King Hamlet", "9-King-Hamlet")
+        assert_name_hint("ZOE", "9-ZOE")
+        assert_name_hint("  User Name  ", "9--User-Name-")
+        assert_name_hint("User  Name", "9-User-Name")
+        assert_name_hint("User/Name", "9-User-Name")
+        assert_name_hint("User%Name", "9-User-Name")
+        assert_name_hint("User<Name>", "9-User-Name-")
+        assert_name_hint('User"Name`', "9-User-Name-")
+        assert_name_hint('User/ % < > ` " Name', "9-User-Name")
+        assert_name_hint("User--Name", "9-User--Name")
+        assert_name_hint("User%%Name", "9-User-Name")
+        assert_name_hint("User_Name", "9-User_Name")
+        assert_name_hint("Cordelia, Lear's daughter", "9-Cordelia.2C-Lear.27s-daughter")
+
+        # Group conversations and unknown users have no name hint.
+        self.assertEqual(user_ids_to_slug([9, 10], {9: "King Hamlet"}), "9,10-group")
+        self.assertEqual(user_ids_to_slug([404], {}), "404")
 
     def test_search_terms_to_hash(self) -> None:
         channel_names = {9: "Verona", 10: "design team"}

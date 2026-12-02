@@ -5,7 +5,6 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 from urllib.parse import urlsplit
 
-import re2
 import regex
 
 from zerver.lib.narrow_helpers import NarrowTerm
@@ -79,26 +78,6 @@ def encode_user_ids(
     return direct_message_slug
 
 
-def encode_user_full_name_and_id(full_name: str, user_id: int, with_operator: bool = False) -> str:
-    """
-    This encodes the given `full_name` and `user_id` into a
-    recipient slug string that can be used to construct a
-    narrow URL.
-
-    e.g., 9, "King Hamlet" -> "9-King-Hamlet"
-
-    The `with_operator` parameter decides whether to append
-    the "dm" operator to the recipient slug or not.
-
-    e.g., "dm/9-King-Hamlet"
-    """
-    encoded_user_name = re2.sub(r'[ "%\/<>`\p{C}]+', "-", full_name.strip())
-    direct_message_slug = str(user_id) + "-" + encoded_user_name
-    if with_operator:
-        return f"dm/{direct_message_slug}"
-    return direct_message_slug
-
-
 def user_ids_to_slug(user_ids: list[int], user_full_names: Mapping[int, str]) -> str:
     # Matches the web app's `people.user_ids_to_slug`.
     ids = ",".join(str(user_id) for user_id in user_ids)
@@ -164,38 +143,16 @@ def search_terms_to_hash(
     return url
 
 
-def personal_narrow_url(*, realm: Realm, sender_id: int, sender_full_name: str) -> str:
-    base_url = f"{realm.url}/#narrow/dm/"
-    direct_message_slug = encode_user_full_name_and_id(sender_full_name, sender_id)
-    return base_url + direct_message_slug
-
-
 def direct_message_group_narrow_url(
     *, user: UserProfile, display_recipient: list[UserDisplayRecipient]
 ) -> str:
-    realm = user.realm
-    if len(display_recipient) == 1:
-        # For self-DMs, we use the personal narrow URL format.
-        return personal_narrow_url(realm=realm, sender_id=user.id, sender_full_name=user.full_name)
-    if len(display_recipient) == 2:
-        # For 1:1 DMs, we use the personal narrow URL format.
-        other_user = next(r for r in display_recipient if r["id"] != user.id)
-        return personal_narrow_url(
-            realm=realm, sender_id=other_user["id"], sender_full_name=other_user["full_name"]
-        )
-
-    # For group DMs with more than 2 users, we use other user IDs to create a slug.
-    other_user_ids = [r["id"] for r in display_recipient if r["id"] != user.id]
-    direct_message_slug = encode_user_ids(other_user_ids)
-
-    # `encode_user_ids` adds the decoration tag "-group" if length
-    # of the user_ids passed to it is 3 or more. `other_user_ids`
-    # has 1 less user ID, so we manually add the tag here.
-    if len(other_user_ids) == 2:
-        direct_message_slug += "-group"
-
-    base_url = f"{realm.url}/#narrow/dm/"
-    return base_url + direct_message_slug
+    # Matches the web app's `people.pm_with_url`.
+    user_full_names = {recipient["id"]: recipient["full_name"] for recipient in display_recipient}
+    other_user_ids = sorted(user_id for user_id in user_full_names if user_id != user.id)
+    if len(other_user_ids) == 0:
+        # A conversation with yourself.
+        other_user_ids = [user.id]
+    return f"{user.realm.url}/#narrow/dm/{user_ids_to_slug(other_user_ids, user_full_names)}"
 
 
 def stream_narrow_url(realm: Realm, stream: Stream) -> str:
