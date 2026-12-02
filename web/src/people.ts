@@ -540,6 +540,20 @@ export function pm_with_user_ids(message: Message | MessageWithBooleans): number
     return sorted_other_user_ids(user_ids);
 }
 
+// A permalink to a direct message conversation lists everyone in it,
+// so that it opens the same conversation for each of them.
+function dm_perma_slug(all_user_ids: number[]): string {
+    let suffix;
+
+    if (all_user_ids.length >= 3) {
+        suffix = "group";
+    } else {
+        suffix = "dm";
+    }
+
+    return all_user_ids.join(",") + "-" + suffix;
+}
+
 export function pm_perma_link(message: Message): string | undefined {
     const user_ids = all_user_ids_in_pm(message);
 
@@ -547,16 +561,7 @@ export function pm_perma_link(message: Message): string | undefined {
         return undefined;
     }
 
-    let suffix;
-
-    if (user_ids.length >= 3) {
-        suffix = "group";
-    } else {
-        suffix = "dm";
-    }
-
-    const slug = user_ids.join(",") + "-" + suffix;
-    const url = "#narrow/dm/" + slug;
+    const url = "#narrow/dm/" + dm_perma_slug(user_ids);
     return url;
 }
 
