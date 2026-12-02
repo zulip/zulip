@@ -784,6 +784,61 @@ class EditMessageSideEffectsTest(ZulipTestCase):
         self.assertEqual(get_apns_badge_count(mentioned_user), 0)
         self.assertEqual(get_apns_badge_count_future(mentioned_user), 1)
 
+    @mock.patch("zerver.lib.push_notifications.push_notifications_configured", return_value=True)
+    def test_clear_notification_when_stream_wildcard_mention_removed(
+        self, mock_push_notifications: mock.MagicMock
+    ) -> None:
+        cordelia = self.example_user("cordelia")
+        message_id = self._login_and_send_original_stream_message(content="Hello @**all**")
+        self.assertEqual(get_apns_badge_count_future(cordelia), 1)
+
+        self._get_queued_data_for_message_update(
+            message_id=message_id, content="Hello again @**all**", expect_short_circuit=True
+        )
+        self.assertEqual(get_apns_badge_count_future(cordelia), 1)
+
+        self._get_queued_data_for_message_update(
+            message_id=message_id, content="Removed mention", expect_short_circuit=True
+        )
+        self.assertEqual(get_apns_badge_count_future(cordelia), 0)
+
+    @mock.patch("zerver.lib.push_notifications.push_notifications_configured", return_value=True)
+    def test_clear_notification_when_topic_wildcard_mention_removed(
+        self, mock_push_notifications: mock.MagicMock
+    ) -> None:
+        cordelia = self.example_user("cordelia")
+        self.subscribe(cordelia, "Scotland")
+        self.send_stream_message(cordelia, "Scotland")
+
+        message_id = self._login_and_send_original_stream_message(content="Hello @**topic**")
+        self.assertEqual(get_apns_badge_count_future(cordelia), 1)
+
+        self._get_queued_data_for_message_update(
+            message_id=message_id, content="Hello again @**topic**", expect_short_circuit=True
+        )
+        self.assertEqual(get_apns_badge_count_future(cordelia), 1)
+
+        self._get_queued_data_for_message_update(
+            message_id=message_id, content="Removed mention", expect_short_circuit=True
+        )
+        self.assertEqual(get_apns_badge_count_future(cordelia), 0)
+
+    @mock.patch("zerver.lib.push_notifications.push_notifications_configured", return_value=True)
+    def test_clear_notification_when_mention_removed_but_wildcard_mention_kept(
+        self, mock_push_notifications: mock.MagicMock
+    ) -> None:
+        cordelia = self.example_user("cordelia")
+        do_change_user_setting(cordelia, "wildcard_mentions_notify", False, acting_user=None)
+        message_id = self._login_and_send_original_stream_message(
+            content="@**Cordelia, Lear's daughter** @**all**"
+        )
+        self.assertEqual(get_apns_badge_count_future(cordelia), 1)
+
+        self._get_queued_data_for_message_update(
+            message_id=message_id, content="@**all**", expect_short_circuit=True
+        )
+        self.assertEqual(get_apns_badge_count_future(cordelia), 0)
+
     def _send_notifiable_message_and_login_editor(self) -> int:
         message_id = self._login_and_send_original_stream_message(
             content="hello @**Cordelia, Lear's daughter**",

@@ -657,10 +657,17 @@ def update_message_content(
 
     update_user_message_flags(rendering_result, ums, topic_participant_user_ids)
 
+    wildcard_mention_user_ids = set(
+        event.stream_wildcard_mention_user_ids
+        + event.stream_wildcard_mention_in_followed_topic_user_ids
+        + event.topic_wildcard_mention_user_ids
+        + event.topic_wildcard_mention_in_followed_topic_user_ids
+    )
     do_update_mobile_push_notification(
         target_message,
         prior_mention_user_ids,
         rendering_result.mentions_user_ids,
+        wildcard_mention_user_ids,
         info.stream_push_user_ids,
     )
 
