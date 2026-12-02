@@ -783,6 +783,31 @@ class EditMessageSideEffectsTest(ZulipTestCase):
         )
         self.assertEqual(get_apns_badge_count_future(cordelia), 0)
 
+    @mock.patch("zerver.lib.push_notifications.push_notifications_configured", return_value=True)
+    def test_not_clear_notification_when_mention_removed_but_followed_topic_notified(
+        self, mock_push_notifications: mock.MagicMock
+    ) -> None:
+        cordelia = self.example_user("cordelia")
+        scotland = self.subscribe(cordelia, "Scotland")
+        do_set_user_topic_visibility_policy(
+            user_profile=cordelia,
+            stream=scotland,
+            topic_name="test",
+            visibility_policy=UserTopic.VisibilityPolicy.FOLLOWED,
+        )
+
+        self.assertEqual(get_apns_badge_count_future(cordelia), 0)
+
+        message_id = self._login_and_send_original_stream_message(
+            content="@**Cordelia, Lear's daughter**"
+        )
+        self.assertEqual(get_apns_badge_count_future(cordelia), 1)
+
+        self._get_queued_data_for_message_update(
+            message_id=message_id, content="Removed mention", expect_short_circuit=True
+        )
+        self.assertEqual(get_apns_badge_count_future(cordelia), 1)
+
     def _send_notifiable_message_and_login_editor(self) -> int:
         message_id = self._login_and_send_original_stream_message(
             content="hello @**Cordelia, Lear's daughter**",

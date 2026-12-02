@@ -193,6 +193,7 @@ def do_update_mobile_push_notification(
     mentions_user_ids: set[int],
     wildcard_mention_user_ids: set[int],
     stream_push_user_ids: set[int],
+    followed_topic_push_user_ids: set[int],
 ) -> None:
     # Called during the message edit code path to remove mobile push
     # notifications for users who are no longer mentioned following
@@ -210,6 +211,7 @@ def do_update_mobile_push_notification(
         - mentions_user_ids
         - wildcard_mention_user_ids
         - stream_push_user_ids
+        - followed_topic_push_user_ids
     )
     do_clear_mobile_push_notifications_for_ids(list(remove_notify_users), [message.id])
 
