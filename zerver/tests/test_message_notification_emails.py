@@ -1282,7 +1282,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
             "Let's test a direct message link in email notifications",
         )
 
-        encoded_name = "Cordelia,-Lear's-daughter"
+        encoded_name = "Cordelia.2C-Lear.27s-daughter"
         verify_body_include = [
             f"view it in Zulip Dev Zulip: http://zulip.testserver/#narrow/dm/{cordelia.id}-{encoded_name}"
         ]

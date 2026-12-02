@@ -4,11 +4,12 @@ import orjson
 
 from zerver.lib.narrow_helpers import NarrowTerm
 from zerver.lib.test_classes import ZulipTestCase
+from zerver.lib.types import UserDisplayRecipient
 from zerver.lib.url_decoding import parse_narrow_url
 from zerver.lib.url_encoding import (
+    direct_message_group_narrow_url,
     encode_channel,
     encode_hash_component,
-    encode_user_full_name_and_id,
     encode_user_ids,
     message_link_url,
     search_terms_to_hash,
@@ -53,28 +54,22 @@ class URLEncodeTest(ZulipTestCase):
         with self.assertRaises(AssertionError):
             encode_user_ids([])
 
-    def test_encode_user_full_name_and_id(self) -> None:
-        self.assertEqual(encode_user_full_name_and_id("King Hamlet", 9), "9-King-Hamlet")
-        self.assertEqual(
-            encode_user_full_name_and_id("King Hamlet", 9, with_operator=True), "dm/9-King-Hamlet"
-        )
-        self.assertEqual(encode_user_full_name_and_id("ZOE", 1), "1-ZOE")
-        self.assertEqual(encode_user_full_name_and_id("  User Name  ", 100), "100-User-Name")
-        self.assertEqual(encode_user_full_name_and_id("User  Name", 101), "101-User-Name")
-        self.assertEqual(encode_user_full_name_and_id("User/Name", 200), "200-User-Name")
-        self.assertEqual(encode_user_full_name_and_id("User%Name", 201), "201-User-Name")
-        self.assertEqual(encode_user_full_name_and_id("User<Name>", 202), "202-User-Name-")
-        self.assertEqual(encode_user_full_name_and_id('User"Name`', 203), "203-User-Name-")
-        self.assertEqual(encode_user_full_name_and_id('User/ % < > ` " Name', 204), "204-User-Name")
-        self.assertEqual(encode_user_full_name_and_id("User--Name", 205), "205-User--Name")
-        self.assertEqual(encode_user_full_name_and_id("User%%Name", 206), "206-User-Name")
-        self.assertEqual(encode_user_full_name_and_id("User_Name", 5), "5-User_Name")
-
     def test_user_ids_to_slug(self) -> None:
         def assert_name_hint(full_name: str, expected_slug: str) -> None:
             self.assertEqual(user_ids_to_slug([9], {9: full_name}), expected_slug)
 
         assert_name_hint("King Hamlet", "9-King-Hamlet")
+        assert_name_hint("ZOE", "9-ZOE")
+        assert_name_hint("  User Name  ", "9--User-Name-")
+        assert_name_hint("User  Name", "9-User-Name")
+        assert_name_hint("User/Name", "9-User-Name")
+        assert_name_hint("User%Name", "9-User-Name")
+        assert_name_hint("User<Name>", "9-User-Name-")
+        assert_name_hint('User"Name`', "9-User-Name-")
+        assert_name_hint('User/ % < > ` " Name', "9-User-Name")
+        assert_name_hint("User--Name", "9-User--Name")
+        assert_name_hint("User%%Name", "9-User-Name")
+        assert_name_hint("User_Name", "9-User_Name")
         assert_name_hint("User\u200bName", "9-User-Name")
         # A permanently unassigned code point, which `re2`'s \p{C} doesn't match.
         assert_name_hint("User\ufdd0Name", "9-User-Name")
@@ -159,6 +154,26 @@ class URLEncodeTest(ZulipTestCase):
         ]
         assert_url(terms, "#narrow/channel/99/sender/404")
         self.assertEqual(parse_narrow_url("#narrow/channel/99/sender/404"), terms)
+
+    def test_direct_message_group_narrow_url(self) -> None:
+        hamlet = self.example_user("hamlet")
+
+        def assert_narrow_url(user_full_names: dict[int, str], expected_slug: str) -> None:
+            display_recipient = [
+                UserDisplayRecipient(
+                    email="", full_name=full_name, id=user_id, is_mirror_dummy=False
+                )
+                for user_id, full_name in user_full_names.items()
+            ]
+            self.assertEqual(
+                direct_message_group_narrow_url(user=hamlet, display_recipient=display_recipient),
+                f"{hamlet.realm.url}/#narrow/dm/{expected_slug}",
+            )
+
+        assert_narrow_url({hamlet.id: "King Hamlet"}, f"{hamlet.id}-King-Hamlet")
+        assert_narrow_url({hamlet.id: "King Hamlet", 404: "Iago"}, "404-Iago")
+        # Like in the web app, the other users' IDs are sorted.
+        assert_narrow_url({hamlet.id: "King Hamlet", 405: "Iago", 404: "Othello"}, "404,405-group")
 
     def test_stream_message_url(self) -> None:
         realm = get_realm("zulip")
