@@ -2,7 +2,7 @@ import orjson
 
 from zerver.lib.narrow_helpers import NarrowTerm
 from zerver.lib.test_classes import ZulipTestCase
-from zerver.lib.url_decoding import is_same_server_message_link, parse_narrow_url
+from zerver.lib.url_decoding import UNKNOWN_USER_ID, is_same_server_message_link, parse_narrow_url
 
 
 class URLDecodeTest(ZulipTestCase):
@@ -31,3 +31,12 @@ class NarrowURLDecodeTest(ZulipTestCase):
                         NarrowTerm(**term) for term in expected_output
                     ]
                     self.assertListEqual(parsed_terms, expected_narrow_terms)
+
+    def test_decode_narrow_url_with_huge_ids(self) -> None:
+        # Python's `int` raises an error for strings this long.
+        huge_id = "1" * 5000
+        self.assertEqual(
+            parse_narrow_url(f"http://testserver/#narrow/dm/{huge_id},15-group"),
+            [NarrowTerm("dm", [UNKNOWN_USER_ID, 15], negated=False)],
+        )
+        self.assertIsNone(parse_narrow_url(f"http://testserver/#narrow/channel/{huge_id}-foo"))
