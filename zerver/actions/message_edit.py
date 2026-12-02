@@ -669,6 +669,7 @@ def update_message_content(
         rendering_result.mentions_user_ids,
         wildcard_mention_user_ids,
         info.stream_push_user_ids,
+        info.followed_topic_push_user_ids,
     )
 
 
