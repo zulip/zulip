@@ -225,6 +225,13 @@ class EditMessageSideEffectsTest(ZulipTestCase):
         updated_content = "re-mention @**Cordelia, Lear's daughter**"
         self._send_and_update_message(original_content, updated_content, expect_short_circuit=True)
 
+    def test_second_stream_wildcard_mention_of_soft_deactivated_user_is_ignored(self) -> None:
+        message_id = self._login_and_send_original_stream_message(content="hello @**all**")
+        self.soft_deactivate_user(self.example_user("cordelia"))
+        self._get_queued_data_for_message_update(
+            message_id=message_id, content="re-mention @**all**", expect_short_circuit=True
+        )
+
     def test_no_push_device_registered(self) -> None:
         cordelia = self.example_user("cordelia")
         hamlet = self.example_user("hamlet")
@@ -679,6 +686,23 @@ class EditMessageSideEffectsTest(ZulipTestCase):
         self._get_queued_data_for_message_update(message_id=message_id, content="Removed mention")
 
         self.assertEqual(get_apns_badge_count(mentioned_user), 0)
+        self.assertEqual(get_apns_badge_count_future(mentioned_user), 0)
+
+    @mock.patch("zerver.lib.push_notifications.push_notifications_configured", return_value=True)
+    def test_clear_notification_of_soft_deactivated_user_when_mention_removed(
+        self, mock_push_notifications: mock.MagicMock
+    ) -> None:
+        mentioned_user = self.example_user("iago")
+        self.register_push_device(mentioned_user.id)
+
+        message_id = self._login_and_send_original_stream_message(
+            content="@**Iago**",
+        )
+        self.assertEqual(get_apns_badge_count_future(mentioned_user), 1)
+
+        self.soft_deactivate_user(mentioned_user)
+        self._get_queued_data_for_message_update(message_id=message_id, content="Removed mention")
+
         self.assertEqual(get_apns_badge_count_future(mentioned_user), 0)
 
     @mock.patch("zerver.lib.push_notifications.push_notifications_configured", return_value=True)
