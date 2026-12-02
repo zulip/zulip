@@ -338,7 +338,6 @@ export function reset_dropdown_set_to_archived_folder(folder_id: number): void {
 export function update_subscribers_ui(sub: StreamSubscription): void {
     update_left_panel_row(sub);
     stream_edit_subscribers.update_subscribers_list(sub);
-    message_view_header.maybe_rerender_title_area_for_stream(sub.stream_id);
 }
 
 export function update_subscription_elements(slim_sub: StreamSubscription): void {
