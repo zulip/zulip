@@ -1,5 +1,6 @@
 # See the Zulip URL spec at https://zulip.com/api/zulip-urls
 
+import re
 from urllib.parse import unquote, urlsplit
 
 from django.conf import settings
@@ -53,31 +54,34 @@ def canonicalize_operator_synonyms(text: str) -> str:
     return text
 
 
-def parse_recipient_slug(slug: str) -> tuple[int | list[int], str] | None:
-    """
-    Parses operands formatted in slug containing object ID or IDs.
-    Typical of "channel" or private message operands.
+# Matches the web app's `filter_util.UNKNOWN_USER_ID`.
+UNKNOWN_USER_ID = -1
 
-    Doesn't parse the legacy pre-2018 stream slug format, which would
-    require using data for what channels exist for a proper parse.
-        e.g. "stream-name"
 
-    Returns a tuple of parsed ids and the recipient info (channel name,
-    DM'ed users name, etc) or only `None` if the operand is invalid.
-        e.g.
-        - "12,13,14-group" -> ([12, 13, 14], "group")
-        - "89-Markl" -> (89, "Markl")
-        - "stream-name" -> None
-    """
-    try:
-        ids_string, suffix = slug.split("-", maxsplit=1)
-        ids = [int(id) for id in ids_string.split(",")]
-        return (ids if len(ids) > 1 else ids[0], suffix)
-    except ValueError:
-        # We expect this to happen both for invalid URLs and legacy
-        # pre-2018 channel link URLs that don't have a channel ID in
-        # the slug.
+def decode_user_ids(slug: str) -> list[int]:
+    # Matches the web app's `hash_util.decode_user_ids`, except that
+    # it keeps the current user's ID, since there's no current user.
+    #
+    # The text from the first hyphen after a digit is only a hint, as
+    # in "15-King-Hamlet". The hyphen of "-1", which is how an unknown
+    # user is written, is not after a digit.
+    id_list = re.sub(r"([0-9])-.*", r"\1", slug, count=1)
+    user_ids = [
+        int(member) if re.fullmatch(r"[0-9]+", member) else UNKNOWN_USER_ID
+        for member in id_list.split(",")
+    ]
+    return sorted(user_ids)
+
+
+def decode_channel_id(slug: str) -> int | None:
+    # Matches the web app's `stream_data.slug_to_stream_id`, except
+    # that it can't look up legacy slugs with only a channel name,
+    # such as "stream-name", since that requires knowing which
+    # channels exist.
+    match = re.fullmatch(r"([0-9]+)(?:-.*)?", slug)
+    if match is None:
         return None
+    return int(match[1])
 
 
 def decode_hash_component(string: str) -> str:
@@ -86,11 +90,24 @@ def decode_hash_component(string: str) -> str:
 
 
 def decode_narrow_operand(operator: str, operand: str) -> str | int | list[int]:
-    # These have the similar slug formatting for their operands which
-    # contain object ID(s).
-    if operator in ["dm-including", "dm", "mentions", "sender", "channel"]:
-        result = parse_recipient_slug(operand)
-        return result[0] if isinstance(result, tuple) else ""
+    # Matches the web app's `hash_util.decode_operand`.
+    if operand == "me" and operator in ["dm-including", "dm", "sender", "mentions"]:
+        # The web app replaces `me` with the current user's ID, except
+        # for `mentions`. There's no current user here, so we keep
+        # `me`, which the web app resolves when someone opens the link.
+        return "me"
+
+    if operator in ["dm-including", "dm"]:
+        return decode_user_ids(operand)
+
+    if operator in ["sender", "mentions"]:
+        user_ids = decode_user_ids(operand)
+        # The web app shows that the user doesn't exist for these.
+        return user_ids[0] if len(user_ids) == 1 else UNKNOWN_USER_ID
+
+    if operator == "channel":
+        channel_id = decode_channel_id(operand)
+        return "" if channel_id is None else channel_id
 
     if operator == "near":
         return int(operand) if operand.isdigit() else ""
@@ -133,12 +150,13 @@ def parse_narrow_url(
             raw_operand = fragment_parts[i + 1]
         except IndexError:
             raw_operand = ""
+        # The empty string is a valid topic (realm_empty_topic_display_name).
+        #
+        # Other empty string operands are invalid, before or after decoding.
+        if raw_operand == "" and operator != "topic":
+            return None
         operand = decode_narrow_operand(operator, raw_operand)
-
         if operand == "" and operator != "topic":
-            # The empty string is a valid topic (realm_empty_topic_display_name).
-            #
-            # Other empty string operands are invalid.
             return None
 
         terms.append(NarrowTerm(operator, operand, negated))
