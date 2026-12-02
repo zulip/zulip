@@ -16,6 +16,7 @@ import * as add_stream_options_popover from "./add_stream_options_popover.ts";
 import * as alert_words from "./alert_words.ts";
 import * as audible_notifications from "./audible_notifications.ts";
 import * as banners from "./banners.ts";
+import {clear_retry_param_from_url, reload_with_deferred_state_data} from "./base_page_params.ts";
 import * as blueslip from "./blueslip.ts";
 import * as bot_data from "./bot_data.ts";
 import {is_browser_unsupported_old_version} from "./browser_support.ts";
@@ -909,8 +910,22 @@ $(() => {
                 url: "/json/register",
                 data,
                 success(response_data) {
-                    const state_data = state_data_schema.parse(response_data);
-                    initialize_everything(state_data);
+                    const parsed = state_data_schema.safeParse(response_data);
+                    if (!parsed.success) {
+                        // The server may be running a different version than the
+                        // one this page's code was loaded from; reloading fetches
+                        // code that matches the server. We skip this in development,
+                        // so that schema errors are reported immediately.
+                        if (
+                            !page_params.development_environment &&
+                            reload_with_deferred_state_data("register_retry")
+                        ) {
+                            return;
+                        }
+                        throw parsed.error;
+                    }
+                    clear_retry_param_from_url("register_retry");
+                    initialize_everything(parsed.data);
                     if (page_params.show_try_zulip_modal) {
                         show_try_zulip_modal();
                     }
@@ -936,6 +951,7 @@ $(() => {
         const state_data = page_params.state_data;
         assert(state_data !== null);
         page_params.state_data = null;
+        clear_retry_param_from_url("register_retry");
         initialize_everything(state_data);
     }
 });
