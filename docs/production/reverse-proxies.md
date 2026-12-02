@@ -108,6 +108,9 @@ that your Zulip server sits at `https://10.10.10.10:443`; see
            location / {
                    return 301 https://$host$request_uri;
            }
+           location /api/v1/ {
+                   return 403;
+           }
    }
 
    server {
@@ -165,6 +168,7 @@ Apache requires you use the hostname, not the IP address; see
    <VirtualHost *:80>
        ServerName zulip.example.com
        RewriteEngine On
+       RewriteRule ^/api/v1/ - [F]
        RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
    </VirtualHost>
 
@@ -216,6 +220,7 @@ your Zulip server sits at `https://10.10.10.10:443`; see
        mode http
        bind *:80
        bind *:443 ssl crt /etc/ssl/private/zulip-combined.crt
+       http-request deny deny_status 403 if !{ ssl_fc } { path_beg /api/v1/ }
        http-request redirect scheme https code 301 unless { ssl_fc }
        http-request set-header X-Forwarded-Proto http unless { ssl_fc }
        http-request set-header X-Forwarded-Proto https if { ssl_fc }
@@ -255,6 +260,12 @@ things you need to be careful about when configuring it:
    all HTTP-to-HTTPS redirection at the load-balancer level, and set
    [`loadbalancer.rejects_http_requests` in `zulip.conf`][no-proto-header]; but
    note the important security caveats for that in its documentation.
+
+1. If your proxy redirects HTTP requests to HTTPS, configure it to reject
+   HTTP requests to the API (paths starting with `/api/v1/`) with a 403
+   error instead, as in the examples above. An API client that follows
+   the redirect would hide that it had already sent its credentials
+   unencrypted, rather than failing in a way that alerts its developer.
 
 1. Configure your proxy to pass along the `Host:` header as was sent
    from the client, not the internal hostname as seen by the proxy.
