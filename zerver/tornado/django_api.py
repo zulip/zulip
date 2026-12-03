@@ -9,6 +9,7 @@ import orjson
 import requests
 from django.conf import settings
 from django.db import transaction
+from pydantic import MISSING
 from requests.adapters import ConnectionError, HTTPAdapter
 from requests.models import PreparedRequest, Response
 from typing_extensions import override
@@ -227,7 +228,7 @@ def _event_to_dict(event: BaseEvent) -> dict[str, Any]:
     for name, field_info in type(event).model_fields.items():
         if name not in data:
             default = field_info.get_default(call_default_factory=True)
-            if default is not None:
+            if default is not None and default is not MISSING:
                 # Only the constant type/op discriminators (and the
                 # legacy "operation" duplicate) are spelled as class
                 # defaults; a default on any other field would silently

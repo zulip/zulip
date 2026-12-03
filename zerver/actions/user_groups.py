@@ -6,6 +6,7 @@ import django.db.utils
 from django.db import transaction
 from django.utils.timezone import now as timezone_now
 from django.utils.translation import gettext as _
+from pydantic import MISSING
 
 from zerver.lib.event_types import (
     BaseEvent,
@@ -276,7 +277,7 @@ def check_add_user_group(
 
 
 def do_send_user_group_update_event(user_group: NamedUserGroup, data: UserGroupData) -> None:
-    if data.name is not None:
+    if data.name is not MISSING:
         event = InternalUserGroupUpdateEvent(
             group_id=user_group.id, data=data, deactivated=user_group.deactivated
         )
