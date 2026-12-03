@@ -946,6 +946,20 @@ class NarrowBuilderTest(ZulipTestCase):
             'WHERE EXISTS(SELECT %s AS "a" FROM "zerver_usermessage" U0 WHERE (U0."flags" & %s != 0 AND U0."message_id" = ("zerver_message"."id") AND U0."user_profile_id" = %s) LIMIT 1)',
         )
 
+    def test_add_term_using_mentions_operator_with_wildcard_operand(self) -> None:
+        term = NarrowParameter(operator="mentions", operand="all")
+        self._do_add_term_test(
+            term,
+            'WHERE EXISTS(SELECT %s AS "a" FROM "zerver_usermessage" U0 WHERE (U0."flags" & %s != 0 AND U0."message_id" = ("zerver_message"."id") AND U0."user_profile_id" = %s) LIMIT 1)',
+        )
+
+    def test_add_term_using_mentions_operator_with_topic_operand(self) -> None:
+        term = NarrowParameter(operator="mentions", operand="topic")
+        self._do_add_term_test(
+            term,
+            'WHERE EXISTS(SELECT %s AS "a" FROM "zerver_usermessage" U0 WHERE (U0."flags" & %s != 0 AND U0."message_id" = ("zerver_message"."id") AND U0."user_profile_id" = %s) LIMIT 1)',
+        )
+
 
 class NarrowLibraryTest(ZulipTestCase):
     def test_build_narrow_predicate(self) -> None:
@@ -5093,6 +5107,43 @@ AND UPPER(U0."topic_name"::text) = UPPER(("zerver_message"."subject"))) LIMIT 1)
         result = orjson.loads(payload.content)
 
         self.assertEqual([m["id"] for m in result["messages"]], [mention_message_id])
+
+    def test_get_visible_messages_with_wildcard_mentions_narrow(self) -> None:
+        iago = self.example_user("iago")
+        self.login_user(iago)
+
+        hamlet = self.example_user("hamlet")
+        stream = self.make_stream("design")
+        self.subscribe(iago, stream.name)
+        self.subscribe(hamlet, stream.name)
+
+        # Iago participates in the topic, so that topic mentions reach him.
+        self.send_stream_message(iago, stream.name, topic_name="test", content="Hi")
+
+        channel_wildcard_message_id = self.send_stream_message(
+            hamlet, stream.name, topic_name="test", content="Hello @**all**!"
+        )
+        topic_wildcard_message_id = self.send_stream_message(
+            hamlet, stream.name, topic_name="test", content="Hello @**topic**!"
+        )
+        self.send_stream_message(hamlet, stream.name, topic_name="test", content="No mention here.")
+
+        def get_message_ids(operand: str) -> list[int]:
+            narrow = [dict(operator="mentions", operand=operand)]
+            post_params = dict(
+                narrow=orjson.dumps(narrow).decode(),
+                num_before=10,
+                num_after=0,
+                anchor=LARGER_THAN_MAX_MESSAGE_ID,
+            )
+            result = self.assert_json_success(self.client_get("/json/messages", post_params))
+            return [m["id"] for m in result["messages"]]
+
+        # All three wildcard aliases return the same results.
+        for operand in ["all", "everyone", "channel"]:
+            self.assertEqual(get_message_ids(operand), [channel_wildcard_message_id])
+
+        self.assertEqual(get_message_ids("topic"), [topic_wildcard_message_id])
 
     def test_exclude_muting_conditions(self) -> None:
         realm = get_realm("zulip")
