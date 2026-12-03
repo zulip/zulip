@@ -54,6 +54,21 @@ run_test("get_emoji_* API", () => {
     assert.equal(emoji.get_realm_emoji_url("spain"), "/some/path/to/spain.gif");
 });
 
+run_test("emoji search keywords", () => {
+    assert.deepEqual(emoji.emojis_by_name.get("tada").search_keywords, [
+        "celebration",
+        "party",
+        "happy",
+    ]);
+    assert.deepEqual(emoji.emojis_by_name.get("smile").search_keywords, ["happy", "glad"]);
+    assert.deepEqual(emoji.emojis_by_name.get("green_tick").search_keywords, [
+        "success",
+        "approved",
+        "done",
+        "checkmark",
+    ]);
+});
+
 run_test("get_emoji_details_by_name", () => {
     let emoji_name = "smile";
 

@@ -126,6 +126,7 @@ exports.test_realm_emojis = {
         still_url: "/some/path/to/spain.png",
         deactivated: false,
         author_id: test_user.user_id,
+        search_keywords: [],
     },
     102: {
         id: "102",
@@ -134,6 +135,7 @@ exports.test_realm_emojis = {
         deactivated: false,
         source_url: "/some/path/to/emoji",
         still_url: null,
+        search_keywords: ["success", "approved", "done", "checkmark"],
     },
 };
 
@@ -634,6 +636,7 @@ exports.fixtures = {
             still_url: "/some/path/to/spain.png",
             deactivated: false,
             author_id: test_user.user_id,
+            search_keywords: [],
         },
     },
 
