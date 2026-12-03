@@ -36,6 +36,14 @@ export function set_password_change_in_progress(value: boolean): void {
     }
 }
 
+let rate_limited_handler: ((retry_after_secs: number | undefined) => void) | undefined;
+
+export function set_rate_limited_handler(
+    handler: (retry_after_secs: number | undefined) => void,
+): void {
+    rate_limited_handler = handler;
+}
+
 function call(args: AjaxRequestHandlerOptions): JQuery.jqXHR<unknown> | undefined {
     if (reload_state.is_in_progress() && !args.ignore_reload) {
         // If we're in the process of reloading, most HTTP requests
@@ -148,7 +156,19 @@ function call_in_span(
 
                 break;
             }
+            case 429: {
+                const parsed = z
+                    .object({
+                        code: z.literal("RATE_LIMIT_HIT"),
+                        "retry-after": z.optional(z.nullable(z.number())),
+                    })
+                    .safeParse(xhr.responseJSON);
+                if (parsed.success) {
+                    rate_limited_handler?.(parsed.data["retry-after"] ?? undefined);
+                }
 
+                break;
+            }
             // No default
         }
         orig_error(xhr, error_type, xhn);
