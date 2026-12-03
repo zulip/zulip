@@ -588,6 +588,15 @@ export function timer_text(seconds_left: number): string {
 
 export function get_edit_time_limit_tooltip(edit_limit_seconds: number): string {
     const minutes = Math.floor(edit_limit_seconds / 60);
+    if (minutes === 0) {
+        return $t(
+            {
+                defaultMessage:
+                    "This organization is configured to restrict editing of message content to {N, plural, one {# second} other {# seconds}} after it is sent.",
+            },
+            {N: edit_limit_seconds},
+        );
+    }
     if (minutes % (24 * 60) === 0) {
         return $t(
             {

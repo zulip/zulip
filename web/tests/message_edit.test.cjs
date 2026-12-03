@@ -352,6 +352,10 @@ run_test("timer_text", () => {
 
 run_test("get_edit_time_limit_tooltip", () => {
     assert.equal(
+        message_edit.get_edit_time_limit_tooltip(30),
+        "translated: This organization is configured to restrict editing of message content to 30 seconds after it is sent.",
+    );
+    assert.equal(
         message_edit.get_edit_time_limit_tooltip(90 * 60),
         "translated: This organization is configured to restrict editing of message content to 90 minutes after it is sent.",
     );
