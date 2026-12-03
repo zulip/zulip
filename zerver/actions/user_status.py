@@ -16,8 +16,8 @@ class UserStatusEventDict(TypedDict, total=False):
     away: bool
     status_text: str
     emoji_name: str
-    emoji_code: str | None
-    reaction_type: ReactionType | None
+    emoji_code: str
+    reaction_type: ReactionType
 
 
 @transaction.atomic(durable=True)
@@ -61,11 +61,15 @@ def do_update_user_status(
         event["status_text"] = status_text
 
     if emoji_name is not None:
+        # check_update_user_status fills in emoji_code and
+        # reaction_type whenever emoji_name is set.
+        assert emoji_code is not None
+        assert reaction_type is not None
         event["emoji_name"] = emoji_name
         event["emoji_code"] = emoji_code
         # The Reaction.reaction_type column is restricted to these values via
         # CharField choices, so the cast is safe.
-        event["reaction_type"] = cast(ReactionType | None, reaction_type)
+        event["reaction_type"] = cast(ReactionType, reaction_type)
     send_event_on_commit(
         realm, UserStatusEvent(**event), get_user_ids_who_can_access_user(user_profile)
     )
