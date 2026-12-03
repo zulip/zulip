@@ -1273,8 +1273,8 @@ class UserStatusEvent(UserStatusCoreEvent):
     away: bool | MISSING = MISSING
     status_text: str | MISSING = MISSING
     emoji_name: str | MISSING = MISSING
-    emoji_code: str | MISSING | None = MISSING
-    reaction_type: ReactionType | MISSING | None = MISSING
+    emoji_code: str | MISSING = MISSING
+    reaction_type: ReactionType | MISSING = MISSING
 
 
 class UserTopicEvent(BaseEvent):
