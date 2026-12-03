@@ -5,12 +5,15 @@ from unittest import mock
 from django.utils.timezone import now as timezone_now
 from typing_extensions import override
 
+from zerver.actions.alert_words import do_remove_alert_words
 from zerver.actions.user_settings import do_change_user_setting
 from zerver.actions.user_topics import do_set_user_topic_visibility_policy
+from zerver.lib.alert_words import user_alert_words
 from zerver.lib.push_notifications import get_apns_badge_count, get_apns_badge_count_future
+from zerver.lib.streams import subscribed_to_stream
 from zerver.lib.test_classes import ZulipTestCase
 from zerver.lib.test_helpers import mock_queue_publish
-from zerver.models import Device, Subscription, UserPresence, UserTopic
+from zerver.models import Device, Subscription, UserMessage, UserPresence, UserTopic
 from zerver.models.scheduled_jobs import NotificationTriggers
 from zerver.models.streams import get_stream
 from zerver.tornado.event_queue import maybe_enqueue_notifications
@@ -231,6 +234,104 @@ class EditMessageSideEffectsTest(ZulipTestCase):
         self._get_queued_data_for_message_update(
             message_id=message_id, content="re-mention @**all**", expect_short_circuit=True
         )
+
+    def _soft_deactivate_cordelia(self) -> None:
+        cordelia = self.example_user("cordelia")
+        # The test database gives Cordelia alert words, which alone make
+        # us look up her notification settings. Remove them, so these
+        # tests check what the mention does.
+        do_remove_alert_words(cordelia, user_alert_words(cordelia))
+        self.soft_deactivate_user(cordelia)
+
+    def test_updates_with_stream_mention_of_soft_deactivated_user(self) -> None:
+        cordelia = self.example_user("cordelia")
+        hamlet = self.example_user("hamlet")
+        do_change_user_setting(
+            cordelia, "enable_offline_email_notifications", False, acting_user=None
+        )
+
+        message_id = self._login_and_send_original_stream_message(content="no mention")
+        self._soft_deactivate_cordelia()
+        info = self._get_queued_data_for_message_update(
+            message_id=message_id, content="now we mention @**Cordelia, Lear's daughter**"
+        )
+
+        expected_enqueue_kwargs = self.get_maybe_enqueue_notifications_parameters(
+            user_id=cordelia.id,
+            acting_user_id=hamlet.id,
+            message_id=message_id,
+            mention_email_notify=False,
+            mention_push_notify=True,
+            already_notified={},
+        )
+        self.assertEqual(info["enqueue_kwargs"], expected_enqueue_kwargs)
+
+        queue_names = [queue_message["queue_name"] for queue_message in info["queue_messages"]]
+        self.assertEqual(queue_names, ["missedmessage_mobile_notifications"])
+
+    def test_updates_with_group_mention_of_soft_deactivated_user(self) -> None:
+        cordelia = self.example_user("cordelia")
+        hamlet = self.example_user("hamlet")
+
+        message_id = self._login_and_send_original_stream_message(content="no mention")
+        self._soft_deactivate_cordelia()
+        info = self._get_queued_data_for_message_update(
+            message_id=message_id, content="now we mention @*hamletcharacters*"
+        )
+
+        expected_enqueue_kwargs = self.get_maybe_enqueue_notifications_parameters(
+            user_id=cordelia.id,
+            acting_user_id=hamlet.id,
+            message_id=message_id,
+            mention_email_notify=True,
+            mention_push_notify=True,
+            already_notified={},
+        )
+        self.assertEqual(info["enqueue_kwargs"], expected_enqueue_kwargs)
+
+        queue_names = [queue_message["queue_name"] for queue_message in info["queue_messages"]]
+        self.assertEqual(
+            queue_names, ["missedmessage_mobile_notifications", "missedmessage_emails"]
+        )
+
+    def test_updates_with_mention_of_unsubscribed_bot(self) -> None:
+        hamlet = self.example_user("hamlet")
+        bot = self.example_user("default_bot")
+        self.assertFalse(subscribed_to_stream(bot, self.get_stream_id("Scotland")))
+
+        message_id = self._login_and_send_original_stream_message(
+            content=f"hello @**{bot.full_name}**"
+        )
+        self.assertTrue(
+            UserMessage.objects.filter(user_profile=bot, message_id=message_id).exists()
+        )
+
+        # Remove the mention, so that the next edit's mention is new.
+        result = self.client_patch(f"/json/messages/{message_id}", {"content": "hello"})
+        self.assert_json_success(result)
+
+        with (
+            mock.patch("zerver.tornado.event_queue.maybe_enqueue_notifications") as m,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            result = self.client_patch(
+                f"/json/messages/{message_id}", {"content": f"hello again @**{bot.full_name}**"}
+            )
+        self.assert_json_success(result)
+
+        bot_calls = [
+            call_args
+            for call_args in m.call_args_list
+            if call_args[1]["user_notifications_data"].user_id == bot.id
+        ]
+        self.assert_length(bot_calls, 1)
+        expected_enqueue_kwargs = self.get_maybe_enqueue_notifications_parameters(
+            user_id=bot.id,
+            acting_user_id=hamlet.id,
+            message_id=message_id,
+            already_notified={},
+        )
+        self.assertEqual(bot_calls[0][1], expected_enqueue_kwargs)
 
     def test_no_push_device_registered(self) -> None:
         cordelia = self.example_user("cordelia")
