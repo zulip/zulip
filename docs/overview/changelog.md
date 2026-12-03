@@ -10,6 +10,47 @@ lifecycle](../overview/release-lifecycle.md).
 
 ## Zulip Server 13.x series
 
+### Zulip Server 13.4
+
+_Released 2026-12-08_
+
+- GHSA-m6r3-3498-4vwm: Anyone who knew the link to a file uploaded
+  from the web or desktop app could permanently delete the file,
+  without logging in. Such links are visible to anyone who can see a
+  message containing the file, which for files posted in web-public
+  channels includes anyone on the Internet. This vulnerability was
+  discovered in an internal audit, and independently reported by
+  Anton Klingspor.
+- GHSA-rx59-fqm2-mv9x: A user could send a crafted link to an image,
+  video, or audio file that viewers' browsers loaded directly from a
+  server the user chose, bypassing the Camo proxy. That server could
+  learn the IP address and browser of everyone who viewed the message.
+  This vulnerability was discovered in an internal audit, and
+  independently reported by Aditya Sunny (aditay kumar).
+- GHSA-63wh-292r-p77f: Opening a linked external image in the image
+  viewer loaded it directly from the external server, bypassing the
+  Camo proxy. This revealed the viewer's IP address and browser to
+  that server.
+- GHSA-fm99-v63h-q6wv: Files could stay downloadable by users who
+  can't access any message linking to them, if they knew the file's
+  URL. This happened when a message linking a file was edited to
+  remove the link, or deleted while the file was still linked from
+  other messages. If that message was in a public channel, members who
+  aren't guests could still download the file; if it was in a
+  web-public channel, anyone could. In organizations imported from
+  Slack, Mattermost, Rocket.Chat, or Microsoft Teams, members who
+  aren't guests could download any imported file. This vulnerability
+  was reported by Mitchell Benjamin of Revamp Studio, @JebeenLee,
+  @R3tro16, and @varnit7002-tech.
+- GHSA-gfjf-c5f3-846x: OpenID Connect logins accepted email addresses
+  that the identity provider reported as unverified, if the provider
+  sent the `email_verified` claim as a string rather than the boolean
+  required by the OpenID Connect specification, as non-compliant
+  providers such as Amazon Cognito do. With such a provider, a user
+  who could set their email address at the provider to one they don't
+  control could log in to the Zulip account with that address. This
+  vulnerability was reported by smily (@Ra-inskyy).
+
 ### Zulip Server 13.3
 
 _Released 2026-11-19_
