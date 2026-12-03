@@ -571,13 +571,13 @@ def patch_bot_backend(
         config_data=config_data,
         service_interface=service_interface,
     )
-    if service_interface is not None or service_payload_url is not None:
-        do_update_bot_service(
-            bot,
-            interface=service_interface,
-            base_url=service_payload_url,
-            acting_user=user_profile,
-        )
+
+    do_update_bot_service(
+        bot,
+        interface=service_interface,
+        base_url=service_payload_url,
+        acting_user=user_profile,
+    )
     if config_data is not None:
         do_update_bot_config_data(bot, config_data)
 
