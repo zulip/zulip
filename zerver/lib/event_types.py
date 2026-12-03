@@ -645,7 +645,6 @@ class RealmUpdateEvent(BaseEvent):
     op: Literal["update"] = "update"
     property: str
     value: bool | int | str | None
-    rendered_description: str | None = None
 
 
 class RealmUserCore(BaseEventModel):
