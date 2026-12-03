@@ -342,9 +342,12 @@ run_test("timer_text", () => {
     assert.equal(timer_text(minute), "translated: 1 min to edit");
     assert.equal(timer_text(hour - 1), "translated: 59 min to edit");
     assert.equal(timer_text(hour), "translated: 1 hr to edit");
-    assert.equal(timer_text(day - 1), "translated: 23 hr to edit");
+    assert.equal(timer_text(hour + minute - 1), "translated: 1 hr to edit");
+    assert.equal(timer_text(day - 1), "translated: 23 hr and 59 min to edit");
     assert.equal(timer_text(day), "translated: 1 day to edit");
-    assert.equal(timer_text(7 * day - 1), "translated: 6 days to edit");
+    assert.equal(timer_text(day + hour - 1), "translated: 1 day to edit");
+    assert.equal(timer_text(day + 12 * hour), "translated: 1 day and 12 hr to edit");
+    assert.equal(timer_text(7 * day - 1), "translated: 6 days and 23 hr to edit");
 });
 
 run_test("get_edit_time_limit_tooltip", () => {
