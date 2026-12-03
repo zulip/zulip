@@ -615,6 +615,8 @@ def update_message_content(
         recipient=target_message.recipient,
         sender_id=target_message.sender_id,
         stream_topic=stream_topic,
+        possibly_mentioned_user_ids=mention_data.get_user_ids(),
+        possibly_mentioned_user_group_member_ids=mention_data.get_group_member_ids(),
         possible_topic_wildcard_mention=mention_data.message_has_topic_wildcards(),
         possible_stream_wildcard_mention=mention_data.message_has_stream_wildcards(),
     )
