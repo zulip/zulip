@@ -1401,6 +1401,12 @@ export function initialize_tippy_tooltips(): void {
             target: `${parent_class} .subscription_block .stream-name`,
             delay: LONG_HOVER_DELAY,
             onShow(instance) {
+                // This replaces tippy's default `onShow`, so repeat its check for
+                // a channel name removed from the DOM during the show delay.
+                if (!instance.reference.isConnected) {
+                    instance.destroy();
+                    return false;
+                }
                 // check for "Go to channel feed" tooltip conditions first.
                 const stream_id = stream_id_for_elt(
                     $(instance.reference).parents("li.narrow-filter"),
