@@ -7,11 +7,14 @@ import orjson
 from django.http import HttpRequest
 from django.test import override_settings
 
+from zerver.actions.realm_settings import do_change_realm_permission_group_setting
+from zerver.actions.user_groups import check_add_user_group
 from zerver.actions.user_settings import do_change_user_setting
 from zerver.lib.initial_password import initial_password
 from zerver.lib.test_classes import ZulipTestCase
 from zerver.lib.test_helpers import get_test_image_file, ratelimit_rule
 from zerver.models import Draft, NamedUserGroup, ScheduledMessageNotificationEmail, UserProfile
+from zerver.models.groups import SystemGroups
 from zerver.models.scheduled_jobs import NotificationTriggers
 from zerver.models.users import ResolvedTopicNoticeAutoReadPolicyEnum, get_user_profile_by_api_key
 
@@ -119,6 +122,78 @@ class ChangeSettingsTest(ZulipTestCase):
         # Now try too-short names
         json_result = self.client_patch("/json/settings", dict(full_name=""))
         self.assert_json_error(json_result, "Name must not be empty!")
+
+    def test_name_changes_with_group_settings(self) -> None:
+        hamlet = self.example_user("hamlet")
+        realm = hamlet.realm
+        cordelia = self.example_user("cordelia")
+        othello = self.example_user("othello")
+        polonius = self.example_user("polonius")
+        iago = self.example_user("iago")
+
+        def check_name_change(user: UserProfile, *, expect_fail: bool = False) -> None:
+            self.login_user(user)
+            old_full_name = user.full_name
+            result = self.client_patch("/json/settings", {"full_name": "Sir Name"})
+            # Unauthorized changes fail silently, so the response is a success.
+            self.assert_json_success(result)
+            user.refresh_from_db()
+            if expect_fail:
+                self.assertEqual(user.full_name, old_full_name)
+            else:
+                self.assertEqual(user.full_name, "Sir Name")
+                user.full_name = old_full_name
+                user.save(update_fields=["full_name"])
+
+        # System groups case
+        members_group = NamedUserGroup.objects.get(
+            name=SystemGroups.MEMBERS, realm_for_sharding=realm, is_system_group=True
+        )
+        do_change_realm_permission_group_setting(
+            realm, "can_change_own_name_group", members_group, acting_user=None
+        )
+        check_name_change(othello)
+        check_name_change(polonius, expect_fail=True)
+
+        # User defined group case
+        named_group = check_add_user_group(realm, "Name changers", [hamlet], acting_user=iago)
+        do_change_realm_permission_group_setting(
+            realm, "can_change_own_name_group", named_group, acting_user=None
+        )
+        check_name_change(hamlet)
+        check_name_change(othello, expect_fail=True)
+
+        # Anonymous group case
+        anonymous_group = self.create_or_update_anonymous_group_for_setting([cordelia], [])
+        do_change_realm_permission_group_setting(
+            realm, "can_change_own_name_group", anonymous_group, acting_user=None
+        )
+        check_name_change(cordelia)
+        check_name_change(othello, expect_fail=True)
+
+    def test_admin_can_change_own_name_when_disallowed_by_group_and_server_setting(self) -> None:
+        admin = self.example_user("iago")
+        self.login_user(admin)
+
+        owners_group = NamedUserGroup.objects.get(
+            realm_for_sharding=admin.realm,
+            is_system_group=True,
+            name=SystemGroups.OWNERS,
+        )
+        do_change_realm_permission_group_setting(
+            admin.realm,
+            "can_change_own_name_group",
+            owners_group,
+            acting_user=None,
+        )
+        self.assertFalse(admin.has_permission("can_change_own_name_group"))
+
+        with self.settings(NAME_CHANGES_DISABLED=True):
+            json_result = self.client_patch("/json/settings", dict(full_name="Updated Name"))
+        self.assert_json_success(json_result)
+
+        admin.refresh_from_db()
+        self.assertEqual(admin.full_name, "Updated Name")
 
     def test_illegal_characters_in_name_changes(self) -> None:
         self.login("hamlet")
