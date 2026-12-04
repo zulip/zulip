@@ -400,9 +400,10 @@ The way this works internally is:
   need to re-parse every message when a soft-deactivated user comes back
   to Zulip. Conveniently, those messages are rare, and so we can just
   create UserMessage rows which would have “interesting” flags at the
-  time they were sent without any material performance impact. And then
-  `add_missing_messages` skips any messages that already have a
-  `UserMessage` row for that user when doing its backfill.
+  time they were sent or edited without any material performance
+  impact. And then `add_missing_messages` skips any messages that
+  already have a `UserMessage` row for that user when doing its
+  backfill.
 
 The end result is the best of both worlds:
 
