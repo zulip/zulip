@@ -3667,17 +3667,6 @@ class SAMLAuthBackendTest(SocialAuthBaseWithSyncAttrTest):
                     m.output, [f"ERROR:django.request:Internal Server Error: {self.SIGNUP_URL}"]
                 )
 
-    def test_config_error_page(self) -> None:
-        with self.assertLogs(level="INFO") as info_log:
-            result = self.client_get("/accounts/login/social/saml")
-        self.assertEqual(
-            info_log.output[0],
-            "INFO:root:Attempted to initiate saml authentication with wrong idp argument: None",
-        )
-        self.assertEqual(result.status_code, 500)
-        self.assert_in_response("Configuration error", result)
-        self.assert_in_response("SAML authentication", result)
-
     def test_saml_auth_works_without_private_public_keys(self) -> None:
         with self.settings(SOCIAL_AUTH_SAML_SP_PUBLIC_CERT="", SOCIAL_AUTH_SAML_SP_PRIVATE_KEY=""):
             self.test_social_auth_success()
@@ -4134,9 +4123,7 @@ class SAMLAuthBackendTest(SocialAuthBaseWithSyncAttrTest):
             with self.assertLogs(level="INFO") as info_log:
                 result = self.client_get(f"/accounts/{action}/social/saml")
             # Missing idp argument.
-            self.assertEqual(result.status_code, 500)
-            self.assert_in_response("Configuration error", result)
-            self.assert_in_response("SAML authentication", result)
+            self.assertEqual(result.status_code, 404)
             self.assertEqual(
                 info_log.output[0],
                 "INFO:root:Attempted to initiate saml authentication with wrong idp argument: None",
@@ -4149,9 +4136,7 @@ class SAMLAuthBackendTest(SocialAuthBaseWithSyncAttrTest):
                 info_log.output[0],
                 "INFO:root:Attempted to initiate saml authentication with wrong idp argument: nonexistent_idp",
             )
-            self.assertEqual(result.status_code, 500)
-            self.assert_in_response("Configuration error", result)
-            self.assert_in_response("SAML authentication", result)
+            self.assertEqual(result.status_code, 404)
 
             result = self.client_get(f"/accounts/{action}/social/saml/")
             # No matching URL pattern.
@@ -5395,6 +5380,26 @@ class GenericOpenIdConnectTest(SocialAuthBaseWithSyncAttrTest):
         self.assertEqual(
             m.output, [self.logger_output("/login/oidc/: Missing idp param.", type="info")]
         )
+
+    def test_social_auth_oidc_login_bad_idp_arg(self) -> None:
+        for action in ["login", "register"]:
+            with self.assertLogs(level="INFO") as info_log:
+                result = self.client_get(f"/accounts/{action}/social/oidc")
+            # Missing idp argument.
+            self.assertEqual(result.status_code, 404)
+            self.assertEqual(
+                info_log.output[0],
+                "INFO:root:Attempted to initiate oidc authentication with wrong idp argument: None",
+            )
+
+            with self.assertLogs(level="INFO") as info_log:
+                result = self.client_get(f"/accounts/{action}/social/oidc/nonexistent_idp")
+            # No such IdP is configured.
+            self.assertEqual(
+                info_log.output[0],
+                "INFO:root:Attempted to initiate oidc authentication with wrong idp argument: nonexistent_idp",
+            )
+            self.assertEqual(result.status_code, 404)
 
     def test_social_auth_oidc_require_limit_to_subdomains(self) -> None:
         idps_dict = copy.deepcopy(settings.SOCIAL_AUTH_OIDC_ENABLED_IDPS)

@@ -783,7 +783,7 @@ def _start_social_auth_flow(
                 backend,
                 extra_arg,
             )
-            return config_error(request, backend)
+            return render(request, "404.html", status=404)
         extra_url_params = {"idp": extra_arg}
 
     if backend == "apple" and not AppleAuthBackend.check_config():
