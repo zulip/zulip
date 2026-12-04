@@ -2,6 +2,7 @@ from django.http import HttpRequest, HttpResponse
 
 from zerver.decorator import webhook_view
 from zerver.lib.exceptions import UnsupportedWebhookEventTypeError
+from zerver.lib.markdown.fenced_code import wrap_in_quote_block
 from zerver.lib.response import json_success
 from zerver.lib.typed_endpoint import JsonBodyPayload, typed_endpoint
 from zerver.lib.validator import WildValue, check_bool, check_int, check_string
@@ -12,9 +13,7 @@ TRAFFIC_SPIKE_TEMPLATE = "[{website_name}]({website_url}) has {user_num} visitor
 CHAT_MESSAGE_TEMPLATE = """
 The {status} **{name}** messaged:
 
-``` quote
-{content}
-```
+{quoted_content}
 """.strip()
 
 
@@ -55,7 +54,10 @@ def api_gosquared_webhook(
             body = CHAT_MESSAGE_TEMPLATE.format(
                 status=payload["person"]["status"].tame(check_string),
                 name=payload["person"]["_anon"]["name"].tame(check_string),
-                content=payload["message"]["content"].tame(check_string),
+                quoted_content=wrap_in_quote_block(
+                    payload["message"]["content"].tame(check_string),
+                    default_language=user_profile.realm.default_code_block_language,
+                ),
             )
             check_send_webhook_message(request, user_profile, topic_name, body, "chat_message")
     else:
