@@ -99,7 +99,7 @@ class TrelloHookTests(WebhookTestCase):
         self.check_webhook("adding_new_list_to_board", "Welcome Board", expected_message)
 
     def test_trello_webhook_when_comment_was_added_to_card(self) -> None:
-        expected_message = "TomaszKolek commented on [New card](https://trello.com/c/xPKXoSTQ):\n~~~ quote\nNew comment\n~~~"
+        expected_message = "TomaszKolek commented on [New card](https://trello.com/c/xPKXoSTQ):\n```quote\nNew comment\n```"
         self.check_webhook("adding_comment_to_card", "Welcome Board", expected_message)
 
     def test_trello_webhook_when_board_was_renamed(self) -> None:
@@ -163,8 +163,19 @@ class TrelloHookTests(WebhookTestCase):
             payload = orjson.dumps(data).decode()
             self.verify_post_is_ignored(payload)
 
+    def test_trello_webhook_when_description_was_changed_on_card_with_fences(self) -> None:
+        payload = orjson.loads(self.get_body("changing_description_on_card"))
+        payload["action"]["data"]["old"]["desc"] = "Breaking out:\n```\n**Not quoted**"
+        expected_message = "Marco Matarazzo changed description for [New Card](https://trello.com/c/P2r0z66z) from\n````quote\nBreaking out:\n```\n**Not quoted**\n```\n````\nto\n```quote\nChanged Description\n```"
+        self.check_webhook(
+            "changing_description_on_card",
+            "Welcome Board",
+            expected_message,
+            custom_payload=payload,
+        )
+
     def test_trello_webhook_when_description_was_added_to_card(self) -> None:
-        expected_message = "Marco Matarazzo set description for [New Card](https://trello.com/c/P2r0z66z) to:\n~~~ quote\nNew Description\n~~~"
+        expected_message = "Marco Matarazzo set description for [New Card](https://trello.com/c/P2r0z66z) to:\n```quote\nNew Description\n```"
         self.check_webhook("adding_description_to_card", "Welcome Board", expected_message)
 
     def test_trello_webhook_when_description_was_removed_from_card(self) -> None:
@@ -174,5 +185,5 @@ class TrelloHookTests(WebhookTestCase):
         self.check_webhook("removing_description_from_card", "Welcome Board", expected_message)
 
     def test_trello_webhook_when_description_was_changed_on_card(self) -> None:
-        expected_message = "Marco Matarazzo changed description for [New Card](https://trello.com/c/P2r0z66z) from\n~~~ quote\nNew Description\n~~~\nto\n~~~ quote\nChanged Description\n~~~"
+        expected_message = "Marco Matarazzo changed description for [New Card](https://trello.com/c/P2r0z66z) from\n```quote\nNew Description\n```\nto\n```quote\nChanged Description\n```"
         self.check_webhook("changing_description_on_card", "Welcome Board", expected_message)

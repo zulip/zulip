@@ -23,7 +23,9 @@ def api_trello_webhook(
     payload: JsonBodyPayload[WildValue],
 ) -> HttpResponse:
     action_type = payload["action"]["type"].tame(check_string)
-    message = get_topic_and_body(payload, action_type)
+    message = get_topic_and_body(
+        payload, action_type, user_profile.realm.default_code_block_language
+    )
     if message is None:
         return json_success(request)
     else:
@@ -33,9 +35,11 @@ def api_trello_webhook(
     return json_success(request)
 
 
-def get_topic_and_body(payload: WildValue, action_type: str) -> tuple[str, str] | None:
+def get_topic_and_body(
+    payload: WildValue, action_type: str, default_language: str
+) -> tuple[str, str] | None:
     if action_type in SUPPORTED_CARD_ACTIONS:
-        return process_card_action(payload, action_type)
+        return process_card_action(payload, action_type, default_language)
     if action_type in IGNORED_CARD_ACTIONS:
         return None
     if action_type in SUPPORTED_BOARD_ACTIONS:
