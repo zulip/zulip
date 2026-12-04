@@ -38,11 +38,6 @@
     }
 
     #message-history-error {
-        /*
-        styles are based on .model_content
-        see web/styles/modal.css
-        */
-        font-size: 1rem;
         display: none;
         margin: 10px;
     }
