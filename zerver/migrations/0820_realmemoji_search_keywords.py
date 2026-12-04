@@ -4,9 +4,8 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ("zerver", "0817_subscription_web_left_sidebar_topics_order"),
+        ("zerver", "0819_clear_is_imported_stub_for_logged_in_users"),
     ]
 
     operations = [
