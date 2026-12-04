@@ -292,6 +292,25 @@ function show_emoji_catalog(): void {
     search_is_active = false;
 }
 
+export function get_frequently_used_emojis(): EmojiDict[] {
+    const frequently_used: EmojiDict[] = [];
+    for (const {emoji_code, emoji_type} of typeahead.frequently_used_emojis) {
+        let emoji_name: string | undefined;
+        if (emoji_type !== "unicode_emoji") {
+            emoji_name = emoji.all_realm_emojis.get(emoji_code)?.emoji_name;
+        } else {
+            emoji_name = emoji.get_emoji_name(emoji_code);
+        }
+
+        assert(emoji_name !== undefined);
+        const emoji_dict = emoji.emojis_by_name.get(emoji_name);
+        if (emoji_dict !== undefined) {
+            frequently_used.push(emoji_dict);
+        }
+    }
+    return frequently_used;
+}
+
 export function rebuild_catalog(): void {
     const realm_emojis = emoji.active_realm_emojis;
 
@@ -320,21 +339,7 @@ export function rebuild_catalog(): void {
         catalog.set(category, emojis);
     }
 
-    const frequently_used = [];
-    for (const {emoji_code, emoji_type} of typeahead.frequently_used_emojis) {
-        let emoji_name: string | undefined;
-        if (emoji_type !== "unicode_emoji") {
-            emoji_name = emoji.all_realm_emojis.get(emoji_code)?.emoji_name;
-        } else {
-            emoji_name = emoji.get_emoji_name(emoji_code);
-        }
-
-        assert(emoji_name !== undefined);
-        const emoji_dict = emoji.emojis_by_name.get(emoji_name);
-        if (emoji_dict !== undefined) {
-            frequently_used.push(emoji_dict);
-        }
-    }
+    const frequently_used = get_frequently_used_emojis();
 
     if (frequently_used.length > 0) {
         catalog.set("Frequently used", frequently_used);

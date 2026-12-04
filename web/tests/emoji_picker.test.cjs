@@ -114,6 +114,10 @@ run_test("initialize", () => {
         typeahead.frequently_used_emojis.map((emoji) => emoji.emoji_code),
         [...typeahead.popular_emojis, ...non_popular_emoji_codes.slice(0, 6)],
     );
+    assert.deepEqual(
+        emoji_picker.get_frequently_used_emojis().map((emoji_dict) => emoji_dict.emoji_code),
+        [...typeahead.popular_emojis, ...non_popular_emoji_codes.slice(0, 6)],
+    );
 });
 
 run_test("is_emoji_present_in_text", () => {
