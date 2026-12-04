@@ -3,6 +3,7 @@ from django.http import HttpRequest, HttpResponse
 
 from zerver.decorator import webhook_view
 from zerver.lib.exceptions import UnsupportedWebhookEventTypeError
+from zerver.lib.markdown.fenced_code import wrap_in_quote_block
 from zerver.lib.response import json_success
 from zerver.lib.typed_endpoint import JsonBodyPayload, typed_endpoint
 from zerver.lib.validator import WildValue, check_string
@@ -14,13 +15,6 @@ PINGDOM_TOPIC_TEMPLATE = "{name} status."
 MESSAGE_TEMPLATE = """
 Service {service_url} changed its {type} status from {previous_state} to {current_state}:
 """.strip()
-
-DESC_TEMPLATE = """
-
-``` quote
-{description}
-```
-""".rstrip()
 
 SUPPORTED_CHECK_TYPES = (
     "HTTP",
@@ -50,7 +44,7 @@ def api_pingdom_webhook(
 
     if check_type in SUPPORTED_CHECK_TYPES:
         topic_name = get_topic_for_http_request(payload)
-        body = get_body_for_http_request(payload)
+        body = get_body_for_http_request(payload, user_profile.realm.default_code_block_language)
     else:
         raise UnsupportedWebhookEventTypeError(check_type)
 
@@ -62,7 +56,7 @@ def get_topic_for_http_request(payload: WildValue) -> str:
     return PINGDOM_TOPIC_TEMPLATE.format(name=payload["check_name"].tame(check_string))
 
 
-def get_body_for_http_request(payload: WildValue) -> str:
+def get_body_for_http_request(payload: WildValue, default_language: str) -> str:
     current_state = payload["current_state"].tame(check_string)
     previous_state = payload["previous_state"].tame(check_string)
 
@@ -74,10 +68,10 @@ def get_body_for_http_request(payload: WildValue) -> str:
     }
     body = MESSAGE_TEMPLATE.format(**data)
     if current_state == "DOWN" and previous_state == "UP":
-        description = DESC_TEMPLATE.format(
-            description=payload["long_description"].tame(check_string)
+        quoted_description = wrap_in_quote_block(
+            payload["long_description"].tame(check_string), default_language=default_language
         )
-        body += description
+        body += f"\n\n{quoted_description}"
     else:
         body = f"{body[:-1]}."
 
