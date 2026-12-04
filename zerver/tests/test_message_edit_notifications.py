@@ -269,6 +269,37 @@ class EditMessageSideEffectsTest(ZulipTestCase):
         queue_names = [queue_message["queue_name"] for queue_message in info["queue_messages"]]
         self.assertEqual(queue_names, ["missedmessage_mobile_notifications"])
 
+    def test_updates_with_stream_mention_of_soft_deactivated_user_without_usermessage(
+        self,
+    ) -> None:
+        cordelia = self.example_user("cordelia")
+        hamlet = self.example_user("hamlet")
+
+        self._soft_deactivate_cordelia()
+        message_id = self._login_and_send_original_stream_message(content="no mention")
+        self.assertFalse(
+            UserMessage.objects.filter(user_profile=cordelia, message_id=message_id).exists()
+        )
+
+        info = self._get_queued_data_for_message_update(
+            message_id=message_id, content="now we mention @**Cordelia, Lear's daughter**"
+        )
+
+        expected_enqueue_kwargs = self.get_maybe_enqueue_notifications_parameters(
+            user_id=cordelia.id,
+            acting_user_id=hamlet.id,
+            message_id=message_id,
+            mention_email_notify=True,
+            mention_push_notify=True,
+            already_notified={},
+        )
+        self.assertEqual(info["enqueue_kwargs"], expected_enqueue_kwargs)
+
+        queue_names = [queue_message["queue_name"] for queue_message in info["queue_messages"]]
+        self.assertEqual(
+            queue_names, ["missedmessage_mobile_notifications", "missedmessage_emails"]
+        )
+
     def test_updates_with_group_mention_of_soft_deactivated_user(self) -> None:
         cordelia = self.example_user("cordelia")
         hamlet = self.example_user("hamlet")
