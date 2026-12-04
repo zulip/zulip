@@ -12120,9 +12120,9 @@ paths:
                           account creation time during import; when `is_imported_stub` is
                           `false`, this value reflects when the user first logged in.
 
-                          **Changes**: Starting with Zulip 12.0 (feature level 475),
-                          this field is updated when an imported stub user or a user created
-                          via the API logs in for the first time.
+                          **Changes**: Before Zulip 12.0 (feature level 475), this field
+                          was not updated when an imported stub user or a user created via
+                          the API logged in for the first time.
 
                           New in Zulip 3.0 (feature level 10).
                         example: "2019-10-20T07:50:53.728864+00:00"
@@ -30633,9 +30633,9 @@ components:
             account creation time during import; when `is_imported_stub` is
             `false`, this value reflects when the user first logged in.
 
-            **Changes**: Starting with Zulip 12.0 (feature level 475),
-            this field is updated when an imported stub user or a user created
-            via the API logs in for the first time.
+            **Changes**: Before Zulip 12.0 (feature level 475), this field
+            was not updated when an imported stub user or a user created via
+            the API logged in for the first time.
         is_active:
           type: boolean
           description: |
