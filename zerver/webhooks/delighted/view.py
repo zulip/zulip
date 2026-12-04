@@ -1,6 +1,7 @@
 from django.http import HttpRequest, HttpResponse
 
 from zerver.decorator import webhook_view
+from zerver.lib.markdown.fenced_code import wrap_in_quote_block
 from zerver.lib.response import json_success
 from zerver.lib.typed_endpoint import JsonBodyPayload, typed_endpoint
 from zerver.lib.validator import WildValue, check_int, check_string
@@ -10,17 +11,13 @@ from zerver.models import UserProfile
 PROMOTER = """
 Kudos! You have a new promoter. Score of {score}/10 from {email}:
 
-``` quote
-{comment}
-```
+{quoted_comment}
 """.strip()
 
 FEEDBACK = """
 Great! You have new feedback. Score of {score}/10 from {email}:
 
-``` quote
-{comment}
-```
+{quoted_comment}
 """.strip()
 
 
@@ -45,7 +42,10 @@ def api_delighted_webhook(
     comment = payload["event_data"]["comment"].tame(check_string)
 
     BODY_TEMPLATE = body_template(score)
-    body = BODY_TEMPLATE.format(email=email, score=score, comment=comment)
+    quoted_comment = wrap_in_quote_block(
+        comment, default_language=user_profile.realm.default_code_block_language
+    )
+    body = BODY_TEMPLATE.format(email=email, score=score, quoted_comment=quoted_comment)
     topic_name = "Survey response"
 
     check_send_webhook_message(request, user_profile, topic_name, body)
