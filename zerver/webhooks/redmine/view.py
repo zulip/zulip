@@ -2,6 +2,7 @@ from django.http import HttpRequest, HttpResponse
 
 from zerver.decorator import webhook_view
 from zerver.lib.exceptions import UnsupportedWebhookEventTypeError
+from zerver.lib.markdown.fenced_code import wrap_in_quote_block
 from zerver.lib.response import json_success
 from zerver.lib.typed_endpoint import JsonBodyPayload, typed_endpoint
 from zerver.lib.validator import WildValue, check_int, check_string
@@ -13,8 +14,6 @@ ISSUE_OPENED_MESSAGE_TEMPLATE = (
 )
 
 ISSUE_UPDATED_MESSAGE_TEMPLATE = "**{author_name}** updated {issue_link}.{journal_notes}"
-
-CONTENT_MESSAGE_TEMPLATE = "\n\n~~~ quote\n{message}\n~~~"
 
 
 def _extract_issue_label(issue: WildValue) -> str:
@@ -46,7 +45,7 @@ def _get_assignee_string(issue: WildValue) -> str:
     return ""
 
 
-def handle_issue_opened(payload: WildValue) -> str:
+def handle_issue_opened(payload: WildValue, default_language: str) -> str:
     issue = payload["issue"]
     author_name = _get_user_name(issue["author"])
     issue_link = _get_issue_link(payload)
@@ -56,7 +55,9 @@ def handle_issue_opened(payload: WildValue) -> str:
     if issue.get("description") and (
         description := issue["description"].tame(check_string).strip()
     ):
-        issue_description = CONTENT_MESSAGE_TEMPLATE.format(message=description)
+        issue_description = "\n\n" + wrap_in_quote_block(
+            description, default_language=default_language
+        )
 
     return ISSUE_OPENED_MESSAGE_TEMPLATE.format(
         author_name=author_name,
@@ -66,7 +67,7 @@ def handle_issue_opened(payload: WildValue) -> str:
     )
 
 
-def handle_issue_updated(payload: WildValue) -> str:
+def handle_issue_updated(payload: WildValue, default_language: str) -> str:
     author_name = _get_user_name(payload["journal"]["author"])
     issue_link = _get_issue_link(payload)
 
@@ -76,7 +77,7 @@ def handle_issue_updated(payload: WildValue) -> str:
         and (notes := journal.get("notes"))
         and (tamed_notes := notes.tame(check_string).strip())
     ):
-        journal_notes = CONTENT_MESSAGE_TEMPLATE.format(message=tamed_notes)
+        journal_notes = "\n\n" + wrap_in_quote_block(tamed_notes, default_language=default_language)
 
     return ISSUE_UPDATED_MESSAGE_TEMPLATE.format(
         author_name=author_name,
@@ -106,7 +107,7 @@ def api_redmine_webhook(
 
     topic_name = get_issue_topic(redmine_payload)
     content_func = REDMINE_EVENT_FUNCTION_MAPPER[event]
-    content = content_func(redmine_payload)
+    content = content_func(redmine_payload, user_profile.realm.default_code_block_language)
     check_send_webhook_message(request, user_profile, topic_name, content, event)
 
     return json_success(request)
