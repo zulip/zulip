@@ -681,7 +681,7 @@ class GitHubWebhookTest(WebhookTestCase):
         expected_topic_name = "team Testing"
         expected_message = """\
 Hypro999 changed the team description to:
-\n``` quote
+\n```quote
 A temporary team so that I can get some webhook fixtures!
 ```"""
         self.check_webhook("team__edited_description", expected_topic_name, expected_message)
@@ -823,7 +823,7 @@ A temporary team so that I can get some webhook fixtures!
         self.assertIsInstance(stack_info, str)
 
     def test_discussion_answered(self) -> None:
-        expected_message = "Niloth-p marked [comment #11460065](https://github.com/Niloth-p/webhook-tester/discussions/5#discussioncomment-11460065) as the answer:\n\n``` quote\nIf you're looking for a detailed explanation of the project structure, I'd recommend checking out our CONTRIBUTING.md file. It includes a breakdown of the different directories and files, as well as some guidelines for contributing to the project.\n```"
+        expected_message = "Niloth-p marked [comment #11460065](https://github.com/Niloth-p/webhook-tester/discussions/5#discussioncomment-11460065) as the answer:\n\n```quote\nIf you're looking for a detailed explanation of the project structure, I'd recommend checking out our CONTRIBUTING.md file. It includes a breakdown of the different directories and files, as well as some guidelines for contributing to the project.\n```"
         self.check_webhook("discussion__answered", TOPIC_DISCUSSION_ANSWERS, expected_message)
 
     def test_discussion_category_changed(self) -> None:
@@ -837,8 +837,16 @@ A temporary team so that I can get some webhook fixtures!
         self.check_webhook("discussion__category_changed", expected_topic_name, expected_message)
 
     def test_discussion_created(self) -> None:
-        expected_message = "Niloth-p created [discussion #3](https://github.com/Niloth-p/webhook-tester/discussions/3) in General:\n\n``` quote\n### Tips for Writing Clear and Concise Commit Messages\nWriting good commit messages is an art, but it's also an important part of maintaining a clear and understandable project history. What are some tips and tricks you've learned for writing clear and concise commit messages? Do you have any favorite templates or formats?\n```"
+        expected_message = "Niloth-p created [discussion #3](https://github.com/Niloth-p/webhook-tester/discussions/3) in General:\n\n```quote\n### Tips for Writing Clear and Concise Commit Messages\nWriting good commit messages is an art, but it's also an important part of maintaining a clear and understandable project history. What are some tips and tricks you've learned for writing clear and concise commit messages? Do you have any favorite templates or formats?\n```"
         self.check_webhook("discussion__created", TOPIC_DISCUSSION, expected_message)
+
+    def test_discussion_created_with_fences(self) -> None:
+        payload = orjson.loads(self.get_body("discussion__created"))
+        payload["discussion"]["body"] = "Breaking out:\n```\n**Not quoted**"
+        expected_message = "Niloth-p created [discussion #3](https://github.com/Niloth-p/webhook-tester/discussions/3) in General:\n\n````quote\n### Tips for Writing Clear and Concise Commit Messages\nBreaking out:\n```\n**Not quoted**\n```\n````"
+        self.check_webhook(
+            "discussion__created", TOPIC_DISCUSSION, expected_message, custom_payload=payload
+        )
 
     def test_discussion_closed(self) -> None:
         expected_message = "Cordelia closed [discussion #3](https://github.com/Niloth-p/webhook-tester/discussions/3) as resolved."
@@ -850,12 +858,12 @@ A temporary team so that I can get some webhook fixtures!
 
     def test_discussion_edited_title(self) -> None:
         expected_topic = "webhook-tester discussion #3: Tips for Writing Good Commi..."
-        expected_message = "Niloth-p edited the title of [discussion #3](https://github.com/Niloth-p/webhook-tester/discussions/3):\n\n``` quote\n### Tips for Writing Good Commit Messages\n```"
+        expected_message = "Niloth-p edited the title of [discussion #3](https://github.com/Niloth-p/webhook-tester/discussions/3):\n\n```quote\n### Tips for Writing Good Commit Messages\n```"
         self.check_webhook("discussion__edited_title", expected_topic, expected_message)
 
     def test_discussion_edited_body(self) -> None:
         self.url = self.build_webhook_url(concise_edit_format="false")
-        expected_message = "Niloth-p edited [discussion #3](https://github.com/Niloth-p/webhook-tester/discussions/3):\n\n``` quote\nWriting good commit messages is an art, but it's also an important part of maintaining a clear and understandable project history. What are some tips and tricks you've learned for writing clear and concise commit messages? Do you have any favorite templates or formats?\r\nAny advice would be greatly appreciated!\n```"
+        expected_message = "Niloth-p edited [discussion #3](https://github.com/Niloth-p/webhook-tester/discussions/3):\n\n```quote\nWriting good commit messages is an art, but it's also an important part of maintaining a clear and understandable project history. What are some tips and tricks you've learned for writing clear and concise commit messages? Do you have any favorite templates or formats?\r\nAny advice would be greatly appreciated!\n```"
         self.check_webhook("discussion__edited_body", TOPIC_DISCUSSION, expected_message)
 
     def test_discussion_edited_body_concise(self) -> None:
