@@ -689,12 +689,13 @@ def wrap_in_spoiler_block(content: str, header: str) -> str:
     return f"{fence}spoiler {header}\n{content}\n{fence}"
 
 
-def wrap_in_code_block(content: str) -> str:
+def wrap_in_code_block(content: str, language: str = "") -> str:
     """Wraps content in a code block that nothing in content can end
-    early.
+    early. language is the code block's language for syntax
+    highlighting, and must not contain backticks.
     """
     fence = get_unused_fence(content)
-    return f"{fence}\n{content}\n{fence}"
+    return f"{fence}{language}\n{content}\n{fence}"
 
 
 def makeExtension(*args: Any, **kwargs: Any) -> FencedCodeExtension:

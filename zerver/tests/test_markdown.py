@@ -304,6 +304,14 @@ class FencedBlockPreprocessorTest(ZulipTestCase):
             "<p>after</p>",
         )
 
+        wrapped_content = wrap_in_code_block(content, "python")
+        self.assertEqual(wrapped_content, "`````python\n" + content + "\n`````")
+        rendered_content = markdown_convert_wrapper(wrapped_content + "\n\nafter")
+        self.assertTrue(
+            rendered_content.startswith('<div class="codehilite" data-code-language="Python">')
+        )
+        self.assertTrue(rendered_content.endswith("</code></pre></div>\n<p>after</p>"))
+
     def test_wrap_with_default_code_block_language(self) -> None:
         realm = get_realm("zulip")
         do_set_realm_property(realm, "default_code_block_language", "quote", acting_user=None)
