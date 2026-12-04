@@ -4,6 +4,7 @@ from django.http import HttpRequest, HttpResponse
 
 from zerver.decorator import webhook_view
 from zerver.lib.exceptions import UnsupportedWebhookEventTypeError
+from zerver.lib.markdown.fenced_code import wrap_in_quote_block
 from zerver.lib.response import json_success
 from zerver.lib.timestamp import datetime_to_global_time
 from zerver.lib.typed_endpoint import JsonBodyPayload, typed_endpoint
@@ -43,7 +44,7 @@ def api_raygun_webhook(
     if event == "error_notification":
         message = compose_notification_message(payload)
     elif event == "error_activity":
-        message = compose_activity_message(payload)
+        message = compose_activity_message(payload, user_profile.realm.default_code_block_language)
     else:
         raise UnsupportedWebhookEventTypeError(event)
 
@@ -237,7 +238,7 @@ def compose_notification_message(payload: WildValue) -> str:
         raise UnsupportedWebhookEventTypeError(event_type)
 
 
-def activity_message(payload: WildValue) -> str:
+def activity_message(payload: WildValue, default_language: str) -> str:
     """Creates a message from an activity that is being taken for an error
 
     :param payload: Raygun payload
@@ -255,7 +256,8 @@ def activity_message(payload: WildValue) -> str:
         message += f"{error_link_md} status changed to **{error_status}** by {user}:\n"
     elif event_type == "CommentAdded":
         comment = payload["error"]["comment"].tame(check_string)
-        message += f"{user} commented on {error_link_md}:\n\n``` quote\n{comment}\n```\n"
+        quoted_comment = wrap_in_quote_block(comment, default_language=default_language)
+        message += f"{user} commented on {error_link_md}:\n\n{quoted_comment}\n"
     elif event_type == "AssignedToUser":
         assigned_to = payload["error"]["assignedTo"].tame(check_string)
         message += f"{user} assigned {error_link_md} to {assigned_to}:\n"
@@ -269,7 +271,7 @@ def activity_message(payload: WildValue) -> str:
     return message
 
 
-def compose_activity_message(payload: WildValue) -> str:
+def compose_activity_message(payload: WildValue, default_language: str) -> str:
     """Composes a message that contains an activity that is being taken to
     an error, such as commenting, assigning an error to a user, ignoring the
     error, etc.
@@ -288,7 +290,7 @@ def compose_activity_message(payload: WildValue) -> str:
     # are the keys at line 9 (check fixtures). So there's no need to split
     # the function like the notification one.
     if event_type in ("StatusChanged", "AssignedToUser", "CommentAdded"):
-        return activity_message(payload)
+        return activity_message(payload, default_language)
     else:
         raise UnsupportedWebhookEventTypeError(event_type)
 
