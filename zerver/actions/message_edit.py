@@ -18,6 +18,7 @@ from django_stubs_ext import StrPromise
 from zerver.actions.message_delete import do_delete_messages
 from zerver.actions.message_flags import do_update_mobile_push_notification
 from zerver.actions.message_send import (
+    create_user_messages,
     filter_presence_idle_user_ids,
     get_recipient_info,
     internal_send_stream_message,
@@ -54,6 +55,7 @@ from zerver.lib.message import (
 )
 from zerver.lib.message_cache import update_message_cache
 from zerver.lib.queue import queue_event_on_commit
+from zerver.lib.soft_deactivation import get_soft_deactivated_users_missing_message
 from zerver.lib.stream_subscription import get_active_subscriptions_for_stream_id
 from zerver.lib.stream_topic import StreamTopicTarget
 from zerver.lib.streams import (
@@ -97,7 +99,7 @@ from zerver.lib.user_groups import (
     UserGroupMembershipDetails,
     get_user_id_annotated_recursive_membership_groups_for_users,
 )
-from zerver.lib.user_message import bulk_insert_all_ums
+from zerver.lib.user_message import bulk_insert_all_ums, bulk_insert_ums
 from zerver.lib.user_topics import get_users_with_user_topic_visibility_policy
 from zerver.lib.widget import is_widget_message
 from zerver.models import (
@@ -652,6 +654,35 @@ def update_message_content(
         event.topic_wildcard_mention_user_ids = []
         event.topic_wildcard_mention_in_followed_topic_user_ids = []
         topic_participant_user_ids = set()
+
+    # Soft-deactivated subscribers often don't have a UserMessage row
+    # for the message. Create one for those whom the edited message
+    # mentions or otherwise flags, as sending it would have.
+    user_ids_without_usermessage = info.long_term_idle_user_ids - {um.user_profile_id for um in ums}
+    user_messages = create_user_messages(
+        message=target_message,
+        rendering_result=rendering_result,
+        um_eligible_user_ids=user_ids_without_usermessage,
+        long_term_idle_user_ids=user_ids_without_usermessage,
+        # Edits don't send channel or followed topic notifications.
+        stream_push_user_ids=set(),
+        stream_email_user_ids=set(),
+        mentioned_user_ids=rendering_result.mentions_user_ids,
+        followed_topic_push_user_ids=set(),
+        followed_topic_email_user_ids=set(),
+        mark_as_read_user_ids=info.muted_sender_user_ids,
+        limit_unread_user_ids=None,
+        topic_participant_user_ids=topic_participant_user_ids,
+    )
+    if user_messages:
+        # Current subscribers may have subscribed after the message
+        # was sent, and so must not get a row for it.
+        user_ids_missing_message = get_soft_deactivated_users_missing_message(
+            target_message, {um.user_profile_id for um in user_messages}
+        )
+        bulk_insert_ums(
+            [um for um in user_messages if um.user_profile_id in user_ids_missing_message]
+        )
 
     update_user_message_flags(rendering_result, ums, topic_participant_user_ids)
 

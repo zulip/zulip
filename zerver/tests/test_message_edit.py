@@ -1808,6 +1808,61 @@ class EditMessageTest(ZulipTestCase):
                 called = True
         self.assertTrue(called)
 
+    def test_edit_flags_soft_deactivated_users_without_usermessage(self) -> None:
+        hamlet = self.example_user("hamlet")
+        cordelia = self.example_user("cordelia")
+        othello = self.example_user("othello")
+        self.make_stream("Macbeth")
+        for user in [hamlet, cordelia, othello]:
+            self.subscribe(user, "Macbeth")
+        self.soft_deactivate_user(cordelia)
+        self.soft_deactivate_user(othello)
+
+        message_id = self.send_stream_message(hamlet, "Macbeth", "no mention")
+
+        def get_flags(user: UserProfile) -> list[str] | None:
+            user_message = UserMessage.objects.filter(
+                user_profile=user, message_id=message_id
+            ).first()
+            if user_message is None:
+                return None
+            return user_message.flags_list()
+
+        self.assertIsNone(get_flags(cordelia))
+        self.assertIsNone(get_flags(othello))
+
+        self.login_user(hamlet)
+        result = self.client_patch(
+            f"/json/messages/{message_id}", {"content": "@**Cordelia, Lear's daughter**"}
+        )
+        self.assert_json_success(result)
+        self.assertEqual(get_flags(cordelia), ["mentioned"])
+        self.assertIsNone(get_flags(othello))
+
+        result = self.client_patch(f"/json/messages/{message_id}", {"content": "@**all**"})
+        self.assert_json_success(result)
+        self.assertEqual(get_flags(cordelia), ["stream_wildcard_mentioned"])
+        self.assertEqual(get_flags(othello), ["stream_wildcard_mentioned"])
+
+    def test_edit_does_not_flag_soft_deactivated_users_subscribed_later(self) -> None:
+        hamlet = self.example_user("hamlet")
+        cordelia = self.example_user("cordelia")
+        self.make_stream("Macbeth", invite_only=True, history_public_to_subscribers=False)
+        self.subscribe(hamlet, "Macbeth")
+        message_id = self.send_stream_message(hamlet, "Macbeth", "no mention")
+
+        self.soft_deactivate_user(cordelia)
+        self.subscribe(cordelia, "Macbeth")
+
+        self.login_user(hamlet)
+        result = self.client_patch(
+            f"/json/messages/{message_id}", {"content": "@**Cordelia, Lear's daughter**"}
+        )
+        self.assert_json_success(result)
+        self.assertFalse(
+            UserMessage.objects.filter(user_profile=cordelia, message_id=message_id).exists()
+        )
+
     @mock.patch("zerver.actions.message_edit.send_event_on_commit")
     def test_stream_wildcard_mention_in_followed_topic(
         self, mock_send_event: mock.MagicMock
