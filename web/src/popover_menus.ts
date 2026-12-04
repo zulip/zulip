@@ -452,6 +452,16 @@ function get_props_for_popover_centering(
         // when the popover exceeds window height
         placement: "bottom",
         popperOptions: {
+            // The reference is at the viewport's corner, which doesn't
+            // move when the page scrolls, so the popover shouldn't either.
+            // A popover mounted in a modal doesn't scroll with the page
+            // anyway, and Popper misplaces fixed popovers there when Safari
+            // pans the page for the keyboard.
+            strategy:
+                popover_props.appendTo instanceof Element &&
+                popover_props.appendTo.closest(".modal__overlay") !== null
+                    ? "absolute"
+                    : "fixed",
             modifiers: [
                 {
                     name: "offset",
