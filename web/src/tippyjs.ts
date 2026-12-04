@@ -73,7 +73,17 @@ export const SINGLETON_LONG_HOVER_DELAY: [number, number] = [750, 250];
 function get_container_fixed_to_viewport(element: Element): Element | undefined {
     let ancestor: Element | null = element;
     while (ancestor !== null) {
-        if (getComputedStyle(ancestor).position === "fixed") {
+        const style = getComputedStyle(ancestor);
+        if (style.position === "fixed") {
+            return ancestor;
+        }
+        // A sticky element at its sticky offset from the top of the
+        // viewport, like the Inbox view's filters, stays in place too
+        // while it remains stuck.
+        if (
+            style.position === "sticky" &&
+            Math.abs(ancestor.getBoundingClientRect().top - Number.parseFloat(style.top)) < 1
+        ) {
             return ancestor;
         }
         ancestor = ancestor.parentElement;
@@ -112,7 +122,17 @@ const fixed_container_plugin: tippy.Plugin = {
             }
         }
 
-        return {onShow: update_strategy};
+        return {
+            onShow: update_strategy,
+            // A sticky element, like a message feed recipient bar, gets
+            // stuck and unstuck as the page scrolls, so check again.
+            onMount() {
+                window.addEventListener("scroll", update_strategy, {passive: true});
+            },
+            onHidden() {
+                window.removeEventListener("scroll", update_strategy);
+            },
+        };
     },
 };
 
