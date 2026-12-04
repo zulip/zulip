@@ -8,7 +8,7 @@ from pydantic import Json
 from zerver.decorator import webhook_view
 from zerver.lib.exceptions import UnsupportedWebhookEventTypeError
 from zerver.lib.external_accounts import DEFAULT_EXTERNAL_ACCOUNTS
-from zerver.lib.markdown.fenced_code import get_unused_fence
+from zerver.lib.markdown.fenced_code import wrap_in_quote_block
 from zerver.lib.mention import silent_mention_syntax_for_user
 from zerver.lib.partial import partial
 from zerver.lib.response import json_success
@@ -21,7 +21,6 @@ from zerver.lib.webhooks.common import (
     guess_zulip_user_from_external_account,
 )
 from zerver.lib.webhooks.git import (
-    CONTENT_MESSAGE_TEMPLATE,
     EMPTY_SHA,
     RELEASE_MESSAGE_TEMPLATE_WITHOUT_USER_NAME,
     RELEASE_MESSAGE_TEMPLATE_WITHOUT_USER_NAME_WITHOUT_URL,
@@ -124,6 +123,7 @@ def get_issue_created_event_body(payload: WildValue, include_title: bool, realm:
         message=stringified_description,
         assignees=replace_assignees_username_with_name(get_assignees(payload)),
         title=payload["object_attributes"]["title"].tame(check_string) if include_title else None,
+        default_language=realm.default_code_block_language,
     )
 
 
@@ -134,6 +134,7 @@ def get_issue_event_body(action: str, payload: WildValue, include_title: bool, r
         url=get_object_url(payload),
         number=payload["object_attributes"]["iid"].tame(check_int),
         title=payload["object_attributes"]["title"].tame(check_string) if include_title else None,
+        default_language=realm.default_code_block_language,
     )
 
 
@@ -175,6 +176,7 @@ def get_merge_request_event_body(
         base_branch=base_branch,
         type="MR",
         title=payload["object_attributes"]["title"].tame(check_string) if include_title else None,
+        default_language=realm.default_code_block_language,
     )
 
 
@@ -200,6 +202,7 @@ def get_merge_request_open_or_updated_body(
         assignees=replace_assignees_username_with_name(get_assignees(payload)),
         type="MR",
         title=payload["object_attributes"]["title"].tame(check_string) if include_title else None,
+        default_language=realm.default_code_block_language,
     )
 
 
@@ -258,6 +261,7 @@ def get_commented_commit_event_body(payload: WildValue, include_title: bool, rea
         payload["commit"]["url"].tame(check_string),
         payload["commit"]["id"].tame(check_string),
         comment["note"].tame(check_string),
+        default_language=realm.default_code_block_language,
     )
 
 
@@ -278,6 +282,7 @@ def get_commented_merge_request_event_body(
         type="MR",
         title=payload["merge_request"]["title"].tame(check_string),
         include_topic_reference=include_title,
+        default_language=realm.default_code_block_language,
     )
 
 
@@ -296,6 +301,7 @@ def get_commented_issue_event_body(payload: WildValue, include_title: bool, real
         type="issue",
         title=payload["issue"]["title"].tame(check_string),
         include_topic_reference=include_title,
+        default_language=realm.default_code_block_language,
     )
 
 
@@ -306,8 +312,8 @@ def get_commented_design_event_body(payload: WildValue, include_title: bool, rea
     comment_url, design_url, design_name = parse_design_comment(comment, repository_url)
     action = f"[commented]({comment_url})"
     message = comment["note"].tame(check_string)
-    content_message = CONTENT_MESSAGE_TEMPLATE.format(
-        message=message, fence=get_unused_fence(message)
+    content_message = "\n" + wrap_in_quote_block(
+        message, default_language=realm.default_code_block_language
     )
     message_template = (
         DESIGN_COMMENT_MESSAGE_TEMPLATE
@@ -346,6 +352,7 @@ def get_commented_snippet_event_body(payload: WildValue, include_title: bool, re
         type="snippet",
         title=payload["snippet"]["title"].tame(check_string),
         include_topic_reference=include_title,
+        default_language=realm.default_code_block_language,
     )
 
 
@@ -425,9 +432,7 @@ def get_pipeline_event_body(
     )
 
 
-def get_release_event_body(
-    payload: WildValue, include_title: bool, realm: Realm | None = None
-) -> str:
+def get_release_event_body(payload: WildValue, include_title: bool, realm: Realm) -> str:
     action = payload["action"].tame(check_string)
     name = payload["name"].tame(check_string)
     tag = payload["tag"].tame(check_string)
@@ -445,8 +450,8 @@ def get_release_event_body(
 
         if "description" in payload:
             description = payload["description"].tame(check_string)
-            body += CONTENT_MESSAGE_TEMPLATE.format(
-                message=description, fence=get_unused_fence(description)
+            body += "\n" + wrap_in_quote_block(
+                description, default_language=realm.default_code_block_language
             )
 
     return body
@@ -508,7 +513,9 @@ def get_deployment_approval_event_body(
     body = f"{approver_text} {approval_status} the {deployment_text}."
 
     if comment := payload["approval"]["comment"].tame(check_string):
-        body += CONTENT_MESSAGE_TEMPLATE.format(message=comment, fence=get_unused_fence(comment))
+        body += "\n" + wrap_in_quote_block(
+            comment, default_language=realm.default_code_block_language
+        )
 
     return body
 

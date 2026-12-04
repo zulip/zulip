@@ -9,7 +9,7 @@ from typing_extensions import override
 from zerver.decorator import log_unsupported_webhook_event, webhook_view
 from zerver.lib.exceptions import UnsupportedWebhookEventTypeError
 from zerver.lib.external_accounts import DEFAULT_EXTERNAL_ACCOUNTS
-from zerver.lib.markdown.fenced_code import get_unused_fence
+from zerver.lib.markdown.fenced_code import get_unused_fence, wrap_in_quote_block
 from zerver.lib.mention import silent_mention_syntax_for_user
 from zerver.lib.partial import partial
 from zerver.lib.response import json_success
@@ -24,7 +24,6 @@ from zerver.lib.webhooks.common import (
     guess_zulip_user_from_external_account,
 )
 from zerver.lib.webhooks.git import (
-    CONTENT_MESSAGE_TEMPLATE,
     TOPIC_WITH_PR_OR_ISSUE_INFO_WITHOUT_REPO_TEMPLATE,
     get_commits_comment_action_message,
     get_issue_event_message,
@@ -147,6 +146,7 @@ def get_opened_or_update_pull_request_body(helper: Helper) -> str:
         assignee=assignee,
         number=pull_request["number"].tame(check_int),
         title=pull_request["title"].tame(check_string) if include_title else None,
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -163,6 +163,7 @@ def get_assigned_or_unassigned_pull_request_body(helper: Helper) -> str:
         number=pull_request["number"].tame(check_int),
         title=pull_request["title"].tame(check_string) if include_title else None,
         assignee_updated=assignee,
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -178,6 +179,7 @@ def get_closed_pull_request_body(helper: Helper) -> str:
         number=pull_request["number"].tame(check_int),
         title=pull_request["title"].tame(check_string) if include_title else None,
         emoji=PR_CLOSE_ACTION_EMOJI.get(action) if helper.include_emoji_indicators else None,
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -232,6 +234,7 @@ def get_issue_body(helper: Helper) -> str:
         assignee_updated=(
             payload["assignee"]["login"].tame(check_string) if "assignee" in payload else None
         ),
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -254,6 +257,7 @@ def get_issue_comment_body(helper: Helper) -> str:
         message=message,
         title=issue["title"].tame(check_string) if include_title else None,
         type="PR" if is_pull_request_comment_event(payload) else "issue",
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -336,6 +340,7 @@ def get_commit_comment_body(helper: Helper) -> str:
         commit_url,
         comment["commit_id"].tame(check_string),
         comment["body"].tame(check_string),
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -484,6 +489,7 @@ def get_discussion_comment_body(helper: Helper) -> str:
         message=message,
         title=payload["discussion"]["title"].tame(check_string) if helper.include_title else None,
         type="discussion",
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -632,9 +638,9 @@ def get_page_build_body(helper: Helper) -> str:
     if build["error"]["message"]:
         message = build["error"]["message"].tame(check_string)
         action = action.format(
-            CONTENT_MESSAGE_TEMPLATE.format(
-                message=message,
-                fence=get_unused_fence(message),
+            "\n"
+            + wrap_in_quote_block(
+                message, default_language=helper.realm.default_code_block_language
             ),
         )
 
@@ -727,6 +733,7 @@ def get_pull_request_review_body(helper: Helper) -> str:
         emoji=PR_REVIEW_STATE_EMOJI.get(payload["review"]["state"].tame(check_string))
         if helper.include_emoji_indicators
         else None,
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -769,6 +776,7 @@ def get_pull_request_converted_to_draft_body(helper: Helper) -> str:
         number=payload["pull_request"]["number"].tame(check_int),
         title=payload["pull_request"]["title"].tame(check_string),
         suffix="to a draft",
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -802,6 +810,7 @@ def get_pull_request_milestoned_or_demilestoned_body(helper: Helper) -> str:
         url=payload["pull_request"]["html_url"].tame(check_string),
         number=payload["pull_request"]["number"].tame(check_int),
         suffix=suffix,
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -815,6 +824,7 @@ def get_pull_request_enqueued_or_dequeued_body(helper: Helper) -> str:
         number=payload["pull_request"]["number"].tame(check_int),
         title=payload["pull_request"]["title"].tame(check_string),
         suffix=("to the merge queue" if action == "enqueued" else "from the merge queue"),
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -839,6 +849,7 @@ def get_pull_request_review_comment_body(helper: Helper) -> str:
         type="PR review comment",
         title=title if include_title else None,
         emoji=PR_REVIEW_COMMENT_EMOJI if helper.include_emoji_indicators else None,
+        default_language=helper.realm.default_code_block_language,
     )
 
 
