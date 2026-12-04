@@ -478,8 +478,17 @@ function filter_emojis(): void {
         }
 
         const sorted_search_results = typeahead.sort_emojis(search_results, query);
+        const frequently_used_emoji_count = typeahead.get_frequently_used_emoji_matches(
+            sorted_search_results,
+            query,
+        ).length;
         const rendered_search_results = render_emoji_popover_search_results({
-            search_results: sorted_search_results,
+            search_results: sorted_search_results.map((emoji_dict, index) => ({
+                emoji_dict,
+                separator_before:
+                    frequently_used_emoji_count > 0 && index === frequently_used_emoji_count,
+                index,
+            })),
         });
         $(".emoji-search-results").html(rendered_search_results);
         scroll_util.reset_scrollbar($(".emoji-search-results-container"));

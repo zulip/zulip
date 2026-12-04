@@ -402,33 +402,38 @@ export function set_frequently_used_emojis(frequently_used: EmojiItem[]): void {
     frequently_used_emojis = frequently_used;
 }
 
+export function get_frequently_used_emoji_matches<T extends BaseEmoji>(
+    objs: T[],
+    query: string,
+): T[] {
+    query = query.replaceAll(" ", "_").toLowerCase();
+
+    const frequently_used_emoji_codes = new Set(frequently_used_emojis.map((e) => e.emoji_code));
+
+    return objs.filter(
+        (obj) =>
+            !obj.is_realm_emoji &&
+            frequently_used_emoji_codes.has(obj.emoji_code) &&
+            obj.emoji_name
+                .toLowerCase()
+                .split("_")
+                .some((piece) => piece.startsWith(query)),
+    );
+}
+
 export function sort_emojis<T extends BaseEmoji>(objs: T[], query: string): T[] {
     // replace spaces with underscores for emoji matching
     query = query.replaceAll(" ", "_");
     query = query.toLowerCase();
-
-    function decent_match(name: string): boolean {
-        const pieces = name.toLowerCase().split("_");
-        return pieces.some((piece) => piece.startsWith(query));
-    }
-
-    const popular_set = new Set(frequently_used_emojis.map((e) => e.emoji_code));
-
-    function is_popular(obj: BaseEmoji): boolean {
-        return (
-            !obj.is_realm_emoji && popular_set.has(obj.emoji_code) && decent_match(obj.emoji_name)
-        );
-    }
 
     const realm_emoji_names = new Set(
         objs.filter((obj) => obj.is_realm_emoji).map((obj) => obj.emoji_name),
     );
 
     const perfect_emoji_matches = objs.filter((obj) => obj.emoji_name === query);
-    const without_perfect_matches = objs.filter((obj) => obj.emoji_name !== query);
-
-    const popular_emoji_matches = without_perfect_matches.filter((obj) => is_popular(obj));
-    const others = without_perfect_matches.filter((obj) => !is_popular(obj));
+    const frequently_used_emoji_matches = get_frequently_used_emoji_matches(objs, query);
+    const frequently_used_set = new Set(frequently_used_emoji_matches);
+    const others = objs.filter((obj) => obj.emoji_name !== query && !frequently_used_set.has(obj));
 
     const triage_results = triage_raw(query, others, (x) => [
         x.emoji_name,
@@ -443,8 +448,8 @@ export function sort_emojis<T extends BaseEmoji>(objs: T[], query: string): T[] 
     }
 
     const sorted_results_with_possible_duplicates = [
-        ...perfect_emoji_matches,
-        ...popular_emoji_matches,
+        ...frequently_used_emoji_matches,
+        ...perfect_emoji_matches.filter((obj) => !frequently_used_set.has(obj)),
         ...prioritise_realm_emojis(triage_results.exact_matches),
         ...prioritise_realm_emojis(triage_results.begins_with_case_insensitive_diacritic_matches),
         ...prioritise_realm_emojis(triage_results.begins_with_case_sensitive_matches),

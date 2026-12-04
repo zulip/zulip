@@ -307,6 +307,11 @@
             display: none;
             height: 18.8667em; /* 283px at 15px/em */
 
+            .emoji-search-results-divider {
+                margin: 0.2em 0;
+                border-top: 1px solid var(--color-border-popover-menu-separator);
+            }
+
             .emoji-popover-results-heading {
                 font-size: 1.1333em; /* 17px at 15px/em */
                 font-weight: 600;
