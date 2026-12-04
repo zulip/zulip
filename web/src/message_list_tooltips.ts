@@ -7,12 +7,17 @@ import render_message_media_preview_tooltip from "../templates/message_media_pre
 import render_message_row_date_tooltip from "../templates/message_row_date_tooltip.hbs";
 import render_narrow_tooltip from "../templates/narrow_tooltip.hbs";
 import render_narrow_tooltip_list_of_topics from "../templates/narrow_tooltip_list_of_topics.hbs";
+import render_quick_emoji_reactions_tooltip from "../templates/quick_emoji_reactions_tooltip.hbs";
 
 import * as compose_validate from "./compose_validate.ts";
+import * as emoji from "./emoji.ts";
+import * as emoji_picker from "./emoji_picker.ts";
 import {show_emoji_tooltip} from "./emoji_tooltip.ts";
 import * as flatpickr from "./flatpickr.ts";
 import {$t} from "./i18n.ts";
 import * as message_lists from "./message_lists.ts";
+import * as message_store from "./message_store.ts";
+import {page_params} from "./page_params.ts";
 import * as popover_menus from "./popover_menus.ts";
 import * as reactions from "./reactions.ts";
 import * as rows from "./rows.ts";
@@ -20,6 +25,7 @@ import {
     message_edit_history_visibility_policy_values,
     web_channel_default_view_values,
 } from "./settings_config.ts";
+import * as spectators from "./spectators.ts";
 import {realm} from "./state_data.ts";
 import * as timerender from "./timerender.ts";
 import {
@@ -29,6 +35,7 @@ import {
 } from "./tippyjs.ts";
 import {parse_html} from "./ui_util.ts";
 import {user_settings} from "./user_settings.ts";
+import * as util from "./util.ts";
 
 type Config = {
     attributes: boolean;
@@ -171,7 +178,136 @@ function get_time_string(timestamp: number): string {
     );
 }
 
+const QUICK_EMOJI_REACTION_COUNT = 5;
+const QUICK_EMOJI_HOVER_DELAY: [number, number] = [LONG_HOVER_DELAY[0], 150];
+
+export function build_quick_emoji_reactions_content(message_id: number): DocumentFragment {
+    const message = message_store.get(message_id);
+    const emojis = emoji_picker
+        .get_frequently_used_emojis()
+        .slice(0, QUICK_EMOJI_REACTION_COUNT)
+        .map((emoji_dict) => {
+            const local_id = reactions.get_local_reaction_id(
+                emoji.get_emoji_details_by_name(emoji_dict.name),
+            );
+            return {
+                ...emoji_dict,
+                aria_label: $t(
+                    {defaultMessage: "React with {emoji_name}"},
+                    {emoji_name: `:${emoji_dict.name}:`},
+                ),
+                has_reacted:
+                    message !== undefined &&
+                    reactions.current_user_has_reacted_to_emoji(message, local_id),
+            };
+        });
+    return parse_html(render_quick_emoji_reactions_tooltip({message_id, emojis}));
+}
+
+function quick_emoji_reaction_tooltip_props(
+    placement: tippy.Placement,
+    observe_reaction_removal: boolean,
+): Partial<tippy.Props> {
+    return {
+        delay: QUICK_EMOJI_HOVER_DELAY,
+        interactive: true,
+        placement,
+        onCreate(instance) {
+            $(instance.popper).addClass("quick-emoji-reactions-tooltip-root");
+        },
+        onShow(instance) {
+            if (!document.body.contains(instance.reference)) {
+                return false;
+            }
+            const $elem = $(instance.reference);
+            if ($elem.hasClass("active-emoji-picker-reference")) {
+                return false;
+            }
+            assert(instance.reference instanceof HTMLElement);
+            const message_id = rows.get_message_id(instance.reference);
+            instance.setContent(build_quick_emoji_reactions_content(message_id));
+            $elem.addClass("active-quick-emoji-tooltip-reference");
+
+            if (observe_reaction_removal) {
+                const config = {attributes: false, childList: true, subtree: true};
+                const target = $elem.parents(".message-list.focused-message-list").get(0);
+                assert(target !== undefined);
+                const nodes_to_check_for_removal = [
+                    $elem.parents(".recipient_row").get(0)!,
+                    $elem.parents(".message_reactions").get(0)!,
+                    $elem.get(0)!,
+                ];
+                hide_tooltip_if_reference_removed(
+                    target,
+                    config,
+                    instance,
+                    nodes_to_check_for_removal,
+                );
+            }
+            return undefined;
+        },
+        onHide(instance) {
+            $(instance.reference).removeClass("active-quick-emoji-tooltip-reference");
+        },
+        onHidden(instance) {
+            instance.destroy();
+        },
+    };
+}
+
+export function register_quick_emoji_reaction_handlers(): void {
+    $("body").on("click", ".quick-emoji-reaction-item", function (this: HTMLElement, e) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (page_params.is_spectator) {
+            spectators.login_to_access();
+            return;
+        }
+
+        const emoji_name = $(this).attr("data-emoji-name");
+        const $bar = $(this).closest(".quick-emoji-reactions-bar");
+        const message_id = Number($bar.attr("data-message-id"));
+        const $tippy_root = $(this).closest<tippy.PopperElement>(
+            ".quick-emoji-reactions-tooltip-root",
+        );
+        $tippy_root.get(0)?._tippy?.hide();
+
+        if (emoji_name === undefined || Number.isNaN(message_id)) {
+            return;
+        }
+        const message = message_store.get(message_id);
+        if (message !== undefined) {
+            reactions.toggle_emoji_reaction(message, emoji_name);
+        }
+    });
+
+    $("body").on("click", ".quick-emoji-more-button", function (this: HTMLElement, e) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (page_params.is_spectator) {
+            spectators.login_to_access();
+            return;
+        }
+
+        const $bar = $(this).closest(".quick-emoji-reactions-bar");
+        const message_id = Number($bar.attr("data-message-id"));
+        const $tippy_root = $(this).closest<tippy.PopperElement>(
+            ".quick-emoji-reactions-tooltip-root",
+        );
+        const instance = $tippy_root.get(0)?._tippy;
+        if (instance === undefined || Number.isNaN(message_id)) {
+            return;
+        }
+        const $container = $(instance.reference).find(".emoji-message-control-button-container");
+        instance.hide();
+        emoji_picker.start_picker_for_message_reaction(util.the($container), message_id);
+    });
+}
+
 export function initialize(): void {
+    register_quick_emoji_reaction_handlers();
     message_list_tooltip(".tippy-narrow-tooltip", {
         delay: LONG_HOVER_DELAY,
         onShow(instance) {
@@ -278,41 +414,17 @@ export function initialize(): void {
         },
     });
 
-    message_list_tooltip(".message_reactions .reaction_button", {
-        delay: LONG_HOVER_DELAY,
-        placement: "bottom",
-        onShow(instance) {
-            if (!document.body.contains(instance.reference)) {
-                // It is possible for the single reaction necessary for
-                // displaying the reaction button to be removed before
-                // `onShow` is triggered, so we check if the element
-                // exists before proceeding.
-                return false;
-            }
-            const $elem = $(instance.reference);
+    message_list_tooltip(
+        ".message_reactions .reaction_button",
+        quick_emoji_reaction_tooltip_props("bottom", true),
+    );
 
-            if ($elem.hasClass("active-emoji-picker-reference")) {
-                // Don't show the tooltip when the emoji picker is open
-                return false;
-            }
+    message_list_tooltip(
+        ".message_controls .reaction_button",
+        quick_emoji_reaction_tooltip_props("top", false),
+    );
 
-            const config = {attributes: false, childList: true, subtree: true};
-            const target = $elem.parents(".message-list.focused-message-list").get(0);
-            assert(target !== undefined);
-            const nodes_to_check_for_removal = [
-                $elem.parents(".recipient_row").get(0)!,
-                $elem.parents(".message_reactions").get(0)!,
-                $elem.get(0)!,
-            ];
-            hide_tooltip_if_reference_removed(target, config, instance, nodes_to_check_for_removal);
-            return undefined;
-        },
-        onHidden(instance) {
-            instance.destroy();
-        },
-    });
-
-    message_list_tooltip(".message_control_button", {
+    message_list_tooltip(".message_control_button:not(.reaction_button)", {
         delay: LONG_HOVER_DELAY,
         onShow(instance) {
             // Handle dynamic "starred messages" and "edit" widgets.

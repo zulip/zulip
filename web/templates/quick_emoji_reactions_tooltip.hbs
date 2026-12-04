@@ -1,0 +1,21 @@
+<div class="quick-emoji-reactions-bar" data-message-id="{{message_id}}">
+    {{#each emojis}}
+        <button
+          type="button"
+          class="quick-emoji-reaction-item {{#if has_reacted}}reacted{{/if}}"
+          data-emoji-name="{{name}}"
+          aria-label="{{aria_label}}"
+          title=":{{name}}:"
+          aria-pressed="{{#if has_reacted}}true{{else}}false{{/if}}"
+          >
+            {{#if is_realm_emoji}}
+                <img src="{{url}}" class="emoji" alt="" />
+            {{else}}
+                <span class="emoji emoji-{{emoji_code}}"></span>
+            {{/if}}
+        </button>
+    {{/each}}
+    <button type="button" class="quick-emoji-more-button" aria-label="{{t 'Add emoji reaction' }} (:)" title="{{t 'Add emoji reaction' }} (:)">
+        <i class="zulip-icon zulip-icon-plus" aria-hidden="true"></i>
+    </button>
+</div>

@@ -948,6 +948,10 @@ export function start_picker_for_message_reaction(
     reference: tippy.ReferenceElement,
     message_id: number,
 ): void {
+    const $reaction_button = $(reference).closest<tippy.ReferenceElement>(".reaction_button");
+    if ($reaction_button.length === 1) {
+        util.the($reaction_button)._tippy?.hide();
+    }
     session_manager.start_picker_for_message_reaction(reference, message_id);
 }
 
