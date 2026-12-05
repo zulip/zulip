@@ -1837,7 +1837,7 @@ class MessageMoveTopicTest(ZulipTestCase):
         self.send_stream_message(user_profile, stream.name, topic_name="test", content="Second")
         self.send_stream_message(user_profile, stream.name, topic_name="test", content="third")
 
-        with self.assert_database_query_count(41):
+        with self.assert_database_query_count(40):
             result = self.client_patch(
                 "/json/messages/" + str(msg_id),
                 {
@@ -2164,11 +2164,13 @@ class MessageMoveTopicTest(ZulipTestCase):
         self.assert_json_error(result, "Nothing to change")
 
         resolved_topic_name = RESOLVED_TOPIC_PREFIX + original_topic_name
-        result = self.resolve_topic_containing_message(
-            admin_user,
-            id1,
-            HTTP_ACCEPT_LANGUAGE="de",
-        )
+        with self.assert_database_query_count(32):
+            result = self.api_patch(
+                admin_user,
+                f"/api/v1/messages/{id1}",
+                {"topic": resolved_topic_name, "propagate_mode": "change_all"},
+                HTTP_ACCEPT_LANGUAGE="de",
+            )
 
         self.assert_json_success(result)
         for msg_id in [id1, id2]:
@@ -2183,6 +2185,10 @@ class MessageMoveTopicTest(ZulipTestCase):
         self.assertEqual(
             messages[2].content,
             f"@_**Iago|{admin_user.id}** has marked this topic as resolved.",
+        )
+        self.assertEqual(
+            messages[2].rendered_content,
+            f'<p><span class="user-mention silent" data-user-id="{admin_user.id}">Iago</span> has marked this topic as resolved.</p>',
         )
 
         unresolved_topic_name = original_topic_name

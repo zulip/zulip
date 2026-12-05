@@ -251,6 +251,14 @@ def get_unread_user_ids_for_resolved_topic_notifications(
     return unread_user_ids
 
 
+def get_notification_mention_backend(acting_user: UserProfile) -> MentionBackend:
+    # Notification Bot's messages about a user's action mention that
+    # user, and Notification Bot can access every user.
+    mention_backend = MentionBackend(acting_user.realm_id)
+    mention_backend.add_user_to_cache(acting_user)
+    return mention_backend
+
+
 def maybe_send_resolve_topic_notifications(
     *,
     user_profile: UserProfile,
@@ -314,6 +322,7 @@ def maybe_send_resolve_topic_notifications(
                 user=user_mention,
             ),
             message_type=Message.MessageType.RESOLVE_TOPIC_NOTIFICATION,
+            mention_backend=get_notification_mention_backend(user_profile),
             limit_unread_user_ids=unread_user_ids,
             mark_as_read_for_acting_user=True,
             acting_user=user_profile,
@@ -397,7 +406,7 @@ def send_message_moved_breadcrumbs(
     moved_message_link = stream_message_url(target_message.realm, message)
     # Both notifications have the same sender and acting user, so
     # they can share MentionBackend's caches.
-    mention_backend = MentionBackend(old_stream.realm_id)
+    mention_backend = get_notification_mention_backend(user_profile)
 
     if new_thread_notification_string is not None:
         # If the move took every message the acting user can access out

@@ -1799,7 +1799,7 @@ class MessageMoveStreamTest(ZulipTestCase):
             "iago", "test move stream", "new stream", "test"
         )
 
-        with self.assert_database_query_count(46), self.assert_memcached_count(17):
+        with self.assert_database_query_count(45), self.assert_memcached_count(17):
             result = self.client_patch(
                 f"/json/messages/{msg_id}",
                 {
@@ -1822,6 +1822,10 @@ class MessageMoveStreamTest(ZulipTestCase):
         self.assertEqual(
             messages[3].content,
             f"This topic was moved here from #**test move stream>test** by @_**Iago|{user_profile.id}**.",
+        )
+        self.assertIn(
+            f'<span class="user-mention silent" data-user-id="{user_profile.id}">Iago</span>',
+            assert_is_not_none(messages[3].rendered_content),
         )
         self.assert_json_success(result)
 
