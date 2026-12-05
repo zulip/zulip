@@ -14,6 +14,7 @@ const {Filter} = zrequire("../src/filter");
 const left_sidebar_navigation_area = zrequire("left_sidebar_navigation_area");
 const scheduled_messages = zrequire("scheduled_messages");
 const message_reminder = zrequire("message_reminder");
+const ui_util = zrequire("ui_util");
 
 run_test("narrowing", ({override_rewire}) => {
     override_rewire(
@@ -156,4 +157,125 @@ run_test("update_count_in_dom", () => {
     assert.ok($(".top_left_starred_messages").hasClass("hide_starred_message_count"));
     assert.ok($(".top_left_scheduled_messages").hasClass("hidden-by-filters"));
     assert.ok($(".top_left_reminders").hasClass("hidden-by-filters"));
+});
+
+function capture_timeouts() {
+    // Each callback doubles as its own timer ID, so that
+    // clearTimeout can remove it from the pending list.
+    const timeouts = [];
+    set_global("setTimeout", (f, delay) => {
+        assert.equal(delay, 2000);
+        timeouts.push(f);
+        return f;
+    });
+    set_global("clearTimeout", (f) => {
+        const index = timeouts.indexOf(f);
+        if (index !== -1) {
+            timeouts.splice(index, 1);
+        }
+    });
+    return timeouts;
+}
+
+function start_new_mention_highlight() {
+    for (const selector of [
+        ".top_left_mentions",
+        ".selected-home-view",
+        ".top_left_condensed_unread_marker",
+    ]) {
+        $(selector).set_find_results(".unread_count", $.create(`${selector} .unread_count`));
+    }
+    const counts = {
+        mentioned_message_count: 0,
+        home_unread_messages: 0,
+    };
+    left_sidebar_navigation_area.update_dom_with_unread_counts(counts, true);
+
+    counts.mentioned_message_count = 1;
+    left_sidebar_navigation_area.update_dom_with_unread_counts(counts, false);
+    assert.ok($(".top_left_mentions").hasClass("new-unread"));
+    assert.ok($(".top_left_mentions").hasClass("new-unread-highlight"));
+    return counts;
+}
+
+run_test("new mention highlight ends after pulse", () => {
+    const timeouts = capture_timeouts();
+    start_new_mention_highlight();
+    const $mentions_li = $(".top_left_mentions");
+
+    $mentions_li.get_on_handler("animationend.new_unread animationcancel.new_unread")();
+    assert.ok(!$mentions_li.hasClass("new-unread"));
+    assert.ok($mentions_li.hasClass("new-unread-highlight"));
+    assert.equal(timeouts.length, 1);
+    timeouts[0]();
+    assert.ok(!$mentions_li.hasClass("new-unread-highlight"));
+});
+
+run_test("new mention highlight ends when mention is read", () => {
+    const timeouts = capture_timeouts();
+    const counts = start_new_mention_highlight();
+    const $mentions_li = $(".top_left_mentions");
+
+    // Other unread count changes leave the highlight alone.
+    counts.home_unread_messages = 5;
+    left_sidebar_navigation_area.update_dom_with_unread_counts(counts, false);
+    assert.ok($mentions_li.hasClass("new-unread"));
+    assert.equal(timeouts.length, 0);
+
+    // Reading the mention hides the count. That cancels a running
+    // pulse animation, but if the count wasn't rendered (e.g., the
+    // left sidebar was hidden), the pulse never ran, and no
+    // animation event will arrive.
+    counts.mentioned_message_count = 0;
+    left_sidebar_navigation_area.update_dom_with_unread_counts(counts, false);
+    assert.ok(!$mentions_li.hasClass("new-unread"));
+    assert.ok($mentions_li.hasClass("new-unread-highlight"));
+    assert.equal(timeouts.length, 1);
+
+    // The animationcancel from a running pulse changes nothing more.
+    $mentions_li.get_on_handler("animationend.new_unread animationcancel.new_unread")();
+    assert.equal(timeouts.length, 1);
+    timeouts[0]();
+    assert.ok(!$mentions_li.hasClass("new-unread-highlight"));
+});
+
+run_test("second mention during pulse", () => {
+    const timeouts = capture_timeouts();
+    const counts = start_new_mention_highlight();
+    const $mentions_li = $(".top_left_mentions");
+
+    // zjquery fails on a second handler for the same events, so this
+    // checks that the new mention replaces the animation handler
+    // rather than adding another one.
+    counts.mentioned_message_count = 2;
+    left_sidebar_navigation_area.update_dom_with_unread_counts(counts, false);
+
+    $mentions_li.get_on_handler("animationend.new_unread animationcancel.new_unread")();
+    assert.ok(!$mentions_li.hasClass("new-unread"));
+    assert.equal(timeouts.length, 1);
+});
+
+run_test("second mention soon after pulse", () => {
+    const timeouts = capture_timeouts();
+    const counts = start_new_mention_highlight();
+    const $mentions_li = $(".top_left_mentions");
+    $mentions_li.get_on_handler("animationend.new_unread animationcancel.new_unread")();
+    assert.equal(timeouts.length, 1);
+
+    // Another row's new highlight leaves this row's removal pending.
+    ui_util.do_new_unread_animation($("#direct-messages-section-header"));
+    assert.equal(timeouts.length, 1);
+
+    // The new mention's highlight needs .new-unread-highlight for its
+    // own fade-out, so the earlier highlight's removal of it is
+    // cancelled.
+    counts.mentioned_message_count = 2;
+    left_sidebar_navigation_area.update_dom_with_unread_counts(counts, false);
+    assert.equal(timeouts.length, 0);
+    assert.ok($mentions_li.hasClass("new-unread-highlight"));
+
+    $mentions_li.get_on_handler("animationend.new_unread animationcancel.new_unread")();
+    assert.equal(timeouts.length, 1);
+    timeouts[0]();
+    assert.ok(!$mentions_li.hasClass("new-unread-highlight"));
 });
