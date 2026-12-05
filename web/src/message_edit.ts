@@ -76,7 +76,12 @@ export const currently_editing_messages = new Map<number, JQuery<HTMLTextAreaEle
 const pre_edit_raw_content = new Map<number, string>();
 const resized_edit_box_height = new Map<number, number>();
 let currently_topic_editing_message_ids: number[] = [];
-const currently_echoing_messages = new Map<number, EchoedMessageData>();
+export const currently_echoing_messages = new Map<number, EchoedMessageData>();
+
+// Messages whose edit form was opened again while an earlier edit was
+// still being saved, mapped to the content of that earlier edit. The
+// server's update for that edit shouldn't close the new edit form.
+const editors_opened_while_saving = new Map<number, string>();
 
 type EchoedMessageData = {
     raw_content: string;
@@ -164,7 +169,10 @@ function is_widget_message(message: Message): boolean {
     return false;
 }
 
-export function is_message_editable_ignoring_permissions(message: Message): boolean {
+export function is_message_editable_ignoring_permissions(
+    message: Message,
+    allow_pending_edit = false,
+): boolean {
     if (!message) {
         return false;
     }
@@ -185,8 +193,9 @@ export function is_message_editable_ignoring_permissions(message: Message): bool
     }
 
     // Messages where we're currently locally echoing an edit not yet acknowledged
-    // by the server.
-    if (currently_echoing_messages.has(message.id)) {
+    // by the server. Their content can still be edited again (see
+    // set_previous_edit_pending); topic and channel moves wait for the server.
+    if (!allow_pending_edit && currently_echoing_messages.has(message.id)) {
         return false;
     }
     return true;
@@ -194,7 +203,7 @@ export function is_message_editable_ignoring_permissions(message: Message): bool
 
 export function is_content_editable(message: Message, edit_limit_seconds_buffer = 0): boolean {
     if (
-        !is_message_editable_ignoring_permissions(message) ||
+        !is_message_editable_ignoring_permissions(message, true) ||
         !realm.realm_allow_message_editing ||
         !message.sent_by_me ||
         is_widget_message(message)
@@ -344,6 +353,23 @@ export function show_message_edit_spinner($row: JQuery, keep_cancel_enabled = fa
     if (!keep_cancel_enabled) {
         $row.find(".message_edit_cancel").addClass("message-edit-button-disabled");
     }
+}
+
+function set_previous_edit_pending($row: JQuery, pending: boolean): void {
+    // The edit form can be opened again while an earlier edit to the
+    // message is still being saved. Save stays disabled, showing the
+    // spinner, until the server acknowledges that edit, so that the new
+    // edit is made on top of saved content.
+    $row.find(".message_edit_save_container").toggleClass(
+        "message-edit-previous-save-pending",
+        pending,
+    );
+    if (pending) {
+        show_message_edit_spinner($row, true);
+    } else {
+        hide_message_edit_spinner($row);
+    }
+    compose_validate.check_overflow_text($row);
 }
 
 export function show_topic_edit_spinner($row: JQuery): void {
@@ -641,6 +667,12 @@ function edit_message($row: JQuery, raw_content: string): void {
     const previous_height = resized_edit_box_height.get(message.id);
     const do_autosize = previous_height === undefined;
     message_lists.current.show_edit_message($row, $form, do_autosize);
+
+    const pending_edit = currently_echoing_messages.get(message.id);
+    if (is_editable && pending_edit !== undefined) {
+        editors_opened_while_saving.set(message.id, pending_edit.raw_content);
+        set_previous_edit_pending($row, true);
+    }
 
     if (previous_height) {
         $(the($message_edit_content)).height(previous_height + "px");
@@ -1160,7 +1192,17 @@ export function end_message_row_edit($row: JQuery): void {
     );
 }
 
-export function end_message_edit(message_id: number): void {
+export function end_message_edit(message_id: number, updated_content?: string): void {
+    if (
+        updated_content !== undefined &&
+        editors_opened_while_saving.get(message_id) === updated_content
+    ) {
+        // This update saves the earlier edit; keep the edit form that
+        // was opened while it was being saved.
+        editors_opened_while_saving.delete(message_id);
+        return;
+    }
+
     const $row = message_lists.current?.get_row(message_id);
     if ($row !== undefined && $row.length > 0) {
         end_message_row_edit($row);
@@ -1402,6 +1444,12 @@ export async function save_message_row_edit($row: JQuery): Promise<void> {
             if (edit_locally_echoed) {
                 delete message.local_edit_timestamp;
                 currently_echoing_messages.delete(message_id);
+                if (
+                    currently_editing_messages.has(message_id) &&
+                    message_lists.current !== undefined
+                ) {
+                    set_previous_edit_pending(message_lists.current.get_row(message_id), false);
+                }
             }
 
             // Ordinarily, in a code path like this, we'd make
@@ -1438,6 +1486,18 @@ export async function save_message_row_edit($row: JQuery): Promise<void> {
                     mentioned_me_directly: echo_data.mentioned_me_directly,
                     alerted: echo_data.alerted,
                 });
+
+                editors_opened_while_saving.delete(message_id);
+                if (currently_editing_messages.has(message_id)) {
+                    // The editor was opened again while this edit was being
+                    // saved, starting from the edited content. Keep what the
+                    // user has typed there, but base the next save on the
+                    // restored content, which is what the server has.
+                    pre_edit_raw_content.set(message_id, echo_data.orig_raw_content);
+                    if (message_lists.current !== undefined) {
+                        set_previous_edit_pending(message_lists.current.get_row(message_id), false);
+                    }
+                }
             }
 
             if (msg_list !== message_lists.current) {

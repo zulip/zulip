@@ -476,7 +476,7 @@ export function update_messages(events: UpdateMessageEvent[]): void {
             }
 
             // mark the current message edit attempt as complete.
-            message_edit.end_message_edit(event.message_id);
+            message_edit.end_message_edit(event.message_id, event.content);
 
             // Save the content edit to the front end anchor_message.edit_history
             // before topic edits to ensure that combined topic / content

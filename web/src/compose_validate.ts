@@ -123,7 +123,8 @@ function set_message_too_long_for_edit(status: boolean, $container: JQuery): voi
     $message_edit_save_container.toggleClass("message-too-long-for-edit", message_too_long);
     const save_is_disabled =
         message_too_long ||
-        $message_edit_save_container.hasClass("message-edit-time-limit-expired");
+        $message_edit_save_container.hasClass("message-edit-time-limit-expired") ||
+        $message_edit_save_container.hasClass("message-edit-previous-save-pending");
 
     $container.find(".message_edit_save").prop("disabled", save_is_disabled);
     $message_edit_save_container.toggleClass("disabled-message-edit-save", save_is_disabled);
@@ -141,6 +142,9 @@ export function get_disabled_save_tooltip($container: JQuery): string {
         return $t({
             defaultMessage: "You can no longer save changes to this message.",
         });
+    }
+    if ($button_wrapper.hasClass("message-edit-previous-save-pending")) {
+        return $t({defaultMessage: "Saving previous changes."});
     }
     if ($button_wrapper.hasClass("message-too-long-for-edit")) {
         return get_message_too_long_for_compose_error();
