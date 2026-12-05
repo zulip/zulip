@@ -20,6 +20,28 @@ set_realm(realm);
 const current_user = {};
 set_current_user(current_user);
 
+run_test("is_content_editable with a pending edit", ({override}) => {
+    override(realm, "realm_allow_message_editing", true);
+    override(realm, "realm_message_content_edit_limit_seconds", null);
+    const message = {
+        id: 1001,
+        sent_by_me: true,
+        submessages: [],
+        type: "private",
+    };
+    assert.equal(is_content_editable(message), true);
+
+    // An earlier edit to the message is still waiting for the server.
+    // The content can be edited again; the Save button stays disabled
+    // until the server acknowledges the earlier edit.
+    message_edit.currently_echoing_messages.set(message.id, {});
+    assert.equal(is_content_editable(message), true);
+    // Moving the message still waits for the server.
+    assert.equal(message_edit.is_message_editable_ignoring_permissions(message), false);
+    message_edit.currently_echoing_messages.delete(message.id);
+    assert.equal(message_edit.is_message_editable_ignoring_permissions(message), true);
+});
+
 run_test("is_content_editable", ({override}) => {
     // You can't edit a null message
     assert.equal(is_content_editable(null), false);

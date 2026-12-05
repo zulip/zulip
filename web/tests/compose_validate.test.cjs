@@ -554,6 +554,34 @@ test_ui("test_check_overflow_text", ({override, override_rewire}) => {
     }
 });
 
+test_ui("edit Save stays disabled while a previous edit is saved", ({override}) => {
+    override(realm, "max_message_length", 10000);
+    const $row = $.create("fake-message-row");
+    const $textarea = $.create("fake-message-edit-textarea");
+    const $save_container = $.create("fake-message-edit-save-container");
+    const $save_button = $.create("fake-message-edit-save");
+    $textarea.val("an edit");
+    $textarea.set_closest_results(".message_row", $row);
+    $row.set_find_results(".message-textarea", $textarea);
+    $row.set_find_results(".message-limit-indicator", $.create("fake-message-limit-indicator"));
+    $row.set_find_results(".message_edit_save_container", $save_container);
+    $row.set_find_results(".message_edit_save", $save_button);
+
+    $save_container.addClass("message-edit-previous-save-pending");
+    compose_validate.check_overflow_text($row);
+    assert.equal($save_button.prop("disabled"), true);
+    assert.ok($save_container.hasClass("disabled-message-edit-save"));
+    assert.equal(
+        compose_validate.get_disabled_save_tooltip($row),
+        $t({defaultMessage: "Saving previous changes."}),
+    );
+
+    $save_container.removeClass("message-edit-previous-save-pending");
+    compose_validate.check_overflow_text($row);
+    assert.equal($save_button.prop("disabled"), false);
+    assert.ok(!$save_container.hasClass("disabled-message-edit-save"));
+});
+
 test_ui("needs_subscribe_warning", async () => {
     const invalid_user_id = 999;
 
