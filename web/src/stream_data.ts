@@ -811,6 +811,10 @@ export function can_view_subscribers(sub: StreamSubscription): boolean {
     return has_metadata_access(sub);
 }
 
+export function can_view_personal_settings(sub: StreamSubscription): boolean {
+    return sub.subscribed && !sub.is_archived;
+}
+
 export function can_subscribe_others(sub: StreamSubscription): boolean {
     if (!has_content_access(sub)) {
         return false;
