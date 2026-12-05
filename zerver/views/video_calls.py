@@ -423,6 +423,8 @@ class GoogleMeetOAuthProvider(OAuthVideoCallProvider):
 @never_cache
 def register_zoom_user(request: HttpRequest) -> HttpResponse:
     assert isinstance(request.user, UserProfile)
+    if not request.user.can_create_call_links():
+        raise JsonableError(_("Insufficient permission"))
     check_realm_video_chat_provider(
         request.user.realm, "zoom", provider_name_for_error="Zoom (General OAuth)"
     )
@@ -433,6 +435,8 @@ def register_zoom_user(request: HttpRequest) -> HttpResponse:
 @never_cache
 def register_webex_user(request: HttpRequest) -> HttpResponse:
     assert isinstance(request.user, UserProfile)
+    if not request.user.can_create_call_links():
+        raise JsonableError(_("Insufficient permission"))
     check_realm_video_chat_provider(request.user.realm, "webex")
     return WebexOAuthProvider().register_user(request=request)
 
@@ -441,6 +445,8 @@ def register_webex_user(request: HttpRequest) -> HttpResponse:
 @never_cache
 def register_google_meet_user(request: HttpRequest) -> HttpResponse:
     assert isinstance(request.user, UserProfile)
+    if not request.user.can_create_call_links():
+        raise JsonableError(_("Insufficient permission"))
     check_realm_video_chat_provider(request.user.realm, "google_meet")
     return GoogleMeetOAuthProvider().register_user(request=request)
 
@@ -593,6 +599,9 @@ def make_zoom_video_call(
     *,
     is_video_call: Json[bool] = True,
 ) -> HttpResponse:
+    if not user.can_create_call_links():
+        raise JsonableError(_("Insufficient permission"))
+
     # The meeting host has the ability to configure both their own and
     # participants' default video on/off state for the meeting. That's
     # why when creating a meeting, configure the video on/off default
@@ -624,6 +633,9 @@ def make_zoom_video_call(
 
 @typed_endpoint_without_parameters
 def make_webex_video_call(request: HttpRequest, user: UserProfile) -> HttpResponse:
+    if not user.can_create_call_links():
+        raise JsonableError(_("Insufficient permission"))
+
     check_realm_video_chat_provider(user.realm, "webex")
     room_id = WebexOAuthProvider().maybe_generate_public_room_id(user)
     payload: WebexAdhocMeetingPayload | WebexPersonalRoomMeetingPayload
@@ -655,6 +667,9 @@ def make_webex_video_call(request: HttpRequest, user: UserProfile) -> HttpRespon
 
 @typed_endpoint_without_parameters
 def make_google_meet_video_call(request: HttpRequest, user: UserProfile) -> HttpResponse:
+    if not user.can_create_call_links():
+        raise JsonableError(_("Insufficient permission"))
+
     check_realm_video_chat_provider(user.realm, "google_meet")
     return GoogleMeetOAuthProvider().make_video_call(request, user)
 
@@ -674,6 +689,9 @@ def get_bigbluebutton_url(
     meeting_name: str,
     voice_only: Json[bool] = False,
 ) -> HttpResponse:
+    if not user_profile.can_create_call_links():
+        raise JsonableError(_("Insufficient permission"))
+
     check_realm_video_chat_provider(user_profile.realm, "big_blue_button")
     # https://docs.bigbluebutton.org/dev/api.html#create for reference on the API calls
     # https://docs.bigbluebutton.org/dev/api.html#usage for reference for checksum
@@ -784,6 +802,9 @@ def make_constructor_groups_video_call(
     request: HttpRequest,
     user_profile: UserProfile,
 ) -> HttpResponse:
+    if not user_profile.can_create_call_links():
+        raise JsonableError(_("Insufficient permission"))
+
     check_realm_video_chat_provider(user_profile.realm, "constructor_groups")
     service = ConstructorGroupsService()
     room_name = _("{full_name}'s Zulip room").format(full_name=user_profile.full_name)
@@ -810,6 +831,9 @@ MAX_NEXTCLOUD_TALK_ROOM_NAME_LENGTH = 255
 def create_nextcloud_talk_url(
     request: HttpRequest, user: UserProfile, *, room_name: str
 ) -> HttpResponse:
+    if not user.can_create_call_links():
+        raise JsonableError(_("Insufficient permission"))
+
     check_realm_video_chat_provider(user.realm, "nextcloud_talk")
     if (
         settings.NEXTCLOUD_SERVER is None

@@ -323,6 +323,7 @@ export function dispatch_normal_event(event) {
                 can_add_custom_emoji_group: settings_emoji.update_custom_emoji_ui,
                 can_add_subscribers_group: noop,
                 can_create_bots_group: settings_bots.update_bot_permissions_ui,
+                can_create_calls_group: compose_call_ui.update_audio_and_video_chat_button_display,
                 can_create_groups: user_group_edit.update_group_creation_ui,
                 can_create_private_channel_group: noop,
                 can_create_public_channel_group: noop,
