@@ -41,7 +41,12 @@ from zerver.context_processors import get_valid_realm_from_request
 from zerver.decorator import require_human_non_guest_user, require_realm_admin
 from zerver.forms import PASSWORD_TOO_WEAK_ERROR, CreateUserForm
 from zerver.lib.avatar import avatar_url, get_avatar_for_inaccessible_user, get_gravatar_url
-from zerver.lib.bot_config import set_bot_config
+from zerver.lib.bot_config import (
+    ConfigError,
+    get_bot_configs,
+    get_merged_bot_config,
+    set_bot_config,
+)
 from zerver.lib.demo_organizations import check_demo_organization_has_set_email
 from zerver.lib.email_validation import email_allowed_for_realm, validate_email_not_already_in_realm
 from zerver.lib.exceptions import (
@@ -98,6 +103,7 @@ from zerver.lib.users import (
 )
 from zerver.lib.utils import generate_api_key
 from zerver.models import Service, Stream, UserProfile
+from zerver.models.bots import get_bot_services
 from zerver.models.realms import (
     DisposableEmailError,
     DomainNotAllowedForRealmError,
@@ -571,7 +577,41 @@ def patch_bot_backend(
             acting_user=user_profile,
         )
     if config_data is not None:
-        do_update_bot_config_data(bot, config_data)
+        if bot.bot_type == UserProfile.EMBEDDED_BOT:
+            merged_config_data = get_merged_bot_config(bot, config_data)
+            existing_service = get_bot_services(bot.id)[0]
+            check_valid_embedded_bot_config(
+                existing_service.name,
+                merged_config_data,
+            )
+            try:
+                do_update_bot_config_data(bot, config_data)
+            except ConfigError as e:
+                raise JsonableError(str(e))
+        else:
+            assert bot.bot_type == UserProfile.INCOMING_WEBHOOK_BOT
+            existing_config_data = get_bot_configs([bot.id]).get(bot.id, {})
+            existing_integration_id = existing_config_data.get("integration_id")
+            new_integration_id = config_data.get("integration_id")
+            switching_integration = (
+                new_integration_id is not None and new_integration_id != existing_integration_id
+            )
+            if switching_integration:
+                # Switching integrations replaces the bot's config
+                # entirely: config options from the previous
+                # integration would be stale under the new schema.
+                proposed_config_data = config_data
+            else:
+                proposed_config_data = {**existing_config_data, **config_data}
+            if (proposed_integration_id := proposed_config_data.get("integration_id")) is not None:
+                check_valid_incoming_webhook_bot_config(
+                    proposed_integration_id,
+                    proposed_config_data,
+                )
+            try:
+                do_update_bot_config_data(bot, config_data, replace=switching_integration)
+            except ConfigError as e:
+                raise JsonableError(str(e))
 
     if len(request.FILES) == 0:
         pass
@@ -737,12 +777,15 @@ def add_bot_backend(
             token=generate_api_key(),
         )
 
-    if bot_type == UserProfile.INCOMING_WEBHOOK_BOT and service_name:
-        set_bot_config(bot_profile, "integration_id", service_name)
+    try:
+        if bot_type == UserProfile.INCOMING_WEBHOOK_BOT and service_name:
+            set_bot_config(bot_profile, "integration_id", service_name)
 
-    if bot_type in (UserProfile.INCOMING_WEBHOOK_BOT, UserProfile.EMBEDDED_BOT):
-        for key, value in config_data.items():
-            set_bot_config(bot_profile, key, value)
+        if bot_type in (UserProfile.INCOMING_WEBHOOK_BOT, UserProfile.EMBEDDED_BOT):
+            for key, value in config_data.items():
+                set_bot_config(bot_profile, key, value)
+    except ConfigError as e:
+        raise JsonableError(str(e))
 
     notify_created_bot(bot_profile)
 
