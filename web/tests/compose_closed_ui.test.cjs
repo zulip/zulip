@@ -370,3 +370,57 @@ run_test("set_standard_text_resets_stale_state", ({override}) => {
     assert.equal($compose_reply_wrapper.attr("data-reply-button-type"), undefined);
     assert.notEqual($reply_button.attr("disabled"), "disabled");
 });
+
+run_test("handle_users_fetched", () => {
+    const $compose_reply_wrapper = $("#legacy-closed-compose-box .compose-reply-button-wrapper");
+    const carl = make_user({
+        email: "carl@zulip.com",
+        user_id: 4,
+        full_name: "Carl",
+    });
+    people.add_placeholder_user(carl.user_id);
+
+    // In a message feed, the label comes from the selected message.
+    const list = new MessageList({
+        data: new MessageListData({
+            excludes_muted_topics: false,
+            filter: new Filter([]),
+        }),
+    });
+    message_lists.current = list;
+    list.add_messages(
+        [
+            {
+                id: 10,
+                is_stream: false,
+                is_private: true,
+                to_user_ids: "2",
+                sent_by_me: false,
+                sender_id: 2,
+            },
+        ],
+        {},
+        true,
+    );
+    list.select_id(10);
+    $("#left_bar_compose_reply_button_big").html("");
+    compose_closed_ui.handle_users_fetched();
+    test_reply_label("Bob");
+
+    // In the Inbox and Recent Conversations views, the label follows
+    // the focused row. It gets the fetched user's name without focus
+    // having to move.
+    message_lists.current = undefined;
+    recent_view_util.is_visible = () => true;
+    compose_closed_ui.update_reply_button({user_ids: [2, carl.user_id]});
+    assert.ok($("#left_bar_compose_reply_button_big").html().includes("loading-shimmer"));
+    people.add_active_user(carl);
+    compose_closed_ui.handle_users_fetched();
+    test_reply_label("Bob, Carl");
+    assert.equal($compose_reply_wrapper.attr("data-user-ids-string"), "2,4");
+
+    // The label is left alone when no DM row has focus.
+    compose_closed_ui.set_standard_text_for_reply_button();
+    compose_closed_ui.handle_users_fetched();
+    assert.equal($("#left_bar_compose_reply_button_big").text(), "translated: Compose message");
+});
