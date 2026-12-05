@@ -23,7 +23,7 @@ from zerver.lib.streams import (
 )
 from zerver.lib.test_classes import ZulipTestCase, get_topic_messages
 from zerver.lib.test_helpers import queries_captured
-from zerver.lib.topic import RESOLVED_TOPIC_PREFIX
+from zerver.lib.topic import RESOLVED_TOPIC_PREFIX, get_latest_message_for_user_in_topic
 from zerver.lib.types import UserGroupMembersData
 from zerver.lib.url_encoding import stream_message_url
 from zerver.lib.user_groups import UserGroupMembershipDetails
@@ -509,6 +509,66 @@ class MessageMoveStreamTest(ZulipTestCase):
             messages[1].content,
             f"[A message]({moved_message_link}) was moved here from [#test move stream > old &#96;code&#96; topic](#narrow/channel/{old_stream.id}-test-move-stream/topic/old.20.60code.60.20topic/with/{latest_message_id_in_old_topic}) by @_**Iago|{user_profile.id}**.",
         )
+
+    def test_move_all_messages_from_topic_name_unsupported_by_topic_link_syntax(self) -> None:
+        """
+        Linking to a topic that a move left without messages the acting
+        user can access doesn't need a query.
+        """
+        (user_profile, old_stream, new_stream, msg_id, _msg_id_later) = self.prepare_move_topics(
+            "iago", "test move stream", "new stream", "old `code` topic"
+        )
+
+        with mock.patch(
+            "zerver.actions.message_edit.get_latest_message_for_user_in_topic",
+            wraps=get_latest_message_for_user_in_topic,
+        ) as get_latest_message:
+            result = self.client_patch(
+                f"/json/messages/{msg_id}",
+                {
+                    "stream_id": new_stream.id,
+                    "propagate_mode": "change_all",
+                },
+            )
+        self.assert_json_success(result)
+        get_latest_message.assert_not_called()
+
+        messages = get_topic_messages(user_profile, new_stream, "old `code` topic")
+        self.assert_length(messages, 4)
+        self.assertEqual(
+            messages[3].content,
+            f"This topic was moved here from [#test move stream > old &#96;code&#96; topic](#narrow/channel/{old_stream.id}-test-move-stream/topic/old.20.60code.60.20topic) by @_**Iago|{user_profile.id}**.",
+        )
+
+    def test_move_notification_link_to_original_topic(self) -> None:
+        """
+        The notification sent to the new topic links to the original
+        topic, with a `with` operand for the latest message left there
+        that the acting user can access, if any.
+        """
+        (user_profile, old_stream, new_stream, msg_id, msg_id_later) = self.prepare_move_topics(
+            "iago", "test move stream", "new stream", "test"
+        )
+        old_topic_url = f"/#narrow/channel/{old_stream.id}-test-move-stream/topic/test"
+
+        result = self.client_patch(
+            f"/json/messages/{msg_id_later}",
+            {"stream_id": new_stream.id, "propagate_mode": "change_later"},
+        )
+        self.assert_json_success(result)
+        notification = get_topic_messages(user_profile, new_stream, "test")[-1]
+        self.assertIn(
+            f'href="{old_topic_url}/with/{msg_id}"',
+            assert_is_not_none(notification.rendered_content),
+        )
+
+        result = self.client_patch(
+            f"/json/messages/{msg_id}",
+            {"stream_id": new_stream.id, "propagate_mode": "change_all"},
+        )
+        self.assert_json_success(result)
+        notification = get_topic_messages(user_profile, new_stream, "test")[-1]
+        self.assertIn(f'href="{old_topic_url}"', assert_is_not_none(notification.rendered_content))
 
     def test_move_message_to_preexisting_topic(self) -> None:
         (user_profile, old_stream, new_stream, msg_id, _msg_id_lt) = self.prepare_move_topics(
@@ -1686,7 +1746,7 @@ class MessageMoveStreamTest(ZulipTestCase):
             "iago", "test move stream", "new stream", "test"
         )
 
-        with self.assert_database_query_count(48), self.assert_memcached_count(17):
+        with self.assert_database_query_count(47), self.assert_memcached_count(17):
             result = self.client_patch(
                 f"/json/messages/{msg_id}",
                 {

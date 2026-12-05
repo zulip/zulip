@@ -1837,7 +1837,7 @@ class MessageMoveTopicTest(ZulipTestCase):
         self.send_stream_message(user_profile, stream.name, topic_name="test", content="Second")
         self.send_stream_message(user_profile, stream.name, topic_name="test", content="third")
 
-        with self.assert_database_query_count(43):
+        with self.assert_database_query_count(42):
             result = self.client_patch(
                 "/json/messages/" + str(msg_id),
                 {
