@@ -19,7 +19,7 @@
        elements like the `.narrow_description` have different line-height and
        sizing contexts depending on whether it's a view or a narrow being shown. */
 
-    .message-header-stream-settings-button,
+    .message-header-channel-button,
     .navbar_title {
         padding: 0 2px 0 6px;
         overflow: hidden;
@@ -53,6 +53,12 @@
             margin: 0 6px 0 5px;
             /* Align all icons to center. */
             align-self: center;
+        }
+    }
+
+    .message-header-channel-button {
+        &:focus:not(:focus-visible) {
+            outline: none;
         }
     }
 

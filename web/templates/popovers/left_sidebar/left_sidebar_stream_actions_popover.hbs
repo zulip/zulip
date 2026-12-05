@@ -1,5 +1,6 @@
 <div class="popover-menu no-auto-hide-left-sidebar-overlay" id="stream-actions-menu-popover" data-simplebar data-simplebar-tab-index="-1">
     <ul role="menu" class="popover-menu-list" data-stream-id="{{ stream.stream_id }}" data-name="{{ stream.name }}">
+        {{#if show_channel_name}}
         <li role="none" class="popover-stream-header text-item popover-menu-list-item">
             <span class="stream-privacy-original-color-{{stream.stream_id}} stream-privacy filter-icon" style="color: {{stream.color}}">
                 {{> ../../stream_privacy
@@ -9,6 +10,7 @@
             <span class="popover-stream-name">{{stream.name}}</span>
         </li>
         <li role="separator" class="popover-menu-separator"></li>
+        {{/if}}
         {{#if has_unread_messages}}
         <li role="none" class="link-item popover-menu-list-item hidden-for-spectators">
             <a role="menuitem" class="mark_stream_as_read popover-menu-link" tabindex="0">
@@ -16,7 +18,7 @@
                 <span class="popover-menu-label">{{t "Mark all messages as read"}}</span>
             </a>
         </li>
-        {{else}}
+        {{else if stream.subscribed}}
         <li role="none" class="link-item popover-menu-list-item hidden-for-spectators">
             <a role="menuitem" class="mark_stream_as_unread popover-menu-link" tabindex="0">
                 <i class="popover-menu-icon zulip-icon zulip-icon-mark-as-unread" aria-hidden="true"></i>
@@ -54,6 +56,9 @@
                 <span class="popover-menu-label">{{t "Channel settings" }}</span>
             </a>
         </li>
+        {{#unless stream.is_archived}}
+        {{#if stream.subscribed}}
+        {{#if show_pin_to_top}}
         <li role="none" class="link-item popover-menu-list-item hidden-for-spectators">
             <a role="menuitem" class="pin_to_top popover-menu-link" tabindex="0">
                 {{#if stream.pin_to_top}}
@@ -65,6 +70,7 @@
                 {{/if}}
             </a>
         </li>
+        {{/if}}
         <li role="none" class="link-item popover-menu-list-item hidden-for-spectators">
             <a role="menuitem" class="toggle_stream_muted popover-menu-link" tabindex="0">
                 {{#if stream.is_muted}}
@@ -76,7 +82,6 @@
                 {{/if}}
             </a>
         </li>
-        {{#unless stream.is_archived}}
         <li role="none" class="link-item popover-menu-list-item hidden-for-spectators">
             <a role="menuitem" class="popover_sub_unsub_button popover-menu-link" tabindex="0">
                 <i class="popover-menu-icon zulip-icon zulip-icon-circle-x" aria-hidden="true"></i>
@@ -90,6 +95,7 @@
                 <span class="popover-menu-label">{{t "Change color"}}</span>
             </a>
         </li>
+        {{/if}}
         {{/unless}}
     </ul>
 </div>

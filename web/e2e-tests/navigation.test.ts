@@ -62,6 +62,90 @@ async function navigate_to_private_messages(page: Page): Promise<void> {
     await page.waitForSelector("#message_view_header .zulip-icon-user", {visible: true});
 }
 
+const channel_button_selector = "#message_view_header .message-header-channel-button";
+const menu_selector = "#stream-actions-menu-popover";
+
+async function navigate_using_navbar_channel_menu(page: Page): Promise<void> {
+    console.log("Navigating using the navbar's channel menu");
+    const stream_id = await page.evaluate(() => zulip_test.get_sub("Verona")!.stream_id);
+
+    await page.click(channel_button_selector);
+    await page.waitForSelector(`${menu_selector} .stream-popover-go-to-list-of-topics`, {
+        visible: true,
+    });
+    // The channel's name is right above the menu, and pinning a
+    // channel only affects the left sidebar.
+    assert.strictEqual(await page.$(`${menu_selector} .popover-stream-header`), null);
+    assert.strictEqual(await page.$(`${menu_selector} .pin_to_top`), null);
+    await page.click(`${menu_selector} .stream-popover-go-to-list-of-topics`);
+    await page.waitForFunction(
+        (stream_id: number) => window.location.hash.startsWith(`#topics/channel/${stream_id}`),
+        {},
+        stream_id,
+    );
+    // Showing the list of topics rerenders the navbar.
+    await page.waitForSelector("#inbox-view", {visible: true});
+
+    await page.click(channel_button_selector);
+    await page.waitForSelector(`${menu_selector} .stream-popover-go-to-channel-feed`, {
+        visible: true,
+    });
+    await page.click(`${menu_selector} .stream-popover-go-to-channel-feed`);
+    await page.waitForFunction(
+        (stream_id: number) => window.location.hash === `#narrow/channel/${stream_id}-Verona`,
+        {},
+        stream_id,
+    );
+
+    await page.focus(channel_button_selector);
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(menu_selector, {visible: true});
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(menu_selector, {hidden: true});
+    assert.ok(
+        await page.$eval(channel_button_selector, (button) => button === document.activeElement),
+    );
+}
+
+async function test_navbar_channel_menu_after_unsubscribing(page: Page): Promise<void> {
+    console.log("Unsubscribing with the navbar's channel menu open");
+
+    // Unsubscribing rerenders the navbar, which closes the menu.
+    await page.click(channel_button_selector);
+    await page.waitForSelector(menu_selector, {visible: true});
+    await page.evaluate(async () => {
+        const csrf = document.querySelector<HTMLInputElement>(
+            "input[name=csrfmiddlewaretoken]",
+        )?.value;
+        if (!csrf) {
+            throw new Error("Expected csrf token");
+        }
+        const res = await fetch("/json/users/me/subscriptions", {
+            method: "DELETE",
+            headers: {
+                "X-CSRFToken": csrf,
+                "Content-Type": "application/x-www-form-urlencoded",
+            },
+            body: new URLSearchParams({subscriptions: JSON.stringify(["Verona"])}),
+        });
+        if (!res.ok) {
+            throw new Error(`Failed to unsubscribe: ${res.status}`);
+        }
+    });
+    await page.waitForSelector(menu_selector, {hidden: true});
+
+    await page.click(channel_button_selector);
+    await page.waitForSelector(`${menu_selector} .open_stream_settings`, {visible: true});
+    for (const item of [
+        ".mark_stream_as_unread",
+        ".toggle_stream_muted",
+        ".popover_sub_unsub_button",
+        ".choose_stream_color",
+    ]) {
+        assert.strictEqual(await page.$(`${menu_selector} ${item}`), null);
+    }
+}
+
 async function test_reload_hash(page: Page): Promise<void> {
     const initial_page_load_time = await page.evaluate(() => zulip_test.page_load_time);
     assert.ok(initial_page_load_time !== undefined);
@@ -111,9 +195,12 @@ async function navigation_tests(page: Page): Promise<void> {
     // Verify that we're narrowed to the target stream
     await page.waitForSelector(
         `xpath///*[@id="message_view_header"]//*[${common.has_class_x(
-            "message-header-stream-settings-button",
+            "message-header-channel-button",
         )} and normalize-space()="Verona"]`,
     );
+
+    await navigate_using_navbar_channel_menu(page);
+    await test_navbar_channel_menu_after_unsubscribing(page);
 }
 
 await common.run_test(navigation_tests);

@@ -26,7 +26,6 @@ import * as util from "./util.ts";
 type IconData = {
     title?: string | undefined;
     title_html?: string | undefined;
-    is_spectator: boolean;
 } & (
     | {
           zulip_icon: string;
@@ -1496,7 +1495,6 @@ export class Filter {
         title_html?: string;
         description?: string | undefined;
         link?: string | undefined;
-        is_spectator: boolean;
     }): IconData {
         // We have special icons for the simple narrows available for the via sidebars.
         const term_types = this.sorted_term_types();

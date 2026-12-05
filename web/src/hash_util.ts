@@ -348,7 +348,13 @@ export function validate_channels_settings_hash(hash: string): string {
             "subscribers",
             "permissions",
         ]);
-        if (right_side_tab === undefined || !valid_right_side_tab_values.has(right_side_tab)) {
+        // Replace a disabled Personal tab here, since switching tabs once
+        // the overlay is open adds a browser history entry.
+        if (
+            right_side_tab === undefined ||
+            !valid_right_side_tab_values.has(right_side_tab) ||
+            (right_side_tab === "personal" && !stream_data.can_view_personal_settings(sub))
+        ) {
             right_side_tab = "general";
         }
         return channels_settings_edit_url(sub, right_side_tab);

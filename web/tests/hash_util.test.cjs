@@ -6,8 +6,10 @@ const message_link_test_cases = require("../../zerver/tests/fixtures/message_lin
 
 const {make_stream} = require("./lib/example_stream.cjs");
 const {make_user} = require("./lib/example_user.cjs");
-const {zrequire} = require("./lib/namespace.cjs");
+const {mock_esm, zrequire} = require("./lib/namespace.cjs");
 const {run_test} = require("./lib/test.cjs");
+
+const settings_data = mock_esm("../src/settings_data");
 
 const {UNKNOWN_USER_ID} = zrequire("filter_util");
 const hash_parser = zrequire("hash_parser");
@@ -15,6 +17,7 @@ const hash_util = zrequire("hash_util");
 const stream_data = zrequire("stream_data");
 const people = zrequire("people");
 const spectators = zrequire("spectators");
+const {set_current_user} = zrequire("state_data");
 
 const hamlet = make_user({
     user_id: 15,
@@ -31,6 +34,9 @@ const me = make_user({
 people.add_active_user(hamlet, "server_events");
 people.add_active_user(me, "server_events");
 people.initialize_current_user(me.user_id);
+
+const current_user = {};
+set_current_user(current_user);
 
 const frontend = make_stream({
     stream_id: 99,
@@ -341,6 +347,27 @@ run_test("test_channels_settings_edit_url", () => {
         hash_util.channels_settings_edit_url(sub, "general"),
         "#channels/42/research.20.26.20development/general",
     );
+});
+
+run_test("validate_channels_settings_hash", ({override}) => {
+    override(settings_data, "user_can_create_public_streams", () => true);
+    override(current_user, "is_guest", false);
+
+    const archived = make_stream({stream_id: 100, name: "archived", is_archived: true});
+    const unsubscribed = make_stream({stream_id: 101, name: "unsubscribed", subscribed: false});
+    stream_data.add_sub_for_tests(archived);
+    stream_data.add_sub_for_tests(unsubscribed);
+
+    function validate(sub, right_side_tab) {
+        return hash_util.validate_channels_settings_hash(
+            hash_util.channels_settings_edit_url(sub, right_side_tab),
+        );
+    }
+
+    assert.equal(validate(frontend, "personal"), "#channels/99/frontend/personal");
+    assert.equal(validate(archived, "personal"), "#channels/100/archived/general");
+    assert.equal(validate(unsubscribed, "personal"), "#channels/101/unsubscribed/general");
+    assert.equal(validate(unsubscribed, "subscribers"), "#channels/101/unsubscribed/subscribers");
 });
 
 run_test("test_by_conversation_and_time_url", () => {
