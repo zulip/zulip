@@ -1262,8 +1262,10 @@ def do_update_message(
 
     update_edit_history(target_message, timestamp, edit_history_event)
 
-    # 'target_topic_has_messages', 'target_stream', and 'target_topic'
-    # will be used while migrating user_topic records later in this function.
+    # 'target_topic_has_messages', 'target_stream', and 'target_topic_name'
+    # will be used while migrating user_topic records later in this
+    # function, and 'target_topic_has_messages' also while wording the
+    # move notifications.
     #
     # We need to calculate 'target_topic_has_messages' here,
     # as we are moving the messages in the next step.
@@ -1616,17 +1618,16 @@ def do_update_message(
             # avoid leaking information about whether there are
             # messages in the destination topic's deeper history that
             # the acting user does not have permission to access.
-            preexisting_topic_messages = messages_for_topic(
-                realm.id, stream_for_new_topic.recipient_id, new_topic_name
-            ).exclude(id__in=[*changed_message_ids, resolved_topic_message_id])
+            moved_entire_topic = moved_all_visible_messages
+            if moved_entire_topic and target_topic_has_messages:
+                preexisting_topic_messages = messages_for_topic(
+                    realm.id, stream_for_new_topic.recipient_id, new_topic_name
+                ).exclude(id__in=[*changed_message_ids, resolved_topic_message_id])
+                moved_entire_topic = not bulk_access_stream_messages_query(
+                    user_profile, preexisting_topic_messages, stream_for_new_topic
+                ).exists()
 
-            visible_preexisting_messages = bulk_access_stream_messages_query(
-                user_profile, preexisting_topic_messages, stream_for_new_topic
-            )
-
-            no_visible_preexisting_messages = not visible_preexisting_messages.exists()
-
-            if no_visible_preexisting_messages and moved_all_visible_messages:
+            if moved_entire_topic:
                 new_thread_notification_string = gettext_lazy(
                     "This topic was moved here from {old_location} by {user}."
                 )
