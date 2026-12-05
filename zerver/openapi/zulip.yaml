@@ -3068,11 +3068,15 @@ paths:
                                     immediately prior to this edit, in the original [Zulip-flavored Markdown](/help/format-your-message-using-markdown) format.
                                 orig_rendered_content:
                                   type: string
+                                  nullable: true
                                   description: |
                                     Only present if this event changed the message content.
 
                                     The original content of the message with ID `message_id`
                                     immediately prior to this edit, rendered as HTML.
+
+                                    Will be `null` if the server had not rendered that content,
+                                    which is possible for messages from a data import.
 
                                     See [Markdown message formatting](/api/message-formatting) for details on Zulip's HTML format.
                                 content:
@@ -29833,10 +29837,14 @@ components:
                   edit event.
               prev_rendered_content:
                 type: string
+                nullable: true
                 description: |
                   Only present if message's content was edited.
 
                   The rendered HTML representation of `prev_content`.
+
+                  Will be `null` if the server had not rendered that content,
+                  which is possible for messages from a data import.
 
                   See [Markdown message formatting](/api/message-formatting) for details on Zulip's HTML format.
               prev_stream:
