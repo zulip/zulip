@@ -1194,14 +1194,18 @@ class UploadPlan:
 
 
 class UploadDestination:
-    # None means "honor the caller's `processes`"; an int caps it.
-    max_workers: int | None = None
+    # Upper bound on the caller's `processes`.
+    max_workers: int
 
     def execute(self, plan: UploadPlan) -> None:
         raise NotImplementedError
 
 
 class S3Destination(UploadDestination):
+    # Imports often run on a server that is also serving users, and
+    # too many parallel uploads can overload it.
+    max_workers = 4
+
     def __init__(self, bucket_name: str) -> None:
         self.bucket = get_bucket(bucket_name)
 
@@ -1405,7 +1409,7 @@ def import_uploads(
             metadata=metadata,
         )
 
-    workers = destination_cls.max_workers if destination_cls.max_workers is not None else processes
+    workers = min(processes, destination_cls.max_workers)
 
     upload_plans = [build_plan(sanitized_record) for sanitized_record in sanitized_records]
     with run_parallel_queue(
