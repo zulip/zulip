@@ -109,7 +109,15 @@ class MentionBackend:
         self.realm_id = realm_id
         self.user_cache: dict[tuple[int, str], FullNameInfo] = {}
         self.stream_cache: dict[str, ChannelInfo] = {}
+        # Maps topics to the latest message in them that the acting
+        # user can access, if any. Callers that already know that can
+        # store it with add_topic_to_cache to save a query.
         self.topic_cache: dict[ChannelTopicInfo, int | None] = {}
+
+    def add_topic_to_cache(
+        self, channel_name: str, topic_name: str, latest_message_id: int | None
+    ) -> None:
+        self.topic_cache[ChannelTopicInfo(channel_name, topic_name)] = latest_message_id
 
     def get_full_name_info_list(
         self, user_filters: list[UserFilter], message_sender: UserProfile | None
