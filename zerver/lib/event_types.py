@@ -498,6 +498,7 @@ class RealmEmoji(BaseEventModel):
     deactivated: bool
     author_id: int
     still_url: str | None
+    search_keywords: list[str]
 
 
 class RealmEmojiAddEvent(BaseEvent):

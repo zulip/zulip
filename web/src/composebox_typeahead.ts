@@ -178,6 +178,7 @@ export function update_emoji_data(initial_emojis: EmojiDict[]): void {
             emoji_collection.push({
                 reaction_type,
                 emoji_name: emoji_dict.name,
+                search_keywords: emoji_dict.search_keywords ?? [],
                 emoji_url: emoji_dict.url,
                 is_realm_emoji: true,
                 emoji_code: undefined,
@@ -188,6 +189,7 @@ export function update_emoji_data(initial_emojis: EmojiDict[]): void {
                 emoji_collection.push({
                     reaction_type,
                     emoji_name: alias,
+                    search_keywords: emoji_dict.search_keywords ?? [],
                     emoji_code: emoji_dict.emoji_code,
                     is_realm_emoji: false,
                 });

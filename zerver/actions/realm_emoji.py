@@ -24,11 +24,18 @@ from zerver.tornado.django_api import send_event_on_commit
 
 @transaction.atomic(durable=True)
 def check_add_realm_emoji(
-    realm: Realm, name: str, author: UserProfile, image_file: IO[bytes], content_type: str
+    realm: Realm,
+    name: str,
+    author: UserProfile,
+    image_file: IO[bytes],
+    content_type: str,
+    search_keywords: list[str] | None = None,
 ) -> RealmEmoji:
     content_type = bare_content_type(content_type)
     try:
-        realm_emoji = RealmEmoji(realm=realm, name=name, author=author)
+        realm_emoji = RealmEmoji(
+            realm=realm, name=name, author=author, search_keywords=search_keywords or []
+        )
         realm_emoji.full_clean()
         realm_emoji.save()
     except (IntegrityError, ValidationError):
