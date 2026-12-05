@@ -7,8 +7,8 @@ from zerver.lib.event_types import MutedTopicsEvent, UserTopicEvent
 from zerver.lib.timestamp import datetime_to_timestamp
 from zerver.lib.topic import maybe_rename_general_chat_to_empty_topic
 from zerver.lib.user_topics import (
+    bulk_get_topic_mutes,
     bulk_set_user_topic_visibility_policy_in_database,
-    get_topic_mutes,
 )
 from zerver.models import Stream, UserProfile
 from zerver.tornado.django_api import send_event_on_commit
@@ -44,12 +44,18 @@ def bulk_do_set_user_topic_visibility_policy(
     if len(user_profiles_with_changed_user_topic_rows) == 0:
         return
 
+    topic_mutes = (
+        {}
+        if skip_muted_topics_event
+        else bulk_get_topic_mutes(user_profiles_with_changed_user_topic_rows)
+    )
+
     for user_profile in user_profiles_with_changed_user_topic_rows:
         # This first muted_topics event is deprecated and will be removed
         # once clients are migrated to handle the user_topic event type
         # instead.
         if not skip_muted_topics_event:
-            muted_topics_event = MutedTopicsEvent(muted_topics=get_topic_mutes(user_profile))
+            muted_topics_event = MutedTopicsEvent(muted_topics=topic_mutes[user_profile.id])
             send_event_on_commit(user_profile.realm, muted_topics_event, [user_profile.id])
 
         user_topic_event = UserTopicEvent(
