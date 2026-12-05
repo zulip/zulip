@@ -7,6 +7,7 @@ import {Steps, TabItem, Tabs} from "@astrojs/starlight/components";
 import FlattenedSteps from "../../components/FlattenedSteps.astro";
 import KeyboardTip from "../../components/KeyboardTip.astro";
 import ChannelActions from "../include/_ChannelActions.mdx";
+import ChannelActionsNavbarTip from "../include/_ChannelActionsNavbarTip.mdx";
 import ConfigureChannelLinks from "../include/_ConfigureChannelLinks.mdx";
 import MobileChannels from "../include/_MobileChannels.mdx";
 
@@ -30,6 +31,8 @@ overview if you like reading your messages one channel at a time.
          the list of topics when done (e.g., by using the **back** button in your
          browser or desktop app) to select the next conversation.
     </FlattenedSteps>
+
+    <ChannelActionsNavbarTip />
 
     <KeyboardTip>
       Use <kbd>Y</kbd> to go to the list of topics for the current channel.
