@@ -1,5 +1,7 @@
 # See the Zulip URL spec at https://zulip.com/api/zulip-urls
 
+import re
+from collections.abc import Sequence
 from urllib.parse import unquote, urlsplit
 
 from django.conf import settings
@@ -53,31 +55,34 @@ def canonicalize_operator_synonyms(text: str) -> str:
     return text
 
 
-def parse_recipient_slug(slug: str) -> tuple[int | list[int], str] | None:
-    """
-    Parses operands formatted in slug containing object ID or IDs.
-    Typical of "channel" or private message operands.
+# Matches the web app's `filter_util.UNKNOWN_USER_ID`.
+UNKNOWN_USER_ID = -1
 
-    Doesn't parse the legacy pre-2018 stream slug format, which would
-    require using data for what channels exist for a proper parse.
-        e.g. "stream-name"
 
-    Returns a tuple of parsed ids and the recipient info (channel name,
-    DM'ed users name, etc) or only `None` if the operand is invalid.
-        e.g.
-        - "12,13,14-group" -> ([12, 13, 14], "group")
-        - "89-Markl" -> (89, "Markl")
-        - "stream-name" -> None
-    """
-    try:
-        ids_string, suffix = slug.split("-", maxsplit=1)
-        ids = [int(id) for id in ids_string.split(",")]
-        return (ids if len(ids) > 1 else ids[0], suffix)
-    except ValueError:
-        # We expect this to happen both for invalid URLs and legacy
-        # pre-2018 channel link URLs that don't have a channel ID in
-        # the slug.
+def decode_user_ids(slug: str) -> list[int]:
+    # Matches the web app's `hash_util.decode_user_ids`, except that
+    # it keeps the current user's ID, since there's no current user.
+    #
+    # The text from the first hyphen after a digit is only a hint, as
+    # in "15-King-Hamlet". The hyphen of "-1", which is how an unknown
+    # user is written, is not after a digit.
+    id_list = re.sub(r"([0-9])-.*", r"\1", slug, count=1)
+    user_ids = [
+        int(member) if re.fullmatch(r"[0-9]+", member) else UNKNOWN_USER_ID
+        for member in id_list.split(",")
+    ]
+    return sorted(user_ids)
+
+
+def decode_channel_id(slug: str) -> int | None:
+    # Matches the web app's `stream_data.slug_to_stream_id`, except
+    # that it can't look up legacy slugs with only a channel name,
+    # such as "stream-name", since that requires knowing which
+    # channels exist.
+    match = re.fullmatch(r"([0-9]+)(?:-.*)?", slug)
+    if match is None:
         return None
+    return int(match[1])
 
 
 def decode_hash_component(string: str) -> str:
@@ -86,11 +91,24 @@ def decode_hash_component(string: str) -> str:
 
 
 def decode_narrow_operand(operator: str, operand: str) -> str | int | list[int]:
-    # These have the similar slug formatting for their operands which
-    # contain object ID(s).
-    if operator in ["dm-including", "dm", "mentions", "sender", "channel"]:
-        result = parse_recipient_slug(operand)
-        return result[0] if isinstance(result, tuple) else ""
+    # Matches the web app's `hash_util.decode_operand`.
+    if operand == "me" and operator in ["dm-including", "dm", "sender", "mentions"]:
+        # The web app replaces `me` with the current user's ID, except
+        # for `mentions`. There's no current user here, so we keep
+        # `me`, which the web app resolves when someone opens the link.
+        return "me"
+
+    if operator in ["dm-including", "dm"]:
+        return decode_user_ids(operand)
+
+    if operator in ["sender", "mentions"]:
+        user_ids = decode_user_ids(operand)
+        # The web app shows that the user doesn't exist for these.
+        return user_ids[0] if len(user_ids) == 1 else UNKNOWN_USER_ID
+
+    if operator == "channel":
+        channel_id = decode_channel_id(operand)
+        return "" if channel_id is None else channel_id
 
     if operator == "near":
         return int(operand) if operand.isdigit() else ""
@@ -133,13 +151,96 @@ def parse_narrow_url(
             raw_operand = fragment_parts[i + 1]
         except IndexError:
             raw_operand = ""
+        # The empty string is a valid topic (realm_empty_topic_display_name).
+        #
+        # Other empty string operands are invalid, before or after decoding.
+        if raw_operand == "" and operator != "topic":
+            return None
         operand = decode_narrow_operand(operator, raw_operand)
-
         if operand == "" and operator != "topic":
-            # The empty string is a valid topic (realm_empty_topic_display_name).
-            #
-            # Other empty string operands are invalid.
             return None
 
         terms.append(NarrowTerm(operator, operand, negated))
     return terms
+
+
+class Filter:
+    """Python copy of a subset of the web app's `Filter` class in
+    `web/src/filter.ts`. Each method behaves like its web app
+    counterpart unless a comment in it says otherwise.
+
+    Unlike the web app, where operands are always strings, operands
+    keep the types the given `NarrowTerm`s have (e.g., channel IDs are
+    ints).
+    """
+
+    def __init__(self, terms: Sequence[NarrowTerm]) -> None:
+        self.setup_filter(terms)
+
+    @staticmethod
+    def canonicalize_term(term: NarrowTerm) -> NarrowTerm:
+        # The web app rejects operators that aren't lowercase. We
+        # lowercase them instead.
+        operator = canonicalize_operator_synonyms(term.operator)
+        operand = list(term.operand) if isinstance(term.operand, list) else term.operand
+        match operator:
+            case "is":
+                # "is:private" was renamed to "is:dm"
+                if operand == "private":
+                    operand = "dm"
+            case "has":
+                # images -> image, etc.
+                if isinstance(operand, str):
+                    operand = operand.removesuffix("s")
+            case "channel" | "topic" | "sender" | "mentions" | "dm" | "dm-including" | "date":
+                pass
+            case "search":
+                # The mac app automatically substitutes regular quotes with curly
+                # quotes when typing in the search bar.  Curly quotes don't trigger our
+                # phrase search behavior, however.  So, we replace all instances of
+                # curly quotes with regular quotes when doing a search.  This is
+                # unlikely to cause any problems and is probably what the user wants.
+                if isinstance(operand, str):
+                    operand = re.sub(r"[\u201C\u201D]", '"', operand)
+            case "channels" | "id" | "in" | "near" | "with" | "":
+                if isinstance(operand, str):
+                    operand = operand.lower()
+            case _:
+                # The web app throws on unknown operators here. We pass
+                # them through unchanged.
+                pass
+
+        return NarrowTerm(operator, operand, term.negated)
+
+    @staticmethod
+    def term_type(term: NarrowTerm) -> str:
+        result = "not-" if term.negated else ""
+        result += term.operator
+
+        if term.operator in ["is", "has", "in", "channels"]:
+            result += "-" + str(term.operand)
+
+        return result
+
+    @staticmethod
+    def _canonicalize_terms(terms_mixed_case: Sequence[NarrowTerm]) -> list[NarrowTerm]:
+        return [Filter.canonicalize_term(term) for term in terms_mixed_case]
+
+    @staticmethod
+    def _fix_redundant_is_private(terms: Sequence[NarrowTerm]) -> list[NarrowTerm]:
+        # Every DM is a DM, so drop `is:dm` if on a DM conversation.
+        if not any(Filter.term_type(term) == "dm" for term in terms):
+            return list(terms)
+        return [term for term in terms if Filter.term_type(term) != "is-dm"]
+
+    @staticmethod
+    def fix_terms(terms: Sequence[NarrowTerm]) -> list[NarrowTerm]:
+        terms = Filter._canonicalize_terms(terms)
+        terms = Filter._fix_redundant_is_private(terms)
+        return terms
+
+    def setup_filter(self, terms: Sequence[NarrowTerm]) -> None:
+        self._terms = self.fix_terms(terms)
+
+    def terms(self) -> list[NarrowTerm]:
+        return self._terms

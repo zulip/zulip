@@ -606,6 +606,8 @@ export function user_ids_to_full_names_array(user_ids: number[]): string[] {
 }
 
 export function user_ids_to_slug(user_ids: number[]): string {
+    // There's a Python copy of this function in `zerver/lib/url_encoding.py`
+    // called `user_ids_to_slug`, the two should be kept roughly in sync.
     const ids = String(user_ids);
     if (user_ids.length > 1) {
         return ids + "-group";
