@@ -126,3 +126,30 @@ run_test("replace_emoji_name_with_emoji_unicode", () => {
     blueslip.expect("error", "Invalid unicode codepoint for emoji");
     assert.equal(ui_util.convert_emoji_element_to_unicode($emoji), ":man_cook:");
 });
+
+run_test("is_caret_at_end", () => {
+    const node = {};
+    const element = {contains: (child) => child === node, childNodes: [node]};
+    const selection = (text, startContainer = node) => ({
+        isCollapsed: true,
+        rangeCount: 1,
+        getRangeAt: () => ({
+            cloneRange: () => ({
+                startContainer,
+                setEnd(end, offset) {
+                    assert.equal(end, element);
+                    assert.equal(offset, 1);
+                },
+                toString: () => text,
+            }),
+        }),
+    });
+
+    assert.equal(ui_util.is_caret_at_end(element, selection("")), true);
+    assert.equal(ui_util.is_caret_at_end(element, selection(" ".repeat(3))), true);
+    assert.equal(ui_util.is_caret_at_end(element, selection(" next ")), false);
+    assert.equal(ui_util.is_caret_at_end(element, selection("", {})), false);
+    assert.equal(ui_util.is_caret_at_end(element, {isCollapsed: false}), false);
+    assert.equal(ui_util.is_caret_at_end(element, {isCollapsed: true, rangeCount: 0}), false);
+    assert.equal(ui_util.is_caret_at_end(element, null), false);
+});
