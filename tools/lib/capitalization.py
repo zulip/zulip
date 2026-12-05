@@ -12,6 +12,7 @@ from bs4 import BeautifulSoup
 IGNORED_PHRASES = [
     # Proper nouns and acronyms
     r"AI",
+    r"Android",
     r"API",
     r"APNS",
     r"Apple Silicon",
@@ -29,6 +30,7 @@ IGNORED_PHRASES = [
     r"IDs",
     r"Inbox",
     r"Intel",
+    r"iOS",
     r"IP",
     r"JSON",
     r"Jitsi",

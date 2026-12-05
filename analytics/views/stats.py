@@ -586,25 +586,26 @@ def table_filtered_to_id(table: type[CountT], key_id: int) -> QuerySet[CountT]:
 
 def client_label_map(name: str) -> str:
     if name == "website":
-        return "Web app"
+        return _("Web app")
     if name.startswith("desktop app"):
-        return "Old desktop app"
+        return _("Old desktop app")
     if name == "ZulipElectron":
-        return "Desktop app"
+        return _("Desktop app")
     if name == "ZulipTerminal":
-        return "Terminal app"
+        return _("Terminal app")
     if name == "ZulipAndroid":
-        return "Ancient Android app"
+        return _("Ancient Android app")
     if name == "ZulipiOS":
-        return "Ancient iOS app"
+        return _("Ancient iOS app")
     if name == "ZulipMobile":
-        return "Old mobile app (React Native)"
+        return _("Old mobile app (React Native)")
     if name in ["ZulipFlutter", "ZulipMobile/flutter"]:
-        return "Mobile app (Flutter)"
+        return _("Mobile app (Flutter)")
     if name in ["ZulipPython", "API: Python"]:
-        return "Python API"
+        return _("Python API")
     if name.startswith("Zulip") and name.endswith("Webhook"):
-        return name.removeprefix("Zulip").removesuffix("Webhook") + " webhook"
+        webhook_name = name.removeprefix("Zulip").removesuffix("Webhook")
+        return _("{webhook_name} webhook").format(webhook_name=webhook_name)
     return name
 
 
