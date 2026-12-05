@@ -1204,6 +1204,23 @@ export function get_message_ids_in_stream(stream_id: number): number[] {
         .toArray();
 }
 
+export function get_oldest_cached_message_in_topic(
+    stream_id: number,
+    topic: string,
+): Message | undefined {
+    let oldest_message: Message | undefined;
+    for (const {message} of stored_messages.values()) {
+        if (
+            message.type === "stream" &&
+            util.same_stream_and_topic(message, {stream_id, topic}) &&
+            (oldest_message === undefined || message.id < oldest_message.id)
+        ) {
+            oldest_message = message;
+        }
+    }
+    return oldest_message;
+}
+
 export function maybe_update_raw_content(id: number, raw_content: string | undefined): void {
     const message = get(id);
     // In case the message was deleted from the cache after receiving a delete

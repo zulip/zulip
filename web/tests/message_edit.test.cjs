@@ -190,6 +190,39 @@ run_test("is_stream_editable", ({override}) => {
     assert.equal(message_edit.is_stream_editable(message), true);
 });
 
+run_test("is_within_move_all_time_limits", ({override}) => {
+    const current_timestamp = Date.now() / 1000;
+    const oldest_message = {timestamp: current_timestamp - 7200};
+    const rename = {is_topic_changed: true, is_stream_changed: false};
+    const channel_move = {is_topic_changed: false, is_stream_changed: true};
+    const rename_and_channel_move = {is_topic_changed: true, is_stream_changed: true};
+    override(current_user, "is_moderator", false);
+    override(realm, "realm_move_messages_within_stream_limit_seconds", null);
+    override(realm, "realm_move_messages_between_streams_limit_seconds", 3600);
+
+    assert.equal(message_edit.is_within_move_all_time_limits(oldest_message, rename), true);
+    assert.equal(message_edit.is_within_move_all_time_limits(oldest_message, channel_move), false);
+    assert.equal(
+        message_edit.is_within_move_all_time_limits(oldest_message, rename_and_channel_move),
+        false,
+    );
+
+    override(realm, "realm_move_messages_within_stream_limit_seconds", 3600);
+    override(realm, "realm_move_messages_between_streams_limit_seconds", null);
+    assert.equal(message_edit.is_within_move_all_time_limits(oldest_message, rename), false);
+    assert.equal(message_edit.is_within_move_all_time_limits(oldest_message, channel_move), true);
+    assert.equal(
+        message_edit.is_within_move_all_time_limits(oldest_message, rename_and_channel_move),
+        false,
+    );
+
+    override(current_user, "is_moderator", true);
+    assert.equal(
+        message_edit.is_within_move_all_time_limits(oldest_message, rename_and_channel_move),
+        true,
+    );
+});
+
 run_test("stream_and_topic_exist_in_edit_history", () => {
     // A message with no edit history should always return false;
     // the message's current stream_id and topic are not compared
