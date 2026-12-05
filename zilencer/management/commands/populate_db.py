@@ -856,6 +856,17 @@ class Command(ZulipBaseCommand):
             CustomProfileField.PRONOUNS,
             hint="What pronouns should people use to refer to you?",
         )
+        programming_languages_field_data: ProfileFieldData = {
+            "0": {"text": "Python", "order": "1"},
+            "1": {"text": "JavaScript", "order": "2"},
+            "2": {"text": "Rust", "order": "3"},
+        }
+        favorite_programming_languages = try_add_realm_custom_profile_field(
+            zulip_realm,
+            "Favorite programming languages",
+            CustomProfileField.CHECKBOXES,
+            field_data=programming_languages_field_data,
+        )
 
         # Fill in values for Iago and Hamlet
         hamlet = get_user_by_delivery_email("hamlet@zulip.com", zulip_realm)
@@ -866,6 +877,7 @@ class Command(ZulipBaseCommand):
                 {"id": biography.id, "value": "Betrayer of Othello."},
                 {"id": favorite_food.id, "value": "Apples"},
                 {"id": favorite_editor.id, "value": "1"},
+                {"id": favorite_programming_languages.id, "value": ["1", "2"]},
                 {"id": birthday.id, "value": "2000-01-01"},
                 {"id": favorite_website.id, "value": "https://zulip.readthedocs.io/en/latest/"},
                 {"id": mentor.id, "value": [hamlet.id]},
@@ -885,6 +897,7 @@ class Command(ZulipBaseCommand):
                 },
                 {"id": favorite_food.id, "value": "Dark chocolate"},
                 {"id": favorite_editor.id, "value": "0"},
+                {"id": favorite_programming_languages.id, "value": ["0", "2"]},
                 {"id": birthday.id, "value": "1900-01-01"},
                 {"id": favorite_website.id, "value": "https://blog.zulig.org"},
                 {"id": mentor.id, "value": [iago.id]},
