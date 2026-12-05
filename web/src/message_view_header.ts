@@ -160,7 +160,7 @@ function build_message_view_header(filter: Filter | undefined): void {
 export function initialize(): void {
     render_title_area();
 
-    const hide_stream_settings_button_width_threshold = 620;
+    const hide_channel_button_width_threshold = 620;
     $("body").on("mouseenter mouseleave", ".narrow_description", function (event) {
         const $view_description_elt = $(this);
         const window_width = $(window).width()!;
@@ -178,8 +178,8 @@ export function initialize(): void {
                     "top-navbar-container-allow-description-extension",
                 );
 
-                if (window_width <= hide_stream_settings_button_width_threshold) {
-                    $(".message-header-stream-settings-button").hide();
+                if (window_width <= hide_channel_button_width_threshold) {
+                    $(".message-header-channel-button").hide();
                     // Let it expand naturally on smaller screens
                     $view_description_elt.css("width", "");
                 }
@@ -198,8 +198,8 @@ export function initialize(): void {
             setTimeout(() => {
                 $view_description_elt.removeClass("view-description-extended");
                 $view_description_elt.removeClass("leaving-extended-view-description");
-                if (window_width <= hide_stream_settings_button_width_threshold) {
-                    $(".message-header-stream-settings-button").show();
+                if (window_width <= hide_channel_button_width_threshold) {
+                    $(".message-header-channel-button").show();
                     $view_description_elt.css("width", "");
                 } else {
                     // Reset to flexbox-determined width
