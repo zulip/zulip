@@ -982,14 +982,15 @@ class MessageMoveStreamTest(ZulipTestCase):
             content="Always here",
         )
 
-        result = self.client_patch(
-            "/json/messages/" + str(msg_id_later),
-            {
-                "stream_id": new_stream.id,
-                "propagate_mode": "change_one",
-                "send_notification_to_old_thread": "true",
-            },
-        )
+        with self.assert_database_query_count(46):
+            result = self.client_patch(
+                "/json/messages/" + str(msg_id_later),
+                {
+                    "stream_id": new_stream.id,
+                    "propagate_mode": "change_one",
+                    "send_notification_to_old_thread": "true",
+                },
+            )
         self.assert_json_success(result)
 
         messages = get_topic_messages(user_profile, old_stream, "test")
@@ -1810,7 +1811,7 @@ class MessageMoveStreamTest(ZulipTestCase):
             "iago", "test move stream", "new stream", "test"
         )
 
-        with self.assert_database_query_count(45), self.assert_memcached_count(17):
+        with self.assert_database_query_count(44), self.assert_memcached_count(17):
             result = self.client_patch(
                 f"/json/messages/{msg_id}",
                 {
