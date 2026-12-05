@@ -1837,15 +1837,16 @@ class MessageMoveTopicTest(ZulipTestCase):
         self.send_stream_message(user_profile, stream.name, topic_name="test", content="Second")
         self.send_stream_message(user_profile, stream.name, topic_name="test", content="third")
 
-        result = self.client_patch(
-            "/json/messages/" + str(msg_id),
-            {
-                "topic": "edited",
-                "propagate_mode": "change_all",
-                "send_notification_to_old_thread": "true",
-                "send_notification_to_new_thread": "true",
-            },
-        )
+        with self.assert_database_query_count(43):
+            result = self.client_patch(
+                "/json/messages/" + str(msg_id),
+                {
+                    "topic": "edited",
+                    "propagate_mode": "change_all",
+                    "send_notification_to_old_thread": "true",
+                    "send_notification_to_new_thread": "true",
+                },
+            )
 
         self.assert_json_success(result)
 
