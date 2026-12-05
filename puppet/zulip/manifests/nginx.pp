@@ -41,6 +41,17 @@ class zulip::nginx {
   } else {
     $ca_crt = '/etc/pki/tls/certs/ca-bundle.crt'
   }
+
+  # Ubuntu 22.04 does not package the brotli module.
+  $brotli = $facts['os']['family'] == 'Debian' and $facts['os']['release']['full'] != '22.04'
+  if $brotli {
+    package { 'libnginx-mod-http-brotli-filter':
+      ensure  => installed,
+      require => Package[$zulip::common::nginx],
+      before  => File['/etc/nginx/nginx.conf'],
+    }
+  }
+
   $worker_processes = zulipconf('application_server', 'nginx_worker_processes', 'auto')
   $worker_connections = zulipconf('application_server', 'nginx_worker_connections', 10000)
   file { '/etc/nginx/nginx.conf':
