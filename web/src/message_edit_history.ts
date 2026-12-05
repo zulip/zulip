@@ -1,3 +1,4 @@
+import Handlebars from "handlebars/runtime.js";
 import {$} from "jquery";
 import assert from "minimalistic-assert";
 import * as z from "zod/mini";
@@ -5,6 +6,7 @@ import * as z from "zod/mini";
 import render_message_edit_history from "../templates/message_edit_history.hbs";
 import render_message_history_overlay from "../templates/message_history_overlay.hbs";
 
+import * as banners from "./banners.ts";
 import {exit_overlay} from "./browser_history.ts";
 import * as channel from "./channel.ts";
 import {$t, $t_html} from "./i18n.ts";
@@ -25,7 +27,6 @@ import {get_color} from "./stream_data.ts";
 import * as sub_store from "./sub_store.ts";
 import * as submessage from "./submessage.ts";
 import * as timerender from "./timerender.ts";
-import * as ui_report from "./ui_report.ts";
 import * as util from "./util.ts";
 
 type EditHistoryEntry = {
@@ -322,13 +323,21 @@ export function fetch_and_render_message_history(message: Message): void {
             );
         },
         error(xhr) {
-            ui_report.error(
-                $t_html({defaultMessage: "Error fetching message edit history."}),
-                xhr,
-                $("#message-history-overlay #message-history-error"),
+            const fallback = $t_html({defaultMessage: "Error fetching message edit history."});
+            const error_message = channel.xhr_error_message(fallback, xhr);
+            const $banner_container = $("#message-history-overlay #message-history-error");
+
+            banners.open(
+                {
+                    intent: "danger",
+                    label: new Handlebars.SafeString(error_message),
+                    buttons: [],
+                    close_button: false,
+                },
+                $banner_container,
             );
             hide_loading_indicator();
-            $("#message-history-error").show();
+            $banner_container.show();
         },
     });
 }
