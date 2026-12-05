@@ -1391,11 +1391,17 @@ def do_update_message(
     # notifying every UserMessage-row holder would leak the edited
     # content to users who have lost access.
     #
+    # The users checked here all have a UserMessage row for the edited
+    # message, and for them, event_recipient_ids_for_action_on_messages
+    # gives the same answer for just that message as for all the moved
+    # messages. Passing only its ID avoids reading a UserMessage row for
+    # every moved message and recipient.
+    #
     # TODO: We can improve some unnecessary computation that is being
     # done currently as event_recipient_ids_for_action_on_messages
     # also computes UserMessage rows and the target stream subscribers.
     message_access_user_ids = event_recipient_ids_for_action_on_messages(
-        changed_message_ids,
+        [target_message.id],
         is_channel_message=True,
         channel=message_edit_request.target_stream,
         exclude_long_term_idle_users=False,
