@@ -152,3 +152,35 @@ test("should_show_server_upgrade_banner", ({override}) => {
     override(Date, "now", () => addDays(start_time, 8).getTime()); // Thursday 1/9/2024 10:00:00 AM (UTC+0)
     assert.equal(navbar_alerts.should_show_server_upgrade_banner(ls), true);
 });
+
+test("format_retry_delay", () => {
+    // Fractional seconds round up, so we never tell the user to retry too early.
+
+    assert.equal(navbar_alerts.format_retry_delay(0.3), "translated: 1 second");
+    assert.equal(navbar_alerts.format_retry_delay(1), "translated: 1 second");
+    assert.equal(navbar_alerts.format_retry_delay(28.7), "translated: 29 seconds");
+
+    assert.equal(navbar_alerts.format_retry_delay(60), "translated: 1 minute");
+    assert.equal(navbar_alerts.format_retry_delay(61), "translated: 1 minute 1 second");
+    assert.equal(navbar_alerts.format_retry_delay(125), "translated: 2 minutes 5 seconds");
+    assert.equal(navbar_alerts.format_retry_delay(120), "translated: 2 minutes");
+    assert.equal(navbar_alerts.format_retry_delay(59.2), "translated: 1 minute");
+});
+test("rate_limit_banner", () => {
+    const banner = navbar_alerts.rate_limit_exceeded_banner(30);
+
+    assert.equal(banner.process, "rate-limit-exceeded");
+    assert.equal(banner.intent, "danger");
+    assert.equal(banner.close_button, true);
+    assert.deepEqual(banner.buttons, []);
+    assert.equal(banner.custom_classes, "rate-limit-exceeded navbar-alert-banner");
+    assert.ok(banner.label.toString().includes("30 seconds"));
+
+    // Missing or non-positive retry time gives the generic message,
+    // never "try again after 0 seconds"
+    for (const secs of [undefined, 0, -1]) {
+        const label = navbar_alerts.rate_limit_exceeded_banner(secs).label;
+        assert.ok(label.includes("try again shortly"));
+        assert.ok(!label.includes("second"));
+    }
+});
