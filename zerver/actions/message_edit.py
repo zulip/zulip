@@ -122,7 +122,7 @@ from zerver.models import (
     UserTopic,
 )
 from zerver.models.groups import get_realm_system_groups_name_dict
-from zerver.models.streams import StreamTopicsPolicyEnum, get_stream_by_id_in_realm
+from zerver.models.streams import StreamTopicsPolicyEnum
 from zerver.models.users import ResolvedTopicNoticeAutoReadPolicyEnum, get_system_bot
 from zerver.tornado.django_api import send_event_on_commit
 
@@ -1661,6 +1661,7 @@ def do_update_message(
 
 def check_time_limit_for_change_all_propagate_mode(
     message: Message,
+    orig_stream: Stream,
     user_profile: UserProfile,
     topic_name: str | None = None,
     stream_id: int | None = None,
@@ -1703,9 +1704,7 @@ def check_time_limit_for_change_all_propagate_mode(
         # approve it.
         return
 
-    stream = get_stream_by_id_in_realm(message.recipient.type_id, realm)
-
-    if not can_access_stream_history(user_profile, stream):
+    if not can_access_stream_history(user_profile, orig_stream):
         # If the user doesn't have full access to the stream's
         # history, check if the user can move the entire portion that
         # they do have access to.
@@ -1810,8 +1809,11 @@ def build_message_edit_request(
             and old_topic_name.lstrip(RESOLVED_TOPIC_PREFIX) == target_topic_name
         )
 
-    orig_stream_id = message.recipient.type_id
-    orig_stream = get_stream_by_id_in_realm(orig_stream_id, message.realm)
+    # check_update_message gets the message from access_message, which
+    # fetches its channel and realm along with it.
+    orig_stream = message.recipient.stream
+    assert orig_stream.realm_id == message.realm_id
+    orig_stream.realm = message.realm
 
     is_stream_edited = False
     target_stream = orig_stream
@@ -2030,7 +2032,7 @@ def check_update_message(
             and not message_edit_request.topic_unresolved
         ):
             check_time_limit_for_change_all_propagate_mode(
-                message, user_profile, topic_name, stream_id
+                message, message_edit_request.orig_stream, user_profile, topic_name, stream_id
             )
 
         if (
