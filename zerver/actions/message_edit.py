@@ -1375,6 +1375,21 @@ def do_update_message(
     cache_delete_many(to_dict_cache_key_id(msg_id) for msg_id in changed_message_ids)
     event.message_ids = sorted(changed_message_ids)
 
+    # In a channel with protected history, subscribers can only see the
+    # messages they received. One who subscribed after the edited
+    # message was sent may have received some of the moved messages but
+    # not the edited one. They are told about topic moves, but not about
+    # edits that also change the content, since the event would then
+    # include the edited message's content. A move to another channel
+    # with protected history needs nothing extra, since every subscriber
+    # of the new channel gets a UserMessage row for each moved message.
+    topic_only_move_in_protected_history = (
+        message_edit_request.is_topic_edited
+        and not message_edit_request.is_stream_edited
+        and not message_edit_request.is_content_edited
+        and not stream_being_edited.is_history_public_to_subscribers()
+    )
+
     # The following blocks arranges that users who are subscribed to a
     # stream and can see history from before they subscribed get
     # live-update when old messages are edited (e.g. if the user does
@@ -1441,6 +1456,13 @@ def do_update_message(
         unmodified_user_messages_user_ids = {um.user_profile_id for um in unmodified_user_messages}
         subscriber_ids -= unmodified_user_messages_user_ids
         users_to_be_notified += map(subscriber_info, sorted(subscriber_ids))
+    elif topic_only_move_in_protected_history:
+        # message_access_user_ids contains the subscribers who received
+        # any of the moved messages.
+        unmodified_user_messages_user_ids = {um.user_profile_id for um in unmodified_user_messages}
+        users_to_be_notified += map(
+            subscriber_info, sorted(message_access_user_ids - unmodified_user_messages_user_ids)
+        )
 
     # UserTopic updates and the content of notifications depend on
     # whether we've moved the entire topic, or just part of it. We

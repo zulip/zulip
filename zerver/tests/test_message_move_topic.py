@@ -423,6 +423,71 @@ class MessageMoveTopicTest(ZulipTestCase):
         users_to_be_notified = list(map(notify, [hamlet.id]))
         do_update_message_topic_success(hamlet, message, "Change again", users_to_be_notified)
 
+    @mock.patch("zerver.actions.message_edit.send_event_on_commit")
+    def test_edit_topic_protected_history_stream(self, mock_send_event: mock.MagicMock) -> None:
+        """
+        In a channel with protected history, users can only see the
+        messages they received. Moving a topic notifies the subscribers
+        who received any of the moved messages, including those who
+        subscribed after the edited message was sent, unless the edit
+        also changes the edited message's content.
+        """
+        stream_name = "Macbeth"
+        hamlet = self.example_user("hamlet")
+        cordelia = self.example_user("cordelia")
+        othello = self.example_user("othello")
+        aaron = self.example_user("aaron")
+        self.make_stream(stream_name, invite_only=True, history_public_to_subscribers=False)
+        self.subscribe(hamlet, stream_name)
+        message_id = self.send_stream_message(hamlet, stream_name, "Where am I?")
+
+        self.subscribe(cordelia, stream_name)
+        self.subscribe(othello, stream_name)
+        self.send_stream_message(hamlet, stream_name, "Here.")
+        # Othello received the second message, but can't see it after
+        # unsubscribing.
+        self.unsubscribe(othello, stream_name)
+        # Aaron received none of the messages.
+        self.subscribe(aaron, stream_name)
+
+        result = self.api_patch(
+            hamlet,
+            f"/api/v1/messages/{message_id}",
+            {
+                "topic": "Othello eats apple",
+                "propagate_mode": "change_all",
+                "send_notification_to_new_thread": "false",
+            },
+        )
+        self.assert_json_success(result)
+        hamlet_user_message = UserMessage.objects.get(user_profile=hamlet, message_id=message_id)
+        mock_send_event.assert_called_with(
+            mock.ANY,
+            mock.ANY,
+            [
+                {"id": hamlet.id, "flags": hamlet_user_message.flags_list()},
+                {"id": cordelia.id, "flags": ["read"]},
+            ],
+        )
+
+        result = self.api_patch(
+            hamlet,
+            f"/api/v1/messages/{message_id}",
+            {
+                "content": "Where are we?",
+                "topic": "Othello eats grapes",
+                "propagate_mode": "change_all",
+                "send_notification_to_new_thread": "false",
+            },
+        )
+        self.assert_json_success(result)
+        hamlet_user_message.refresh_from_db()
+        mock_send_event.assert_called_with(
+            mock.ANY,
+            mock.ANY,
+            [{"id": hamlet.id, "flags": hamlet_user_message.flags_list()}],
+        )
+
     @mock.patch("zerver.actions.user_topics.send_event_on_commit")
     def test_case_only_topic_rename_preserves_visibility_policy(
         self, mock_send_event_on_commit: mock.MagicMock
