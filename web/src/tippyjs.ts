@@ -70,6 +70,72 @@ export const EXTRA_LONG_HOVER_DELAY: [number, number] = [1500, 20];
 export const SINGLETON_INSTANT_HOVER_DELAY: [number, number] = [100, 250];
 export const SINGLETON_LONG_HOVER_DELAY: [number, number] = [750, 250];
 
+function get_container_fixed_to_viewport(element: Element): Element | undefined {
+    let ancestor: Element | null = element;
+    while (ancestor !== null) {
+        const style = getComputedStyle(ancestor);
+        if (style.position === "fixed") {
+            return ancestor;
+        }
+        // A sticky element at its sticky offset from the top of the
+        // viewport, like the Inbox view's filters, stays in place too
+        // while it remains stuck.
+        if (
+            style.position === "sticky" &&
+            Math.abs(ancestor.getBoundingClientRect().top - Number.parseFloat(style.top)) < 1
+        ) {
+            return ancestor;
+        }
+        ancestor = ancestor.parentElement;
+    }
+    return undefined;
+}
+
+// Popper positions tooltips and popovers relative to the document by
+// default, so the browser scrolls them along with the page, and Popper
+// moves them back next to their reference only once the main thread
+// handles the scroll event. If the reference is in a container fixed
+// to the viewport, like the sidebars, and the tooltip is mounted
+// outside that container, the tooltip would jump around, so position
+// it relative to the viewport instead.
+const fixed_container_plugin: tippy.Plugin = {
+    fn(instance) {
+        // Leave alone tooltips created with a strategy.
+        if (instance.props.popperOptions?.strategy !== undefined) {
+            return {};
+        }
+
+        function update_strategy(): void {
+            const {reference} = instance;
+            const {appendTo} = instance.props;
+            const parent =
+                appendTo === "parent"
+                    ? reference.parentElement
+                    : typeof appendTo === "function"
+                      ? appendTo(reference)
+                      : appendTo;
+            const container = get_container_fixed_to_viewport(reference);
+            const strategy =
+                container !== undefined && !container.contains(parent) ? "fixed" : "absolute";
+            if ((instance.props.popperOptions?.strategy ?? "absolute") !== strategy) {
+                instance.setProps({popperOptions: {...instance.props.popperOptions, strategy}});
+            }
+        }
+
+        return {
+            onShow: update_strategy,
+            // A sticky element, like a message feed recipient bar, gets
+            // stuck and unstuck as the page scrolls, so check again.
+            onMount() {
+                window.addEventListener("scroll", update_strategy, {passive: true});
+            },
+            onHidden() {
+                window.removeEventListener("scroll", update_strategy);
+            },
+        };
+    },
+};
+
 // We override the defaults set by tippy library here,
 // so make sure to check this too after checking tippyjs
 // documentation for default properties.
@@ -114,6 +180,8 @@ tippy.default.setDefaultProps({
     // To add an HTML tooltip, set data-tooltip-template-id to the id of a <template>.
     // Or, override this with a function returning string (text) or DocumentFragment (HTML).
     content: get_tooltip_content,
+    // Tippy adds these to the plugins of every instance.
+    plugins: [fixed_container_plugin],
 });
 
 export let typeahead_status_emoji_tooltip: tippy.Instance | undefined;

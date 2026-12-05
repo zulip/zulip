@@ -380,6 +380,9 @@ function get_props_for_popover_centering(
         // when the popover exceeds window height
         placement: "bottom",
         popperOptions: {
+            // The reference is at the viewport's corner, which doesn't
+            // move when the page scrolls, so the popover shouldn't either.
+            strategy: "fixed",
             modifiers: [
                 {
                     name: "offset",
