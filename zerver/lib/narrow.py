@@ -616,6 +616,24 @@ class NarrowBuilder:
     ) -> QuerySet[Message]:
         assert self.user_profile is not None
 
+        flag_mask: int | None = None
+        if operand in ["all", "everyone", "channel"]:
+            flag_mask = UserMessage.flags.stream_wildcard_mentioned.mask
+        elif operand == "topic":
+            flag_mask = UserMessage.flags.topic_wildcard_mentioned.mask
+
+        if flag_mask is not None:
+            cond = Q(
+                Exists(
+                    UserMessage.objects.filter(
+                        message_id=OuterRef("id"),
+                        user_profile_id=self.user_profile.id,
+                        flags__andnz=flag_mask,
+                    )
+                )
+            )
+            return query.filter(maybe_negate(cond))
+
         try:
             if isinstance(operand, str):
                 target_user = get_user_including_cross_realm(operand, self.realm)

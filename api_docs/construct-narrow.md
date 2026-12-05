@@ -58,6 +58,12 @@ as an empty string.
 
 ## Changes
 
+* In Zulip 14.0 (feature level ZF-fe222c), support was added for the
+  `all` (with aliases `everyone` and `channel`) and `topic` operands
+  to the `mentions` filter operator, matching messages with a channel
+  or topic [wildcard mention](/help/mention-a-user-or-group#mention-everyone-on-a-channel)
+  that mentioned the current user.
+
 * In Zulip 12.0 (feature level 489), support was added for a new
   filter, `channels:archived`, which returns messages the current user
   received in channels that have been [archived](/help/archive-a-channel).
