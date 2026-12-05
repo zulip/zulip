@@ -136,7 +136,10 @@ function build_stream_popover(opts: {elt: HTMLElement; stream_id: number}): void
 
     const can_change_permissions =
         stream_data.can_change_permissions_requiring_metadata_access(sub);
-    const settings_section = can_change_permissions ? "general" : "personal";
+    const settings_section =
+        can_change_permissions || !stream_data.can_view_personal_settings(sub)
+            ? "general"
+            : "personal";
     const stream_edit_hash = hash_util.channels_settings_edit_url(sub, settings_section);
 
     const content = render_left_sidebar_stream_actions_popover({

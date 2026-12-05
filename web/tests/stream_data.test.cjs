@@ -2549,6 +2549,23 @@ run_test("can_archive_stream", ({override}) => {
     assert.equal(stream_data.can_archive_stream(social), true);
 });
 
+run_test("can_view_personal_settings", () => {
+    const social = {
+        subscribed: true,
+        is_archived: false,
+        name: "social",
+        stream_id: 2,
+    };
+    assert.equal(stream_data.can_view_personal_settings(social), true);
+
+    social.subscribed = false;
+    assert.equal(stream_data.can_view_personal_settings(social), false);
+
+    social.subscribed = true;
+    social.is_archived = true;
+    assert.equal(stream_data.can_view_personal_settings(social), false);
+});
+
 run_test("is_empty_topic_only_channel", ({override}) => {
     const social = {
         subscribed: true,
