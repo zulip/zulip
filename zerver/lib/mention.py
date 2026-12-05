@@ -99,8 +99,8 @@ class ChannelInfo:
 
 class MentionBackend:
     # Be careful about reuse: MentionBackend contains caches which are
-    # designed to only have the lifespan of a sender user (typically a
-    # single request).
+    # designed to only have the lifespan of a sender user and acting
+    # user (typically a single request).
     #
     # In particular, user_cache is not robust to message_sender
     # within the lifetime of a single MentionBackend lifetime.
@@ -109,7 +109,18 @@ class MentionBackend:
         self.realm_id = realm_id
         self.user_cache: dict[tuple[int, str], FullNameInfo] = {}
         self.stream_cache: dict[str, ChannelInfo] = {}
+        # Maps topics to the latest message in them that the acting
+        # user can access, if any. Callers that already know that can
+        # store it here to save a query.
         self.topic_cache: dict[ChannelTopicInfo, int | None] = {}
+
+    def add_user_to_cache(self, user_profile: UserProfile) -> None:
+        # get_full_name_info_list only checks that the message sender
+        # can access the users it fetches, so callers must check that
+        # for users they add here.
+        self.user_cache[(user_profile.id, user_profile.full_name)] = FullNameInfo(
+            id=user_profile.id, full_name=user_profile.full_name, is_active=user_profile.is_active
+        )
 
     def get_full_name_info_list(
         self, user_filters: list[UserFilter], message_sender: UserProfile | None

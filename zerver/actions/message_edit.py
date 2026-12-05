@@ -27,6 +27,7 @@ from zerver.actions.message_send import (
 from zerver.actions.uploads import AttachmentChangeResult, check_attachment_reference_change
 from zerver.actions.user_topics import bulk_do_set_user_topic_visibility_policy
 from zerver.lib import utils
+from zerver.lib.addressee import Addressee
 from zerver.lib.cache import cache_delete, cache_delete_many, to_dict_cache_key_id
 from zerver.lib.event_types import TopicLink
 from zerver.lib.exceptions import (
@@ -41,7 +42,12 @@ from zerver.lib.exceptions import (
 from zerver.lib.internal_event_types import InternalDeleteMessageEvent, InternalUpdateMessageEvent
 from zerver.lib.markdown import MessageRenderingResult, topic_links
 from zerver.lib.markdown import version as markdown_version
-from zerver.lib.mention import MentionBackend, MentionData, silent_mention_syntax_for_user
+from zerver.lib.mention import (
+    ChannelTopicInfo,
+    MentionBackend,
+    MentionData,
+    silent_mention_syntax_for_user,
+)
 from zerver.lib.message import (
     access_message,
     bulk_access_stream_messages_query,
@@ -115,7 +121,7 @@ from zerver.models import (
     UserTopic,
 )
 from zerver.models.groups import get_realm_system_groups_name_dict
-from zerver.models.streams import StreamTopicsPolicyEnum, get_stream_by_id_in_realm
+from zerver.models.streams import StreamTopicsPolicyEnum
 from zerver.models.users import ResolvedTopicNoticeAutoReadPolicyEnum, get_system_bot
 from zerver.tornado.django_api import send_event_on_commit
 
@@ -245,6 +251,14 @@ def get_unread_user_ids_for_resolved_topic_notifications(
     return unread_user_ids
 
 
+def get_notification_mention_backend(acting_user: UserProfile) -> MentionBackend:
+    # Notification Bot's messages about a user's action mention that
+    # user, and Notification Bot can access every user.
+    mention_backend = MentionBackend(acting_user.realm_id)
+    mention_backend.add_user_to_cache(acting_user)
+    return mention_backend
+
+
 def maybe_send_resolve_topic_notifications(
     *,
     user_profile: UserProfile,
@@ -308,6 +322,7 @@ def maybe_send_resolve_topic_notifications(
                 user=user_mention,
             ),
             message_type=Message.MessageType.RESOLVE_TOPIC_NOTIFICATION,
+            mention_backend=get_notification_mention_backend(user_profile),
             limit_unread_user_ids=unread_user_ids,
             mark_as_read_for_acting_user=True,
             acting_user=user_profile,
@@ -339,21 +354,25 @@ def maybe_delete_previous_resolve_topic_notification(
 
 
 def get_topic_link_syntax_for_move_notification(
-    stream: Stream, topic_name: str, user_profile: UserProfile
+    stream: Stream, topic_name: str, user_profile: UserProfile, mention_backend: MentionBackend
 ) -> str:
-    # The #**channel>topic** syntax gets its `with` operand when it is
-    # rendered, so we only look one up when that syntax can't be used.
+    # The #**channel>topic** syntax gets its `with` operand from
+    # mention_backend when it is rendered, so we only find one here
+    # when that syntax can't be used.
     with_message_id = None
     if topic_link_needs_fallback_markdown_link(stream.name, topic_name):
-        assert stream.recipient_id is not None
-        with_message_id = get_latest_message_for_user_in_topic(
-            stream.realm_id,
-            user_profile,
-            stream.recipient_id,
-            topic_name,
-            stream.is_history_public_to_subscribers(),
-            acting_user_has_channel_content_access=True,
-        )
+        channel_topic = ChannelTopicInfo(stream.name, topic_name)
+        if channel_topic not in mention_backend.topic_cache:
+            assert stream.recipient_id is not None
+            mention_backend.topic_cache[channel_topic] = get_latest_message_for_user_in_topic(
+                stream.realm_id,
+                user_profile,
+                stream.recipient_id,
+                topic_name,
+                stream.is_history_public_to_subscribers(),
+                acting_user_has_channel_content_access=True,
+            )
+        with_message_id = mention_backend.topic_cache[channel_topic]
     return get_stream_topic_link_syntax(
         stream.id, stream.name, topic_name, with_message_id=with_message_id
     )
@@ -366,6 +385,7 @@ def send_message_moved_breadcrumbs(
     old_thread_notification_string: StrPromise | None,
     new_thread_notification_string: StrPromise | None,
     changed_messages_count: int,
+    moved_all_visible_messages: bool,
 ) -> None:
     # Since moving content between streams is highly disruptive,
     # it's worth adding a couple tombstone messages showing what
@@ -384,13 +404,26 @@ def send_message_moved_breadcrumbs(
         "topic": new_topic_name,
     }
     moved_message_link = stream_message_url(target_message.realm, message)
+    # Both notifications have the same sender and acting user, so
+    # they can share MentionBackend's caches.
+    mention_backend = get_notification_mention_backend(user_profile)
 
     if new_thread_notification_string is not None:
+        # If the move took every message the acting user can access out
+        # of the original topic, links to it have no `with` operand until
+        # the notification to it is sent. Moved messages stay in the
+        # original topic if the database's UPPER() comparison finds the
+        # two names equal, which Python's upper() also does.
+        if moved_all_visible_messages and (
+            message_edit_request.is_stream_edited
+            or new_topic_name.upper() != old_topic_name.upper()
+        ):
+            mention_backend.topic_cache[ChannelTopicInfo(old_stream.name, old_topic_name)] = None
         old_topic_link = get_topic_link_syntax_for_move_notification(
-            old_stream, old_topic_name, user_profile
+            old_stream, old_topic_name, user_profile, mention_backend
         )
         with override_language(new_stream.realm.default_language):
-            internal_send_stream_message(
+            new_thread_notification_id = internal_send_stream_message(
                 sender,
                 new_stream,
                 new_topic_name,
@@ -400,13 +433,28 @@ def send_message_moved_breadcrumbs(
                     user=user_mention,
                     changed_messages_count=changed_messages_count,
                 ),
+                mention_backend=mention_backend,
                 mark_as_read_for_acting_user=True,
                 acting_user=user_profile,
+            )
+        # The notification is now the latest message in the new topic, unless
+        # sending it put it in a different topic: sending a message to
+        # "(no topic)" uses the empty topic, while moving messages there
+        # doesn't. In channels with protected history, the acting user may
+        # not have received the notification, as when they can access the
+        # channel without being subscribed to it.
+        if (
+            new_thread_notification_id is not None
+            and Addressee.for_stream(new_stream, new_topic_name).topic_name() == new_topic_name
+            and new_stream.is_history_public_to_subscribers()
+        ):
+            mention_backend.topic_cache[ChannelTopicInfo(new_stream.name, new_topic_name)] = (
+                new_thread_notification_id
             )
 
     if old_thread_notification_string is not None:
         new_topic_link = get_topic_link_syntax_for_move_notification(
-            new_stream, new_topic_name, user_profile
+            new_stream, new_topic_name, user_profile, mention_backend
         )
         with override_language(old_stream.realm.default_language):
             # Send a notification to the old stream that the topic was moved.
@@ -419,6 +467,7 @@ def send_message_moved_breadcrumbs(
                     new_location=new_topic_link,
                     changed_messages_count=changed_messages_count,
                 ),
+                mention_backend=mention_backend,
                 mark_as_read_for_acting_user=True,
                 acting_user=user_profile,
             )
@@ -1213,8 +1262,10 @@ def do_update_message(
 
     update_edit_history(target_message, timestamp, edit_history_event)
 
-    # 'target_topic_has_messages', 'target_stream', and 'target_topic'
-    # will be used while migrating user_topic records later in this function.
+    # 'target_topic_has_messages', 'target_stream', and 'target_topic_name'
+    # will be used while migrating user_topic records later in this
+    # function, and 'target_topic_has_messages' also while wording the
+    # move notifications.
     #
     # We need to calculate 'target_topic_has_messages' here,
     # as we are moving the messages in the next step.
@@ -1324,6 +1375,21 @@ def do_update_message(
     cache_delete_many(to_dict_cache_key_id(msg_id) for msg_id in changed_message_ids)
     event.message_ids = sorted(changed_message_ids)
 
+    # In a channel with protected history, subscribers can only see the
+    # messages they received. One who subscribed after the edited
+    # message was sent may have received some of the moved messages but
+    # not the edited one. They are told about topic moves, but not about
+    # edits that also change the content, since the event would then
+    # include the edited message's content. A move to another channel
+    # with protected history needs nothing extra, since every subscriber
+    # of the new channel gets a UserMessage row for each moved message.
+    topic_only_move_in_protected_history = (
+        message_edit_request.is_topic_edited
+        and not message_edit_request.is_stream_edited
+        and not message_edit_request.is_content_edited
+        and not stream_being_edited.is_history_public_to_subscribers()
+    )
+
     # The following blocks arranges that users who are subscribed to a
     # stream and can see history from before they subscribed get
     # live-update when old messages are edited (e.g. if the user does
@@ -1343,11 +1409,18 @@ def do_update_message(
     # notifying every UserMessage-row holder would leak the edited
     # content to users who have lost access.
     #
+    # Except for topic-only moves in a channel with protected history,
+    # message_access_user_ids only filters users with a UserMessage row
+    # for the edited message. For them, access to that message alone
+    # gives the same answer as access to all the moved messages, and
+    # checking just it avoids reading a UserMessage row for every moved
+    # message and recipient.
+    #
     # TODO: We can improve some unnecessary computation that is being
     # done currently as event_recipient_ids_for_action_on_messages
     # also computes UserMessage rows and the target stream subscribers.
     message_access_user_ids = event_recipient_ids_for_action_on_messages(
-        changed_message_ids,
+        changed_message_ids if topic_only_move_in_protected_history else [target_message.id],
         is_channel_message=True,
         channel=message_edit_request.target_stream,
         exclude_long_term_idle_users=False,
@@ -1390,6 +1463,13 @@ def do_update_message(
         unmodified_user_messages_user_ids = {um.user_profile_id for um in unmodified_user_messages}
         subscriber_ids -= unmodified_user_messages_user_ids
         users_to_be_notified += map(subscriber_info, sorted(subscriber_ids))
+    elif topic_only_move_in_protected_history:
+        # message_access_user_ids contains the subscribers who received
+        # any of the moved messages.
+        unmodified_user_messages_user_ids = {um.user_profile_id for um in unmodified_user_messages}
+        users_to_be_notified += map(
+            subscriber_info, sorted(message_access_user_ids - unmodified_user_messages_user_ids)
+        )
 
     # UserTopic updates and the content of notifications depend on
     # whether we've moved the entire topic, or just part of it. We
@@ -1567,17 +1647,16 @@ def do_update_message(
             # avoid leaking information about whether there are
             # messages in the destination topic's deeper history that
             # the acting user does not have permission to access.
-            preexisting_topic_messages = messages_for_topic(
-                realm.id, stream_for_new_topic.recipient_id, new_topic_name
-            ).exclude(id__in=[*changed_message_ids, resolved_topic_message_id])
+            moved_entire_topic = moved_all_visible_messages
+            if moved_entire_topic and target_topic_has_messages:
+                preexisting_topic_messages = messages_for_topic(
+                    realm.id, stream_for_new_topic.recipient_id, new_topic_name
+                ).exclude(id__in=[*changed_message_ids, resolved_topic_message_id])
+                moved_entire_topic = not bulk_access_stream_messages_query(
+                    user_profile, preexisting_topic_messages, stream_for_new_topic
+                ).exists()
 
-            visible_preexisting_messages = bulk_access_stream_messages_query(
-                user_profile, preexisting_topic_messages, stream_for_new_topic
-            )
-
-            no_visible_preexisting_messages = not visible_preexisting_messages.exists()
-
-            if no_visible_preexisting_messages and moved_all_visible_messages:
+            if moved_entire_topic:
                 new_thread_notification_string = gettext_lazy(
                     "This topic was moved here from {old_location} by {user}."
                 )
@@ -1598,6 +1677,7 @@ def do_update_message(
             old_thread_notification_string,
             new_thread_notification_string,
             changed_messages_count,
+            moved_all_visible_messages,
         )
 
     return UpdateMessageResult(
@@ -1607,6 +1687,7 @@ def do_update_message(
 
 def check_time_limit_for_change_all_propagate_mode(
     message: Message,
+    orig_stream: Stream,
     user_profile: UserProfile,
     topic_name: str | None = None,
     stream_id: int | None = None,
@@ -1649,9 +1730,7 @@ def check_time_limit_for_change_all_propagate_mode(
         # approve it.
         return
 
-    stream = get_stream_by_id_in_realm(message.recipient.type_id, realm)
-
-    if not can_access_stream_history(user_profile, stream):
+    if not can_access_stream_history(user_profile, orig_stream):
         # If the user doesn't have full access to the stream's
         # history, check if the user can move the entire portion that
         # they do have access to.
@@ -1756,8 +1835,11 @@ def build_message_edit_request(
             and old_topic_name.lstrip(RESOLVED_TOPIC_PREFIX) == target_topic_name
         )
 
-    orig_stream_id = message.recipient.type_id
-    orig_stream = get_stream_by_id_in_realm(orig_stream_id, message.realm)
+    # check_update_message gets the message from access_message, which
+    # fetches its channel and realm along with it.
+    orig_stream = message.recipient.stream
+    assert orig_stream.realm_id == message.realm_id
+    orig_stream.realm = message.realm
 
     is_stream_edited = False
     target_stream = orig_stream
@@ -1976,7 +2058,7 @@ def check_update_message(
             and not message_edit_request.topic_unresolved
         ):
             check_time_limit_for_change_all_propagate_mode(
-                message, user_profile, topic_name, stream_id
+                message, message_edit_request.orig_stream, user_profile, topic_name, stream_id
             )
 
         if (

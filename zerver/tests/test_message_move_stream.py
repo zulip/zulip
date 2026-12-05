@@ -23,7 +23,7 @@ from zerver.lib.streams import (
 )
 from zerver.lib.test_classes import ZulipTestCase, get_topic_messages
 from zerver.lib.test_helpers import queries_captured
-from zerver.lib.topic import RESOLVED_TOPIC_PREFIX
+from zerver.lib.topic import RESOLVED_TOPIC_PREFIX, get_latest_message_for_user_in_topic
 from zerver.lib.types import UserGroupMembersData
 from zerver.lib.url_encoding import stream_message_url
 from zerver.lib.user_groups import UserGroupMembershipDetails
@@ -510,6 +510,119 @@ class MessageMoveStreamTest(ZulipTestCase):
             f"[A message]({moved_message_link}) was moved here from [#test move stream > old &#96;code&#96; topic](#narrow/channel/{old_stream.id}-test-move-stream/topic/old.20.60code.60.20topic/with/{latest_message_id_in_old_topic}) by @_**Iago|{user_profile.id}**.",
         )
 
+    def test_move_all_messages_from_topic_name_unsupported_by_topic_link_syntax(self) -> None:
+        """
+        Linking to a topic that a move left without messages the acting
+        user can access doesn't need a query.
+        """
+        (user_profile, old_stream, new_stream, msg_id, _msg_id_later) = self.prepare_move_topics(
+            "iago", "test move stream", "new stream", "old `code` topic"
+        )
+
+        with mock.patch(
+            "zerver.actions.message_edit.get_latest_message_for_user_in_topic",
+            wraps=get_latest_message_for_user_in_topic,
+        ) as get_latest_message:
+            result = self.client_patch(
+                f"/json/messages/{msg_id}",
+                {
+                    "stream_id": new_stream.id,
+                    "propagate_mode": "change_all",
+                },
+            )
+        self.assert_json_success(result)
+        get_latest_message.assert_not_called()
+
+        messages = get_topic_messages(user_profile, new_stream, "old `code` topic")
+        self.assert_length(messages, 4)
+        self.assertEqual(
+            messages[3].content,
+            f"This topic was moved here from [#test move stream > old &#96;code&#96; topic](#narrow/channel/{old_stream.id}-test-move-stream/topic/old.20.60code.60.20topic) by @_**Iago|{user_profile.id}**.",
+        )
+
+    def test_move_notification_link_to_original_topic(self) -> None:
+        """
+        The notification sent to the new topic links to the original
+        topic, with a `with` operand for the latest message left there
+        that the acting user can access, if any.
+        """
+        (user_profile, old_stream, new_stream, msg_id, msg_id_later) = self.prepare_move_topics(
+            "iago", "test move stream", "new stream", "test"
+        )
+        old_topic_url = f"/#narrow/channel/{old_stream.id}-test-move-stream/topic/test"
+
+        result = self.client_patch(
+            f"/json/messages/{msg_id_later}",
+            {"stream_id": new_stream.id, "propagate_mode": "change_later"},
+        )
+        self.assert_json_success(result)
+        notification = get_topic_messages(user_profile, new_stream, "test")[-1]
+        self.assertIn(
+            f'href="{old_topic_url}/with/{msg_id}"',
+            assert_is_not_none(notification.rendered_content),
+        )
+
+        result = self.client_patch(
+            f"/json/messages/{msg_id}",
+            {"stream_id": new_stream.id, "propagate_mode": "change_all"},
+        )
+        self.assert_json_success(result)
+        notification = get_topic_messages(user_profile, new_stream, "test")[-1]
+        self.assertIn(f'href="{old_topic_url}"', assert_is_not_none(notification.rendered_content))
+
+    def test_move_notification_link_to_new_topic(self) -> None:
+        """
+        The notification sent to the original topic links to the new
+        topic, with a `with` operand for the latest message there that
+        the acting user can access. That's the notification just sent
+        to the new topic, unless the new topic is in a channel with
+        protected history whose messages the acting user doesn't
+        receive.
+        """
+        iago = self.example_user("iago")
+        self.login("iago")
+        old_stream = self.make_stream("old stream")
+        self.subscribe(iago, old_stream.name)
+
+        def move_message_and_get_notification(new_stream: Stream) -> Message:
+            msg_id = self.send_stream_message(iago, old_stream.name, topic_name="test")
+            result = self.client_patch(
+                f"/json/messages/{msg_id}",
+                {
+                    "stream_id": new_stream.id,
+                    "propagate_mode": "change_one",
+                    "send_notification_to_old_thread": "true",
+                },
+            )
+            self.assert_json_success(result)
+            return get_topic_messages(iago, old_stream, "test")[-1]
+
+        new_stream = self.make_stream("new stream")
+        self.subscribe(iago, new_stream.name)
+        notification = move_message_and_get_notification(new_stream)
+        new_thread_notification_id = get_topic_messages(iago, new_stream, "test")[-1].id
+        self.assertIn(
+            f'href="/#narrow/channel/{new_stream.id}-new-stream/topic/test/with/{new_thread_notification_id}"',
+            assert_is_not_none(notification.rendered_content),
+        )
+
+        protected_history_stream = self.make_stream(
+            "protected history stream", invite_only=True, history_public_to_subscribers=False
+        )
+        # Iago can move messages into this channel without being
+        # subscribed to it, and so doesn't receive messages sent to it.
+        do_change_stream_group_based_setting(
+            protected_history_stream,
+            "can_subscribe_group",
+            UserGroupMembersData(direct_members=[iago.id], direct_subgroups=[]),
+            acting_user=iago,
+        )
+        notification = move_message_and_get_notification(protected_history_stream)
+        self.assertIn(
+            f'href="/#narrow/channel/{protected_history_stream.id}-protected-history-stream/topic/test"',
+            assert_is_not_none(notification.rendered_content),
+        )
+
     def test_move_message_to_preexisting_topic(self) -> None:
         (user_profile, old_stream, new_stream, msg_id, _msg_id_lt) = self.prepare_move_topics(
             "iago",
@@ -858,14 +971,15 @@ class MessageMoveStreamTest(ZulipTestCase):
             content="Always here",
         )
 
-        result = self.client_patch(
-            "/json/messages/" + str(msg_id_later),
-            {
-                "stream_id": new_stream.id,
-                "propagate_mode": "change_one",
-                "send_notification_to_old_thread": "true",
-            },
-        )
+        with self.assert_database_query_count(44):
+            result = self.client_patch(
+                "/json/messages/" + str(msg_id_later),
+                {
+                    "stream_id": new_stream.id,
+                    "propagate_mode": "change_one",
+                    "send_notification_to_old_thread": "true",
+                },
+            )
         self.assert_json_success(result)
 
         messages = get_topic_messages(user_profile, old_stream, "test")
@@ -1686,7 +1800,7 @@ class MessageMoveStreamTest(ZulipTestCase):
             "iago", "test move stream", "new stream", "test"
         )
 
-        with self.assert_database_query_count(49), self.assert_memcached_count(17):
+        with self.assert_database_query_count(42), self.assert_memcached_count(17):
             result = self.client_patch(
                 f"/json/messages/{msg_id}",
                 {
@@ -1709,6 +1823,10 @@ class MessageMoveStreamTest(ZulipTestCase):
         self.assertEqual(
             messages[3].content,
             f"This topic was moved here from #**test move stream>test** by @_**Iago|{user_profile.id}**.",
+        )
+        self.assertIn(
+            f'<span class="user-mention silent" data-user-id="{user_profile.id}">Iago</span>',
+            assert_is_not_none(messages[3].rendered_content),
         )
         self.assert_json_success(result)
 

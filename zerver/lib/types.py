@@ -139,13 +139,12 @@ class FormattedEditHistoryEvent(TypedDict, total=False):
     content_html_diff: str
 
 
-class UserTopicDict(TypedDict, total=False):
+class UserTopicDict(TypedDict):
     """Dictionary containing fields fetched from the UserTopic model that
     are needed to encode the UserTopic object for the API.
     """
 
     stream_id: int
-    stream__name: str
     topic_name: str
     last_updated: int
     visibility_policy: int
