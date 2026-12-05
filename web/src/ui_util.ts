@@ -10,6 +10,19 @@ import * as util from "./util.ts";
 // Add functions to this that have no non-trivial
 // dependencies other than jQuery.
 
+export function is_caret_at_end(element: HTMLElement, selection: Selection | null): boolean {
+    if (!selection?.isCollapsed || selection.rangeCount === 0) {
+        return false;
+    }
+
+    const remaining = selection.getRangeAt(0).cloneRange();
+    if (!element.contains(remaining.startContainer)) {
+        return false;
+    }
+    remaining.setEnd(element, element.childNodes.length);
+    return remaining.toString().trim() === "";
+}
+
 // https://stackoverflow.com/questions/4233265/contenteditable-set-caret-at-the-end-of-the-text-cross-browser
 export function place_caret_at_end(el: HTMLElement): void {
     el.focus();
