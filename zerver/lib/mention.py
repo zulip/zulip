@@ -99,8 +99,8 @@ class ChannelInfo:
 
 class MentionBackend:
     # Be careful about reuse: MentionBackend contains caches which are
-    # designed to only have the lifespan of a sender user (typically a
-    # single request).
+    # designed to only have the lifespan of a sender user and acting
+    # user (typically a single request).
     #
     # In particular, user_cache is not robust to message_sender
     # within the lifetime of a single MentionBackend lifetime.

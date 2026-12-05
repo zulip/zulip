@@ -384,6 +384,9 @@ def send_message_moved_breadcrumbs(
         "topic": new_topic_name,
     }
     moved_message_link = stream_message_url(target_message.realm, message)
+    # Both notifications have the same sender and acting user, so
+    # they can share MentionBackend's caches.
+    mention_backend = MentionBackend(old_stream.realm_id)
 
     if new_thread_notification_string is not None:
         old_topic_link = get_topic_link_syntax_for_move_notification(
@@ -400,6 +403,7 @@ def send_message_moved_breadcrumbs(
                     user=user_mention,
                     changed_messages_count=changed_messages_count,
                 ),
+                mention_backend=mention_backend,
                 mark_as_read_for_acting_user=True,
                 acting_user=user_profile,
             )
@@ -419,6 +423,7 @@ def send_message_moved_breadcrumbs(
                     new_location=new_topic_link,
                     changed_messages_count=changed_messages_count,
                 ),
+                mention_backend=mention_backend,
                 mark_as_read_for_acting_user=True,
                 acting_user=user_profile,
             )
