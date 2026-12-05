@@ -1193,6 +1193,96 @@ class TestEmailMirrorMessagesWithAttachments(ZulipTestCase):
         # HTML body is empty, so the plaintext content should be picked, despite prefer-html option.
         self.assertEqual(message.content, "Test message")
 
+    def test_receive_only_html_with_plaintext_attachment(self) -> None:
+        user_profile = self.example_user("hamlet")
+        self.login_user(user_profile)
+        self.subscribe(user_profile, "Denmark")
+        stream = get_stream("Denmark", user_profile.realm)
+        email_token = get_channel_email_token(stream, creator=user_profile, sender=user_profile)
+        stream_to_address = encode_email_address(stream.name, email_token)
+
+        for disposition in ["attachment", "inline"]:
+            incoming_valid_message = EmailMessage()
+            incoming_valid_message.set_content(
+                "<html><body><b>Test html message</b></body></html>", subtype="html"
+            )
+            incoming_valid_message.add_attachment(
+                "Attached log", filename="server.log.txt", disposition=disposition
+            )
+
+            incoming_valid_message["Subject"] = "TestStreamEmailMessages subject"
+            incoming_valid_message["From"] = self.example_email("hamlet")
+            incoming_valid_message["To"] = stream_to_address
+            incoming_valid_message["Reply-to"] = self.example_email("othello")
+
+            with mock.patch(
+                "zerver.lib.email_mirror.upload_message_attachment",
+                return_value=("https://test_url", "server.log.txt"),
+            ):
+                process_message(incoming_valid_message)
+            message = most_recent_message(user_profile)
+
+            self.assertEqual(
+                message.content, "**Test html message**\n\n[server.log.txt](https://test_url)"
+            )
+
+    def test_receive_only_plaintext_with_html_attachment_prefer_html_option(self) -> None:
+        user_profile = self.example_user("hamlet")
+        self.login_user(user_profile)
+        self.subscribe(user_profile, "Denmark")
+        stream = get_stream("Denmark", user_profile.realm)
+        email_token = get_channel_email_token(stream, creator=user_profile, sender=user_profile)
+        stream_address_prefer_html = f"Denmark.{email_token}.prefer-html@testserver"
+
+        incoming_valid_message = EmailMessage()
+        incoming_valid_message.set_content("Test message")
+        incoming_valid_message.add_attachment(
+            "<html><body><b>Attached report</b></body></html>",
+            subtype="html",
+            filename="report.html",
+        )
+
+        incoming_valid_message["Subject"] = "TestStreamEmailMessages subject"
+        incoming_valid_message["From"] = self.example_email("hamlet")
+        incoming_valid_message["To"] = stream_address_prefer_html
+        incoming_valid_message["Reply-to"] = self.example_email("othello")
+
+        with mock.patch(
+            "zerver.lib.email_mirror.upload_message_attachment",
+            return_value=("https://test_url", "report.html"),
+        ):
+            process_message(incoming_valid_message)
+        message = most_recent_message(user_profile)
+
+        self.assertEqual(message.content, "Test message\n\n[report.html](https://test_url)")
+
+    def test_receive_only_html_with_attached_email(self) -> None:
+        user_profile = self.example_user("hamlet")
+        self.login_user(user_profile)
+        self.subscribe(user_profile, "Denmark")
+        stream = get_stream("Denmark", user_profile.realm)
+        email_token = get_channel_email_token(stream, creator=user_profile, sender=user_profile)
+        stream_to_address = encode_email_address(stream.name, email_token)
+
+        incoming_valid_message = EmailMessage()
+        incoming_valid_message.set_content(
+            "<html><body><b>Test html message</b></body></html>", subtype="html"
+        )
+
+        attached_email = EmailMessage()
+        attached_email.set_content("Attached email text that should get skipped.")
+        incoming_valid_message.add_attachment(attached_email)
+
+        incoming_valid_message["Subject"] = "TestStreamEmailMessages subject"
+        incoming_valid_message["From"] = self.example_email("hamlet")
+        incoming_valid_message["To"] = stream_to_address
+        incoming_valid_message["Reply-to"] = self.example_email("othello")
+
+        process_message(incoming_valid_message)
+        message = most_recent_message(user_profile)
+
+        self.assertEqual(message.content, "**Test html message**")
+
     def test_message_with_valid_attachment_missed_message(self) -> None:
         user_profile = self.example_user("othello")
         usermessage = most_recent_usermessage(user_profile)
