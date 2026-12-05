@@ -1035,11 +1035,11 @@ def create_user_messages(
     return user_messages
 
 
-def filter_presence_idle_user_ids(user_ids: set[int]) -> list[int]:
-    # Given a set of user IDs (the recipients of messages), accesses
-    # the UserPresence table to determine which of these users are
-    # currently idle and should potentially get email notifications
-    # (and push notifications with
+def filter_presence_idle_user_ids(*, realm_ids: set[int], user_ids: set[int]) -> list[int]:
+    # Given a set of user IDs (the recipients of messages) and their
+    # realms, accesses the UserPresence table to determine which of
+    # these users are currently idle and should potentially get email
+    # notifications (and push notifications with
     # user_profile.enable_online_push_notifications=False).
 
     if not user_ids:
@@ -1047,6 +1047,11 @@ def filter_presence_idle_user_ids(user_ids: set[int]) -> list[int]:
 
     recent = timezone_now() - timedelta(seconds=settings.OFFLINE_THRESHOLD_SECS)
     rows = UserPresence.objects.filter(
+        # Every recipient who can get notifications is in their
+        # message's realm (cross-realm bots never get notifications),
+        # so this filter's only effect is to let the query use the
+        # (realm_id, last_active_time) index.
+        realm_id__in=realm_ids,
         user_profile_id__in=user_ids,
         last_active_time__gte=recent,
     ).values("user_profile_id")
@@ -1119,7 +1124,8 @@ def get_presence_idle_user_ids_by_message_id(
 
     idle_user_ids = set(
         filter_presence_idle_user_ids(
-            set().union(*notifiable_if_idle_user_ids_by_message_id.values())
+            realm_ids={send_request.realm.id for send_request in send_message_requests},
+            user_ids=set().union(*notifiable_if_idle_user_ids_by_message_id.values()),
         )
     )
     return {

@@ -3002,7 +3002,9 @@ class DoSendMessagesTest(ZulipTestCase):
             [event["event"]["presence_idle_user_ids"] for event in events],
             [[], [othello.id], [othello.id], [], [othello.id], []],
         )
-        filter_presence_mock.assert_called_once_with({hamlet.id, othello.id})
+        filter_presence_mock.assert_called_once_with(
+            realm_ids={realm.id, lear_stream.realm_id}, user_ids={hamlet.id, othello.id}
+        )
 
 
 class PersonalMessageSendTest(ZulipTestCase):

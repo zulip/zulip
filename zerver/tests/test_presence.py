@@ -542,38 +542,51 @@ class UserPresenceTests(ZulipTestCase):
 
         self.login("hamlet")
 
+        def idle_user_ids() -> list[int]:
+            return filter_presence_idle_user_ids(
+                realm_ids={user_profile.realm_id}, user_ids={user_profile.id}
+            )
+
         # Ensure we're starting with a clean slate.
         UserPresence.objects.all().delete()
-        self.assertEqual(filter_presence_idle_user_ids({user_profile.id}), [user_profile.id])
+        self.assertEqual(idle_user_ids(), [user_profile.id])
 
         # Create a first presence for the user. It's the first one and has status idle,
         # so it'll initialize just last_connected time with the current time and last_active_time with None.
         # Thus the user will be considered idle.
         self.client_post("/json/users/me/presence", {"status": "idle"})
-        self.assertEqual(filter_presence_idle_user_ids({user_profile.id}), [user_profile.id])
+        self.assertEqual(idle_user_ids(), [user_profile.id])
 
         # Now create a first presence with active status and check that the user is not filtered.
         # This initializes the presence with both last_connected_time and last_active_time set to
         # current time.
         self.client_post("/json/users/me/presence", {"status": "active"})
-        self.assertEqual(filter_presence_idle_user_ids({user_profile.id}), [])
+        self.assertEqual(idle_user_ids(), [])
+
+        # Only presence rows in the given realms are checked.
+        self.assertEqual(
+            filter_presence_idle_user_ids(
+                realm_ids={get_realm("lear").id}, user_ids={user_profile.id}
+            ),
+            [user_profile.id],
+        )
 
         # Make last_active_time be older than OFFLINE_THRESHOLD_SECS. That should
         # get the user filtered.
         UserPresence.objects.filter(user_profile=user_profile).update(
             last_active_time=timezone_now() - timedelta(seconds=settings.OFFLINE_THRESHOLD_SECS + 1)
         )
-        self.assertEqual(filter_presence_idle_user_ids({user_profile.id}), [user_profile.id])
+        self.assertEqual(idle_user_ids(), [user_profile.id])
 
         # Sending an idle presence doesn't change anything for filtering.
         self.client_post("/json/users/me/presence", {"status": "idle"})
-        self.assertEqual(filter_presence_idle_user_ids({user_profile.id}), [user_profile.id])
+        self.assertEqual(idle_user_ids(), [user_profile.id])
 
         # Active presence from the mobile app should count (in the old API it didn't)
         self.client_post(
             "/json/users/me/presence", {"status": "active"}, HTTP_USER_AGENT="ZulipMobile/1.0"
         )
-        self.assertEqual(filter_presence_idle_user_ids({user_profile.id}), [])
+        self.assertEqual(idle_user_ids(), [])
 
     def test_same_realm(self) -> None:
         espuser = self.mit_user("espuser")
