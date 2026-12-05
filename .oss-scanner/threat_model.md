@@ -1,107 +1,179 @@
 # Zulip threat model
 
-## What this project does and where untrusted input enters
+## What Zulip is
 
-Zulip is a team chat server. The scan target is the `zulip/zulip` checkout at
-`/src`, including its server, web client, and supporting scripts. The scanner's
-Dockerfile builds a release from that checkout and installs it with local
-PostgreSQL, Redis, RabbitMQ, and memcached services for offline testing.
-`/root/zulip` contains the release tree; the running deployment is under
-`/home/zulip/deployments/current`.
+Zulip is a team chat server: a Django application (`zerver/`, plus
+`corporate/` for billing, `zilencer/` for the mobile push notification
+service, and `analytics/`), a Tornado server that delivers real-time
+events (`zerver/tornado/`), queue workers (`zerver/worker/`), and a
+TypeScript web app (`web/`). `zproject/urls.py` and the files it
+includes list the endpoints; most are documented at
+<https://zulip.com/api/>.
 
-The Dockerfile borrows packaging from `zulip/docker-zulip`, checked out at
-`/opt/docker-zulip`, solely to provide this test environment. That repository
-is not the audit target. Do not limit application findings to Docker deployments.
+A single server can host many organizations ("realms"), each on its
+own subdomain. Zulip Cloud hosts many thousands of organizations on
+shared servers, so isolation between organizations is critical, as is
+any way for one user to degrade the server for every organization on
+it.
 
-Operator-supplied configuration (environment variables, mounted secrets, Helm
-values, Compose files) is trusted. Operators can already run arbitrary Python
-through `ZULIP_CUSTOM_SETTINGS`, so do not report "an operator can inject code
-via a setting" as a vulnerability on its own. Do report cases where a value
-that should be inert data gets interpreted as code, a path, a shell command or
-a config directive, and where a lower-privilege party could control that value
-(for example a value that is taken from a Kubernetes Secret, a ConfigMap, a
-data volume restored from a backup, or an upstream service).
+The help center (`starlight_help/src/content/docs/`, published at
+<https://zulip.com/help/>) documents who can see what and who can do
+what, such as which roles can access private channels, user email
+addresses, or organization exports. Behavior that is inconsistent with
+the help center is a vulnerability.
 
-Treat as untrusted:
+## Who is trusted
 
-- Network clients of the container's published ports (80/443 through nginx and
-  25 for incoming email), including unauthenticated users.
-- Authenticated users, including realm administrators, who must not gain
-  access to other realms or exceed their application permissions. Treat
-  messages, uploads, API requests, incoming email, and integration payloads
-  as attacker-controlled input.
-- Contents of the `/data` volume that might originate from outside the
-  operator (restored backups, uploaded files).
-- Responses from external services (certbot/Let's Encrypt, PostgreSQL, Redis,
-  RabbitMQ, memcached) where a compromised or misconfigured service should not
-  be able to escalate beyond what that service legitimately controls.
+Trusted:
 
-## Components that matter most / least
+- Server administrators: anyone with shell access to the server, who
+  can edit `/etc/zulip/` (`settings.py`, `zulip.conf`,
+  `zulip-secrets.conf`), or who can run `manage.py` commands. They
+  already control all data; see
+  `docs/production/securing-your-zulip-server.md`.
+- The services Zulip uses: PostgreSQL, RabbitMQ, Redis, memcached, and
+  the S3 bucket for uploaded files. Data read back from them is
+  trusted; for example, values in memcached are pickled.
+- Backups that a server administrator restores with
+  `scripts/setup/restore-backup`.
 
-Most important:
+Not trusted, from least to most privileged:
 
-- The Zulip application code from `zulip/zulip`, available under `/src`:
-  authentication and session handling; authorization and isolation between
-  realms, users, and private conversations; message rendering and stored XSS;
-  uploads and file access; API endpoints, incoming email, integrations, and
-  background jobs. Look for injection, SSRF, path traversal, secret disclosure,
-  and code execution across these entry points. Audit the web client as well
-  as the server, especially browser-side handling of untrusted content. Findings do not need a
-  packaging-specific cause to be in scope.
-- Zulip's own installation, upgrade, backup, and restore scripts, including
-  handling of secrets, file permissions, symlinks, and attacker-controlled data.
+- Anyone on the Internet: signup, login, and password reset flows;
+  web-public channels, which logged-out visitors can read when an
+  organization enables them; incoming webhook payloads; and email
+  sent to the incoming email gateway (`zerver/lib/email_mirror.py`).
+- Guests, the most restricted role, then members and moderators.
+- Bots, which must not be able to do more than their owner can.
+- Organization administrators and owners. They configure their own
+  organization, and may only access the data that the help center
+  says they can; for example, they may export private data only as
+  the organization export documentation describes. They must not be
+  able to access other organizations, run code on the server, or read
+  server secrets.
+- Self-hosted Zulip servers that register with the push notification
+  service (`zilencer/`, `zerver/lib/remote_server.py`). A server must
+  not be able to affect another server's registration, devices, push
+  notifications, or billing.
+- Data from other chat products being imported: Slack, Mattermost,
+  Rocket.Chat, and Microsoft Teams exports (`zerver/data_import/`).
+  On servers that enable `MAX_WEB_DATA_IMPORT_SIZE_MB`, such as Zulip
+  Cloud, anyone creating an organization can upload a Slack export,
+  so file names, paths within the archive, JSON contents, and the
+  URLs of attached files are attacker-controlled.
+- Content fetched from the Internet: link previews
+  (`zerver/lib/url_preview/`), images being thumbnailed
+  (`zerver/lib/thumbnail.py`), responses to outgoing webhooks, and
+  responses from SAML, OpenID Connect, and other authentication
+  providers (`zproject/backends.py`).
 
-Less important:
+## What matters most
 
-- Documentation, CI configuration, changelogs, and test fixtures. Documentation
-  that recommends an insecure configuration is worth a low-severity note.
+- Access control: messages (`access_message` and `has_message_access`
+  in `zerver/lib/message.py`), channels (`zerver/lib/streams.py`),
+  user groups and the permission settings based on them
+  (`zerver/lib/user_groups.py`), and uploaded files
+  (`zerver/views/upload.py`, `zerver/lib/upload/`).
+- The events system (`zerver/lib/events.py`, `zerver/tornado/`): an
+  event must only reach clients of users who may see its contents.
+- Message rendering: Markdown (`zerver/lib/markdown/`) and the web
+  app's handling of rendered HTML and other user-controlled content
+  (`web/src/`, `web/templates/`).
+- Authentication (`zproject/backends.py`, `zerver/views/auth.py`),
+  including API keys, sessions, invitations, and email confirmation
+  links.
+- Organization data export and import (`zerver/lib/export.py`,
+  `zerver/data_import/`).
+- Integrations (`zerver/webhooks/`) and the incoming email gateway.
+- The push notification service (`zilencer/`) and billing
+  (`corporate/`).
+- The production configuration in `puppet/zulip/` and `puppet/kandra/`
+  (Zulip Cloud's configuration), and the install, upgrade, and backup
+  scripts in `scripts/`.
 
-## How to exercise it
+## Not vulnerabilities
 
-- The image runs a real Zulip server with PostgreSQL, Redis, RabbitMQ and
-  memcached installed locally. `zulip-start` starts them and then runs the real
-  `/sbin/entrypoint.sh app:run`; Zulip then answers on `http://127.0.0.1/` for
-  `Host: zulip.example.net`. `zulip-stop` stops everything.
-- A realm already exists, with `admin@example.com` (realm administrator) and
-  `user@example.com` (regular member), both with password `very-secret`.
-  `/opt/docker-zulip/ci/test-common.sh` shows how the harness drives the API.
-- Exercise application endpoints as unauthenticated clients and as users with
-  different permissions. Create additional users or realms where needed to
-  demonstrate unauthorized access. Include the relevant application source
-  paths and a reproducer in findings, including for bugs in `zulip/zulip`.
-- Use `/src` to inspect and patch the enrolled source. A source edit there does
-  not automatically update the installed deployment; apply a candidate fix to
-  the corresponding deployed files or rebuild the release before retesting.
-- There is no network during the audit. All services needed for the local
-  application are installed during the Docker build. This is a production-style
-  runtime, not a provisioned development environment for the full test suite.
-  Run application management commands as the `zulip` user via
-  `/home/zulip/deployments/current/manage.py`.
+- Anything that requires being a server administrator, or control of
+  the services listed as trusted above.
+- Features that exist only in the development environment, such as
+  logging in as any user at `/devlogin` (`DevAuthBackend`), the pages
+  in `zerver/views/development/` and `zproject/dev_urls.py`, and
+  everything in `tools/`. A finding must apply with production
+  settings (`zproject/prod_settings_template.py`), unless it explains
+  how it violates the security model of the development environment
+  itself.
+- Requests to internal addresses made by the server on a user's
+  behalf, unless they bypass the proxy. In production, Zulip sends its
+  outgoing HTTP requests through Smokescreen, which denies access to
+  non-public IP addresses (`zerver/lib/outgoing_http.py`); Camo, the
+  image proxy, has equivalent logic of its own. The development
+  environment has no Smokescreen.
+- Known vulnerabilities in third-party dependencies that are not
+  reachable through Zulip.
+- Denial of service that needs a large volume of requests rather than
+  a few expensive ones, and missing rate limits on actions that have
+  no security impact.
 
 ## How we rate severity
 
-- Critical: unauthenticated remote code execution or secret disclosure in the
-  container; a way for a non-operator to obtain the secrets in
-  `/etc/zulip/zulip-secrets.conf` or the database credentials.
-- High: account takeover; unauthorized access to private messages or other
-  realms' data; stored XSS that permits privileged actions as another user;
-  injection or privilege escalation from application-controlled input.
-- Medium: denial of service by an unauthenticated user; limited information
-  disclosure; insecure defaults with a plausible exploitation path.
-- Low: hardening suggestions, documentation that recommends an insecure setup,
-  and issues requiring operator-level access that is already equivalent to
-  code execution.
+- Critical: remote code execution, or reading or modifying data in
+  organizations the attacker has no account in, or taking over
+  arbitrary accounts, without user interaction.
+- High: a guest or member reading private messages, private channels,
+  or uploaded files they don't have access to; escalating to
+  administrator or owner; stored cross-site scripting that runs in
+  other users' sessions; remote code execution by an organization
+  administrator; one user making the server unusable for every
+  organization on it.
+- Medium: leaking information that the help center says is hidden,
+  such as email addresses or the names of private channels;
+  bypassing a permission setting without access to private content;
+  attacks that need unlikely user interaction.
+- Low: hardening, and issues where an administrator affects only
+  their own organization in ways close to what they can already do.
 
-## Anything to leave alone
+## How to use this environment
 
-- Anything that requires the operator to already control the environment,
-  `ZULIP_CUSTOM_SETTINGS`, or the host.
-- Reports that only list known CVEs in third-party Python/Node dependencies
-  without demonstrating a vulnerability reachable through Zulip. Vulnerable
-  application use of dependencies is in scope.
-- The harness's HTTP-only local serving and fixed test passwords are
-  intentional for this isolated audit environment.
-- Issues solely in the Docker test harness, without a vulnerability in Zulip.
-- Findings against third-party base images (`ubuntu:24.04`) that are only
-  CVEs in the base packages.
-- Style, lint and shell-quality notes with no security impact.
+The image is Zulip's development environment, set up by
+`tools/provision` as described in `docs/development/`. The checkout at
+`/src` belongs to the `zulip` user, and Zulip's development tools
+refuse to run as root, so run them as `zulip`, with the Python
+virtualenv activated. Use `runuser`, not `su -c`, which starts a new
+session that `tools/run-dev` cannot run in:
+
+```bash
+zulip-start-services  # Start PostgreSQL, RabbitMQ, Redis and memcached first
+runuser -u zulip -- bash -c 'source .venv/bin/activate && ./tools/test-backend --parallel=1 zerver.tests.test_message_fetch'
+```
+
+- The preferred reproducer is a test, added to the relevant file in
+  `zerver/tests/`, that fails because of the vulnerability; see
+  `docs/testing/testing-with-django.md` and the helpers in
+  `zerver/lib/test_classes.py`. Run only the tests you need, and pass
+  `--parallel=1` or `--parallel=2`: the audit has 2 CPUs, but
+  `test-backend` defaults to one process per CPU of the host.
+- The test database has users with every role in the `zulip`
+  organization (`self.example_user("polonius")` is a guest), and two
+  more organizations, `lear` and `zephyr` (`self.lear_user("king")`,
+  `self.mit_user("starnine")`), for testing isolation between
+  organizations.
+- `./tools/test-js-with-node` runs the web app's unit tests.
+- `./tools/run-dev` starts the development server on port 9991, with
+  the `zulip` organization at `http://localhost:9991`. Its users
+  include `desdemona@zulip.com` (owner), `iago@zulip.com`
+  (administrator), `shiva@zulip.com` (moderator), `hamlet@zulip.com`
+  (member), and `polonius@zulip.com` (guest);
+  `./manage.py print_initial_password <email>` prints a user's
+  password and API key.
+- The development server's database has no other organization.
+  Create one with
+  `./manage.py create_realm "Other Org" owner@other.example "Other Owner" --string-id=other --password=<password>`,
+  and add its host to `/etc/hosts`, as in
+  `127.0.0.1 zulipdev.com other.zulipdev.com`; without network
+  access, `zulipdev.com` names do not resolve. It is then at
+  `http://other.zulipdev.com:9991`.
+- On the development server, requests reach Django from 127.0.0.1
+  with a server name of `localhost`, so `validate_account_and_subdomain`
+  in `zerver/decorator.py` skips checking that the user belongs to
+  the organization whose subdomain they requested. Demonstrate any
+  problem with isolation between organizations with a test instead.
