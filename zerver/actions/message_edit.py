@@ -1409,11 +1409,18 @@ def do_update_message(
     # notifying every UserMessage-row holder would leak the edited
     # content to users who have lost access.
     #
+    # Except for topic-only moves in a channel with protected history,
+    # message_access_user_ids only filters users with a UserMessage row
+    # for the edited message. For them, access to that message alone
+    # gives the same answer as access to all the moved messages, and
+    # checking just it avoids reading a UserMessage row for every moved
+    # message and recipient.
+    #
     # TODO: We can improve some unnecessary computation that is being
     # done currently as event_recipient_ids_for_action_on_messages
     # also computes UserMessage rows and the target stream subscribers.
     message_access_user_ids = event_recipient_ids_for_action_on_messages(
-        changed_message_ids,
+        changed_message_ids if topic_only_move_in_protected_history else [target_message.id],
         is_channel_message=True,
         channel=message_edit_request.target_stream,
         exclude_long_term_idle_users=False,
