@@ -23,6 +23,15 @@ server {
         return 301 https://$host$request_uri;
     }
 
+    # API clients which follow a redirect to HTTPS would hide that
+    # they had already sent their credentials in cleartext, so we
+    # reject API requests over HTTP instead of redirecting them.
+    location /api/v1/ {
+        include /etc/nginx/zulip-include/api_headers;
+        default_type application/json;
+        return 403 '{"result":"error","msg":"The Zulip API is only accessible over HTTPS, not HTTP. Any credentials sent with this request should be considered compromised.","code":"BAD_REQUEST"}';
+    }
+
     include /etc/nginx/zulip-include/certbot;
 }
 <% end -%>
