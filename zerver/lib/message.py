@@ -422,9 +422,14 @@ def access_message(
     The message's edit history can be large, so it is only fetched
     if fetch_edit_history is passed; otherwise, accessing it will
     cause an additional query.
+
+    A channel message's channel is fetched along with it, as
+    message.recipient.stream.
     """
     try:
-        base_query = Message.objects.select_related(*Message.DEFAULT_SELECT_RELATED)
+        base_query = Message.objects.select_related(
+            *Message.DEFAULT_SELECT_RELATED, "recipient__stream"
+        )
         if not fetch_edit_history:
             base_query = base_query.defer("edit_history")
         if lock_message:
@@ -448,6 +453,7 @@ def access_message(
         user_profile,
         message,
         has_user_message=has_user_message,
+        stream=message.recipient.stream if message.recipient.type == Recipient.STREAM else None,
         user_group_membership_details=user_group_membership_details,
         is_modifying_message=is_modifying_message,
     ):

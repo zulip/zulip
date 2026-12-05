@@ -971,7 +971,7 @@ class MessageMoveStreamTest(ZulipTestCase):
             content="Always here",
         )
 
-        with self.assert_database_query_count(46):
+        with self.assert_database_query_count(45):
             result = self.client_patch(
                 "/json/messages/" + str(msg_id_later),
                 {
@@ -1800,7 +1800,7 @@ class MessageMoveStreamTest(ZulipTestCase):
             "iago", "test move stream", "new stream", "test"
         )
 
-        with self.assert_database_query_count(44), self.assert_memcached_count(17):
+        with self.assert_database_query_count(43), self.assert_memcached_count(17):
             result = self.client_patch(
                 f"/json/messages/{msg_id}",
                 {
