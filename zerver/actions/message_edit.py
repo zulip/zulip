@@ -27,6 +27,7 @@ from zerver.actions.message_send import (
 from zerver.actions.uploads import AttachmentChangeResult, check_attachment_reference_change
 from zerver.actions.user_topics import bulk_do_set_user_topic_visibility_policy
 from zerver.lib import utils
+from zerver.lib.addressee import Addressee
 from zerver.lib.cache import cache_delete, cache_delete_many, to_dict_cache_key_id
 from zerver.lib.event_types import TopicLink
 from zerver.lib.exceptions import (
@@ -415,7 +416,7 @@ def send_message_moved_breadcrumbs(
             old_stream, old_topic_name, user_profile, mention_backend
         )
         with override_language(new_stream.realm.default_language):
-            internal_send_stream_message(
+            new_thread_notification_id = internal_send_stream_message(
                 sender,
                 new_stream,
                 new_topic_name,
@@ -428,6 +429,20 @@ def send_message_moved_breadcrumbs(
                 mention_backend=mention_backend,
                 mark_as_read_for_acting_user=True,
                 acting_user=user_profile,
+            )
+        # The notification is now the latest message in the new topic, unless
+        # sending it put it in a different topic: sending a message to
+        # "(no topic)" uses the empty topic, while moving messages there
+        # doesn't. In channels with protected history, the acting user may
+        # not have received the notification, as when they can access the
+        # channel without being subscribed to it.
+        if (
+            new_thread_notification_id is not None
+            and Addressee.for_stream(new_stream, new_topic_name).topic_name() == new_topic_name
+            and new_stream.is_history_public_to_subscribers()
+        ):
+            mention_backend.add_topic_to_cache(
+                new_stream.name, new_topic_name, new_thread_notification_id
             )
 
     if old_thread_notification_string is not None:
