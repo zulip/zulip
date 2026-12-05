@@ -41,7 +41,12 @@ from zerver.lib.exceptions import (
 from zerver.lib.internal_event_types import InternalDeleteMessageEvent, InternalUpdateMessageEvent
 from zerver.lib.markdown import MessageRenderingResult, topic_links
 from zerver.lib.markdown import version as markdown_version
-from zerver.lib.mention import MentionBackend, MentionData, silent_mention_syntax_for_user
+from zerver.lib.mention import (
+    ChannelTopicInfo,
+    MentionBackend,
+    MentionData,
+    silent_mention_syntax_for_user,
+)
 from zerver.lib.message import (
     access_message,
     bulk_access_stream_messages_query,
@@ -339,21 +344,26 @@ def maybe_delete_previous_resolve_topic_notification(
 
 
 def get_topic_link_syntax_for_move_notification(
-    stream: Stream, topic_name: str, user_profile: UserProfile
+    stream: Stream, topic_name: str, user_profile: UserProfile, mention_backend: MentionBackend
 ) -> str:
-    # The #**channel>topic** syntax gets its `with` operand when it is
-    # rendered, so we only look one up when that syntax can't be used.
+    # The #**channel>topic** syntax gets its `with` operand from
+    # mention_backend when it is rendered, so we only find one here
+    # when that syntax can't be used.
     with_message_id = None
     if topic_link_needs_fallback_markdown_link(stream.name, topic_name):
-        assert stream.recipient_id is not None
-        with_message_id = get_latest_message_for_user_in_topic(
-            stream.realm_id,
-            user_profile,
-            stream.recipient_id,
-            topic_name,
-            stream.is_history_public_to_subscribers(),
-            acting_user_has_channel_content_access=True,
-        )
+        channel_topic = ChannelTopicInfo(stream.name, topic_name)
+        if channel_topic in mention_backend.topic_cache:
+            with_message_id = mention_backend.topic_cache[channel_topic]
+        else:
+            assert stream.recipient_id is not None
+            with_message_id = get_latest_message_for_user_in_topic(
+                stream.realm_id,
+                user_profile,
+                stream.recipient_id,
+                topic_name,
+                stream.is_history_public_to_subscribers(),
+                acting_user_has_channel_content_access=True,
+            )
     return get_stream_topic_link_syntax(
         stream.id, stream.name, topic_name, with_message_id=with_message_id
     )
@@ -366,6 +376,7 @@ def send_message_moved_breadcrumbs(
     old_thread_notification_string: StrPromise | None,
     new_thread_notification_string: StrPromise | None,
     changed_messages_count: int,
+    moved_all_visible_messages: bool,
 ) -> None:
     # Since moving content between streams is highly disruptive,
     # it's worth adding a couple tombstone messages showing what
@@ -389,8 +400,19 @@ def send_message_moved_breadcrumbs(
     mention_backend = MentionBackend(old_stream.realm_id)
 
     if new_thread_notification_string is not None:
+        # If the move took every message the acting user can access out
+        # of the original topic, links to it have no `with` operand until
+        # the notification to it is sent. Topics are matched with the
+        # database's UPPER(), so a rename such as "ς" to "σ", which
+        # differs under lower() and so sends notifications, leaves the
+        # moved messages in the original topic.
+        if moved_all_visible_messages and (
+            message_edit_request.is_stream_edited
+            or new_topic_name.upper() != old_topic_name.upper()
+        ):
+            mention_backend.add_topic_to_cache(old_stream.name, old_topic_name, None)
         old_topic_link = get_topic_link_syntax_for_move_notification(
-            old_stream, old_topic_name, user_profile
+            old_stream, old_topic_name, user_profile, mention_backend
         )
         with override_language(new_stream.realm.default_language):
             internal_send_stream_message(
@@ -410,7 +432,7 @@ def send_message_moved_breadcrumbs(
 
     if old_thread_notification_string is not None:
         new_topic_link = get_topic_link_syntax_for_move_notification(
-            new_stream, new_topic_name, user_profile
+            new_stream, new_topic_name, user_profile, mention_backend
         )
         with override_language(old_stream.realm.default_language):
             # Send a notification to the old stream that the topic was moved.
@@ -1605,6 +1627,7 @@ def do_update_message(
             old_thread_notification_string,
             new_thread_notification_string,
             changed_messages_count,
+            moved_all_visible_messages,
         )
 
     return UpdateMessageResult(
