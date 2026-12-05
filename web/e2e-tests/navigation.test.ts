@@ -111,7 +111,7 @@ async function navigation_tests(page: Page): Promise<void> {
     // Verify that we're narrowed to the target stream
     await page.waitForSelector(
         `xpath///*[@id="message_view_header"]//*[${common.has_class_x(
-            "message-header-stream-settings-button",
+            "message-header-channel-button",
         )} and normalize-space()="Verona"]`,
     );
 }
