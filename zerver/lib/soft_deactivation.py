@@ -3,6 +3,7 @@ import logging
 from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Sequence
+from collections.abc import Set as AbstractSet
 from typing import Any, TypedDict
 
 import sentry_sdk
@@ -266,6 +267,45 @@ def add_missing_messages(user_profile: UserProfile) -> None:
             UserProfile.objects.filter(id=user_profile.id).update(
                 last_active_message_id=message_ids[-1]
             )
+
+
+def get_soft_deactivated_users_missing_message(
+    message: Message, user_ids: AbstractSet[int]
+) -> set[int]:
+    """Takes subscribers to a channel message's channel who don't have
+    a UserMessage row for it, and returns those who were
+    soft-deactivated and subscribed to the channel when it was sent,
+    as add_missing_messages checks.
+
+    For simplicity, this only checks the user's latest subscription,
+    so it leaves out users who unsubscribed and resubscribed since.
+    """
+    assert message.is_channel_message
+    subscription_logs = (
+        RealmAuditLog.objects.filter(
+            modified_user_id__in=user_ids,
+            modified_user__last_active_message_id__lt=message.id,
+            modified_stream_id=message.recipient.type_id,
+            # Uses the zerver_realmauditlog_user_subscriptions_idx index.
+            event_type__in=[
+                AuditLogEventType.SUBSCRIPTION_CREATED,
+                AuditLogEventType.SUBSCRIPTION_DEACTIVATED,
+                AuditLogEventType.SUBSCRIPTION_ACTIVATED,
+            ],
+        )
+        .order_by("event_last_message_id", "id")
+        .values_list("modified_user_id", "event_type", "event_last_message_id")
+    )
+    latest_subscription_logs = {
+        user_id: (event_type, event_last_message_id)
+        for user_id, event_type, event_last_message_id in subscription_logs
+    }
+    return {
+        user_id
+        for user_id, (event_type, event_last_message_id) in latest_subscription_logs.items()
+        if event_type != AuditLogEventType.SUBSCRIPTION_DEACTIVATED
+        and assert_is_not_none(event_last_message_id) < message.id
+    }
 
 
 def do_soft_deactivate_user(user_profile: UserProfile) -> None:
