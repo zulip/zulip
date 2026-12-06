@@ -963,15 +963,22 @@ if settings.ENABLE_ZULIP_OAUTH:
     from zerver.views.oauth2 import ZulipAuthorizationView
 
     oauth2_patterns = [
+        # RFC 8414 puts the metadata under the issuer's root, and the
+        # issuer is the organization's URL.
         path(
-            "authorize/",
+            ".well-known/oauth-authorization-server",
+            oauth2_views.OAuthServerMetadataView.as_view(),
+            name="oauth-server-metadata",
+        ),
+        path(
+            "o/authorize/",
             zulip_login_required(ZulipAuthorizationView.as_view()),
             name="authorize",
         ),
-        path("token/", oauth2_views.TokenView.as_view(), name="token"),
-        path("revoke-token/", oauth2_views.RevokeTokenView.as_view(), name="revoke-token"),
+        path("o/token/", oauth2_views.TokenView.as_view(), name="token"),
+        path("o/revoke-token/", oauth2_views.RevokeTokenView.as_view(), name="revoke-token"),
     ]
-    urls += [path("o/", include((oauth2_patterns, "oauth2_provider")))]
+    urls += [path("", include((oauth2_patterns, "oauth2_provider")))]
 
 # Front-end Sentry requests tunnel through the server, if enabled
 if settings.SENTRY_FRONTEND_DSN:  # nocoverage
