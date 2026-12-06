@@ -48,4 +48,4 @@ API_FEATURE_LEVEL = 530
 #   historical commits sharing the same major version, in which case a
 #   minor version bump suffices.
 
-PROVISION_VERSION = (394, 3)  # bumped 2026-12-11 to replace orjson with meteorjson
+PROVISION_VERSION = (394, 4)  # bumped 2026-12-11 to add django-oauth-toolkit

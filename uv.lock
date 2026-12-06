@@ -1655,6 +1655,22 @@ wheels = [
 ]
 
 [[package]]
+name = "django-oauth-toolkit"
+version = "3.4.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "django" },
+    { name = "jwcrypto" },
+    { name = "oauthlib" },
+    { name = "requests" },
+    { name = "urllib3" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ea/80/4e142c6261380da27f10f58cf1ffd7d4d7fe3f21e6962315a9f883b15877/django_oauth_toolkit-3.4.2.tar.gz", hash = "sha256:045682946a954d95ac16f6bf9db8830cb4310d0dc70b808493aa7c9e2f496a37", size = 262289, upload-time = "2026-12-03T14:50:32.48Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9b/da/86671d0833781039dc66e709fb57d15a91f4411da977bb4e7b5826fd61d1/django_oauth_toolkit-3.4.2-py3-none-any.whl", hash = "sha256:d0106f46e3c49b25a06048483eb1690665b1b728f0909181693af3fbfdb6e83f", size = 166573, upload-time = "2026-12-03T14:50:31.379Z" },
+]
+
+[[package]]
 name = "django-otp"
 version = "1.7.5"
 source = { registry = "https://pypi.org/simple" }
@@ -2759,6 +2775,19 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/37/88/8678fcb9f7db1aa7efb338d58f320203b74e865a12583c108291ed9d3df7/jsx-lexer-2.0.1.tar.gz", hash = "sha256:0d9aa653e74d7973d74021dde8349896c0df094d8e40349b92b35e0930ed7f71", size = 4007, upload-time = "2023-05-16T15:16:04.613Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/2f/2d/6369d2f3ce55cee200202e37435601e5e50d575c2f8ffb367129e584f3f5/jsx_lexer-2.0.1-py2.py3-none-any.whl", hash = "sha256:508a08757764356aa36fd703596fdd59f789104f44b6568c7a14e27e62e57ad4", size = 4071, upload-time = "2023-05-16T15:16:02.786Z" },
+]
+
+[[package]]
+name = "jwcrypto"
+version = "1.6.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/fd/fa/92e27bc1b178bd367c304ea0eb3be4228e1c2f2651ded39ae5d7a2d07957/jwcrypto-1.6.3.tar.gz", hash = "sha256:a1e7c6bfffc40c57e2994271834eed1ba87184b1c211a1c817a28ecc88b0f569", size = 121372, upload-time = "2026-12-02T14:29:57.143Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/da/45/01e38f13323111fd99b52a21b995ea55bfbf14740111ec2ea22ea44cb915/jwcrypto-1.6.3-py3-none-any.whl", hash = "sha256:36c4e1a187a034b7f14172c88970d8c6e0cdbc411eef1adcd6bf289ec2ae7598", size = 126122, upload-time = "2026-12-02T14:29:56.049Z" },
 ]
 
 [[package]]
@@ -7194,6 +7223,7 @@ dev = [
     { name = "django-bitfield" },
     { name = "django-bmemcached" },
     { name = "django-cte" },
+    { name = "django-oauth-toolkit" },
     { name = "django-scim2" },
     { name = "django-stubs" },
     { name = "django-stubs-ext" },
@@ -7346,6 +7376,7 @@ prod = [
     { name = "django-bitfield" },
     { name = "django-bmemcached" },
     { name = "django-cte" },
+    { name = "django-oauth-toolkit" },
     { name = "django-scim2" },
     { name = "django-stubs-ext" },
     { name = "django-two-factor-auth", extra = ["call", "phonenumberslite", "sms"] },
@@ -7452,6 +7483,7 @@ dev = [
     { name = "django-bitfield" },
     { name = "django-bmemcached" },
     { name = "django-cte" },
+    { name = "django-oauth-toolkit" },
     { name = "django-scim2" },
     { name = "django-stubs", specifier = "<6.1.0" },
     { name = "django-stubs-ext", specifier = "<6.1.0" },
@@ -7605,6 +7637,7 @@ prod = [
     { name = "django-bitfield" },
     { name = "django-bmemcached" },
     { name = "django-cte" },
+    { name = "django-oauth-toolkit" },
     { name = "django-scim2" },
     { name = "django-stubs-ext", specifier = "<6.1.0" },
     { name = "django-two-factor-auth", extras = ["call", "phonenumberslite", "sms"] },
