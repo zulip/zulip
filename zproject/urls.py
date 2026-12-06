@@ -954,6 +954,25 @@ urls += [
     path("scim/v2/", include("django_scim.urls", namespace="scim")),
 ]
 
+# OAuth provider. oauth2_provider is only in INSTALLED_APPS when
+# ENABLE_ZULIP_OAUTH is on, so its views can only be imported then.
+if settings.ENABLE_ZULIP_OAUTH:
+    from oauth2_provider import views as oauth2_views
+
+    from zerver.decorator import zulip_login_required
+    from zerver.views.oauth2 import ZulipAuthorizationView
+
+    oauth2_patterns = [
+        path(
+            "authorize/",
+            zulip_login_required(ZulipAuthorizationView.as_view()),
+            name="authorize",
+        ),
+        path("token/", oauth2_views.TokenView.as_view(), name="token"),
+        path("revoke-token/", oauth2_views.RevokeTokenView.as_view(), name="revoke-token"),
+    ]
+    urls += [path("o/", include((oauth2_patterns, "oauth2_provider")))]
+
 # Front-end Sentry requests tunnel through the server, if enabled
 if settings.SENTRY_FRONTEND_DSN:  # nocoverage
     urls += [path("error_tracing", sentry_tunnel)]

@@ -462,7 +462,8 @@ html {
             width: 100%;
         }
 
-        &.anonymous-access-button {
+        &.anonymous-access-button,
+        &.oauth-deny-button {
             display: inline-flex;
             align-items: center;
             justify-content: center;
@@ -1380,6 +1381,25 @@ button#register_auth_button_gitlab {
 
     #enter-realm-button {
         margin-top: 14px;
+    }
+}
+
+#oauth-authorize {
+    flex-direction: column;
+
+    #oauth-authorize-form {
+        margin: 0;
+    }
+
+    .white-box {
+        max-width: 500px;
+        text-align: center;
+    }
+
+    .oauth-authorize-buttons {
+        display: flex;
+        justify-content: center;
+        gap: 0.5em;
     }
 }
 

@@ -36,6 +36,7 @@ from .configured_settings import (
     EMAIL_BACKEND,
     EMAIL_HOST,
     EMAIL_MAX_CONNECTION_LIFETIME_IN_MINUTES,
+    ENABLE_ZULIP_OAUTH,
     ERROR_REPORTING,
     EXTERNAL_HOST,
     EXTERNAL_HOST_WITHOUT_PORT,
@@ -292,6 +293,8 @@ INSTALLED_APPS = [
 ]
 if USING_PGROONGA:
     INSTALLED_APPS += ["pgroonga"]
+if ENABLE_ZULIP_OAUTH:
+    INSTALLED_APPS += ["oauth2_provider"]
 INSTALLED_APPS += EXTRA_INSTALLED_APPS
 
 ZILENCER_ENABLED = "zilencer" in INSTALLED_APPS
@@ -1229,6 +1232,39 @@ SOCIAL_AUTH_PIPELINE = [
     "zproject.backends.social_auth_associate_user",
     "zproject.backends.social_auth_finish",
 ]
+
+########################################################################
+# OAUTH PROVIDER SETTINGS
+########################################################################
+
+# django-oauth-toolkit settings, used when ENABLE_ZULIP_OAUTH is on.
+OAUTH2_PROVIDER = {
+    "OAUTH2_VALIDATOR_CLASS": "zerver.lib.oauth2.ZulipOAuth2Validator",
+    "SCOPES": {
+        "mcp_read": "Read access to your Zulip account",
+        # Some apps ask for offline_access, the OpenID Connect scope
+        # for refresh tokens. Apps always get refresh tokens, so
+        # accept it without giving it any meaning.
+        "offline_access": "Stay connected while you're away",
+    },
+    "DEFAULT_SCOPES": ["mcp_read"],
+    "ACCESS_TOKEN_EXPIRE_SECONDS": 60 * 60,
+    # Counted from the last refresh, so only unused refresh tokens expire.
+    "REFRESH_TOKEN_EXPIRE_SECONDS": 90 * 24 * 60 * 60,
+    "REFRESH_TOKEN_REUSE_PROTECTION": True,
+    # Comply with RFC 9700, the OAuth security best practices. This
+    # rejects the implicit and password grants, plain PKCE, and API
+    # requests that send the access token in the URL instead of the
+    # Authorization header. It also sends iss with authorization codes
+    # and stores tokens hashed. django-oauth-toolkit only defaults to
+    # this in 4.0.
+    "COMPLIANT_BCP_RFC9700_IMPLICIT_GRANT": True,
+    "COMPLIANT_BCP_RFC9700_PASSWORD_GRANT": True,
+    "COMPLIANT_BCP_RFC9700_PKCE_METHOD": True,
+    "COMPLIANT_BCP_RFC9700_ACCESS_TOKEN_TRANSPORT": True,
+    "COMPLIANT_BCP_RFC9700_AUTHZ_RESPONSE_ISS": True,
+    "COMPLIANT_BCP_RFC9700_TOKEN_STORAGE": True,
+}
 
 ########################################################################
 # EMAIL SETTINGS
