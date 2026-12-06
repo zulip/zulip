@@ -1248,6 +1248,10 @@ OAUTH2_PROVIDER = {
         "offline_access": "Stay connected while you're away",
     },
     "DEFAULT_SCOPES": ["mcp_read"],
+    # Advertised in the RFC 8414 metadata. Apps are public clients
+    # with no secret, so they don't authenticate to the token endpoint.
+    "OAUTH2_GRANT_TYPES_SUPPORTED": ["authorization_code", "refresh_token"],
+    "OAUTH2_TOKEN_ENDPOINT_AUTH_METHODS_SUPPORTED": ["none"],
     "ACCESS_TOKEN_EXPIRE_SECONDS": 60 * 60,
     # Counted from the last refresh, so only unused refresh tokens expire.
     "REFRESH_TOKEN_EXPIRE_SECONDS": 90 * 24 * 60 * 60,

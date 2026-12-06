@@ -98,6 +98,28 @@ class OAuthProviderTest(ZulipTestCase):
             },
         )
 
+    def test_authorization_server_metadata(self) -> None:
+        result = self.client_get("/.well-known/oauth-authorization-server")
+        self.assertEqual(result.status_code, 200)
+        realm_url = get_realm("zulip").url
+        self.assertEqual(
+            orjson.loads(result.content),
+            {
+                "issuer": realm_url,
+                "authorization_endpoint": f"{realm_url}/o/authorize/",
+                "token_endpoint": f"{realm_url}/o/token/",
+                "revocation_endpoint": f"{realm_url}/o/revoke-token/",
+                "response_types_supported": ["code"],
+                "grant_types_supported": ["authorization_code", "refresh_token"],
+                "code_challenge_methods_supported": ["S256"],
+                "token_endpoint_auth_methods_supported": ["none"],
+                "revocation_endpoint_auth_methods_supported": ["none"],
+                "scopes_supported": ["mcp_read", "offline_access"],
+                "authorization_response_iss_parameter_supported": True,
+                "client_id_metadata_document_supported": False,
+            },
+        )
+
     def test_consent_page(self) -> None:
         self.login("hamlet")
         result = self.client_get("/o/authorize/", self.authorize_params())
