@@ -811,3 +811,9 @@ MIN_PARTIAL_SUBSCRIBERS_CHANNEL_SIZE = 1000
 # which tend to have less data and run migrations with the server
 # down anyway.
 MIGRATIONS_ADD_REMOVE_INDEXES_CONCURRENTLY = False
+
+# Experimental OAuth support is under development. It is not supported in
+# production environments or covered by security support. When False,
+# oauth2_provider is omitted from INSTALLED_APPS and OAuth code paths are
+# not loaded; set True and run migrations before using /o/ endpoints.
+ENABLE_ZULIP_OAUTH = False
