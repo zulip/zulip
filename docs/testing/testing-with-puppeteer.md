@@ -91,8 +91,12 @@ integration](continuous-integration.md):
   trying to type into to lose focus, resulting in partially typed data.
   The recommended fix for this is to wait until the modal is focused before
   starting typing, like this:
-  ```JavaScript
-  await page.waitForFunction(":focus").attr("id") === modal_id);
+  ```ts
+  await page.waitForFunction(
+      (modal_id: string) => document.activeElement?.id === modal_id,
+      {},
+      modal_id,
+  );
   ```
 
 These tools/features are often useful when debugging:
