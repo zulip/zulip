@@ -606,6 +606,19 @@ function set_up_group_setting_widgets(): void {
     });
 }
 
+export function truncate_channel_name_to_max_length(channel_name: string): string {
+    // JavaScript strings are sequences of UTF-16 code units, so
+    // slicing by string length can split a character represented by
+    // a surrogate pair (e.g. an emoji) into a lone surrogate, which
+    // the server rejects as an invalid character. Count code points
+    // instead, so such characters are kept whole.
+    const code_points = [...channel_name];
+    if (code_points.length <= realm.max_stream_name_length) {
+        return channel_name;
+    }
+    return code_points.slice(0, realm.max_stream_name_length).join("");
+}
+
 export function set_up_handlers(): void {
     if (
         !settings_data.user_can_create_public_streams() &&
@@ -710,13 +723,13 @@ export function set_up_handlers(): void {
 
     function handle_channel_name_length_limit(): void {
         const $channel_input = $<HTMLInputElement>("input#create_stream_name");
-        let channel_name = $channel_input.val()!.trim();
-        if (channel_name.length > realm.max_stream_name_length) {
-            channel_name = channel_name.slice(0, realm.max_stream_name_length);
-            $channel_input.val(channel_name);
+        const channel_name = $channel_input.val()!.trim();
+        const truncated_channel_name = truncate_channel_name_to_max_length(channel_name);
+        if (truncated_channel_name !== channel_name) {
+            $channel_input.val(truncated_channel_name);
             $channel_input.addClass("input-validation-shake");
         }
-        stream_name_error.pre_validate(channel_name);
+        stream_name_error.pre_validate(truncated_channel_name);
     }
     $("input#create_stream_name").on("animationend", function () {
         $(this).removeClass("input-validation-shake");
