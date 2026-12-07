@@ -706,9 +706,10 @@
     /* Buttons */
     --icon-button-padding: 0.375em;
 
-    /* Overlay heights for streams modal */
+    /* Sizes of the settings, channel and group overlays */
     --overlay-container-height: 95vh;
     --overlay-container-max-height: 1000px;
+    --overlay-container-max-width: 1200px;
     /* Navigation rows outside the left sidebar, like the settings
        sidebar and the channel and group lists, share these row
        metrics. The settings sidebar also uses the left sidebar's

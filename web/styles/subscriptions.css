@@ -651,7 +651,7 @@
     width: 97%;
     position: relative;
     overflow: hidden;
-    max-width: 1200px;
+    max-width: var(--overlay-container-max-width);
     max-height: var(--overlay-container-max-height);
 
     /* This variable allows JavaScript to detect whether we are showing both
