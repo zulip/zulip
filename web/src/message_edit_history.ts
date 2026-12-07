@@ -417,7 +417,7 @@ export function initialize(): void {
                     message.last_moved_timestamp !== undefined)
             ) {
                 fetch_and_render_message_history(message);
-                $("#message-history-overlay .exit-sign").trigger("focus");
+                $("#message-history-overlay .exit").trigger("focus");
             }
         },
     );

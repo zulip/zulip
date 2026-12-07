@@ -15,9 +15,7 @@
                     <h1>{{t "Message move history" }}</h1>
                 {{/if}}
                 {{/if}}
-                <div class="exit">
-                    <span class="exit-sign">&times;</span>
-                </div>
+                {{> ./components/icon_button icon="close" custom_classes="exit" intent="neutral" squared=true aria-label=(t "Close") }}
             </div>
             <div class="message-edit-history-list overlay-messages-list">
             </div>

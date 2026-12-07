@@ -673,14 +673,21 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        text-transform: uppercase;
-        font-weight: 700;
+        font-weight: 600;
+        /* 8px at 16px/1em */
+        padding-right: 0.5em;
         border-bottom: 1px solid var(--color-border-modal-bar);
 
+        .subscriptions-title,
+        .user-groups-title {
+            flex: 1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
         .exit {
-            font-weight: 600;
-            color: var(--color-text-overlay-header-control);
-            cursor: pointer;
+            flex-shrink: 0;
         }
     }
 
@@ -698,13 +705,6 @@
                 )
                 "settings-overlay-body     " minmax(0, 1fr) / 100%;
         }
-    }
-
-    .exit-sign {
-        font-size: 1.5em;
-        margin-right: 0.7142em; /* 10px at 14px em */
-        font-weight: 600;
-        cursor: pointer;
     }
 
     .left .no-streams-to-show,

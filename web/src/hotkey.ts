@@ -1516,7 +1516,7 @@ function process_hotkey(e: JQuery.KeyDownEvent, hotkey: Hotkey): boolean {
                 (msg.last_edit_timestamp !== undefined || msg.last_moved_timestamp !== undefined)
             ) {
                 message_edit_history.fetch_and_render_message_history(msg);
-                $("#message-history-overlay .exit-sign").trigger("focus");
+                $("#message-history-overlay .exit").trigger("focus");
                 return true;
             }
             return false;

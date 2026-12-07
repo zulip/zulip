@@ -2,9 +2,7 @@
     <div class="settings-header mobile">
         <i class="fa fa-chevron-left" aria-hidden="true"></i>
         <h1>{{t "Settings" }}<span class="section"></span></h1>
-        <div class="exit">
-            <span class="exit-sign">&times;</span>
-        </div>
+        {{> components/icon_button icon="close" custom_classes="exit" intent="neutral" squared=true aria-label=(t "Close") }}
     </div>
     <div class="sidebar-wrapper">
         <div class="tab-container"></div>
@@ -148,9 +146,7 @@
     <div class="content-wrapper right">
         <div class="settings-header">
             <h1><span class="header-prefix"></span><span class="section"></span></h1>
-            <div class="exit">
-                <span class="exit-sign">&times;</span>
-            </div>
+            {{> components/icon_button icon="close" custom_classes="exit" intent="neutral" squared=true aria-label=(t "Close") }}
         </div>
         <div id="settings_content" data-simplebar data-simplebar-tab-index="-1" data-simplebar-auto-hide="false">
             <div class="organization-box organization">
