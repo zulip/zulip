@@ -1645,7 +1645,6 @@ div.topic_edit_spinner .loading_indicator_spinner {
 
     .overlay-content {
         width: 440px;
-        border-radius: 4px;
     }
 
     .zulip-version-info,

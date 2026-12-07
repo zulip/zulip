@@ -4,10 +4,7 @@
         margin: 0 auto;
         position: relative;
         top: calc((30vh - 50px) / 2);
-        border-radius: 4px;
         overflow: hidden;
-
-        background-color: var(--color-background-modal);
     }
 
     .overlay-tabs {

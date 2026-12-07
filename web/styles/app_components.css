@@ -240,8 +240,11 @@ div.overlay {
         padding: 15px;
     }
 
+    /* The overlay frame. */
     .overlay-container {
-        background-color: var(--color-background-modal);
+        background-color: var(--color-background-overlay-container);
+        border-radius: 10px;
+        box-shadow: var(--box-shadow-overlay);
     }
 
     &:focus {
@@ -644,7 +647,7 @@ input.settings_text_input {
 
     tbody > tr:nth-child(odd) {
         td {
-            background-color: var(--color-background-modal);
+            background-color: var(--color-background-overlay-container);
         }
 
         th {
@@ -806,8 +809,6 @@ input.settings_text_input {
 .overlay-messages-container {
     position: relative;
     height: 95%;
-    background-color: var(--color-background-modal);
-    border-radius: 4px;
     padding: 0;
     width: 58%;
     overflow: hidden;
@@ -826,7 +827,6 @@ input.settings_text_input {
         padding-top: 4px;
         padding-bottom: 8px;
         text-align: center;
-        background-color: var(--color-background-modal-bar);
         border-bottom: 1px solid var(--color-border-modal-bar);
 
         & h1 {
@@ -1000,12 +1000,6 @@ input.settings_text_input {
             background: transparent;
         }
     }
-}
-
-div.overlay .flex.overlay-content > .overlay-container,
-#settings_page,
-.informational-overlays .overlay-content {
-    box-shadow: var(--box-shadow-overlay);
 }
 
 .delete-selected-drafts-button-container {
