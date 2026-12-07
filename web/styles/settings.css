@@ -1528,55 +1528,59 @@ label.preferences-radio-choice-label {
             border-bottom: 1px solid var(--color-border-modal-bar);
         }
 
+        .sidebar-list {
+            /* 4px above and 24px below at 16px/1em */
+            padding: 0.25em var(--navigation-list-inset-right) 1.5em
+                var(--navigation-list-inset-left);
+        }
+
+        /* The row look is shared with other navigation rows in
+           app_components.css. These rows add the left sidebar's icon
+           column and icon gap, and a bold current row. */
         .sidebar-item {
             display: grid;
-            /* 3.5714em is 50px at 14px/1em -- the legacy height of these rows. */
-            /* 2.8571em is 40px at 14px/1em */
             grid-template:
-                "starting-anchor-element row-content ending-anchor-element" 3.5714em / 2.8571em minmax(
-                    0,
-                    1fr
-                )
-                minmax(34px, auto);
+                "starting-anchor-element row-content ending-anchor-element" auto /
+                var(--navigation-row-icon-column-width) minmax(0, 1fr) auto;
             align-items: center;
-            outline: none;
+            column-gap: var(--navigation-row-icon-gap);
+            line-height: var(--line-height-sidebar-row);
             cursor: pointer;
-            transition:
-                background-color 0.2s ease,
-                border-bottom 0.2s ease;
-            border-bottom: 1px solid var(--color-border-modal-bar);
-
-            &:last-of-type .text {
-                border-bottom: none;
-            }
 
             &.active {
-                /* TODO: Check with Vlad about highlight
-                   colors such as this. */
-                background-color: var(--color-active-row-modal);
-            }
-
-            &:focus-visible {
-                border-radius: 4px;
-                outline: 1px solid var(--color-outline-focus);
-                outline-offset: -2px;
+                font-weight: 600;
             }
 
             .sidebar-item-icon {
-                font-size: 1.4em;
+                grid-area: starting-anchor-element;
+                display: flex;
+                justify-content: center;
                 text-align: center;
-                color: hsl(0deg 0% 53%);
+                color: var(--color-left-sidebar-navigation-icon);
             }
 
             .text {
+                grid-area: row-content;
                 /* Hyphenate for internationalization */
                 hyphens: auto;
             }
 
+            /* The lock on sections the user cannot edit is muted,
+               turning to the default text color on hover to hint at
+               its tooltip. */
             .locked {
-                font-size: 1em;
+                grid-area: ending-anchor-element;
                 text-align: center;
-                color: hsl(0deg 0% 62%);
+                color: var(--color-left-sidebar-navigation-icon);
+                transition: color 0.1s ease-out;
+
+                &:hover {
+                    color: var(--color-text-default);
+                }
+
+                @media (prefers-reduced-motion) {
+                    transition: none;
+                }
             }
         }
 

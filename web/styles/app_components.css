@@ -184,6 +184,35 @@ textarea::-webkit-resizer {
     }
 }
 
+/* -- navigation rows --
+   Rows that navigate between views look and behave like the left
+   sidebar's navigation rows (.top_left_row): a hover tint with a
+   hairline ring, the left sidebar's focus ring, and the "active
+   narrow" chip for the current row. */
+.sidebar-list .sidebar-item,
+.stream-row,
+.group-row {
+    padding: var(--navigation-row-padding);
+    border-radius: var(--navigation-row-border-radius);
+    color: var(--color-text-sidebar-row);
+    outline: none;
+
+    &:hover {
+        background-color: var(--color-background-hover-narrow-filter);
+        box-shadow: inset 0 0 0 1px var(--color-shadow-sidebar-row-hover);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--color-outline-focus);
+        outline-offset: -2px;
+    }
+
+    &.active {
+        color: var(--color-text-active-narrow-filter);
+        background-color: var(--color-background-active-narrow-filter);
+    }
+}
+
 /* -- tab switcher -- */
 
 .tab-switcher {
