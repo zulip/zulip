@@ -10,6 +10,7 @@ from django.db.models import F, Q, QuerySet
 from psycopg2 import sql
 from psycopg2.extras import execute_values
 
+from zerver.lib.stream_color import get_subscription_colors
 from zerver.models import AlertWord, Recipient, Stream, Subscription, UserProfile, UserTopic
 
 
@@ -97,14 +98,26 @@ def get_used_colors_for_user_ids(user_ids: list[int]) -> dict[int, set[str]]:
             user_profile_id__in=user_ids,
             recipient__type=Recipient.STREAM,
         )
-        .values("user_profile_id", "color")
+        .values(
+            "user_profile_id",
+            "color",
+            "auto_color",
+            "recipient_id",
+            "recipient__stream__default_color",
+        )
         .distinct()
     )
 
     result: dict[int, set[str]] = defaultdict(set)
 
     for row in query:
-        result[row["user_profile_id"]].add(row["color"])
+        colors = get_subscription_colors(
+            row["color"],
+            row["recipient__stream__default_color"],
+            row["auto_color"],
+            row["recipient_id"],
+        )
+        result[row["user_profile_id"]].update([colors["color"], colors["auto_color"]])
 
     return result
 

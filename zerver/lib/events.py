@@ -1400,6 +1400,7 @@ def apply_event(
                     recipient__type=Recipient.STREAM,
                 ).values(
                     *Subscription.API_FIELDS,
+                    "auto_color",
                     "recipient_id",
                     "active",
                 )
@@ -1455,6 +1456,8 @@ def apply_event(
             for obj in state["subscriptions"]:
                 if obj["name"].lower() == event["name"].lower():
                     obj[event["property"]] = event["value"]
+                    if event["property"] == "default_color" and obj.get("color_is_default"):
+                        obj["color"] = event["value"] or obj["auto_color"]
                     if event["property"] == "description":
                         obj["rendered_description"] = event["rendered_description"]
                     if event.get("history_public_to_subscribers") is not None:
@@ -1472,6 +1475,8 @@ def apply_event(
                 for obj in sub_list:
                     if obj["name"].lower() == event["name"].lower():
                         obj[event["property"]] = event["value"]
+                        if event["property"] == "default_color" and obj.get("color_is_default"):
+                            obj["color"] = event["value"] or obj["auto_color"]
                         if event["property"] == "description":
                             obj["rendered_description"] = event["rendered_description"]
                         if event.get("history_public_to_subscribers") is not None:
@@ -1707,9 +1712,12 @@ def apply_event(
             state["subscriptions"] = [s for s in state["subscriptions"] if not was_removed(s)]
 
         elif event["op"] == "update":
-            for sub in state["subscriptions"]:
+            for sub in state["subscriptions"] + state["unsubscribed"]:
                 if sub["stream_id"] == event["stream_id"]:
                     sub[event["property"]] = event["value"]
+                    if event["property"] == "color":
+                        sub["auto_color"] = event["auto_color"]
+                        sub["color_is_default"] = event["color_is_default"]
         elif event["op"] == "peer_add":
             # Note: We don't update subscriber_count here, since we
             # have no way to know whether the added subscriber is
