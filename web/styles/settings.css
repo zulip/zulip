@@ -484,6 +484,13 @@ select.settings_select {
     width: fit-content;
 }
 
+/* A run of checkboxes reads as one list, a little tighter than
+   separate fields. This covers the shared settings checkbox and
+   hand-written checkbox fields alike. */
+.input-group:has(> label.checkbox):has(+ .input-group > label.checkbox) {
+    margin-bottom: var(--settings-checkbox-run-gap);
+}
+
 #bot-edit-form,
 #api-key-modal {
     .api-key-details-container,

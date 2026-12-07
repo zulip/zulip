@@ -733,6 +733,9 @@
        and the subsection. 32px and 24px at 16px/1em */
     --settings-subsection-gap: 2em;
     --settings-subsection-divider-space: 1.5em;
+    /* Space between checkboxes that follow each other. 12px at
+       16px/1em */
+    --settings-checkbox-run-gap: 0.75em;
     /* The width of the settings sidebar. */
     --settings-sidebar-width: 16em; /* 256px at 16px/1em */
     /* .two-pane-settings-header and .settings-header */
