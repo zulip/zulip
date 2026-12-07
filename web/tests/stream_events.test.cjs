@@ -70,6 +70,7 @@ const {set_current_user, set_realm} = zrequire("state_data");
 const stream_create = zrequire("stream_create");
 const stream_data = zrequire("stream_data");
 const stream_events = zrequire("stream_events");
+const sub_store = zrequire("sub_store");
 
 const realm = make_realm();
 set_current_user({});
@@ -739,4 +740,25 @@ test("marked_subscribed (new channel creation)", ({override, override_rewire}) =
     assert.equal(go_to_location_stub.num_calls, 1);
     assert.equal(dialog_widget_stub.num_calls, 1);
     assert.equal(stream_create.get_name(), undefined);
+});
+
+run_test("default_channel_color", ({override}) => {
+    const sub = make_stream({stream_id: 99, name: "Colors", color: "#123456"});
+    sub.auto_color = "#abcdef";
+    sub.color_is_default = true;
+    sub_store.add_hydrated_sub(sub.stream_id, sub);
+    const $preview = $('.subscription_settings[data-stream-id="99"] .stream-default-color-preview');
+    override(stream_color_events, "update_stream_color", (updated_sub, color) => {
+        assert.equal(updated_sub, sub);
+        sub.color = color;
+    });
+    stream_events.update_property(99, "default_color", "#654321");
+    assert.equal(sub.color, "#654321");
+    assert.equal($preview[0].style.getPropertyValue("background-color"), "#654321");
+    stream_events.update_property(99, "default_color", null);
+    assert.equal(sub.color, "#abcdef");
+    sub.color_is_default = false;
+    stream_events.update_property(99, "default_color", "#112233");
+    assert.equal(sub.color, "#abcdef");
+    assert.equal(sub.default_color, "#112233");
 });
