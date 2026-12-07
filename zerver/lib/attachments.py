@@ -31,11 +31,16 @@ def user_attachments(user_profile: UserProfile) -> list[dict[str, Any]]:
 
 
 def access_attachment_by_id(
-    user_profile: UserProfile, attachment_id: int, needs_owner: bool = False
+    user_profile: UserProfile,
+    attachment_id: int,
+    needs_owner: bool = False,
+    lock_attachment: bool = False,
 ) -> Attachment:
     query = Attachment.objects.filter(id=attachment_id)
     if needs_owner:
         query = query.filter(owner=user_profile)
+    if lock_attachment:
+        query = query.select_for_update(no_key=False)
 
     attachment = query.first()
     if attachment is None:
