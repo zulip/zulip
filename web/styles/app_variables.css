@@ -1715,6 +1715,9 @@
     --color-background-image-upload-widget-chip-hover: hsl(0deg 0% 0% / 70%);
     --color-text-image-upload-widget-chip: hsl(0deg 0% 100% / 85%);
     --color-text-image-upload-widget-label: hsl(0deg 0% 100% / 90%);
+    --color-border-settings-radio-divider: var(
+        --color-border-settings-subsection-divider
+    );
     --color-text-settings-field-hint: light-dark(
         hsl(0deg 0% 57%),
         hsl(0deg 0% 52%)

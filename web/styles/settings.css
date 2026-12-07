@@ -1314,23 +1314,42 @@ input[type="checkbox"] {
     }
 }
 
-.emojiset_choices,
-.user_list_style_values {
-    padding: 0 10px;
+/* Radio groups (emoji theme, user list style and default avatar)
+   read as one input-like box: rows separated by hairlines, with a
+   row hover like a sidebar row. Its colors match the selects
+   beside it. */
+.settings-radio-group {
+    box-sizing: border-box;
+    max-width: 100%;
+    overflow: hidden;
+    background-color: var(--color-background-legacy-input);
+    border: 1px solid var(--color-border-legacy-input);
+    border-radius: 4px;
 }
 
 label.preferences-radio-choice-label {
-    border-bottom: 1px solid hsl(0deg 0% 0% / 20%);
-    padding: 8px 0 10px;
+    border-bottom: 1px solid var(--color-border-settings-radio-divider);
+    /* 8px 12px at 16px/1em */
+    padding: 0.5em 0.75em;
     display: flex;
+    align-items: center;
+    cursor: pointer;
 
     &:last-of-type {
         border-bottom: none;
     }
 
+    &:not(:has(input:disabled)):hover {
+        background-color: var(--color-background-navigation-item-hover);
+    }
+
+    &:has(input:disabled) {
+        cursor: not-allowed;
+    }
+
     & input[type="radio"] {
         position: relative;
-        top: -2px;
+        top: 0;
         margin: 0 5px 0 0;
         width: auto;
         cursor: pointer;
@@ -1369,15 +1388,12 @@ label.preferences-radio-choice-label {
     width: 25em; /* 400px / 16px em */
 
     .preferences-radio-choice-label {
-        align-items: center;
-
         .radio-choice-controls {
             display: flex;
             align-items: center;
         }
 
         input[type="radio"] {
-            top: 0;
             margin-right: 0.5em; /* 8px / 16px em */
         }
     }
@@ -1401,7 +1417,6 @@ label.preferences-radio-choice-label {
         display: grid;
         grid-template-columns: 10.7143em auto; /* 150px / 14px em */
         justify-content: left;
-        margin-right: 6px;
 
         .right {
             margin-left: unset;

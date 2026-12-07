@@ -11,7 +11,7 @@
                 {{> ../components/icon_button icon="reset" intent="neutral" custom_classes="reset-user-setting-to-default" data-tippy-content=(t "Reset users to default") aria-label=(t "Reset users to default") }}
             {{/if}}
         </label>
-        <div class="user_list_style_values settings-highlight-box prop-element" id="{{prefix}}user_list_style" data-setting-widget-type="radio-group" data-setting-choice-type="number">
+        <div class="user_list_style_values settings-radio-group prop-element" id="{{prefix}}user_list_style" data-setting-widget-type="radio-group" data-setting-choice-type="number">
             {{#each (object_values user_list_style_values)}}
                 <label class="preferences-radio-choice-label">
                     <span class="radio-choice-controls">
