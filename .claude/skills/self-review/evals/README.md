@@ -109,6 +109,31 @@ skill change, check about 10 findings that aren't the known problem:
 3. Note findings that report a choice the commit message already
    explains; the skill should ask about those, not call them bugs.
 
+## Results so far
+
+Claude Opus 5.5 on the 20 held-out cases, scored by a blind judge
+agent. "Checklist" is the 14-item checklist this skill replaced, and
+"review steps" is this skill without `/code-review`. Rows with two
+numbers are two runs.
+
+| Skill                  | Hits    | Partials | Misses | Findings, mean | Tokens, median | Minutes, median |
+| ---------------------- | ------- | -------- | ------ | -------------- | -------------- | --------------- |
+| None                   | 11      | 7        | 2      | 8.2            | 66k            | 0.8             |
+| Checklist              | 12      | 4        | 4      | 6.9            | 68k            | 0.9             |
+| Review steps           | 13      | 4        | 3      | 6.1            | 72k            | 0.9             |
+| `/code-review`, medium | 13      | 2        | 5      | 5.3            | 62k            | 1.5             |
+| `/code-review`, high   | 18, 15  | 0, 2     | 2, 3   | 5.7, 5.8       | 66k            | 2.6             |
+
+Things the evals showed:
+
+- `/code-review` was the only version that stated the problem in P11,
+  in all three of its runs. The other versions pointed at the right
+  code but described another symptom.
+- An earlier version listed patterns to look for, several taken
+  from held-out cases. It found 15 and 14, about as many as the
+  review steps without them.
+- No version reliably caught a misleading comment (R12, R18).
+
 ## Cost
 
 Large branches take up to 6 minutes per reviewer run. A judge run
