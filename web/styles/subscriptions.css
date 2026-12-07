@@ -1258,6 +1258,24 @@
         margin: 18px;
     }
 
+    /* "Created by ... on ...", and the ID, read as quiet secondary
+       text. */
+    .creator_details {
+        font-size: 0.875em; /* 14px at 16px/em */
+        line-height: 1.45;
+        color: var(--color-text-settings-secondary);
+    }
+
+    /* A hairline divider and space before each subsection, as in
+       the settings overlay. */
+    :is(.stream_details_box, .group_detail_box, .settings-subsection-parent)
+        + .settings-subsection-parent,
+    .subsection-parent + .subsection-parent {
+        margin-top: var(--settings-subsection-gap);
+        padding-top: var(--settings-subsection-divider-space);
+        border-top: 1px solid var(--color-border-settings-subsection-divider);
+    }
+
     .group_settings_header,
     .stream_settings_header {
         flex-wrap: wrap;

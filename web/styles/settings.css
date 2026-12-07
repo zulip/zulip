@@ -301,6 +301,17 @@ a.help_link_widget {
         }
     }
 
+    /* A hairline divider and space before each following subsection.
+       Panels wrap a subsection in different elements, not always
+       .settings-subsection-parent, so a subsection is a header or
+       the element that holds it. */
+    :is(.subsection-header, :has(> .subsection-header))
+        ~ :is(.subsection-header, :has(> .subsection-header)) {
+        margin-top: var(--settings-subsection-gap);
+        padding-top: var(--settings-subsection-divider-space);
+        border-top: 1px solid var(--color-border-settings-subsection-divider);
+    }
+
     .table-sticky-headers {
         position: sticky;
         top: 0;

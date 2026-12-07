@@ -728,6 +728,10 @@
     --settings-pane-padding-top: 1.5em;
     --settings-pane-padding-inline: 2em;
     --settings-pane-padding-bottom: 2.5em;
+    /* Space before a subsection's divider, and between the divider
+       and the subsection. 32px and 24px at 16px/1em */
+    --settings-subsection-gap: 2em;
+    --settings-subsection-divider-space: 1.5em;
     /* The width of the settings sidebar. */
     --settings-sidebar-width: 18.2142em; /* 255px at 14px/em */
     /* .two-pane-settings-header and .settings-header */
@@ -1697,6 +1701,10 @@
     --color-text-settings-secondary: light-dark(
         hsl(240deg 4% 42%),
         hsl(240deg 5% 66%)
+    );
+    --color-border-settings-subsection-divider: light-dark(
+        hsl(0deg 0% 0% / 8%),
+        hsl(0deg 0% 100% / 7%)
     );
     --color-text-settings-field-hint: light-dark(
         hsl(0deg 0% 57%),
