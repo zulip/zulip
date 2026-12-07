@@ -434,6 +434,45 @@ class MarkdownMiscTest(ZulipTestCase):
         with self.assert_database_query_count(CONSTANT_QUERY_COUNT):
             MentionData(mention_backend, content, message_sender=None)
 
+    def test_user_group_mentions_case_insensitive(self) -> None:
+        realm = get_realm("zulip")
+        hamlet = self.example_user("hamlet")
+        cordelia = self.example_user("cordelia")
+        othello = self.example_user("othello")
+        hamlet_group = NamedUserGroup.objects.get(realm_for_sharding=realm, name="hamletcharacters")
+        mention_backend = MentionBackend(realm.id)
+
+        for content in [
+            "@*hamletcharacters*",
+            "@*Hamletcharacters*",
+            "@*HAMLETCHARACTERS*",
+            "@*HaMlEtChArAcTeRs*",
+            "@*Hamletcharacters* @_*hamletcharacters*",
+        ]:
+            mention_data = MentionData(mention_backend, content, message_sender=None)
+            self.assertEqual(mention_data.get_user_group("Hamletcharacters"), hamlet_group)
+            self.assertEqual(
+                mention_data.get_group_members(hamlet_group.id), {hamlet.id, cordelia.id}
+            )
+
+        mention_data = MentionData(mention_backend, "@_*Hamletcharacters*", message_sender=None)
+        self.assertEqual(mention_data.get_user_group("Hamletcharacters"), hamlet_group)
+        self.assertEqual(mention_data.get_group_members(hamlet_group.id), set())
+
+        # The API rejects names that differ only in case, but such
+        # groups may already exist; the exact match wins.
+        other_group = check_add_user_group(
+            realm, "HamletCharacters", [othello], acting_user=othello
+        )
+        mention_data = MentionData(mention_backend, "@*hamletcharacters*", message_sender=None)
+        self.assertEqual(mention_data.get_user_group("hamletcharacters"), hamlet_group)
+        self.assertEqual(mention_data.get_group_members(other_group.id), set())
+        mention_data = MentionData(mention_backend, "@*HamletCharacters*", message_sender=None)
+        self.assertEqual(mention_data.get_user_group("HamletCharacters"), other_group)
+        self.assertEqual(mention_data.get_group_members(other_group.id), {othello.id})
+        mention_data = MentionData(mention_backend, "@*HAMLETCHARACTERS*", message_sender=None)
+        self.assertEqual(mention_data.get_user_group("HAMLETCHARACTERS"), hamlet_group)
+
     def test_mention_user_groups_with_common_subgroup(self) -> None:
         # Mention multiple groups (class-A and class-B) with a common sub-group (good-students)
         # and make sure each mentioned group has the expected members
@@ -3199,6 +3238,27 @@ class MarkdownMentionTest(ZulipTestCase):
             "@support</span></p>",
         )
         self.assertEqual(rendering_result.mentions_user_ids, {user_profile.id})
+        self.assertEqual(rendering_result.mentions_user_group_ids, {user_group.id})
+
+    def test_user_group_mention_case_insensitive(self) -> None:
+        sender_user_profile = self.example_user("othello")
+        msg = Message(
+            sender=sender_user_profile,
+            sending_client=get_client("test"),
+            realm=sender_user_profile.realm,
+        )
+        user_group = self.create_user_group_for_test("support")
+
+        rendering_result = render_message_markdown(msg, "@*Support* @_*SUPPORT*")
+        self.assertEqual(
+            rendering_result.rendered_content,
+            '<p><span class="user-group-mention" '
+            f'data-user-group-id="{user_group.id}">'
+            "@support</span> "
+            '<span class="user-group-mention silent" '
+            f'data-user-group-id="{user_group.id}">'
+            "support</span></p>",
+        )
         self.assertEqual(rendering_result.mentions_user_group_ids, {user_group.id})
 
     def test_invalid_user_group_followed_by_valid_mention_single(self) -> None:

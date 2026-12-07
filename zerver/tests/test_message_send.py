@@ -2625,6 +2625,29 @@ class StreamMessagesTest(ZulipTestCase):
             user_profile=user_profile, message=message
         ).flags.mentioned.is_set
 
+    def test_user_group_mention_case_insensitive(self) -> None:
+        user_profile = self.example_user("iago")
+        self.subscribe(user_profile, "Denmark")
+        check_add_user_group(
+            user_profile.realm, "my_group", [user_profile], acting_user=user_profile
+        )
+
+        self.send_stream_message(
+            self.example_user("hamlet"), "Denmark", content="test @*My_Group* mention"
+        )
+        message = most_recent_message(user_profile)
+        assert UserMessage.objects.get(
+            user_profile=user_profile, message=message
+        ).flags.mentioned.is_set
+
+        self.send_stream_message(
+            self.example_user("hamlet"), "Denmark", content="test @_*MY_GROUP* mention"
+        )
+        message = most_recent_message(user_profile)
+        assert not UserMessage.objects.get(
+            user_profile=user_profile, message=message
+        ).flags.mentioned.is_set
+
     def test_user_group_mention_restrictions(self) -> None:
         iago = self.example_user("iago")
         shiva = self.example_user("shiva")
