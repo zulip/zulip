@@ -1,5 +1,6 @@
 import {$} from "jquery";
 import assert from "minimalistic-assert";
+import {insertTextIntoField} from "text-field-edit";
 import type * as tippy from "tippy.js";
 
 import * as blueslip from "./blueslip.ts";
@@ -23,6 +24,24 @@ export function place_caret_at_end(el: HTMLElement): void {
         sel?.removeAllRanges();
         sel?.addRange(range);
     }
+}
+
+export function truncate_input_to_max_code_points(
+    elem: HTMLInputElement | HTMLTextAreaElement,
+    max_length: number,
+): boolean {
+    const truncated_value = util.truncate_to_max_code_points(elem.value, max_length);
+    if (truncated_value === elem.value) {
+        return false;
+    }
+    const cursor_position = elem.selectionStart;
+    elem.setSelectionRange(truncated_value.length, elem.value.length);
+    insertTextIntoField(elem, "");
+    if (cursor_position !== null) {
+        const new_cursor_position = Math.min(cursor_position, elem.value.length);
+        elem.setSelectionRange(new_cursor_position, new_cursor_position);
+    }
+    return true;
 }
 
 function extract_emoji_code_from_class(emoji_class_string: string | undefined): string | undefined {
