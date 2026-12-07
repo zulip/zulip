@@ -14,7 +14,10 @@ _Unreleased_
 - A message's content can now be edited at most 300 times (50 times
   for messages sent by bots), and only while its edit history is
   smaller than 10 MiB. Messages already past these limits can no
-  longer have their content edited. You can change these limits with the
+  longer have their content edited. Bots that keep a message up to
+  date by editing it should disable edit history for that message with
+  the new `disable_edit_history` API parameter, so that these limits
+  don't apply to it. You can change these limits with the
   `MAX_CONTENT_EDITS_PER_MESSAGE`, `MAX_CONTENT_EDITS_PER_MESSAGE_BY_BOTS`,
   and `MAX_EDIT_HISTORY_BYTES` settings in `/etc/zulip/settings.py`.
   Very large edit histories make editing slow, so we don't recommend

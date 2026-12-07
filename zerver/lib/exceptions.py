@@ -794,13 +794,14 @@ class PreviousMessageContentMismatchedError(ExpectationMismatchError):
 class EditHistoryLimitError(JsonableError):
     code: ErrorCode = ErrorCode.EDIT_HISTORY_LIMIT_EXCEEDED
 
-    def __init__(self) -> None:
-        pass
-
-    @staticmethod
-    @override
-    def msg_format() -> str:
-        return _("This message has been edited too many times. Send a new message instead.")
+    def __init__(self, is_bot: bool) -> None:
+        if is_bot:
+            msg = _(
+                "This message has been edited too many times. To keep editing it, set disable_edit_history to true."
+            )
+        else:
+            msg = _("This message has been edited too many times. Send a new message instead.")
+        super().__init__(msg)
 
 
 class SystemGroupRequiredError(JsonableError):

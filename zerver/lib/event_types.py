@@ -1126,6 +1126,7 @@ class UpdateMessageOptionalFields(BaseEventModel):
     new_stream_id: int | None = None
     propagate_mode: PropagateMode | None = None
     orig_subject: str | None = None
+    edit_history_disabled: bool | None = None
 
 
 class UpdateMessageEvent(UpdateMessageCoreEvent, UpdateMessageOptionalFields):
