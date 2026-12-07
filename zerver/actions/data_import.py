@@ -86,11 +86,12 @@ def import_slack_data(event: dict[str, Any]) -> None:
             preregistration_realm.save(update_fields=["data_import_metadata"])
             return
 
+    path_id = preregistration_realm.data_import_metadata["uploaded_import_file_path_id"]
     output_dir = tempfile.mkdtemp(
         prefix=f"import-{preregistration_realm.id}-converted-",
         dir=settings.IMPORT_TMPFILE_DIRECTORY,
     )
-    logger.info("(%s) Starting Slack import from %s", string_id, event["filename"])
+    logger.info("(%s) Starting Slack import from %s", string_id, path_id)
 
     try:
         with tempfile.NamedTemporaryFile(
@@ -98,11 +99,9 @@ def import_slack_data(event: dict[str, Any]) -> None:
             suffix=".zip",
             dir=settings.IMPORT_TMPFILE_DIRECTORY,
         ) as fh:
-            save_attachment_contents(event["filename"], fh)
+            save_attachment_contents(path_id, fh)
             fh.flush()
-            logger.info(
-                "(%s) Wrote %d bytes of %s to %s", string_id, fh.tell(), event["filename"], fh.name
-            )
+            logger.info("(%s) Wrote %d bytes of %s to %s", string_id, fh.tell(), path_id, fh.name)
             try:
                 do_convert_zipfile(
                     fh.name,
