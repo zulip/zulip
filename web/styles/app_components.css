@@ -248,6 +248,20 @@ textarea::-webkit-resizer {
         width: 100%;
     }
 
+    /* Fills the width of its container, in equal tabs. */
+    &.full-width {
+        flex: 1 1 auto;
+        display: flex;
+        margin: 0;
+
+        .ind-tab {
+            flex: 1 1 0;
+            display: flex;
+            width: auto;
+            min-width: 0;
+        }
+    }
+
     &.allow-overflow {
         display: flex;
 

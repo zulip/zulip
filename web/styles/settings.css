@@ -1494,18 +1494,11 @@ label.preferences-radio-choice-label {
             height: var(--settings-overlay-header-height);
             display: flex;
             align-items: center;
-            justify-content: center;
+            /* The same insets as the navigation list below, so the
+               switch and the rows share both edges. */
+            padding: 0 var(--navigation-list-inset-right) 0
+                var(--navigation-list-inset-left);
             border-bottom: 1px solid var(--color-border-modal-bar);
-
-            .tab-switcher {
-                display: flex;
-                justify-content: center;
-
-                .ind-tab {
-                    width: auto;
-                    min-width: 6.7857em; /* 95px at 14px em */
-                }
-            }
         }
     }
 
