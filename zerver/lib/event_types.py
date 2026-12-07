@@ -178,6 +178,7 @@ class MessageFieldForDirectMessageEvent(BaseEventModel):
     client: str
     content: str
     content_type: Literal["text/html"]
+    edit_history_disabled: bool | None = None
     id: int
     is_me_message: bool
     reactions: list[dict[str, object]]
@@ -259,6 +260,7 @@ class MessageFieldForMessageEvent(BaseEventModel):
     client: str
     content: str
     content_type: Literal["text/html"]
+    edit_history_disabled: bool | None = None
     id: int
     is_me_message: bool
     reactions: list[dict[str, object]]

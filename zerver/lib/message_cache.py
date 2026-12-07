@@ -329,6 +329,8 @@ class MessageDict:
         del obj["sender_email_address_visibility"]
         if "can_access_sender" in obj:
             del obj["can_access_sender"]
+        if "last_unrecorded_edit_timestamp" in obj:
+            del obj["last_unrecorded_edit_timestamp"]
         return obj
 
     @staticmethod
@@ -382,6 +384,8 @@ class MessageDict:
                 "date_sent": message.date_sent,
                 "last_edit_time": message.last_edit_time,
                 "edit_history": message.edit_history,
+                "edit_history_disabled": message.edit_history_disabled,
+                "last_unrecorded_edit_time": message.last_unrecorded_edit_time,
                 "content": message.content,
                 "rendered_content": message.rendered_content,
                 "rendered_content_version": message.rendered_content_version,
@@ -416,6 +420,8 @@ class MessageDict:
             "date_sent",
             "last_edit_time",
             "edit_history",
+            "edit_history_disabled",
+            "last_unrecorded_edit_time",
             "content",
             "rendered_content",
             "rendered_content_version",
@@ -447,6 +453,8 @@ class MessageDict:
             message_id=row["id"],
             last_edit_time=row["last_edit_time"],
             edit_history_json=row["edit_history"],
+            edit_history_disabled=row["edit_history_disabled"],
+            last_unrecorded_edit_time=row["last_unrecorded_edit_time"],
             content=row["content"],
             topic_name=get_message_topic(row),
             date_sent=row["date_sent"],
@@ -468,6 +476,8 @@ class MessageDict:
         message_id: int,
         last_edit_time: datetime | None,
         edit_history_json: str | None,
+        edit_history_disabled: bool,
+        last_unrecorded_edit_time: datetime | None,
         content: str,
         topic_name: str,
         date_sent: datetime,
@@ -507,6 +517,16 @@ class MessageDict:
             assert edit_history_json is not None
             edit_history: list[EditHistoryEvent] = orjson.loads(edit_history_json)
             obj["edit_history"] = edit_history
+
+        if edit_history_disabled:
+            obj["edit_history_disabled"] = True
+        if last_unrecorded_edit_time is not None:
+            last_unrecorded_edit_timestamp = datetime_to_timestamp(last_unrecorded_edit_time)
+            if last_edit_time is None:
+                obj["last_edit_timestamp"] = last_unrecorded_edit_timestamp
+            # messages_for_ids uses this internal field when it computes
+            # last_edit_timestamp from edit_history.
+            obj["last_unrecorded_edit_timestamp"] = last_unrecorded_edit_timestamp
 
         if (
             rendered_content is None

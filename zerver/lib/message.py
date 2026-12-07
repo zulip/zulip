@@ -253,10 +253,15 @@ ALLOWED_MOVE_KEYS: tuple[
 def visible_edit_history_for_message(
     message_edit_history_visibility_policy: int,
     edit_history: list[FormattedEditHistoryEvent],
+    *,
+    edit_history_disabled: bool = False,
 ) -> list[FormattedEditHistoryEvent]:
     # Makes sure that we send message edit history to clients
     # in realms as per `message_edit_history_visibility_policy`.
-    if message_edit_history_visibility_policy == MessageEditHistoryVisibilityPolicyEnum.all.value:
+    if (
+        message_edit_history_visibility_policy == MessageEditHistoryVisibilityPolicyEnum.all.value
+        and not edit_history_disabled
+    ):
         return edit_history
 
     visible_edit_history: list[FormattedEditHistoryEvent] = []
@@ -363,6 +368,9 @@ def messages_for_ids(
                     last_moved_timestamp = max(last_moved_timestamp, item["timestamp"])
                 if "prev_content" in item:
                     last_edit_timestamp = max(last_edit_timestamp, item["timestamp"])
+            last_edit_timestamp = max(
+                last_edit_timestamp, msg_dict.get("last_unrecorded_edit_timestamp", 0)
+            )
             if last_moved_timestamp != 0:
                 msg_dict["last_moved_timestamp"] = last_moved_timestamp
             if last_edit_timestamp != 0:
@@ -378,7 +386,9 @@ def messages_for_ids(
                 del msg_dict["edit_history"]
             else:
                 visible_edit_history = visible_edit_history_for_message(
-                    message_edit_history_visibility_policy, msg_dict["edit_history"]
+                    message_edit_history_visibility_policy,
+                    msg_dict["edit_history"],
+                    edit_history_disabled=msg_dict.get("edit_history_disabled", False),
                 )
                 msg_dict["edit_history"] = visible_edit_history
 

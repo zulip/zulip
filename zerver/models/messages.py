@@ -99,12 +99,16 @@ class AbstractMessage(models.Model):
     # A Client object indicating what type of Zulip client sent this message.
     sending_client = models.ForeignKey(Client, on_delete=CASCADE)
 
-    # The last time the message was modified by message editing or moving.
+    # The time of the latest event in edit_history, a content edit or
+    # a move; NULL if and only if edit_history is NULL. Content edits
+    # that edit_history doesn't record are in last_unrecorded_edit_time.
     last_edit_time = models.DateTimeField(null=True)
 
     # A JSON-encoded list of objects describing any past edits to this
     # message, oldest first.
     edit_history = models.TextField(null=True)
+    edit_history_disabled = models.BooleanField(default=False, db_default=False)
+    last_unrecorded_edit_time = models.DateTimeField(null=True)
 
     # Whether the message contains a (link to) an uploaded file.
     has_attachment = models.BooleanField(default=False, db_index=True)
