@@ -1,8 +1,9 @@
 /* common CSS for all image upload widget's */
 .image_upload_widget {
     position: relative;
-    border-radius: 5px;
-    box-shadow: 0 0 10px hsl(0deg 0% 0% / 10%);
+    border-radius: 8px;
+    /* A hairline ring, like the overlay frame's. */
+    box-shadow: 0 0 0 1px var(--color-border-image-upload-widget);
     overflow: hidden;
     display: flex;
     align-items: center;
@@ -14,7 +15,7 @@
 
     .image-hover-background {
         content: "";
-        background-color: hsl(0deg 0% 0% / 60%);
+        background-color: var(--color-background-image-upload-widget-hover);
         height: 100%;
         width: 100%;
         z-index: 99;
@@ -32,23 +33,32 @@
         align-items: center;
         text-align: center;
         justify-content: center;
-        box-shadow: 0 0 10px hsl(0deg 0% 0% / 10%);
         z-index: 99;
     }
 
+    /* A small round chip, so the delete control reads as a button
+       over any image. */
     .image-delete-button {
-        background: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        /* 24px at 16px/1em */
+        width: 1.5em;
+        height: 1.5em;
+        background-color: var(--color-background-image-upload-widget-chip);
         border: none;
+        border-radius: 50%;
         cursor: pointer;
-        color: hsl(0deg 0% 75%);
+        color: var(--color-text-image-upload-widget-chip);
         opacity: 0;
         padding: 0;
         position: absolute;
-        font-size: 2rem;
-        top: 10px;
-        right: 10px;
+        font-size: var(--base-font-size-px);
+        /* 8px at 16px/1em */
+        top: 0.5em;
+        right: 0.5em;
         z-index: 99;
-        line-height: 20px;
+        line-height: 1;
         font-family: inherit;
 
         &:focus:not(:focus-visible) {
@@ -77,6 +87,9 @@
     .image-delete-button:focus,
     .image-delete-button:hover {
         color: hsl(0deg 0% 100%);
+        background-color: var(
+            --color-background-image-upload-widget-chip-hover
+        );
     }
 
     .image-delete-button:hover ~ .image-upload-text {
@@ -90,6 +103,7 @@
     .image-delete-text {
         color: hsl(0deg 0% 100%);
         font-size: 0.85rem;
+        font-weight: 500;
         position: absolute;
         visibility: hidden;
         z-index: 99;
@@ -98,7 +112,8 @@
     .image-upload-text {
         cursor: pointer;
         font-size: 0.85rem;
-        color: hsl(0deg 0% 85%);
+        font-weight: 500;
+        color: var(--color-text-image-upload-widget-label);
         position: absolute;
         z-index: 99;
         visibility: hidden;
@@ -125,7 +140,7 @@
         visibility: hidden;
         z-index: 99;
         cursor: pointer;
-        border-radius: 5px;
+        border-radius: 8px;
     }
 
     .hide {
@@ -178,11 +193,11 @@
 #realm-icon-upload-widget {
     width: 100px;
     height: 100px;
-    box-shadow: 0 0 10px hsl(0deg 0% 0% / 10%);
 
     .image-delete-button {
-        top: 5px;
-        right: 5px;
+        /* 4px at 16px/1em */
+        top: 0.25em;
+        right: 0.25em;
     }
 }
 
@@ -194,8 +209,9 @@
     text-align: center;
 
     .image-delete-button {
-        top: 5px;
-        right: 5px;
+        /* 4px at 16px/1em */
+        top: 0.25em;
+        right: 0.25em;
     }
 }
 
