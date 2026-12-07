@@ -44,6 +44,7 @@ const config = (
         new webpack.DefinePlugin({
             DEVELOPMENT: JSON.stringify(!production),
             ZULIP_VERSION: JSON.stringify(env.ZULIP_VERSION ?? "development"),
+            SHIMMER_DURATION: JSON.stringify(process.env["SHIMMER_DURATION"] ?? null),
         }),
         new DebugRequirePlugin(),
         new BundleTracker({
@@ -178,6 +179,7 @@ const config = (
                             "object_values",
                             "rendered_markdown",
                             "numberFormat",
+                            "loading_shimmer_width_class",
                             "tooltip_hotkey_hints",
                             "popover_hotkey_hints",
                             "list_each",

@@ -157,7 +157,6 @@ mock_esm("../src/pm_list", {
 });
 const recent_senders = mock_esm("../src/recent_senders", {
     get_topic_recent_senders: () => [2, 1],
-    get_topic_message_ids_for_sender: () => new Set(),
     get_pm_recent_senders(user_ids_string) {
         return {
             participants: user_ids_string.split(",").map((user_id) => Number.parseInt(user_id, 10)),
@@ -808,8 +807,8 @@ test("test_filter_pm", ({mock_template}) => {
     };
 
     const expected_users_with_icons = [
-        {name: "Spike Spiegel", status_emoji_info: undefined},
-        {name: "translated: Muted user", status_emoji_info: undefined},
+        {name: "Spike Spiegel", status_emoji_info: undefined, is_full_name_loading: false},
+        {name: "translated: Muted user", status_emoji_info: undefined, is_full_name_loading: false},
     ];
 
     mock_template("recent_view_table.hbs", false, (data) => {
@@ -822,7 +821,8 @@ test("test_filter_pm", ({mock_template}) => {
         return "<users_with_status_icons stub>";
     });
 
-    mock_template("recent_view_row.hbs", true, (_data, html) => {
+    mock_template("recent_view_row.hbs", true, (data, html) => {
+        assert.equal(data.pm_users_as_plain, "Spike Spiegel and translated: Muted user");
         assert.ok(html.startsWith('<tr id="recent_conversation'));
         return "<recent-view-row-stub>";
     });
@@ -842,6 +842,70 @@ test("test_filter_pm", ({mock_template}) => {
     assert.deepEqual(rt.filters_should_hide_row({type: "private", last_msg_id: 15}), false);
     assert.deepEqual(rt.filters_should_hide_row({type: "private", last_msg_id: 16}), true);
     assert.deepEqual(rt.filters_should_hide_row({type: "private", last_msg_id: 17}), false);
+});
+
+test("test_dm_row_with_placeholder_users", ({mock_template}) => {
+    const placeholder_user_ids = [201, 202, 203, 204, 205, 206];
+    for (const user_id of placeholder_user_ids) {
+        people.add_active_user({
+            email: `placeholder${user_id}@zulip.com`,
+            user_id,
+            full_name: "Loading…",
+            is_placeholder_user: true,
+        });
+    }
+    const message = {
+        id: 9001,
+        sender_id: sender1,
+        to_user_ids: placeholder_user_ids.join(","),
+        type: "private",
+        display_recipient: [{id: 1}, ...placeholder_user_ids.map((id) => ({id}))],
+        pm_with_url: test_url(),
+    };
+    message_store.set_messages_for_tests([{message}]);
+
+    mock_template("recent_view_table.hbs", false, () => "<recent-view-table-stub>");
+    mock_template("users_with_status_icons.hbs", false, (data) => {
+        assert.equal(data.users.length, placeholder_user_ids.length);
+        assert.ok(data.users.every((user) => user.is_full_name_loading));
+        return "<users_with_status_icons stub>";
+    });
+
+    let rendered_row = false;
+    mock_template("recent_view_row.hbs", false, (data) => {
+        // Each placeholder user has a shimmer, but the text that lists
+        // them shows their name once.
+        assert.equal(data.pm_users_as_plain, "Loading…");
+        assert.equal(data.other_senders_count, 2);
+        assert.equal(data.other_sender_names_html, "Loading…");
+        rendered_row = true;
+        return "<recent-view-row-stub>";
+    });
+
+    rt.clear_for_tests();
+    rt.set_filters_for_tests();
+    stub_out_filter_buttons();
+    recent_view_util.set_visible(true);
+    rt.set_filter("include_private");
+
+    expected_data_to_replace_in_list_widget = [
+        {last_msg_id: 9001, participated: true, type: "private"},
+    ];
+
+    rt.process_messages([message]);
+    assert.ok(rendered_row);
+
+    // The names and emails of placeholder users are not known yet, so
+    // the search can't match them.
+    const conversation = {last_msg_id: 9001, participated: true, type: "private"};
+    assert.ok(!rt.filters_should_hide_row(conversation));
+    $("#recent_view_search").val("lo");
+    assert.ok(rt.filters_should_hide_row(conversation));
+    $("#recent_view_search").val("placeholder");
+    assert.ok(rt.filters_should_hide_row(conversation));
+    $("#recent_view_search").val("alice");
+    assert.ok(!rt.filters_should_hide_row(conversation));
+    $("#recent_view_search").val("");
 });
 
 test("test_filter_participated", ({mock_template}) => {
@@ -1030,7 +1094,7 @@ test("inplace_rerender updates one row the way a bulk rerender does", ({override
     assert.equal(updates.length, 2);
 });
 
-test("rerender_conversations_with_user rerenders the rows that show the user", ({override}) => {
+test("rerender_conversations_with_users rerenders the rows that show the users", ({override}) => {
     // A row shows the senders of its topic, or the participants of its
     // direct message conversation. sender2 sent to topics 2 to 6 and is
     // in the direct message conversations "2,3" and "2,4".
@@ -1038,14 +1102,11 @@ test("rerender_conversations_with_user rerenders the rows that show the user", (
     for (const message of private_messages) {
         rt_data.process_message(message);
     }
-    override(recent_senders, "get_topic_message_ids_for_sender", (stream_id, topic, sender_id) => {
-        const messages_sent = messages.filter(
-            (message) =>
-                message.stream_id === stream_id &&
-                message.topic === topic &&
-                message.sender_id === sender_id,
+    override(recent_senders, "get_topic_recent_senders", (stream_id, topic) => {
+        const topic_messages = messages.filter(
+            (message) => message.stream_id === stream_id && message.topic === topic,
         );
-        return new Set(messages_sent.map((message) => message.id));
+        return [...new Set(topic_messages.map((message) => message.sender_id))];
     });
     const rerendered_conversations = new Set();
     override(ListWidget, "render_item", (conversation) => {
@@ -1060,7 +1121,7 @@ test("rerender_conversations_with_user rerenders the rows that show the user", (
         rerendered_conversations.clear();
         inserted_conversations.clear();
         expected_data_to_replace_in_list_widget = rt_data.get_conversations().values().toArray();
-        rt.rerender_conversations_with_user(user_id);
+        rt.rerender_conversations_with_users(new Set([user_id]));
     }
 
     stub_no_row_for(get_topic_key(stream1, topic6));
@@ -1084,7 +1145,7 @@ test("rerender_conversations_with_user rerenders the rows that show the user", (
     // The mocked widget rejects the list update that a rerender would
     // start with, as none is expected for a user in no conversation.
     const user_id_in_no_conversation = 5;
-    rt.rerender_conversations_with_user(user_id_in_no_conversation);
+    rt.rerender_conversations_with_users(new Set([user_id_in_no_conversation]));
 });
 
 test("rerender renders more rows until they reach the bottom of the viewport", ({

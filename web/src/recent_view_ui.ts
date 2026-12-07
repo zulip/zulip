@@ -732,7 +732,7 @@ function get_avatars_context(all_senders: number[]): AvatarsContext {
     const other_senders_count = Math.max(0, all_senders.length - max_avatars);
     // Collect extra sender fullname for tooltip
     const displayed_other_names = people.get_display_full_names(
-        displayed_other_senders.toReversed(),
+        people.merge_loading_user_ids(displayed_other_senders.toReversed()),
     );
     if (extra_sender_ids.length > MAX_EXTRA_SENDERS) {
         // We display only 10 extra senders in tooltips,
@@ -871,14 +871,17 @@ function format_conversation(conversation_data: ConversationData): ConversationC
         // Direct message info
         const user_ids_string = last_msg.to_user_ids;
         assert(typeof last_msg.display_recipient !== "string");
-        const sorted_pm_users = last_msg.display_recipient
+        const pm_user_ids = last_msg.display_recipient
             .filter(
                 (recipient: DisplayRecipientUser) =>
                     !people.is_my_user_id(recipient.id) || last_msg.display_recipient.length === 1,
             )
-            .map((user: DisplayRecipientUser) => ({
-                name: people.get_display_full_name(user.id),
-                status_emoji_info: user_status.get_status_emoji(user.id),
+            .map((recipient: DisplayRecipientUser) => recipient.id);
+        const sorted_pm_users = pm_user_ids
+            .map((user_id) => ({
+                name: people.get_display_full_name(user_id),
+                status_emoji_info: user_status.get_status_emoji(user_id),
+                is_full_name_loading: people.is_display_full_name_loading(user_id),
             }))
             .toSorted((a, b) => util.strcmp(a.name, b.name));
 
@@ -886,7 +889,9 @@ function format_conversation(conversation_data: ConversationData): ConversationC
             users: sorted_pm_users,
         });
 
-        const sorted_pm_usernames_only = Array.from(sorted_pm_users, (user) => user.name);
+        const sorted_pm_usernames_only = people
+            .get_display_full_names(people.merge_loading_user_ids(pm_user_ids))
+            .toSorted(util.strcmp);
 
         const pm_users_as_plain = util.format_array_as_list_with_conjunction(
             sorted_pm_usernames_only,
@@ -1160,9 +1165,14 @@ export function filters_should_hide_row(topic_data: ConversationData): boolean {
         assert(msg.type === "private");
         // Display recipient contains user information for DMs.
         assert(typeof msg.display_recipient !== "string");
-        const participants = [...msg.display_recipient].map((recipient) =>
+        let participants = [...msg.display_recipient].map((recipient) =>
             people.get_by_user_id(recipient.id),
         );
+        if (search_keyword !== "") {
+            // The name and email of a placeholder user are not known yet,
+            // so they can't match.
+            participants = participants.filter((user) => !user.is_placeholder_user);
+        }
         return people.filter_people_by_search_terms(participants, search_keyword).size === 0;
     }
 
@@ -1288,28 +1298,30 @@ export function rewire_inplace_rerender(value: typeof inplace_rerender): void {
     inplace_rerender = value;
 }
 
-function conversation_shows_user(conversation: ConversationData, user_id: number): boolean {
+function conversation_shows_any_user(
+    conversation: ConversationData,
+    user_ids: Set<number>,
+): boolean {
     const message = message_store.get(conversation.last_msg_id);
     assert(message !== undefined);
     if (message.type === "private") {
-        return people.get_participants_from_user_ids_string(message.to_user_ids).has(user_id);
+        return !people
+            .get_participants_from_user_ids_string(message.to_user_ids)
+            .isDisjointFrom(user_ids);
     }
-    const message_ids = recent_senders.get_topic_message_ids_for_sender(
-        message.stream_id,
-        message.topic,
-        user_id,
-    );
-    return message_ids.size > 0;
+    return recent_senders
+        .get_topic_recent_senders(message.stream_id, message.topic)
+        .some((sender_id) => user_ids.has(sender_id));
 }
 
-export function rerender_conversations_with_user(user_id: number): void {
+export function rerender_conversations_with_users(user_ids: Set<number>): void {
     if (!recent_view_util.is_visible()) {
         return;
     }
     const is_searching = get_search_keyword() !== "";
     const conversation_keys = new Set<string>();
     for (const [key, conversation] of recent_view_data.conversations) {
-        if (!conversation_shows_user(conversation, user_id)) {
+        if (!conversation_shows_any_user(conversation, user_ids)) {
             continue;
         }
         const has_row = get_conversation_row(key).length > 0;
