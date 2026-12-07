@@ -548,7 +548,7 @@ export function parse_custom_time_in_seconds(
     return {status: "parsed", seconds: base_seconds + scaled_frac_seconds / scale};
 }
 
-type CustomTimeInputError = "not_a_positive_number" | "not_whole_seconds" | "too_large";
+export type CustomTimeInputError = "not_a_positive_number" | "not_whole_seconds" | "too_large";
 
 // Returns why a custom time is not a positive whole number of seconds no larger
 // than max_seconds, or undefined if it is one.

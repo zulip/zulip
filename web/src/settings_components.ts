@@ -324,10 +324,12 @@ export function update_custom_value_input(property_name: MessageTimeLimitSetting
     const show_custom_limit_input = $dropdown_elem.val() === "custom_period";
     change_element_block_display_property(custom_input_elem_id, show_custom_limit_input);
     if (!show_custom_limit_input) {
+        set_custom_time_limit_input_error($custom_input_elem, undefined);
         return;
     }
     const {value, unit} = util.get_custom_time_input_values(realm[property_name]);
     $custom_input_elem.val(value);
+    set_custom_time_limit_input_error($custom_input_elem, undefined);
     get_time_limit_unit_input($setting_elem).val(unit);
 }
 
@@ -356,6 +358,7 @@ export function set_time_limit_setting(property_name: MessageTimeLimitSetting): 
     const $custom_input = get_time_limit_custom_input($setting_elem);
     const {value, unit} = util.get_custom_time_input_values(realm[property_name]);
     $custom_input.val(value);
+    set_custom_time_limit_input_error($custom_input, undefined);
     get_time_limit_unit_input($setting_elem).val(unit);
 
     change_element_block_display_property(
@@ -858,7 +861,8 @@ function get_time_limit_setting_value(
 
     const $setting_elem = $input_elem.closest(TIME_LIMIT_SETTING_SELECTOR);
     const $custom_input_elem = get_time_limit_custom_input($setting_elem);
-    if ($custom_input_elem.val() === "") {
+    const custom_input_val = $custom_input_elem.val() ?? "";
+    if (custom_input_val.trim() === "") {
         // This handles the case where the initial setting value is "Any time" and then
         // dropdown is changed to "Custom" where the input box is empty initially and
         // thus we do not show the save-discard widget until something is typed in the
@@ -869,12 +873,12 @@ function get_time_limit_setting_value(
     if ($input_elem.attr("id") === "id_realm_waiting_period_threshold") {
         // For realm waiting period threshold setting, the custom input element contains
         // number of days.
-        return util.check_time_input($custom_input_elem.val()!);
+        return util.check_time_input(custom_input_val);
     }
 
     const time_unit = get_message_time_limit_unit($setting_elem, $input_elem);
     if (time_unit !== undefined) {
-        const result = util.parse_custom_time_in_seconds($custom_input_elem.val()!, time_unit);
+        const result = util.parse_custom_time_in_seconds(custom_input_val, time_unit);
         return result.status === "parsed" ? result.seconds : NaN;
     }
 
@@ -1343,6 +1347,7 @@ export function save_discard_realm_settings_widget_status_handler($subsection: J
 
     const $save_button_controls = $subsection.find(".subsection-header .save-button-controls");
     const button_state = show_change_process_button ? "unsaved" : "discarded";
+    update_message_time_limit_input_validity($subsection);
     change_save_button_state($save_button_controls, button_state);
 }
 
@@ -1450,15 +1455,98 @@ function should_disable_save_button_for_jitsi_server_url_setting(): boolean {
     return $dropdown_elem.val() === "custom" && !util.is_valid_url($custom_input_elem.val()!, true);
 }
 
+// The custom value input of a message time limit setting: whether its value
+// can be saved, and the error to show below it, if any.
+type MessageTimeLimitInput = {
+    $custom_input_elem: JQuery<HTMLInputElement>;
+    can_save: boolean;
+    error: util.CustomTimeInputError | undefined;
+};
+
+// Returns the custom value input of the message time limit setting
+// $setting_elem, or undefined for the other time limit settings.
+function get_message_time_limit_input($setting_elem: JQuery): MessageTimeLimitInput | undefined {
+    const $dropdown_elem = $setting_elem.find<HTMLSelectOneElement>(
+        TIME_LIMIT_SETTING_DROPDOWN_SELECTOR,
+    );
+    const time_unit = get_message_time_limit_unit($setting_elem, $dropdown_elem);
+    if (time_unit === undefined) {
+        return undefined;
+    }
+    const $custom_input_elem = get_time_limit_custom_input($setting_elem);
+    const custom_input_val = $custom_input_elem.val() ?? "";
+    if ($dropdown_elem.val() !== "custom_period") {
+        return {$custom_input_elem, can_save: true, error: undefined};
+    }
+    if (custom_input_val.trim() === "") {
+        // An empty value keeps Save disabled, but there is no error to explain.
+        return {$custom_input_elem, can_save: false, error: undefined};
+    }
+    const error = util.get_custom_time_input_error(
+        custom_input_val,
+        time_unit,
+        MAX_CUSTOM_TIME_LIMIT_SETTING_VALUE,
+    );
+    return {$custom_input_elem, can_save: error === undefined, error};
+}
+
+function get_custom_time_limit_error_message(error: util.CustomTimeInputError): string {
+    const error_messages: Record<util.CustomTimeInputError, string> = {
+        not_a_positive_number: $t({defaultMessage: "Time limit must be a positive number."}),
+        not_whole_seconds: $t({defaultMessage: "Time limit must be a whole number of seconds."}),
+        too_large: $t({defaultMessage: "Time limit is too large."}),
+    };
+    return error_messages[error];
+}
+
+// Shows the error of a custom value input below it, in the element whose id is
+// the id of $custom_input_elem with an "_error" suffix, or hides it.
+function set_custom_time_limit_input_error(
+    $custom_input_elem: JQuery,
+    error: util.CustomTimeInputError | undefined,
+): void {
+    const $error_elem = $(`#${CSS.escape(`${$custom_input_elem.attr("id")!}_error`)}`);
+    if (error !== undefined) {
+        $custom_input_elem.addClass("invalid-input");
+        $error_elem.text(get_custom_time_limit_error_message(error));
+        $error_elem.show();
+        return;
+    }
+    $custom_input_elem.removeClass("invalid-input");
+    $error_elem.hide();
+}
+
+// Shows or hides the error of the custom value input of each message time
+// limit setting in $subsection.
+function update_message_time_limit_input_validity($subsection: JQuery): void {
+    for (const setting_elem of $subsection.find(TIME_LIMIT_SETTING_SELECTOR)) {
+        const message_time_limit_input = get_message_time_limit_input($(setting_elem));
+        if (message_time_limit_input !== undefined) {
+            const {$custom_input_elem, error} = message_time_limit_input;
+            set_custom_time_limit_input_error($custom_input_elem, error);
+        }
+    }
+}
+
 function should_disable_save_button_for_time_limit_settings(
     time_limit_settings: HTMLElement[],
 ): boolean {
-    let disable_save_button = false;
     for (const setting_elem of time_limit_settings) {
         const $setting_elem = $(setting_elem);
+        const message_time_limit_input = get_message_time_limit_input($setting_elem);
+        if (message_time_limit_input !== undefined) {
+            if (!message_time_limit_input.can_save) {
+                return true;
+            }
+            continue;
+        }
+
         const $dropdown_elem = $setting_elem.find<HTMLSelectOneElement>(
             TIME_LIMIT_SETTING_DROPDOWN_SELECTOR,
         );
+        if ($dropdown_elem.val() !== "custom_period") {
+            continue;
+        }
         const $custom_input_elem = get_time_limit_custom_input($setting_elem);
 
         const for_realm_default_settings =
@@ -1466,40 +1554,27 @@ function should_disable_save_button_for_time_limit_settings(
             "realm-user-default-settings";
         const property_name = extract_property_name($dropdown_elem, for_realm_default_settings);
 
-        if ($dropdown_elem.val() === "custom_period") {
-            const time_unit = get_message_time_limit_unit($setting_elem, $dropdown_elem);
-            if (time_unit !== undefined) {
-                disable_save_button =
-                    util.get_custom_time_input_error(
-                        $custom_input_elem.val()!,
-                        time_unit,
-                        MAX_CUSTOM_TIME_LIMIT_SETTING_VALUE,
-                    ) !== undefined;
-            } else {
-                const custom_input_elem_val = util.check_time_input($custom_input_elem.val()!);
-                disable_save_button =
-                    custom_input_elem_val <= 0 ||
-                    Number.isNaN(custom_input_elem_val) ||
-                    !check_maximum_valid_value($custom_input_elem, property_name);
-            }
-        }
-
+        // 0 is a valid value for realm_waiting_period_threshold setting. We specifically
+        // check for $custom_input_elem.val() to be "0" and not custom_input_elem_val
+        // because it is 0 even when custom input box is empty.
         if (
             $custom_input_elem.val() === "0" &&
             property_name === "realm_waiting_period_threshold"
         ) {
-            // 0 is a valid value for realm_waiting_period_threshold setting. We specifically
-            // check for $custom_input_elem.val() to be "0" and not custom_input_elem_val
-            // because it is 0 even when custom input box is empty.
-            disable_save_button = false;
+            continue;
         }
 
-        if (disable_save_button) {
-            break;
+        const custom_input_elem_val = util.check_time_input($custom_input_elem.val()!);
+        if (
+            custom_input_elem_val <= 0 ||
+            Number.isNaN(custom_input_elem_val) ||
+            !check_maximum_valid_value($custom_input_elem, property_name)
+        ) {
+            return true;
         }
     }
 
-    return disable_save_button;
+    return false;
 }
 
 function should_disable_save_button_for_group_settings(settings: string[]): boolean {
