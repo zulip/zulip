@@ -1481,10 +1481,18 @@ label.preferences-radio-choice-label {
 
 /* -- new settings overlay -- */
 #settings_page {
-    height: 95vh;
+    /* The frame is sized like the channel and group overlays
+       (.two-pane-settings-container): nearly the whole viewport, up
+       to the overlay container's maximum size, centered. */
+    --settings-overlay-frame-height: min(
+        var(--overlay-container-height),
+        var(--overlay-container-max-height)
+    );
+
+    height: var(--settings-overlay-frame-height);
     width: 97vw;
-    max-width: 73.1429em; /* 1024px at 14px em */
-    margin: 2.5vh auto;
+    max-width: var(--overlay-container-max-width);
+    margin: calc((100vh - var(--settings-overlay-frame-height)) / 2) auto 0;
     overflow: hidden;
 
     .time-limit-custom-input {
