@@ -468,69 +468,32 @@ test("set_up", ({override, override_rewire}) => {
     $("#id_realm_message_content_delete_limit_minutes").set_parent(
         $.create("<stub delete limit custom input parent>"),
     );
-    const $stub_message_content_edit_limit_parent = $.create(
-        "<stub message_content_edit_limit parent",
-    );
-    $("#id_realm_message_content_edit_limit_seconds").set_parent(
-        $stub_message_content_edit_limit_parent,
-    );
+    // The custom input of a time limit setting is looked up from the element
+    // with class "time-limit-setting" that contains the setting's dropdown.
+    const stub_time_limit_setting = (property_name, custom_input_id) => {
+        const $setting_elem = $.create(`<stub ${property_name} setting>`);
+        const $custom_input_elem = $(`#${custom_input_id}`);
+        $(`#id_${property_name}`).set_closest_results(".time-limit-setting", $setting_elem);
+        $setting_elem.set_find_results(".time-limit-custom-input", $custom_input_elem);
+        $custom_input_elem.attr("id", custom_input_id);
+    };
 
-    const $stub_move_within_stream_limit_parent = $.create("<stub move_within_stream_limit parent");
-    $("#id_realm_move_messages_within_stream_limit_seconds").set_parent(
-        $stub_move_within_stream_limit_parent,
+    stub_time_limit_setting(
+        "realm_message_content_edit_limit_seconds",
+        "id_realm_message_content_edit_limit_minutes",
     );
-
-    const $stub_move_between_streams_limit_parent = $.create(
-        "<stub move_between_streams_limit parent",
-    );
-    $("#id_realm_move_messages_between_streams_limit_seconds").set_parent(
-        $stub_move_between_streams_limit_parent,
-    );
-
-    const $stub_message_content_delete_limit_parent = $.create(
-        "<stub message_content_delete_limit parent",
-    );
-    $("#id_realm_message_content_delete_limit_seconds").set_parent(
-        $stub_message_content_delete_limit_parent,
-    );
-
-    const $custom_edit_limit_input = $("#id_realm_message_content_edit_limit_minutes");
-    $stub_message_content_edit_limit_parent.set_find_results(
-        ".time-limit-custom-input",
-        $custom_edit_limit_input,
-    );
-    $custom_edit_limit_input.attr("id", "id_realm_message_content_edit_limit_minutes");
-
-    const $custom_move_within_stream_limit_input = $(
-        "#id_realm_move_messages_within_stream_limit_minutes",
-    );
-    $stub_move_within_stream_limit_parent.set_find_results(
-        ".time-limit-custom-input",
-        $custom_move_within_stream_limit_input,
-    );
-    $custom_move_within_stream_limit_input.attr(
-        "id",
+    stub_time_limit_setting(
+        "realm_move_messages_within_stream_limit_seconds",
         "id_realm_move_messages_within_stream_limit_minutes",
     );
-
-    const $custom_move_between_streams_limit_input = $(
-        "#id_realm_move_messages_between_streams_limit_minutes",
-    );
-    $stub_move_between_streams_limit_parent.set_find_results(
-        ".time-limit-custom-input",
-        $custom_move_between_streams_limit_input,
-    );
-    $custom_move_between_streams_limit_input.attr(
-        "id",
+    stub_time_limit_setting(
+        "realm_move_messages_between_streams_limit_seconds",
         "id_realm_move_messages_between_streams_limit_minutes",
     );
-
-    const $custom_delete_limit_input = $("#id_realm_message_content_delete_limit_minutes");
-    $stub_message_content_delete_limit_parent.set_find_results(
-        ".time-limit-custom-input",
-        $custom_delete_limit_input,
+    stub_time_limit_setting(
+        "realm_message_content_delete_limit_seconds",
+        "id_realm_message_content_delete_limit_minutes",
     );
-    $custom_delete_limit_input.attr("id", "id_realm_message_content_delete_limit_minutes");
 
     const $stub_realm_message_retention_parent = $.create(
         "<stub message retention setting parent>",
