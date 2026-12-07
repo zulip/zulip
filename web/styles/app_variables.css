@@ -484,8 +484,13 @@
     */
     --message-area-max-width: 57.4125em;
 
-    /* Box shadow for overlays across the web app */
-    --box-shadow-overlay: none;
+    /* Box shadow for overlays across the web app: a hairline ring
+       and a tight contact shadow under a wide, soft one, so the
+       overlay frame reads as a layered surface. */
+    --box-shadow-overlay:
+        0 0 0 1px var(--color-outline-overlay-container),
+        0 2px 6px var(--color-shadow-overlay-container-contact),
+        0 24px 64px -12px var(--color-shadow-overlay-container);
 
     /* Shared sidebar typography and effects values. */
     --font-weight-sidebar-heading: 600;
@@ -1652,6 +1657,22 @@
     --color-text-url-hover: light-dark(
         hsl(200deg 100% 25%),
         hsl(200deg 79% 66%)
+    );
+    --color-background-overlay-container: light-dark(
+        hsl(0deg 0% 100%),
+        hsl(0deg 0% 15%)
+    );
+    --color-outline-overlay-container: light-dark(
+        hsl(0deg 0% 0% / 10%),
+        hsl(0deg 0% 100% / 8%)
+    );
+    --color-shadow-overlay-container: light-dark(
+        hsl(0deg 0% 0% / 22%),
+        hsl(0deg 0% 0% / 55%)
+    );
+    --color-shadow-overlay-container-contact: light-dark(
+        hsl(0deg 0% 0% / 8%),
+        hsl(0deg 0% 0% / 35%)
     );
     --color-text-settings-field-hint: light-dark(
         hsl(0deg 0% 57%),
@@ -3322,9 +3343,6 @@
        don't apply negative margin that would otherwise pull
        the unread marker to the left. */
     --unread-marker-left: 0;
-
-    /* Box shadow for overlays across the web app */
-    --box-shadow-overlay: 0 0 30px hsl(212deg 32% 7%);
 
     /* Shadow layers use full-opacity black on dark backgrounds so the drop
        shadow still reads as a crisp separation. */

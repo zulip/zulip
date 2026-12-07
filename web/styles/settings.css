@@ -1461,7 +1461,6 @@ label.preferences-radio-choice-label {
     max-width: 73.1429em; /* 1024px at 14px em */
     margin: 2.5vh auto;
     overflow: hidden;
-    border-radius: 4px;
 
     .time-limit-custom-input {
         width: 5ch;
@@ -1479,11 +1478,16 @@ label.preferences-radio-choice-label {
         margin: 10px 0;
     }
 
+    /* The navigation column sits on the app background, set off
+       from the white content by a hairline. */
     .sidebar-wrapper {
         float: left;
         position: relative;
+        box-sizing: border-box;
         width: var(--settings-sidebar-width);
         height: 100%;
+        background-color: var(--color-background);
+        border-right: 1px solid var(--color-border-modal-bar);
 
         .tab-container {
             box-sizing: border-box;
@@ -1491,7 +1495,6 @@ label.preferences-radio-choice-label {
             display: flex;
             align-items: center;
             justify-content: center;
-            background-color: var(--color-background-modal-bar);
             border-bottom: 1px solid var(--color-border-modal-bar);
 
             .tab-switcher {
@@ -1509,7 +1512,6 @@ label.preferences-radio-choice-label {
     .sidebar {
         height: calc(100% - var(--settings-overlay-header-height));
         overflow-y: auto;
-        border-right: 1px solid var(--color-border-modal-bar);
 
         .your-bots-link {
             text-decoration: none;
@@ -1523,8 +1525,6 @@ label.preferences-radio-choice-label {
             padding: 10px;
             text-align: center;
             text-transform: uppercase;
-
-            background-color: var(--color-background-modal-bar);
             border-bottom: 1px solid var(--color-border-modal-bar);
         }
 
@@ -1657,7 +1657,6 @@ label.preferences-radio-choice-label {
             height: var(--settings-overlay-header-height);
             box-sizing: border-box;
             border-bottom: 1px solid var(--color-border-modal-bar);
-            background-color: var(--color-background-modal-bar);
 
             & h1 .section {
                 font-weight: 400;
@@ -1673,8 +1672,6 @@ label.preferences-radio-choice-label {
 
             float: left;
             overflow: auto;
-
-            background-color: hsl(0deg 0% 0% / 2%);
 
             #channel-folder-settings .zulip-icon-preview {
                 font-size: 1.25em;
@@ -2094,7 +2091,7 @@ label.preferences-radio-choice-label {
             height: calc(100% - var(--settings-overlay-header-height));
 
             top: var(--settings-overlay-header-height);
-            background-color: var(--color-background-modal);
+            background-color: var(--color-background-overlay-container);
             border: none;
 
             transition: left 0.3s ease; /* stylelint-disable-line plugin/no-low-performance-animation-properties */
