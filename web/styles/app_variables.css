@@ -1707,6 +1707,14 @@
         hsl(0deg 0% 0% / 8%),
         hsl(0deg 0% 100% / 7%)
     );
+    --color-border-image-upload-widget: var(--color-outline-overlay-container);
+    /* Image upload widgets sit over a photo or logo, so their
+       controls use the same dark scrim in both themes. */
+    --color-background-image-upload-widget-hover: hsl(0deg 0% 0% / 45%);
+    --color-background-image-upload-widget-chip: hsl(0deg 0% 0% / 50%);
+    --color-background-image-upload-widget-chip-hover: hsl(0deg 0% 0% / 70%);
+    --color-text-image-upload-widget-chip: hsl(0deg 0% 100% / 85%);
+    --color-text-image-upload-widget-label: hsl(0deg 0% 100% / 90%);
     --color-text-settings-field-hint: light-dark(
         hsl(0deg 0% 57%),
         hsl(0deg 0% 52%)
