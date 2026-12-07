@@ -26,7 +26,9 @@ mock_esm("../src/buttons", {
 mock_esm("../src/scroll_util", {scroll_element_into_container: noop});
 mock_esm("../src/ui_util", {
     disable_element_and_add_tooltip: noop,
-    enable_element_and_remove_tooltip: noop,
+    enable_element_and_remove_tooltip($element) {
+        $element.prop("disabled", false);
+    },
 });
 set_global("document", "document-stub");
 
@@ -38,12 +40,17 @@ const settings_config = zrequire("settings_config");
 const settings_org = zrequire("settings_org");
 const {set_current_user, set_realm} = zrequire("state_data");
 const pygments_data = zrequire("pygments_data");
+const {initialize: initialize_realm_user_settings_defaults} = zrequire(
+    "realm_user_settings_defaults",
+);
 const {initialize_user_settings} = zrequire("user_settings");
 
 const current_user = {};
 set_current_user(current_user);
 const realm = make_realm();
 set_realm(realm);
+const realm_user_settings_defaults = {};
+initialize_realm_user_settings_defaults({realm_user_settings_defaults});
 initialize_user_settings({user_settings: {}});
 
 function test(label, f) {
@@ -575,6 +582,211 @@ test("set_up", ({override, override_rewire}) => {
             ".subsection-header .subsection-changes-discard button",
         ),
     );
+});
+
+test("custom time limit save validation", ({override}) => {
+    // get_input_element_value asserts that its argument is a select element.
+    const select_elements = new Set();
+    override(global, "HTMLSelectElement", {
+        [Symbol.hasInstance]: (instance) => select_elements.has(instance),
+    });
+    // Discarding changes hides the save button controls in a setTimeout callback.
+    override(global, "setTimeout", (func) => func());
+    const {$save_button, $save_button_controls, $save_button_header} =
+        createSaveButtons("msg-editing");
+    $save_button_header.attr("id", "org-msg-editing");
+    $save_button_header.set_matches(".subsection-header", true);
+    $save_button_header.set_closest_results(".channel-permissions", []);
+    $save_button_header.set_closest_results(".advanced-configurations-container", []);
+
+    const $setting_elem = $.create("<time-limit-setting-stub>");
+    const $dropdown_elem = $("#id_realm_message_content_edit_limit_seconds");
+    const $custom_input_elem = $("#id_realm_message_content_edit_limit_minutes");
+    const $settings_section = $.create("<settings-section-stub>");
+
+    select_elements.add($dropdown_elem);
+    $dropdown_elem.attr("id", "id_realm_message_content_edit_limit_seconds");
+    // A message time limit setting is recognized by the name of its dropdown.
+    $dropdown_elem.attr("name", "realm_message_content_edit_limit_seconds");
+    $dropdown_elem.attr("data-setting-widget-type", "time-limit");
+    // set_time_limit_setting shows and hides the custom input by its id.
+    $custom_input_elem.set_parent($.create("<custom-input-parent-stub>"));
+    $custom_input_elem.attr("id", "id_realm_message_content_edit_limit_minutes");
+    $dropdown_elem.set_closest_results(".time-limit-setting", $setting_elem);
+    $dropdown_elem.set_closest_results(".settings-section.show", $settings_section);
+
+    $setting_elem.set_find_results("select:not([multiple])", $dropdown_elem);
+    $setting_elem.set_find_results(".time-limit-custom-input", $custom_input_elem);
+    $save_button_header.set_find_results(".time-limit-setting", [$setting_elem]);
+    $save_button_header.set_find_results(".prop-element", [$dropdown_elem]);
+    $save_button_header.set_find_results(
+        ".subsection-header .save-button-controls",
+        $save_button_controls,
+    );
+    $save_button_header.set_find_results(".alert-notification", $.create("<alert-stub>"));
+    $save_button_header.set_find_results(".save-button", $save_button);
+
+    override(realm, "realm_message_content_edit_limit_seconds", 600);
+    $dropdown_elem.val("custom_period");
+
+    const check_state = (value) => {
+        $custom_input_elem.val(value);
+        settings_components.save_discard_realm_settings_widget_status_handler($save_button_header);
+    };
+
+    // A changed limit can be saved and is read as the exact number of seconds.
+    check_state("20");
+    assert.equal($save_button_controls.visible(), true);
+    assert.equal($save_button.prop("disabled"), false);
+    assert.equal(settings_components.get_input_element_value($dropdown_elem), 1200);
+
+    // Same duration as the saved limit (10 minutes = 600s): no unsaved changes.
+    check_state("10");
+    assert.equal($save_button_controls.visible(), false);
+    assert.equal($save_button.prop("disabled"), false);
+
+    check_state("1.25");
+    assert.equal($save_button.prop("disabled"), false);
+    assert.equal(settings_components.get_input_element_value($dropdown_elem), 75);
+
+    // A limit below 1 minute can be saved.
+    check_state("0.25");
+    assert.equal($save_button.prop("disabled"), false);
+    assert.equal(settings_components.get_input_element_value($dropdown_elem), 15);
+
+    // Inputs that are not a whole number of seconds disable Save rather
+    // than being rounded silently.
+    check_state("0.125");
+    assert.equal($save_button_controls.visible(), true);
+    assert.equal($save_button.prop("disabled"), true);
+    // An input that is not a whole number of seconds is read as NaN.
+    assert.ok(Number.isNaN(settings_components.get_input_element_value($dropdown_elem)));
+
+    check_state("0.122");
+    assert.equal($save_button.prop("disabled"), true);
+
+    check_state("1.22");
+    assert.equal($save_button.prop("disabled"), true);
+
+    // Upper bound (32-bit signed integer seconds = 2147483647) and invalid inputs.
+    check_state("35791394.1");
+    assert.equal($save_button.prop("disabled"), false);
+    assert.equal(settings_components.get_input_element_value($dropdown_elem), 2147483646);
+
+    check_state("35791394.15");
+    assert.equal($save_button.prop("disabled"), true);
+
+    check_state("0");
+    assert.equal($save_button.prop("disabled"), true);
+
+    check_state("0.0");
+    assert.equal($save_button.prop("disabled"), true);
+
+    check_state("-5");
+    assert.equal($save_button.prop("disabled"), true);
+
+    check_state("24a");
+    assert.equal($save_button.prop("disabled"), true);
+
+    // An empty input disables Save.
+    check_state("");
+    assert.equal($save_button.prop("disabled"), true);
+
+    // An invalid input that would be rounded to the saved value (60.01
+    // minutes is close to 3600s) must remain a pending change with Save
+    // disabled and Discard visible.
+    override(realm, "realm_message_content_edit_limit_seconds", 3600);
+    check_state("60.01");
+    assert.equal($save_button_controls.visible(), true);
+    assert.equal($save_button.prop("disabled"), true);
+
+    // A saved limit is loaded back as the same text, so it is not a pending change.
+    override(realm, "realm_message_content_edit_limit_seconds", 75);
+    settings_components.set_time_limit_setting("realm_message_content_edit_limit_seconds");
+    assert.equal($dropdown_elem.val(), "custom_period");
+    assert.equal($custom_input_elem.val(), "1.25");
+    assert.equal(settings_components.check_realm_settings_property_changed($dropdown_elem), false);
+
+    // The email notifications batching period is read in minutes with the
+    // old rounding.
+    const $batch_section = $.create("<realm-default-settings-section>");
+    $batch_section.attr("id", "realm-user-default-settings");
+    const $batch_setting_elem = $.create("<batch-time-limit-setting-stub>");
+    const $batch_dropdown = $("#realm_email_notifications_batching_period_seconds");
+    const $batch_input = $("#realm_email_notification_batching_period_edit_minutes");
+
+    select_elements.add($batch_dropdown);
+    $batch_dropdown.attr("id", "realm_email_notifications_batching_period_seconds");
+    $batch_dropdown.attr("name", "email_notifications_batching_period_seconds");
+    $batch_dropdown.attr("data-setting-widget-type", "time-limit");
+    $batch_dropdown.val("custom_period");
+    $batch_dropdown.set_closest_results(".time-limit-setting", $batch_setting_elem);
+    $batch_dropdown.set_closest_results(".settings-section.show", $batch_section);
+
+    $batch_setting_elem.set_find_results("select:not([multiple])", $batch_dropdown);
+    $batch_setting_elem.set_find_results(".time-limit-custom-input", $batch_input);
+    $save_button_header.set_find_results(".time-limit-setting", [$batch_setting_elem]);
+    $save_button_header.set_find_results(".prop-element", [$batch_dropdown]);
+
+    override(realm_user_settings_defaults, "email_notifications_batching_period_seconds", 120);
+    // 1.25 minutes is allowed and rounded to 1.3 min (78s), while values
+    // below 1 minute (like 0.5 or 0.122) remain disabled.
+    $batch_input.val("1.25");
+    assert.equal(settings_components.get_input_element_value($batch_dropdown), 78);
+    settings_components.save_discard_default_realm_settings_widget_status_handler(
+        $save_button_header,
+    );
+    assert.equal($save_button.prop("disabled"), false);
+
+    $batch_input.val("0.5");
+    settings_components.save_discard_default_realm_settings_widget_status_handler(
+        $save_button_header,
+    );
+    assert.equal($save_button.prop("disabled"), true);
+
+    $batch_input.val("0.122");
+    settings_components.save_discard_default_realm_settings_widget_status_handler(
+        $save_button_header,
+    );
+    assert.equal($save_button.prop("disabled"), true);
+
+    $batch_input.val("0");
+    settings_components.save_discard_default_realm_settings_widget_status_handler(
+        $save_button_header,
+    );
+    assert.equal($save_button.prop("disabled"), true);
+
+    // The same setting on the personal notifications page has a "user_"
+    // prefix in its id and is read with the old rounding too.
+    $batch_dropdown.attr("id", "user_email_notifications_batching_period_seconds");
+    $batch_input.val("1.25");
+    assert.equal(settings_components.get_input_element_value($batch_dropdown), 78);
+
+    // Waiting period threshold (days) keeps allowing 0 and rejecting negative/invalid values.
+    const $waiting_setting_elem = $.create("<waiting-time-limit-setting-stub>");
+    const $waiting_dropdown = $("#id_realm_waiting_period_threshold");
+    const $waiting_input = $("#id_realm_waiting_period_threshold_custom_input");
+    select_elements.add($waiting_dropdown);
+    $waiting_dropdown.attr("id", "id_realm_waiting_period_threshold");
+    $waiting_dropdown.attr("name", "realm_waiting_period_threshold");
+    $waiting_dropdown.attr("data-setting-widget-type", "time-limit");
+    $waiting_dropdown.val("custom_period");
+    $waiting_dropdown.set_closest_results(".time-limit-setting", $waiting_setting_elem);
+    $waiting_dropdown.set_closest_results(".settings-section.show", $settings_section);
+
+    $waiting_setting_elem.set_find_results("select:not([multiple])", $waiting_dropdown);
+    $waiting_setting_elem.set_find_results(".time-limit-custom-input", $waiting_input);
+    $save_button_header.set_find_results(".time-limit-setting", [$waiting_setting_elem]);
+    $save_button_header.set_find_results(".prop-element", [$waiting_dropdown]);
+    override(realm, "realm_waiting_period_threshold", 3);
+
+    $waiting_input.val("0");
+    settings_components.save_discard_realm_settings_widget_status_handler($save_button_header);
+    assert.equal($save_button.prop("disabled"), false);
+
+    $waiting_input.val("-1");
+    settings_components.save_discard_realm_settings_widget_status_handler($save_button_header);
+    assert.equal($save_button.prop("disabled"), true);
 });
 
 test("test get_organization_settings_options", () => {

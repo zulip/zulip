@@ -97,17 +97,17 @@ export type MessageTimeLimitSetting =
     | "realm_message_content_edit_limit_seconds"
     | "realm_message_content_delete_limit_seconds";
 
+// Time limit settings whose custom value is entered as an exact number of
+// seconds.
+const MESSAGE_TIME_LIMIT_SETTINGS: ReadonlySet<string> = new Set<MessageTimeLimitSetting>([
+    "realm_message_content_edit_limit_seconds",
+    "realm_message_content_delete_limit_seconds",
+    "realm_move_messages_between_streams_limit_seconds",
+    "realm_move_messages_within_stream_limit_seconds",
+]);
+
 export function get_realm_time_limits_in_minutes(property: MessageTimeLimitSetting): string {
-    const setting_value = realm[property];
-    if (setting_value === null) {
-        // This represents "Anytime" case.
-        return "";
-    }
-    let val = (setting_value / 60).toFixed(1);
-    if (Number.parseFloat(val) === Number.parseInt(val, 10)) {
-        val = (setting_value / 60).toFixed(0);
-    }
-    return val;
+    return util.get_custom_time_minutes_text(realm[property]);
 }
 
 type RealmSetting = typeof realm;
@@ -827,6 +827,19 @@ export function parse_time_limit($elem: JQuery<HTMLInputElement>): number {
     return Math.floor(time_limit_in_minutes * 60);
 }
 
+// Returns the unit of the custom value of the message time limit setting with
+// the dropdown $dropdown_elem, or undefined for the other time limit settings,
+// which keep being read as before.
+function get_message_time_limit_unit(
+    $dropdown_elem: JQuery<HTMLSelectElement>,
+): util.CustomTimeUnit | undefined {
+    // The name of the dropdown is the setting name on every page.
+    if (!MESSAGE_TIME_LIMIT_SETTINGS.has($dropdown_elem.attr("name") ?? "")) {
+        return undefined;
+    }
+    return "minutes";
+}
+
 function get_time_limit_setting_value(
     $input_elem: JQuery<HTMLSelectElement>,
     for_api_data = true,
@@ -863,6 +876,12 @@ function get_time_limit_setting_value(
         // For realm waiting period threshold setting, the custom input element contains
         // number of days.
         return util.check_time_input($custom_input_elem.val()!);
+    }
+
+    const time_unit = get_message_time_limit_unit($input_elem);
+    if (time_unit !== undefined) {
+        const result = util.parse_custom_time_in_seconds($custom_input_elem.val()!, time_unit);
+        return result.status === "parsed" ? result.seconds : NaN;
     }
 
     return parse_time_limit($custom_input_elem);
@@ -1418,13 +1437,7 @@ function check_maximum_valid_value(
     property_name: string,
 ): boolean {
     let setting_value = Number.parseInt($custom_input_elem.val()!, 10);
-    if (
-        property_name === "realm_message_content_edit_limit_seconds" ||
-        property_name === "realm_message_content_delete_limit_seconds" ||
-        property_name === "realm_move_messages_between_streams_limit_seconds" ||
-        property_name === "realm_move_messages_within_stream_limit_seconds" ||
-        property_name === "email_notifications_batching_period_seconds"
-    ) {
+    if (property_name === "email_notifications_batching_period_seconds") {
         setting_value = parse_time_limit($custom_input_elem);
     }
     return setting_value <= MAX_CUSTOM_TIME_LIMIT_SETTING_VALUE;
@@ -1451,18 +1464,29 @@ function should_disable_save_button_for_time_limit_settings(
         const $setting_elem = $(setting_elem);
         const $dropdown_elem = $setting_elem.find<HTMLSelectOneElement>("select:not([multiple])");
         const $custom_input_elem = get_time_limit_custom_input($setting_elem);
-        const custom_input_elem_val = util.check_time_input($custom_input_elem.val()!);
 
         const for_realm_default_settings =
             $dropdown_elem.closest(".settings-section.show").attr("id") ===
             "realm-user-default-settings";
         const property_name = extract_property_name($dropdown_elem, for_realm_default_settings);
 
-        disable_save_button =
-            $dropdown_elem.val() === "custom_period" &&
-            (custom_input_elem_val <= 0 ||
-                Number.isNaN(custom_input_elem_val) ||
-                !check_maximum_valid_value($custom_input_elem, property_name));
+        if ($dropdown_elem.val() === "custom_period") {
+            const time_unit = get_message_time_limit_unit($dropdown_elem);
+            if (time_unit !== undefined) {
+                disable_save_button =
+                    util.get_custom_time_input_error(
+                        $custom_input_elem.val()!,
+                        time_unit,
+                        MAX_CUSTOM_TIME_LIMIT_SETTING_VALUE,
+                    ) !== undefined;
+            } else {
+                const custom_input_elem_val = util.check_time_input($custom_input_elem.val()!);
+                disable_save_button =
+                    custom_input_elem_val <= 0 ||
+                    Number.isNaN(custom_input_elem_val) ||
+                    !check_maximum_valid_value($custom_input_elem, property_name);
+            }
+        }
 
         if (
             $custom_input_elem.val() === "0" &&
