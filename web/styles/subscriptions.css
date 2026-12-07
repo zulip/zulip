@@ -1271,7 +1271,7 @@
             }
 
             .ind-tab {
-                padding: 0 4px;
+                padding-block: 0;
                 min-width: 5.7142em; /* 80px at 14px/em */
                 width: auto;
                 display: flex;
