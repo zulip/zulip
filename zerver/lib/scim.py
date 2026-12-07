@@ -26,7 +26,7 @@ from zerver.actions.user_settings import check_change_full_name, do_change_user_
 from zerver.actions.users import do_change_user_role, do_deactivate_user
 from zerver.context_processors import get_realm_from_request
 from zerver.lib.email_validation import email_allowed_for_realm, validate_email_not_already_in_realm
-from zerver.lib.exceptions import JsonableError
+from zerver.lib.exceptions import JsonableError, UserGroupNameInUseError
 from zerver.lib.request import RequestNotes
 from zerver.lib.subdomains import get_subdomain
 from zerver.lib.user_groups import (
@@ -605,13 +605,13 @@ class ZulipSCIMGroup(SCIMGroup):
 
         if name_new_value is not None:
             try:
-                check_user_group_name(name_new_value)
+                check_user_group_name(
+                    name_new_value, realm, user_group=None if self.is_new_group() else self.obj
+                )
+            except UserGroupNameInUseError:
+                raise ConflictError("Group name already in use: " + name_new_value)
             except JsonableError as e:
                 raise scim_exceptions.BadRequestError(e.msg)
-            if NamedUserGroup.objects.filter(
-                name=name_new_value, realm_for_sharding=realm
-            ).exists():
-                raise ConflictError("Group name already in use: " + name_new_value)
 
         # At most one of the three should be set for a .save() call. If the SCIM request has multiple operations
         # on group memberships to run (e.g. "add" some users and "remove" some users),
