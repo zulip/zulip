@@ -698,8 +698,7 @@
     }
 
     .left .no-streams-to-show,
-    .left .no-groups-to-show,
-    .right .nothing-selected .create-stream-button-container {
+    .left .no-groups-to-show {
         display: block;
         text-align: center;
         font-size: 1em;
@@ -719,19 +718,31 @@
         margin-top: 1.25em;
     }
 
+    /* The intro banner sits at the top, on the detail pane's
+       inset, and the create button is centered in the space left
+       below it. jQuery's show() and hide() set an inline display,
+       which overrides the flex display here. */
     .right .nothing-selected {
-        padding: 5px 5px 0;
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+        height: 100%;
+        /* 16px above at 16px/em */
+        padding: 1em var(--two-pane-settings-pane-inset) 0;
+
+        .stream-info-banner {
+            flex: none;
+        }
 
         .stream-info-banner a {
             color: inherit;
         }
 
-        .create-stream-button-container {
-            margin-top: calc(45vh - 128px);
-        }
-
+        .create-stream-button-container,
         .create-group-button-container {
-            margin-top: calc(45vh - 134px);
+            margin: auto;
+            padding: 1.5em 0; /* 24px at 16px/em */
+            max-width: 40ch;
             text-align: center;
 
             .settings-empty-option-text {
