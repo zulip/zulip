@@ -661,7 +661,10 @@
     .list-toggler-container .tab-switcher .ind-tab {
         width: auto;
         display: flex;
-        padding: 0 10px;
+        /* Tabs sit inside the tab switcher track's padding and
+           gaps, so 8.5px on each side keeps the list header on
+           one row. */
+        padding: 0 8.5px;
 
         .fa {
             font-size: 1em;
@@ -1265,7 +1268,10 @@
             }
 
             .ind-tab {
-                padding: 0 4px;
+                padding-block: 0;
+                /* The whole tab, padding included, so the four
+                   tabs stay in one row in a narrow pane. */
+                box-sizing: border-box;
                 min-width: 5.7142em; /* 80px at 14px/em */
                 width: auto;
                 display: flex;
