@@ -46,6 +46,7 @@ from zerver.lib.mention import (
     ChannelTopicInfo,
     MentionBackend,
     MentionData,
+    get_mention_backend_with_user,
     silent_mention_syntax_for_user,
 )
 from zerver.lib.message import (
@@ -314,6 +315,7 @@ def maybe_send_resolve_topic_notifications(
                 user=user_mention,
             ),
             message_type=Message.MessageType.RESOLVE_TOPIC_NOTIFICATION,
+            mention_backend=get_mention_backend_with_user(user_profile, sender),
             limit_unread_user_ids=unread_user_ids,
             mark_as_read_for_acting_user=True,
             acting_user=user_profile,
@@ -398,7 +400,7 @@ def send_message_moved_breadcrumbs(
     moved_message_link = stream_message_url(target_message.realm, message)
     # Both notifications have the same sender and acting user, so
     # they can share MentionBackend's caches.
-    mention_backend = MentionBackend(old_stream.realm_id)
+    mention_backend = get_mention_backend_with_user(user_profile, sender)
 
     if new_thread_notification_string is not None:
         # If the move took every message the acting user can access out
