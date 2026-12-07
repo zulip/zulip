@@ -36,6 +36,7 @@ from zerver.lib.user_groups import (
     access_user_group_to_read_membership,
     check_group_membership_management_permissions_with_admins_only,
     check_user_group_name,
+    check_user_group_name_available,
     get_direct_memberships_of_users,
     get_group_setting_value_for_api,
     get_role_based_system_groups_dict,
@@ -96,6 +97,7 @@ def add_user_group(
         members, user_profile.realm, allow_deactivated=False, allow_bots=True
     )
     name = check_user_group_name(name)
+    check_user_group_name_available(user_profile.realm, name)
 
     group_settings_map = {}
     request_settings_dict = locals()
@@ -186,6 +188,8 @@ def edit_user_group(
 
     if name is not None and name != user_group.name:
         name = check_user_group_name(name)
+        if name.lower() != user_group.name.lower():
+            check_user_group_name_available(user_profile.realm, name)
         do_update_user_group_name(user_group, name, acting_user=user_profile)
 
     if description is not None and description != user_group.description:

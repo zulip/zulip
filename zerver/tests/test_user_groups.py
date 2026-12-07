@@ -5,7 +5,7 @@ from unittest import mock
 
 import orjson
 import time_machine
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.http import HttpResponse
 from django.utils.timezone import now as timezone_now
 
@@ -29,6 +29,7 @@ from zerver.actions.user_groups import (
     create_user_group_in_database,
     do_change_user_group_permission_setting,
     do_deactivate_user_group,
+    do_update_user_group_name,
     promote_new_full_members,
     remove_subgroups_from_user_group,
 )
@@ -900,6 +901,18 @@ class UserGroupAPITestCase(UserGroupTestCase):
         self.assert_json_error(result, "User group 'support' already exists.")
         self.assert_length(NamedUserGroup.objects.filter(realm_for_sharding=hamlet.realm), 10)
 
+        # Names differing only in case conflict, including with
+        # system groups and deactivated groups.
+        for name in ["Support", "Role:Members"]:
+            params["name"] = name
+            result = self.client_post("/json/user_groups/create", info=params)
+            self.assert_json_error(result, f"User group '{name}' already exists.")
+        do_deactivate_user_group(support_group, acting_user=None)
+        params["name"] = "SUPPORT"
+        result = self.client_post("/json/user_groups/create", info=params)
+        self.assert_json_error(result, "User group 'SUPPORT' already exists.")
+        self.assert_length(NamedUserGroup.objects.filter(realm_for_sharding=hamlet.realm), 10)
+
         # Test we cannot create group with name longer than allowed length.
         params = {
             "name": "a" * (NamedUserGroup.MAX_NAME_LENGTH + 1),
@@ -1622,6 +1635,40 @@ class UserGroupAPITestCase(UserGroupTestCase):
         }
         result = self.client_patch(f"/json/user_groups/{support_user_group.id}", info=params)
         self.assert_json_error(result, f"User group '{marketing_user_group.name}' already exists.")
+
+        params = {"name": "Marketing"}
+        result = self.client_patch(f"/json/user_groups/{support_user_group.id}", info=params)
+        self.assert_json_error(result, "User group 'Marketing' already exists.")
+
+        # A group can change the case of its own name.
+        params = {"name": "Support"}
+        result = self.client_patch(f"/json/user_groups/{support_user_group.id}", info=params)
+        self.assert_json_success(result)
+        support_user_group.refresh_from_db()
+        self.assertEqual(support_user_group.name, "Support")
+
+    def test_user_group_name_integrity_error(self) -> None:
+        # The views reject duplicate names before reaching the
+        # database, but the actions still handle the unique
+        # constraint error, e.g. for two concurrent requests.
+        hamlet = self.example_user("hamlet")
+        realm = hamlet.realm
+        support_user_group = check_add_user_group(realm, "support", [hamlet], acting_user=hamlet)
+
+        with (
+            mock.patch(
+                "zerver.actions.user_groups.check_add_user_group_core",
+                side_effect=IntegrityError,
+            ),
+            self.assertRaisesRegex(JsonableError, "User group 'marketing' already exists."),
+        ):
+            check_add_user_group(realm, "marketing", [hamlet], acting_user=hamlet)
+
+        with (
+            mock.patch.object(NamedUserGroup, "save", side_effect=IntegrityError),
+            self.assertRaisesRegex(JsonableError, "User group 'marketing' already exists."),
+        ):
+            do_update_user_group_name(support_user_group, "marketing", acting_user=hamlet)
 
     def test_update_can_mention_group_setting_with_previous_value_passed(self) -> None:
         hamlet = self.example_user("hamlet")
