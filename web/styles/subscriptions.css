@@ -1305,10 +1305,20 @@
 
         /* Subtract the total horizontal padding and border width from the input width
            so that this matches other setting elements using box-sizing: border-box. */
+        .stream-description,
+        .user-group-description {
+            max-width: 100%;
+        }
+
         .settings-view-only-textarea {
             width: calc(
                 var(--modal-input-width) - 2 *
                     var(--view-only-field-horizontal-padding) - 2 *
+                    var(--input-border-width)
+            );
+            /* Never wider than a narrow pane. */
+            max-width: calc(
+                100% - 2 * var(--view-only-field-horizontal-padding) - 2 *
                     var(--input-border-width)
             );
         }
@@ -1562,7 +1572,7 @@
            for comments about these values. */
         box-sizing: unset;
         width: calc(var(--modal-input-width) - 33px);
-        max-width: 100%;
+        max-width: calc(100% - 33px);
         padding-top: 4px;
         padding-bottom: 4px;
         height: 1.4em;
@@ -1650,8 +1660,9 @@
     width: auto;
     /* Set minimum width such that the total width of dropdown
     button and "Create folder" button is at least equal to the
-    minimum width of pill inputs for permission settings. */
-    min-width: var(--modal-input-width);
+    minimum width of pill inputs for permission settings, but no
+    wider than a narrow pane, where they wrap instead. */
+    min-width: min(var(--modal-input-width), 100%);
     flex-wrap: wrap;
 
     .dropdown_widget_value {
@@ -1707,6 +1718,14 @@
 /* We should eventually consolidate some of these styles with the styles
    in settings.css, using shared classnames. */
 @container settings-overlay (width < $settings_overlay_sidebar_collapse_breakpoint) {
+    /* Pill inputs keep their usual minimum width, but never get
+       wider than a narrow pane. */
+    .group-permissions .pill-container,
+    .advanced-configurations-container .pill-container,
+    .channel-permissions .pill-container {
+        min-width: min(calc(var(--modal-input-width) - 6px), calc(100% - 6px));
+    }
+
     .two-pane-settings-container {
         position: relative;
         overflow: hidden;
