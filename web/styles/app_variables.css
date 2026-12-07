@@ -721,6 +721,13 @@
     --navigation-row-border-radius: 4px;
     --navigation-row-icon-column-width: var(--left-sidebar-icon-column-width);
     --navigation-row-icon-gap: var(--left-sidebar-icon-content-gap);
+    /* Settings panes */
+    /* 760px at 16px/1em */
+    --settings-section-max-width: 47.5em;
+    /* 24px, 32px and 40px at 16px/1em */
+    --settings-pane-padding-top: 1.5em;
+    --settings-pane-padding-inline: 2em;
+    --settings-pane-padding-bottom: 2.5em;
     /* The width of the settings sidebar. */
     --settings-sidebar-width: 18.2142em; /* 255px at 14px/em */
     /* .two-pane-settings-header and .settings-header */
