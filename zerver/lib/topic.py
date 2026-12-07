@@ -132,6 +132,7 @@ def save_message_for_edit_use_case(message: Message, *, save_edit_history: bool)
         "rendered_content_version",
         "last_edit_time",
         "last_unrecorded_edit_time",
+        "edit_history_disabled",
         "has_attachment",
         "has_image",
         "has_link",

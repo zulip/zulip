@@ -863,10 +863,18 @@ class EditMessageTest(ZulipTestCase):
                 ["second version", "first version"],
             )
 
-    def assert_edit_history_limit_error(self, result: "TestHttpResponse") -> None:
-        self.assert_json_error(
-            result, "This message has been edited too many times. Send a new message instead."
-        )
+    def assert_edit_history_limit_error(
+        self, result: "TestHttpResponse", *, for_bot: bool = False
+    ) -> None:
+        if for_bot:
+            self.assert_json_error(
+                result,
+                "This message has been edited too many times. To keep editing it, set disable_edit_history to true.",
+            )
+        else:
+            self.assert_json_error(
+                result, "This message has been edited too many times. Send a new message instead."
+            )
         self.assertEqual(orjson.loads(result.content)["code"], "EDIT_HISTORY_LIMIT_EXCEEDED")
 
     def test_content_edit_count_limit(self) -> None:
@@ -909,7 +917,9 @@ class EditMessageTest(ZulipTestCase):
         url = f"/api/v1/messages/{msg_id}"
         with self.settings(MAX_CONTENT_EDITS_PER_MESSAGE_BY_BOTS=1):
             self.assert_json_success(self.api_patch(bot, url, {"content": "version 1"}))
-            self.assert_edit_history_limit_error(self.api_patch(bot, url, {"content": "version 2"}))
+            self.assert_edit_history_limit_error(
+                self.api_patch(bot, url, {"content": "version 2"}), for_bot=True
+            )
         self.assertEqual(Message.objects.get(id=msg_id).content, "version 1")
 
     def test_edit_history_size_limit(self) -> None:
@@ -1072,6 +1082,70 @@ class EditMessageTest(ZulipTestCase):
                 },
             ],
         )
+
+    def test_disable_edit_history_when_editing(self) -> None:
+        bot = self.example_user("default_bot")
+        hamlet = self.example_user("hamlet")
+        msg_id = self.send_personal_message(bot, hamlet, "version 0")
+        url = f"/api/v1/messages/{msg_id}"
+        disable = {"disable_edit_history": orjson.dumps(True).decode()}
+        time_zero = timezone_now().replace(microsecond=0)
+
+        def edit(request: dict[str, str], seconds: int) -> "TestHttpResponse":
+            with time_machine.travel(time_zero + timedelta(seconds=seconds), tick=False):
+                return self.api_patch(bot, url, request)
+
+        with self.settings(MAX_CONTENT_EDITS_PER_MESSAGE_BY_BOTS=1):
+            self.assert_json_success(edit({"content": "version 1"}, 1))
+            self.assert_edit_history_limit_error(edit({"content": "version 2"}, 2), for_bot=True)
+
+            self.assert_json_success(edit({"content": "version 2", **disable}, 3))
+            self.assert_json_success(edit({"content": "version 3"}, 4))
+        message = Message.objects.get(id=msg_id)
+        self.assertTrue(message.edit_history_disabled)
+        self.assertEqual(message.content, "version 3")
+        self.assertEqual(message.last_unrecorded_edit_time, time_zero + timedelta(seconds=4))
+
+        edit_history = orjson.loads(assert_is_not_none(message.edit_history))
+        self.assertEqual([event["prev_content"] for event in edit_history], ["version 0"])
+        message_dict = self.assert_json_success(self.api_get(bot, url))["message"]
+        self.assertEqual(message_dict["edit_history"], [])
+        self.assertEqual(message_dict["last_edit_timestamp"], datetime_to_timestamp(time_zero) + 4)
+        result = self.api_get(hamlet, f"/api/v1/messages/{msg_id}/history")
+        message_history = self.assert_json_success(result)["message_history"]
+        self.assertEqual(
+            [set(snapshot) for snapshot in message_history], [{"topic", "timestamp", "user_id"}]
+        )
+
+        result = edit(
+            {"content": "version 4", "disable_edit_history": orjson.dumps(False).decode()}, 5
+        )
+        self.assert_json_success(result)
+        self.assertTrue(Message.objects.get(id=msg_id).edit_history_disabled)
+
+        other_bot = self.create_test_bot("other", hamlet)
+        self.subscribe(bot, "Denmark")
+        self.subscribe(other_bot, "Denmark")
+
+        msg_id = self.send_stream_message(bot, "Denmark", "version 0", "status")
+        result = self.api_patch(bot, f"/api/v1/messages/{msg_id}", {"topic": "moved", **disable})
+        self.assert_json_success(result)
+        message = Message.objects.get(id=msg_id)
+        self.assertTrue(message.edit_history_disabled)
+        edit_history = orjson.loads(assert_is_not_none(message.edit_history))
+        self.assertEqual(
+            [(event["prev_topic"], event["topic"]) for event in edit_history], [("status", "moved")]
+        )
+
+        for user, msg_id in [
+            (hamlet, self.send_stream_message(hamlet, "Denmark", "version 0")),
+            (other_bot, self.send_stream_message(bot, "Denmark", "version 0")),
+        ]:
+            result = self.api_patch(user, f"/api/v1/messages/{msg_id}", {"topic": "new", **disable})
+            self.assert_json_error(
+                result, "Only bots can disable edit history, and only for messages they sent."
+            )
+            self.assertFalse(Message.objects.get(id=msg_id).edit_history_disabled)
 
     def test_edit_history_unedited(self) -> None:
         self.login("hamlet")

@@ -815,6 +815,63 @@ class NormalActionsTest(BaseAction):
         check_direct_message("events[0]", events[0])
         self.assertTrue(events[0]["message"]["edit_history_disabled"])
 
+    def test_disable_edit_history_events(self) -> None:
+        bot = self.example_user("default_bot")
+        self.subscribe(bot, "Verona")
+        message = Message.objects.get(id=self.send_stream_message(bot, "Verona", "Status"))
+
+        def edit_message(content: str) -> list[dict[str, Any]]:
+            message_edit_request = build_message_edit_request(
+                message=message,
+                user_profile=bot,
+                propagate_mode="change_one",
+                stream_id=None,
+                topic_name=None,
+                content=content,
+            )
+            mention_data = MentionData(
+                mention_backend=MentionBackend(bot.realm_id),
+                content=content,
+                message_sender=bot,
+            )
+            with self.verify_action(state_change_expected=False) as events:
+                do_update_message(
+                    bot,
+                    message,
+                    message_edit_request,
+                    False,
+                    False,
+                    render_message_markdown(message, content),
+                    set(),
+                    mention_data,
+                    disable_edit_history=True,
+                )
+            return events
+
+        events = edit_message("Status: running")
+        check_update_message(
+            "events[0]",
+            events[0],
+            is_stream_message=True,
+            has_content=True,
+            has_topic=False,
+            has_new_stream_id=False,
+            is_embedded_update_only=False,
+            disables_edit_history=True,
+        )
+
+        events = edit_message("Status: done")
+        check_update_message(
+            "events[0]",
+            events[0],
+            is_stream_message=True,
+            has_content=True,
+            has_topic=False,
+            has_new_stream_id=False,
+            is_embedded_update_only=False,
+            disables_edit_history=False,
+        )
+
     def test_stream_send_message_events(self) -> None:
         hamlet = self.user_profile
         for stream_name in ["Verona", "Denmark", "core team"]:

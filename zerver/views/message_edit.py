@@ -155,6 +155,7 @@ def update_message_backend(
     user_profile: UserProfile,
     *,
     content: str | None = None,
+    disable_edit_history: Json[bool] = False,
     message_id: PathOnly[NonNegativeInt],
     prev_content_sha256: str | None = None,
     propagate_mode: PropagateMode = "change_one",
@@ -173,6 +174,7 @@ def update_message_backend(
         send_notification_to_new_thread,
         content,
         prev_content_sha256,
+        disable_edit_history=disable_edit_history,
     )
 
     # Include the number of messages changed in the logs
