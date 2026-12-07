@@ -17,7 +17,7 @@ function make_tab(i) {
     assert.equal(env.tabs.length, i);
 
     $self.stub = true;
-    $self.class = [];
+    $self.class = "";
     $self.visible = true;
 
     $self.addClass = (c) => {
@@ -225,9 +225,9 @@ run_test("basics", () => {
     assert.equal(env.switcher.addedClass, "stream_sorter_toggle");
 
     assert.equal(env.focused_tab, 0);
-    assert.equal(env.tabs[0].class, "first selected");
-    assert.equal(env.tabs[1].class, "middle");
-    assert.equal(env.tabs[2].class, "last");
+    assert.equal(env.tabs[0].class, "selected");
+    assert.equal(env.tabs[1].class, "");
+    assert.equal(env.tabs[2].class, "");
     assert.deepEqual(callback_args, ["translated: Keyboard shortcuts", "keyboard-shortcuts"]);
     assert.equal(widget.value(), "translated: Keyboard shortcuts");
     assert.equal(widget.key(), "keyboard-shortcuts");
@@ -236,9 +236,9 @@ run_test("basics", () => {
 
     widget.goto("message-formatting");
     assert.equal(env.focused_tab, 1);
-    assert.equal(env.tabs[0].class, "first");
-    assert.equal(env.tabs[1].class, "middle selected");
-    assert.equal(env.tabs[2].class, "last");
+    assert.equal(env.tabs[0].class, "");
+    assert.equal(env.tabs[1].class, "selected");
+    assert.equal(env.tabs[2].class, "");
     assert.deepEqual(callback_args, ["translated: Message formatting", "message-formatting"]);
     assert.equal(widget.value(), "translated: Message formatting");
     assert.equal(widget.key(), "message-formatting");
@@ -251,9 +251,9 @@ run_test("basics", () => {
     callback_args = undefined;
     env.keydown_f.call(env.tabs[env.focused_tab], RIGHT_KEY);
     assert.equal(env.focused_tab, 2);
-    assert.equal(env.tabs[0].class, "first");
-    assert.equal(env.tabs[1].class, "middle");
-    assert.equal(env.tabs[2].class, "last selected");
+    assert.equal(env.tabs[0].class, "");
+    assert.equal(env.tabs[1].class, "");
+    assert.equal(env.tabs[2].class, "selected");
     assert.deepEqual(callback_args, ["translated: Search filters", "search-operators"]);
     assert.equal(widget.value(), "translated: Search filters");
     assert.equal(widget.value(), callback_value);
@@ -311,7 +311,7 @@ run_test("basics", () => {
     callback_args = undefined;
     widget.disable_tab("search-operators");
     assert.equal(env.tabs[2].hasClass("disabled"), true);
-    assert.equal(env.tabs[2].class, "last disabled");
+    assert.equal(env.tabs[2].class, "disabled");
 
     widget.goto("keyboard-shortcuts");
     assert.equal(env.focused_tab, 0);

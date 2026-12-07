@@ -1172,6 +1172,9 @@
         hsl(0deg 0% 100%),
         hsl(0deg 0% 100% / 7%)
     );
+    --color-text-tab-picker-selected-tab: var(
+        --color-text-brand-text-action-button
+    );
     --color-outline-tab-picker-tab-option: light-dark(
         hsl(0deg 0% 0% / 30%),
         hsl(0deg 0% 100% / 12%)
@@ -1877,33 +1880,9 @@
     );
 
     /* Tab-switcher colors */
-    /* The non-selected colors here are shared with numerous other
-       inputs and buttons in dark theme. A refactor here would make
-       more generic names for those colors, and help to clean out
-       the huge stack of selectors in the dark theme CSS file. */
-    --color-background-tab-switcher-ind-tab: light-dark(
-        hsl(0deg 0% 100%),
-        hsl(0deg 0% 0% / 20%)
-    );
-    --color-background-tab-switcher-ind-tab-selected: light-dark(
-        hsl(0deg 0% 53%),
-        hsl(0deg 0% 0% / 50%)
-    );
-    --color-border-tab-switcher-ind-tab: light-dark(
-        hsl(0deg 0% 80%),
-        hsl(0deg 0% 0% / 60%)
-    );
-    --color-border-tab-switcher-ind-tab-selected: light-dark(
-        hsl(0deg 0% 47%),
-        hsl(0deg 0% 0% / 90%)
-    );
     --color-text-tab-switcher-ind-tab-disabled: light-dark(
         hsl(0deg 0% 80%),
         hsl(0deg 0% 42% / 90%)
-    );
-    --color-border-tab-switcher-ind-tab-disabled: light-dark(
-        hsl(0deg 0% 87%),
-        hsl(0deg 0% 0% / 60%)
     );
 
     /* Settings table colors */
