@@ -53,6 +53,16 @@
                   channel_folder_widget_name="folder_id"
                   }}
 
+                {{#if is_admin}}
+                <div class="input-group">
+                    <label for="choose_default_stream_color" class="settings-field-label">{{t "Default channel color"}}</label>
+                    <button id="choose_default_stream_color" class="action-button action-button-subtle-neutral stream-settings-color-selector choose_default_stream_color" data-stream-id="{{sub.stream_id}}" aria-label="{{t 'Change default channel color'}}">
+                        <span class="stream-settings-color-preview stream-default-color-preview" {{#if sub.default_color}}style="background-color: {{sub.default_color}};"{{/if}}></span>
+                        <span class="stream-settings-color-selector-label">{{t "Change color"}}</span>
+                    </button>
+                </div>
+                {{/if}}
+
                 <div class="default-push-notifications">
                     {{> ../settings/settings_checkbox
                       prefix="id_"
