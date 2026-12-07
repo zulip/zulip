@@ -1199,18 +1199,31 @@
         outline: none;
         -webkit-overflow-scrolling: touch;
 
+        /* The form sits on the same inset as the detail pane
+           content. */
         .user-group-creation-body,
         .stream-creation-body {
-            padding: 15px 15px 0;
+            /* 20px above at 16px/em */
+            padding: 1.25em var(--two-pane-settings-pane-inset) 0;
         }
 
+        /* The footer is on the overlay surface, with a hairline
+           above it. */
         .settings-sticky-footer {
             display: flex;
             justify-content: space-between;
-            padding: 9px 15px;
-            text-align: right;
-            background-color: var(--color-background-modal-bar);
+            align-items: center;
+            /* 12px at 16px/em */
+            padding: 0.75em var(--two-pane-settings-pane-inset);
+            background-color: var(--color-background-overlay-container);
             border-top: 1px solid var(--color-border-modal-bar);
+        }
+
+        .settings-sticky-footer-left,
+        .settings-sticky-footer-right {
+            display: flex;
+            align-items: center;
+            gap: 0.5em; /* 8px at 16px/em */
         }
 
         @container settings-overlay (width > $settings_overlay_sidebar_collapse_breakpoint) {
