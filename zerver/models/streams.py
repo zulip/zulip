@@ -118,6 +118,8 @@ class Stream(models.Model):
     }
     message_retention_days = models.IntegerField(null=True, default=None)
 
+    default_color = models.CharField(max_length=10, null=True, default=None)
+
     # When True, new subscriptions default to push_notifications=True instead of
     # inheriting from the user's account-level default.
     default_push_notifications = models.BooleanField(default=False, db_default=False)
@@ -271,6 +273,7 @@ class Stream(models.Model):
         "creator_id",
         "date_created",
         "deactivated",
+        "default_color",
         "default_push_notifications",
         "description",
         "first_message_id",
@@ -395,7 +398,10 @@ class Subscription(models.Model):
     is_muted = models.BooleanField(default=False)
 
     DEFAULT_STREAM_COLOR = "#c2c2c2"
-    color = models.CharField(max_length=10, default=DEFAULT_STREAM_COLOR)
+    # A null color follows the channel default, falling back to auto_color.
+    color = models.CharField(max_length=10, null=True, default=DEFAULT_STREAM_COLOR)
+    # Legacy subscriptions keep their original color until the first personal color change.
+    auto_color = models.CharField(max_length=10, null=True, default=None)
     pin_to_top = models.BooleanField(default=False)
     # Whether the left sidebar lists the channel's resolved topics
     # after its unresolved ones. INHERIT follows the user's

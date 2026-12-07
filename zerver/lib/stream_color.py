@@ -1,3 +1,12 @@
+from typing import TypedDict
+
+
+class SubscriptionColors(TypedDict):
+    color: str
+    auto_color: str
+    color_is_default: bool
+
+
 STREAM_ASSIGNMENT_COLORS = [
     "#76ce90",
     "#fae589",
@@ -54,3 +63,20 @@ def pick_colors(
         result[recipient_id] = color
 
     return result
+
+
+def get_subscription_colors(
+    personal_color: str | None,
+    default_color: str | None,
+    auto_color: str | None,
+    recipient_id: int,
+) -> SubscriptionColors:
+    if auto_color is None:
+        auto_color = (
+            personal_color or STREAM_ASSIGNMENT_COLORS[recipient_id % len(STREAM_ASSIGNMENT_COLORS)]
+        )
+    return SubscriptionColors(
+        color=personal_color or default_color or auto_color,
+        auto_color=auto_color,
+        color_is_default=personal_color is None,
+    )

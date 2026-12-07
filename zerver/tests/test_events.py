@@ -2818,6 +2818,65 @@ class NormalActionsTest(BaseAction):
 
             check_realm_update_dict("events[0]", events[0])
 
+    def test_channel_default_color(self) -> None:
+        stream = get_stream("Denmark", self.user_profile.realm)
+        sub = get_subscription(stream.name, self.user_profile)
+        do_change_subscription_property(
+            self.user_profile, sub, stream, "color", None, acting_user=self.user_profile
+        )
+        for color in ("#123456", None):
+            with (
+                mock.patch("zerver.actions.streams.maybe_send_channel_events_notice"),
+                self.verify_action(num_events=2) as events,
+            ):
+                do_set_stream_property(stream, "default_color", color, self.example_user("iago"))
+            check_stream_update("events[0]", events[0])
+            sub.refresh_from_db()
+            assert sub.auto_color is not None
+            check_subscription_update(
+                "events[1]", events[1], property="color", value=color or sub.auto_color
+            )
+            self.assertTrue(events[1]["color_is_default"])
+
+    def test_default_color_for_unsubscribed_channel(self) -> None:
+        stream = get_stream("Denmark", self.user_profile.realm)
+        sub = get_subscription(stream.name, self.user_profile)
+        do_change_subscription_property(
+            self.user_profile, sub, stream, "color", None, acting_user=self.user_profile
+        )
+        bulk_remove_subscriptions(
+            self.user_profile.realm, [self.user_profile], [stream], acting_user=self.user_profile
+        )
+        for color in ("#123456", None):
+            with (
+                mock.patch("zerver.actions.streams.maybe_send_channel_events_notice"),
+                self.verify_action() as events,
+            ):
+                do_set_stream_property(stream, "default_color", color, self.example_user("iago"))
+            check_stream_update("events[0]", events[0])
+
+    def test_private_channel_color_does_not_notify_former_subscribers(self) -> None:
+        stream = self.make_stream("private colors", invite_only=True)
+        self.subscribe(self.user_profile, stream.name)
+        bulk_remove_subscriptions(
+            self.user_profile.realm, [self.user_profile], [stream], acting_user=self.user_profile
+        )
+        with self.verify_action(num_events=0, state_change_expected=False):
+            do_set_stream_property(stream, "default_color", "#123456", self.example_user("iago"))
+
+    def test_personal_channel_color(self) -> None:
+        stream = get_stream("Denmark", self.user_profile.realm)
+        sub = get_subscription(stream.name, self.user_profile)
+        for color in ("#123456", None):
+            with self.verify_action() as events:
+                do_change_subscription_property(
+                    self.user_profile, sub, stream, "color", color, acting_user=self.user_profile
+                )
+            assert sub.auto_color is not None
+            check_subscription_update(
+                "events[0]", events[0], property="color", value=color or sub.auto_color
+            )
+
     def test_change_pin_stream(self) -> None:
         stream = get_stream("Denmark", self.user_profile.realm)
         sub = get_subscription(stream.name, self.user_profile)
