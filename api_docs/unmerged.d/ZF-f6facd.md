@@ -2,3 +2,16 @@
   now fail with the `EDIT_HISTORY_LIMIT_EXCEEDED` error code once a
   message's content has been edited too many times, or its edit history
   is too large.
+* [`POST /messages`](/api/send-message): Added `disable_edit_history`
+  parameter, which bots can use to send a message whose content edits
+  aren't recorded in its edit history.
+* [`GET /events`](/api/get-events), [`GET /messages`](/api/get-messages),
+  [`GET /messages/{message_id}`](/api/get-message),
+  [outgoing webhook payloads](/api/outgoing-webhook-payload#zulip-format):
+  Added `edit_history_disabled` field to message objects, present and
+  `true` if a bot disabled edit history for the message. For these
+  messages, `edit_history` only includes moves, and clients shouldn't
+  add content edits from `update_message` events to it.
+* [`GET /messages/{message_id}/history`](/api/get-message-history):
+  For messages whose `edit_history_disabled` field is `true`, only the
+  original message and its moves are returned, without content.

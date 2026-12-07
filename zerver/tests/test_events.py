@@ -68,7 +68,7 @@ from zerver.actions.message_edit import (
     do_update_message,
 )
 from zerver.actions.message_flags import do_update_message_flags
-from zerver.actions.message_send import do_send_url_embed_data_event
+from zerver.actions.message_send import check_send_message, do_send_url_embed_data_event
 from zerver.actions.muted_users import do_mute_user, do_unmute_user
 from zerver.actions.navigation_views import (
     do_add_navigation_view,
@@ -785,6 +785,35 @@ class NormalActionsTest(BaseAction):
         check_direct_message("events[2]", events[2])
         user_creation_user_ids = {events[0]["person"]["user_id"], events[1]["person"]["user_id"]}
         self.assertEqual(user_creation_user_ids, {othello.id, desdemona.id})
+
+    def test_send_message_with_edit_history_disabled_events(self) -> None:
+        bot = self.example_user("default_bot")
+        self.subscribe(bot, "Verona")
+        with self.verify_action() as events:
+            check_send_message(
+                bot,
+                get_client("website"),
+                "stream",
+                ["Verona"],
+                "Status",
+                "Status: running",
+                disable_edit_history=True,
+            )
+        check_message("events[0]", events[0])
+        self.assertTrue(events[0]["message"]["edit_history_disabled"])
+
+        with self.verify_action() as events:
+            check_send_message(
+                bot,
+                get_client("website"),
+                "private",
+                [self.user_profile.email],
+                None,
+                "Status: running",
+                disable_edit_history=True,
+            )
+        check_direct_message("events[0]", events[0])
+        self.assertTrue(events[0]["message"]["edit_history_disabled"])
 
     def test_stream_send_message_events(self) -> None:
         hamlet = self.user_profile

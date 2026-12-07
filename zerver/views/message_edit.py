@@ -139,7 +139,9 @@ def get_message_edit_history(
     )
 
     visible_message_edit_history = visible_edit_history_for_message(
-        user_realm_message_edit_history_visibility_policy, message_edit_history
+        user_realm_message_edit_history_visibility_policy,
+        message_edit_history,
+        edit_history_disabled=message.edit_history_disabled,
     )
 
     return json_success(
