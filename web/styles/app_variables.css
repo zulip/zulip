@@ -1733,18 +1733,6 @@
         hsl(0deg 0% 0%),
         hsl(0deg 0% 100%)
     );
-    --color-text-settings-plus-button: light-dark(
-        hsl(0deg 0% 0%),
-        hsl(0deg 0% 100%)
-    );
-    --color-background-settings-plus-button: light-dark(
-        hsl(0deg 0% 100%),
-        hsl(0deg 0% 0% / 20%)
-    );
-    --color-border-settings-plus-button: light-dark(
-        hsl(0deg 0% 80%),
-        hsl(0deg 0% 0% / 60%)
-    );
 
     /* User Profile Modal */
     --color-user-profile-field-name: light-dark(
