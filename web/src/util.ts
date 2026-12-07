@@ -472,7 +472,7 @@ const CUSTOM_TIME_UNIT_SECONDS: Readonly<Record<CustomTimeUnit, number>> = {
     weeks: 7 * 24 * 60 * 60,
 };
 
-function is_custom_time_unit(value: unknown): value is CustomTimeUnit {
+export function is_custom_time_unit(value: unknown): value is CustomTimeUnit {
     return typeof value === "string" && Object.hasOwn(CUSTOM_TIME_UNIT_SECONDS, value);
 }
 
@@ -587,6 +587,30 @@ export function get_custom_time_minutes_text(seconds: number | null): string {
         val = (seconds / 60).toFixed(0);
     }
     return val;
+}
+
+// Custom time units from the largest to the smallest, except for minutes.
+const CUSTOM_TIME_UNITS_LARGEST_FIRST: readonly CustomTimeUnit[] = ["weeks", "days", "hours"];
+
+// Returns the value and unit to show in the custom time inputs of a time
+// limit of this many seconds: the largest unit in which the limit is a whole
+// number, or minutes otherwise.
+export function get_custom_time_input_values(seconds: number | null): {
+    value: string;
+    unit: CustomTimeUnit;
+} {
+    if (seconds === null) {
+        return {value: "", unit: "minutes"};
+    }
+    if (seconds > 0) {
+        for (const unit of CUSTOM_TIME_UNITS_LARGEST_FIRST) {
+            const unit_seconds = CUSTOM_TIME_UNIT_SECONDS[unit];
+            if (seconds % unit_seconds === 0) {
+                return {value: (seconds / unit_seconds).toString(), unit};
+            }
+        }
+    }
+    return {value: get_custom_time_minutes_text(seconds), unit: "minutes"};
 }
 
 function describe_element(element: Element): string {

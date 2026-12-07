@@ -479,6 +479,15 @@ run_test("get_custom_time_in_minutes", () => {
     assert.equal(util.get_custom_time_in_minutes("hours", invalid_time_input), invalid_time_input);
 });
 
+run_test("is_custom_time_unit", () => {
+    for (const time_unit of ["minutes", "hours", "days", "weeks"]) {
+        assert.equal(util.is_custom_time_unit(time_unit), true);
+    }
+    for (const value of ["", "Minutes", "bogus", undefined, null, 60]) {
+        assert.equal(util.is_custom_time_unit(value), false);
+    }
+});
+
 run_test("check_and_validate_custom_time_input", () => {
     const input_is_zero = 0;
     let checked_input = util.check_time_input(input_is_zero);
@@ -628,6 +637,43 @@ run_test("get_custom_time_minutes_text", () => {
     for (const [seconds, expected_minutes] of rounded_cases) {
         assert.equal(util.get_custom_time_minutes_text(seconds), expected_minutes);
     }
+});
+
+run_test("get_custom_time_input_values", () => {
+    // A limit that can be saved is shown again as the same number of seconds,
+    // in the largest unit that divides it exactly.
+    const round_trip_cases = [
+        ["1.25", "minutes", {value: "1.25", unit: "minutes"}],
+        ["501.15", "minutes", {value: "501.15", unit: "minutes"}],
+        ["1.5", "minutes", {value: "1.5", unit: "minutes"}],
+        ["90", "minutes", {value: "90", unit: "minutes"}],
+        ["120", "minutes", {value: "2", unit: "hours"}],
+        ["0.5", "hours", {value: "30", unit: "minutes"}],
+        ["1.25", "hours", {value: "75", unit: "minutes"}],
+        ["2.", "hours", {value: "2", unit: "hours"}],
+        ["2", "hours", {value: "2", unit: "hours"}],
+        ["1.0625", "hours", {value: "63.75", unit: "minutes"}],
+        ["24", "hours", {value: "1", unit: "days"}],
+        ["3", "days", {value: "3", unit: "days"}],
+        ["14", "days", {value: "2", unit: "weeks"}],
+        ["1.3", "weeks", {value: "13104", unit: "minutes"}],
+        ["1.01", "weeks", {value: "10180.8", unit: "minutes"}],
+        ["2", "weeks", {value: "2", unit: "weeks"}],
+    ];
+    for (const [value, time_unit, expected_values] of round_trip_cases) {
+        const {seconds} = util.parse_custom_time_in_seconds(value, time_unit);
+        const custom_time_values = util.get_custom_time_input_values(seconds);
+        assert.deepEqual(custom_time_values, expected_values);
+        const {seconds: parsed_seconds} = util.parse_custom_time_in_seconds(
+            custom_time_values.value,
+            custom_time_values.unit,
+        );
+        assert.equal(parsed_seconds, seconds);
+    }
+
+    // Other numbers of seconds and no time limit are shown in minutes.
+    assert.deepEqual(util.get_custom_time_input_values(0), {value: "0", unit: "minutes"});
+    assert.deepEqual(util.get_custom_time_input_values(null), {value: "", unit: "minutes"});
 });
 
 run_test("the", ({override}) => {
