@@ -1125,6 +1125,7 @@ class UpdateMessageOptionalFields(BaseEventModel):
     new_stream_id: int | MISSING = MISSING
     propagate_mode: PropagateMode | MISSING = MISSING
     orig_subject: str | MISSING = MISSING
+    edit_history_disabled: bool | MISSING = MISSING
 
 
 class UpdateMessageEvent(UpdateMessageCoreEvent, UpdateMessageOptionalFields):
