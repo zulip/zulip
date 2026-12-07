@@ -108,6 +108,36 @@ skill change, check about 10 findings that aren't the known problem:
 3. Note findings that report a choice the commit message already
    explains; the skill should ask about those, not call them bugs.
 
+## Results so far
+
+Claude Opus 5.5 as the reviewer, one run per case, scored by one
+person. "Before" is the 14-item checklist this skill replaced.
+
+| Held-out cases (20)       | Before | This skill |
+| ------------------------- | ------ | ---------- |
+| Hits                      | 14     | 18         |
+| Partials                  | 1      | 1          |
+| Misses                    | 5      | 1          |
+| Findings per report, mean | 8.4    | 6.8        |
+| Findings per report, max  | 18     | 8          |
+| Median tokens per case    | 117k   | 138k       |
+
+Things the evals showed:
+
+- The gain is in missing tests and comments (R08, R13, R14, R18).
+  The old checklist found most behavior bugs, including most of the
+  ones review missed.
+- No case that the old checklist caught was missed by this skill.
+  Hits rank a little lower (median second rather than first), because
+  this skill lists behavior bugs before missing tests.
+- Two tuning cases still miss: a base-class hook left as a no-op in
+  one subclass (D), and a new model without a `realm` foreign key
+  (I). Naming both patterns in the skill did not help. A test over
+  all models catches I more reliably than any wording.
+- On a commit that explained its choice, the reviewer asked about it
+  instead of calling it a bug (E, P11), which removed a false
+  positive the old checklist reported.
+
 ## Cost
 
 One case takes a median of about 150,000 tokens and 5 to 6 minutes
