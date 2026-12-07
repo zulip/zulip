@@ -59,6 +59,7 @@ from zerver.lib.import_realm import (
     do_import_realm,
     get_db_table,
     get_incoming_message_ids,
+    remap_narrow_terms,
     reset_import_state,
 )
 from zerver.lib.migration_status import STALE_MIGRATIONS, AppMigrations, MigrationStatusJson
@@ -81,6 +82,8 @@ from zerver.lib.upload import (
     upload_avatar_image,
     upload_message_attachment,
 )
+from zerver.lib.url_decoding import parse_narrow_url
+from zerver.lib.url_encoding import search_terms_to_hash
 from zerver.lib.utils import get_fk_field_name
 from zerver.models import (
     AlertWord,
@@ -3947,3 +3950,73 @@ class GetFKFieldNameTest(ZulipTestCase):
         self.assertEqual(get_fk_field_name(UserProfile, Realm), "realm")
         self.assertEqual(get_fk_field_name(Reaction, Stream), None)
         self.assertEqual(get_fk_field_name(Message, UserProfile), "sender")
+
+
+class RemapNarrowTermsTest(ZulipTestCase):
+    def remap_narrow_url(self, url: str) -> str | None:
+        terms = parse_narrow_url(url)
+        assert terms is not None
+        remapped_terms = remap_narrow_terms(
+            terms,
+            user_id_map={9: 109, 10: 110, 11: 99},
+            channel_id_map={5: 105},
+            message_id_map={100: 1100},
+        )
+        if remapped_terms is None:
+            return None
+        return search_terms_to_hash(
+            remapped_terms,
+            channel_names={105: "Denmark"},
+            user_full_names={109: "King Hamlet", 110: "Iago", 99: "Cordelia"},
+        )
+
+    def test_remap_ids(self) -> None:
+        tests = {
+            "#narrow/channel/5-Denmark/topic/hello/near/100": (
+                "#narrow/channel/105-Denmark/topic/hello/near/1100"
+            ),
+            "#narrow/channel/5-old-name/topic/hello/with/100": (
+                "#narrow/channel/105-Denmark/topic/hello/with/1100"
+            ),
+            "#narrow/dm/9-Old-Name": "#narrow/dm/109-King-Hamlet",
+            # New IDs can sort differently from the old ones.
+            "#narrow/dm/9,11-group": "#narrow/dm/99,109-group",
+            "#narrow/dm-including/9,10": "#narrow/dm-including/109,110-group",
+            "#narrow/sender/9/-mentions/10": "#narrow/sender/109-King-Hamlet/-mentions/110-Iago",
+            "#narrow/id/100": "#narrow/id/1100",
+        }
+        for url, expected in tests.items():
+            with self.subTest(url=url):
+                self.assertEqual(self.remap_narrow_url(url), expected)
+
+    def test_other_terms_unchanged(self) -> None:
+        tests = [
+            "#narrow/sender/me",
+            "#narrow/dm-including/me",
+            "#narrow/is/starred/has/image",
+            "#narrow/search/Hello.20.22world.22",
+            "#narrow/topic/",
+            "#narrow/with/not-a-number",
+        ]
+        for url in tests:
+            with self.subTest(url=url):
+                self.assertEqual(self.remap_narrow_url(url), url)
+
+    def test_legacy_operators_canonicalized(self) -> None:
+        self.assertEqual(
+            self.remap_narrow_url(f"#narrow/stream/5-Denmark/{DB_TOPIC_NAME}/hello/pm-with/9"),
+            "#narrow/channel/105-Denmark/topic/hello/dm/109-King-Hamlet",
+        )
+
+    def test_missing_message_drops_term(self) -> None:
+        self.assertEqual(
+            self.remap_narrow_url("#narrow/channel/5-Denmark/topic/hello/near/404"),
+            "#narrow/channel/105-Denmark/topic/hello",
+        )
+
+    def test_missing_user_or_channel(self) -> None:
+        self.assertIsNone(self.remap_narrow_url("#narrow/channel/404-gone/topic/hello"))
+        self.assertIsNone(self.remap_narrow_url("#narrow/dm/9,404-group"))
+        self.assertIsNone(self.remap_narrow_url("#narrow/sender/404"))
+        # An unknown user's ID is never in the map.
+        self.assertIsNone(self.remap_narrow_url("#narrow/sender/-1"))
