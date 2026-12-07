@@ -79,6 +79,11 @@ messages sent by bots). Since the size of a message's [edit
 history](/help/view-a-messages-edit-history) is also limited, some messages,
 such as very long ones, may reach the limit after fewer edits.
 
+If you're building a bot that keeps a message up to date by editing it, the bot
+should [turn off the history of content
+edits](/api/send-message#parameter-disable_edit_history) for that message, so
+that these limits don't apply to it.
+
 In organizations on a self-hosted server, server administrators can configure
 these limits via the `MAX_CONTENT_EDITS_PER_MESSAGE`,
 `MAX_CONTENT_EDITS_PER_MESSAGE_BY_BOTS`, and `MAX_EDIT_HISTORY_BYTES` [server
