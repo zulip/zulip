@@ -1,6 +1,5 @@
 import {$} from "jquery";
 import assert from "minimalistic-assert";
-import * as z from "zod/mini";
 
 import render_editing_notifications from "../templates/editing_notifications.hbs";
 import render_typing_notifications from "../templates/typing_notifications.hbs";
@@ -8,6 +7,7 @@ import render_typing_notifications from "../templates/typing_notifications.hbs";
 import * as message_lists from "./message_lists.ts";
 import * as narrow_state from "./narrow_state.ts";
 import * as people from "./people.ts";
+import type {TypingEvent, TypingMessageEditEvent} from "./server_event_types.ts";
 import {current_user, realm} from "./state_data.ts";
 import * as typing_data from "./typing_data.ts";
 
@@ -25,53 +25,6 @@ const MAX_USERS_TO_DISPLAY_NAME = 3;
 
 // Note!: There are also timing constants in typing_status.ts
 // that make typing indicators work.
-
-export const typing_user_schema = z.object({
-    email: z.string(),
-    user_id: z.number(),
-});
-
-export const typing_event_schema = z.intersection(
-    z.object({
-        id: z.number(),
-        op: z.enum(["start", "stop"]),
-        type: z.literal("typing"),
-    }),
-    z.discriminatedUnion("message_type", [
-        z.object({
-            message_type: z.literal("stream"),
-            sender: typing_user_schema,
-            stream_id: z.number(),
-            topic: z.string(),
-        }),
-        z.object({
-            message_type: z.literal("direct"),
-            recipients: z.array(typing_user_schema),
-            sender: typing_user_schema,
-        }),
-    ]),
-);
-type TypingEvent = z.output<typeof typing_event_schema>;
-
-export const typing_edit_message_event_schema = z.object({
-    message_id: z.number(),
-    op: z.enum(["start", "stop"]),
-    type: z.literal("typing_edit_message"),
-    sender_id: z.number(),
-    recipient: z.discriminatedUnion("type", [
-        z.object({
-            type: z.literal("channel"),
-            channel_id: z.number(),
-            topic: z.string(),
-        }),
-        z.object({
-            type: z.literal("direct"),
-            user_ids: z.array(z.number()),
-        }),
-    ]),
-});
-
-type TypingMessageEditEvent = z.output<typeof typing_edit_message_event_schema>;
 
 function get_users_typing_for_narrow(): number[] {
     if (narrow_state.narrowed_by_topic_reply()) {
