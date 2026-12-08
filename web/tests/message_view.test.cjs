@@ -71,6 +71,9 @@ mock_esm("../src/emoji", {
             is_realm_emoji: false,
         };
     },
+    get_emoji_name_for_unicode_emoji() {
+        return undefined;
+    },
     get_canonical_name(name) {
         return name === "octopus" ? name : undefined;
     },

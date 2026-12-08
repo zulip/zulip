@@ -151,6 +151,16 @@ export function get_emoji_name(codepoint: string): string | undefined {
     return undefined;
 }
 
+// Returns the name of a literal Unicode emoji (e.g. "🐙" -> "octopus"),
+// converting it to a codepoint the same way our Markdown processor does.
+export function get_emoji_name_for_unicode_emoji(unicode_emoji: string): string | undefined {
+    const unqualified_unicode_emoji = unicode_emoji.replaceAll("\u{FE0F}", "");
+    const codepoint = [...unqualified_unicode_emoji]
+        .map((char) => (char.codePointAt(0)?.toString(16) ?? "").padStart(4, "0"))
+        .join("-");
+    return get_emoji_name(codepoint);
+}
+
 export function get_emoji_codepoint(emoji_name: string): string | undefined {
     // get_emoji_codepoint('avocado') === '1f951'
     if (Object.hasOwn(emoji_codes.name_to_codepoint, emoji_name)) {

@@ -3630,3 +3630,15 @@ run_test("is_valid_canonical_term_reaction", () => {
     assert.ok(Filter.is_valid_canonical_term({operator: "reaction", operand: "love"}));
     assert.ok(!Filter.is_valid_canonical_term({operator: "reaction", operand: "not_an_emoji"}));
 });
+
+run_test("canonicalize_reaction_unicode_emoji", () => {
+    // Literal Unicode emoji are converted to their emoji names.
+    let term = Filter.canonicalize_term({operator: "reaction", operand: "\u{1F419}"});
+    assert.equal(term.operand, "octopus");
+    // The emoji presentation selector (U+FE0F) is ignored.
+    term = Filter.canonicalize_term({operator: "reaction", operand: "\u{2764}\u{FE0F}"});
+    assert.equal(term.operand, "heart");
+    // Emoji names are left unchanged.
+    term = Filter.canonicalize_term({operator: "reaction", operand: "octopus"});
+    assert.equal(term.operand, "octopus");
+});

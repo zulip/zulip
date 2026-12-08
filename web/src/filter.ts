@@ -349,6 +349,16 @@ export class Filter {
                 // images -> image, etc.
                 narrow_term.operand = narrow_term.operand.replace(/s$/, "");
                 break;
+            case "reaction": {
+                // Convert a literal Unicode emoji (e.g. "🐙") to its emoji
+                // name, so that the rest of the web app only needs to
+                // handle emoji names.
+                const emoji_name = emoji.get_emoji_name_for_unicode_emoji(narrow_term.operand);
+                if (emoji_name !== undefined) {
+                    narrow_term.operand = emoji_name;
+                }
+                break;
+            }
 
             case "channel":
                 break;
