@@ -91,6 +91,11 @@ export const user_settings_schema = z.object({
 });
 export type UserSettings = z.infer<typeof user_settings_schema>;
 
+export const user_settings_property_schema = z.keyof(
+    z.omit(user_settings_schema, {available_notification_sounds: true, emojiset_choices: true}),
+);
+export type UserSettingsProperty = z.output<typeof user_settings_property_schema>;
+
 export let user_settings: UserSettings;
 
 export function initialize_user_settings(params: StateData["user_settings"]): void {
