@@ -2,6 +2,10 @@
 
 const assert = require("node:assert/strict");
 
+const {JSDOM} = require("jsdom");
+
+const render_recent_view_table = require("../templates/recent_view_table.hbs");
+
 const {make_realm} = require("./lib/example_realm.cjs");
 const {clock, mock_esm, zrequire} = require("./lib/namespace.cjs");
 const {run_test, noop} = require("./lib/test.cjs");
@@ -1783,4 +1787,37 @@ test("test_folder_filter", () => {
     // Clean up folder_id modifications.
     delete sub1.folder_id;
     delete sub4.folder_id;
+});
+
+test("recent view filter input and clear button accessible names", () => {
+    const html = render_recent_view_table({
+        search_val: "",
+        is_spectator: false,
+        show_folder_filter: false,
+        filter_pm: true,
+        filter_unread: false,
+        filter_participated: false,
+        folder_filter_tooltip: "Filter by folder",
+    });
+    const doc = new JSDOM(html).window.document;
+
+    const search_input = doc.querySelector("#recent_view_search");
+    assert.ok(search_input !== null);
+    assert.equal(
+        search_input.getAttribute("aria-label"),
+        "translated: Filter recent conversations",
+    );
+    assert.equal(search_input.getAttribute("placeholder"), "translated: Filter topics");
+
+    const clear_button = doc.querySelector("#recent-view-search-wrapper .input-close-filter-button");
+    assert.ok(clear_button !== null);
+    assert.equal(clear_button.getAttribute("type"), "button");
+    assert.equal(
+        clear_button.getAttribute("aria-label"),
+        "translated: Clear filter",
+    );
+
+    const clear_icon = clear_button.querySelector("i.zulip-icon-close");
+    assert.ok(clear_icon !== null);
+    assert.equal(clear_icon.getAttribute("aria-hidden"), "true");
 });
