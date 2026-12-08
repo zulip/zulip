@@ -20,6 +20,18 @@ format used by the Zulip server that they are interacting with.
 
 ## Changes in Zulip 14.0
 
+**Feature level 531**
+
+* [`POST /register`](/api/register-queue), [`GET /events`](/api/get-events):
+  Deprecated the `default_sending_stream`, `default_events_register_stream`
+  and `default_all_public_streams` bot fields.
+* `POST /bots`: Removed the `default_sending_stream`,
+  `default_events_register_stream` and `default_all_public_streams`
+  parameters. If provided, they will be ignored.
+* `PATCH /bots/{bot_id}`: The `default_sending_stream`,
+  `default_events_register_stream` and `default_all_public_streams`
+  parameters can now only be used to reset them to their defaults.
+
 **Feature level 530**
 
 * [`POST /channels/create`](/api/create-channel),
