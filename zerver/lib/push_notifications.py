@@ -1793,15 +1793,14 @@ def handle_push_notification(user_profile_id: int, missed_message: dict[str, Any
             user_message.save(update_fields=["flags"])
         else:
             # Users should only be getting push notifications into this
-            # queue for messages they haven't received if they're
-            # long-term idle; anything else is likely a bug.
-            if not user_profile.long_term_idle:
-                logger.error(
-                    "Could not find UserMessage with message_id %s and user_id %s",
-                    missed_message["message_id"],
-                    user_profile_id,
-                )
-                return
+            # queue for messages they've received; anything else is
+            # likely a bug.
+            logger.error(
+                "Could not find UserMessage with message_id %s and user_id %s",
+                missed_message["message_id"],
+                user_profile_id,
+            )
+            return
 
     trigger = missed_message["trigger"]
 
