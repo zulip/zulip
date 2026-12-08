@@ -1,4 +1,5 @@
 import Handlebars from "handlebars/runtime.js";
+import * as z from "zod/mini";
 
 import {page_params} from "./base_page_params.ts";
 import type {
@@ -1405,7 +1406,12 @@ export const stream_privacy_policy_values = {
     },
 };
 
-export type ExportTypeSlug = "public" | "full_with_consent" | "full_without_consent";
+export const realm_export_type_schema = z.enum([
+    "public",
+    "full_with_consent",
+    "full_without_consent",
+]);
+export type ExportTypeSlug = z.output<typeof realm_export_type_schema>;
 
 export type ExportTypeOption = {
     slug: ExportTypeSlug;
