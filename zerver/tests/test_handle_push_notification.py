@@ -862,9 +862,9 @@ class HandlePushNotificationTest(PushNotificationTestCase):
             )
 
     def test_user_message_does_not_exist(self) -> None:
-        """This simulates a condition that should only be an error if the user is
-        not long-term idle; we fake it, though, in the sense that the user should
-        not have received the message in the first place"""
+        """This simulates a condition that should be an error; we fake it,
+        though, in the sense that the user should not have received the
+        message in the first place"""
         self.make_stream("public_stream")
         sender = self.example_user("iago")
         self.subscribe(sender, "public_stream")
@@ -916,10 +916,9 @@ class HandlePushNotificationTest(PushNotificationTestCase):
             mock_send_android.assert_called_once()
             mock_send_apple.assert_called_once()
 
-    def test_user_message_soft_deactivated(self) -> None:
-        """This simulates a condition that should only be an error if the user is
-        not long-term idle; we fake it, though, in the sense that the user should
-        not have received the message in the first place"""
+    def test_user_message_does_not_exist_soft_deactivated(self) -> None:
+        """Soft-deactivated users get a UserMessage row for every message
+        they're notified about, so a missing row is an error for them too."""
         self.setup_apns_tokens()
         self.setup_fcm_tokens()
         self.make_stream("public_stream")
@@ -938,45 +937,39 @@ class HandlePushNotificationTest(PushNotificationTestCase):
             ],
         )
         message_id = self.send_stream_message(sender, "public_stream", "test")
+        self.assertFalse(
+            UserMessage.objects.filter(
+                user_profile=self.user_profile, message_id=message_id
+            ).exists()
+        )
+        # Hamlet isn't notified about this message, which is why he has
+        # no row for it. Fake a push for it anyway.
         missed_message = {
             "message_id": message_id,
             "trigger": NotificationTriggers.STREAM_PUSH,
         }
 
-        android_devices = list(
-            PushDeviceToken.objects.filter(user=self.user_profile, kind=PushDeviceToken.FCM)
-        )
-
-        apple_devices = list(
-            PushDeviceToken.objects.filter(user=self.user_profile, kind=PushDeviceToken.APNS)
-        )
-
         with (
-            mock.patch(
-                "zerver.lib.push_notifications.get_message_payload_apns",
-                return_value={"apns": True},
-            ),
-            mock.patch(
-                "zerver.lib.push_notifications.get_message_payload_gcm",
-                return_value=({"gcm": True}, {}),
-            ),
+            self.assertLogs("zerver.lib.push_notifications", level="ERROR") as logger,
             mock.patch(
                 "zerver.lib.push_notifications.send_apple_push_notification", return_value=1
             ) as mock_send_apple,
             mock.patch(
                 "zerver.lib.push_notifications.send_android_push_notification", return_value=1
             ) as mock_send_android,
-            mock.patch("zerver.lib.push_notifications.logger.error") as mock_logger,
             mock.patch(
                 "zerver.lib.push_notifications.push_notifications_configured", return_value=True
-            ) as mock_push_notifications,
+            ),
         ):
             handle_push_notification(self.user_profile.id, missed_message)
-            mock_logger.assert_not_called()
-            user_identity = UserPushIdentityCompat(user_id=self.user_profile.id)
-            mock_send_apple.assert_called_with(user_identity, apple_devices, {"apns": True})
-            mock_send_android.assert_called_with(user_identity, android_devices, {"gcm": True}, {})
-            mock_push_notifications.assert_called_once()
+        self.assertEqual(
+            logger.output,
+            [
+                f"ERROR:zerver.lib.push_notifications:Could not find UserMessage with message_id {message_id} and user_id {self.user_profile.id}"
+            ],
+        )
+        mock_send_apple.assert_not_called()
+        mock_send_android.assert_not_called()
 
     @override_settings(MAX_GROUP_SIZE_FOR_MENTION_REACTIVATION=2)
     @mock.patch("zerver.lib.push_notifications.push_notifications_configured", return_value=True)
