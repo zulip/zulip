@@ -36,6 +36,7 @@ class TimeZoneTest(ZulipTestCase):
         ]
         extra = {*common_timezones.items(), *ambiguous_abbrevs}
         extra -= {("MET", +3600), ("MEST", +7200)}  # Removed in tzdata 2024b
+        extra -= {("CST", -18000)}  # Cuba stays on -04 until 2027-11-07 in tzdata 2026f
         for name in zoneinfo.available_timezones():
             tz = zoneinfo.ZoneInfo(name)
             for date in dates:
