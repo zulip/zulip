@@ -299,7 +299,9 @@ export function pick_empty_narrow_banner(
         }
 
         // A valid stream, but a topic that doesn't exist yet.
-        if (num_terms === 2 && streams.length === 1 && topics.length === 1) {
+        const num_terms_excluding_with =
+            num_terms - current_filter.terms_with_operator("with").length;
+        if (num_terms_excluding_with === 2 && streams.length === 1 && topics.length === 1) {
             return default_banner;
         }
 
