@@ -16,6 +16,7 @@ from zerver.lib.exceptions import (
     PreviousSettingValueMismatchedError,
     SystemGroupRequiredError,
 )
+from zerver.lib.string_validation import check_string_is_printable
 from zerver.lib.timestamp import datetime_to_timestamp
 from zerver.lib.types import (
     GroupPermissionSetting,
@@ -570,6 +571,14 @@ def check_user_group_name(group_name: str) -> str:
             raise JsonableError(
                 _("User group name cannot start with '{prefix}'.").format(prefix=invalid_prefix)
             )
+
+    invalid_character_pos = check_string_is_printable(group_name)
+    if invalid_character_pos is not None:
+        raise JsonableError(
+            _("Invalid character in user group name, at position {position}.").format(
+                position=invalid_character_pos
+            )
+        )
 
     return group_name
 

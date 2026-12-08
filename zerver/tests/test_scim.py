@@ -1846,6 +1846,24 @@ class TestSCIMGroup(SCIMTestCase):
         )
         self.assertEqual(original_group_count, NamedUserGroup.objects.count())
 
+        payload = {
+            "schemas": ["urn:ietf:params:scim:schemas:core:2.0:Group"],
+            "displayName": "bad\ngroup",
+            "members": [],
+        }
+        result = self.client_post(
+            "/scim/v2/Groups", payload, content_type="application/json", **self.scim_headers()
+        )
+        self.assertEqual(
+            orjson.loads(result.content),
+            {
+                "schemas": ["urn:ietf:params:scim:api:messages:2.0:Error"],
+                "detail": "Invalid character in user group name, at position 4.",
+                "status": 400,
+            },
+        )
+        self.assertEqual(original_group_count, NamedUserGroup.objects.count())
+
     def test_endpoints_disabled(self) -> None:
         with self.assertLogs("django.request", "ERROR") as m:
             result = self.client_post(
