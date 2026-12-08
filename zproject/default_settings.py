@@ -823,5 +823,7 @@ ENABLE_ZULIP_OAUTH = False
 # the name Zulip shows for them. Setting this replaces the whole list,
 # so a server can drop any of the default apps.
 OAUTH_CIMD_CLIENTS: dict[str, str] = {
+    "https://chatgpt.com/oauth/client.json": "ChatGPT",
     "https://claude.ai/oauth/claude-code-client-metadata": "Claude Code",
+    "https://claude.ai/oauth/mcp-oauth-client-metadata": "Claude",
 }
