@@ -21,8 +21,8 @@ import * as settings_components from "./settings_components.ts";
 import type {RequestOpts} from "./settings_ui.ts";
 import * as settings_ui from "./settings_ui.ts";
 import * as ui_report from "./ui_report.ts";
-import {user_settings, user_settings_schema} from "./user_settings.ts";
-import type {UserSettings} from "./user_settings.ts";
+import {user_settings} from "./user_settings.ts";
+import type {UserSettings, UserSettingsProperty} from "./user_settings.ts";
 import * as util from "./util.ts";
 
 export type SettingsPanel = {
@@ -38,11 +38,6 @@ export type SettingsPanel = {
           for_realm_settings: true;
       }
 );
-
-export const user_settings_property_schema = z.keyof(
-    z.omit(user_settings_schema, {available_notification_sounds: true, emojiset_choices: true}),
-);
-type UserSettingsProperty = z.output<typeof user_settings_property_schema>;
 
 const meta = {
     loaded: false,
