@@ -13,6 +13,7 @@ from attr import dataclass
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.management.base import CommandError
+from django.db import connection
 from django.db.models import Q, QuerySet
 from django.forms.models import model_to_dict
 from django.utils.timezone import now as timezone_now
@@ -34,8 +35,9 @@ from zerver.actions.realm_settings import (
     do_change_realm_plan_type,
     do_set_realm_authentication_methods,
 )
+from zerver.actions.reminders import schedule_reminder_for_message
 from zerver.actions.saved_snippets import do_create_saved_snippet
-from zerver.actions.scheduled_messages import check_schedule_message
+from zerver.actions.scheduled_messages import check_schedule_message, send_reminder
 from zerver.actions.streams import do_change_stream_description
 from zerver.actions.user_activity import do_update_user_activity_interval
 from zerver.actions.user_settings import do_change_user_delivery_email, do_change_user_setting
@@ -1533,6 +1535,74 @@ class RealmImportExportTest(ExportFile):
     """
     Tests for import_realm
     """
+
+    def test_import_reminder_targets(self) -> None:
+        hamlet = self.example_user("hamlet")
+        ScheduledMessage.objects.filter(realm=hamlet.realm).delete()
+        target_id = self.send_stream_message(
+            hamlet, "Denmark", content="Reminder target before import"
+        )
+        deleted_target_id = self.send_stream_message(
+            hamlet, "Denmark", content="Deleted reminder target"
+        )
+        deliver_at = timezone_now() + timedelta(days=1)
+        for message_id in [target_id, deleted_target_id]:
+            schedule_reminder_for_message(
+                hamlet, get_client("website"), message_id, deliver_at, note=""
+            )
+        deleted_reminder = ScheduledMessage.objects.get(
+            reminder_target_message_id=deleted_target_id
+        )
+        fallback_content = deleted_reminder.content
+        Message.objects.filter(id=deleted_target_id).delete()
+
+        self.export_realm(hamlet.realm, export_type=RealmExport.EXPORT_FULL_WITHOUT_CONSENT)
+
+        # Simulate a destination whose message IDs overlap the source IDs.
+        # All changes to the sequence are confined to the test database.
+        Message.objects.filter(realm=hamlet.realm).delete()
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT setval(pg_get_serial_sequence('zerver_message', 'id'), %s)",
+                [target_id - 1],
+            )
+        with self.settings(BILLING_ENABLED=False), self.assertLogs(level="INFO"):
+            do_import_realm(get_output_dir(), "reminder-import")
+
+        imported_realm = Realm.objects.get(string_id="reminder-import")
+        imported_message = Message.objects.get(
+            realm=imported_realm, content="Reminder target before import"
+        )
+        self.assertNotEqual(imported_message.id, target_id)
+        # Both source IDs now identify unrelated messages in the imported realm.
+        self.assertEqual(
+            Message.objects.filter(
+                realm=imported_realm, id__in=[target_id, deleted_target_id]
+            ).count(),
+            2,
+        )
+        Message.objects.filter(id=imported_message.id).update(
+            content="Reminder target after import"
+        )
+        reminders = list(
+            ScheduledMessage.objects.filter(
+                realm=imported_realm, delivery_type=ScheduledMessage.REMIND
+            ).order_by("id")
+        )
+        self.assert_length(reminders, 2)
+        for reminder, expected_id in zip(reminders, [imported_message.id, 0], strict=True):
+            with self.subTest(expected_id=expected_id):
+                self.assertEqual(reminder.reminder_target_message_id, expected_id)
+                send_reminder(reminder)
+                reminder.refresh_from_db()
+                self.assertTrue(reminder.delivered)
+                assert reminder.delivered_message_id is not None
+                delivered = Message.objects.get(id=reminder.delivered_message_id)
+                if expected_id == 0:
+                    self.assertEqual(delivered.content, fallback_content)
+                else:
+                    self.assertIn("Reminder target after import", delivered.content)
+                    self.assertIn(f"/near/{imported_message.id}", delivered.content)
 
     def test_import_realm(self) -> None:
         original_realm = Realm.objects.get(string_id="zulip")
