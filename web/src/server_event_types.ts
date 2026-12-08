@@ -126,3 +126,12 @@ export const channel_folder_update_event_schema = z.object({
     }),
 });
 export type ChannelFolderUpdateEvent = z.output<typeof channel_folder_update_event_schema>;
+
+export const presence_info_from_event_schema = z.record(
+    z.string(),
+    z.object({
+        active_timestamp: z.number(),
+        idle_timestamp: z.number(),
+    }),
+);
+export type PresenceInfoFromEvent = z.output<typeof presence_info_from_event_schema>;

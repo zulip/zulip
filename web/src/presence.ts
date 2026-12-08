@@ -17,15 +17,6 @@ export type PresenceStatus = {
     last_active?: number | undefined;
 };
 
-export const presence_info_from_event_schema = z.record(
-    z.string(),
-    z.object({
-        active_timestamp: z.number(),
-        idle_timestamp: z.number(),
-    }),
-);
-export type PresenceInfoFromEvent = z.output<typeof presence_info_from_event_schema>;
-
 export const user_last_seen_response_schema = z.object({
     result: z.string(),
     msg: z.optional(z.string()),
