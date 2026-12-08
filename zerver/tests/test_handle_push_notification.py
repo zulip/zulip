@@ -885,15 +885,21 @@ class HandlePushNotificationTest(PushNotificationTestCase):
             mock_push_notifications.assert_called_once()
 
     def test_user_message_does_not_exist_remove(self) -> None:
-        """This simulates a condition that should only be an error if the user is
-        not long-term idle; we fake it, though, in the sense that the user should
-        not have received the message in the first place"""
+        """Removals are sent even if the user has no UserMessage row for
+        the message."""
         self.setup_apns_tokens()
         self.setup_fcm_tokens()
         self.make_stream("public_stream")
         sender = self.example_user("iago")
         self.subscribe(sender, "public_stream")
         message_id = self.send_stream_message(sender, "public_stream", "test")
+        # Hamlet isn't subscribed to this channel, which is why he has no
+        # UserMessage row for this message. Fake a removal for it anyway.
+        self.assertFalse(
+            UserMessage.objects.filter(
+                user_profile=self.user_profile, message_id=message_id
+            ).exists()
+        )
         with (
             mock.patch(
                 "zerver.lib.push_notifications.push_notifications_configured", return_value=True
