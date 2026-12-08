@@ -28371,19 +28371,28 @@ components:
         default_sending_stream:
           type: string
           nullable: true
+          deprecated: true
           description: |
             The default sending channel of the bot. If `null`, the bot doesn't
             have a default sending channel.
+
+            **Changes**: Deprecated in Zulip 14.0 (feature level ZF-2b5772).
         default_events_register_stream:
           type: string
           nullable: true
+          deprecated: true
           description: |
             The default channel for which the bot receives events/register data.
             If `null`, the bot doesn't have such a default channel.
+
+            **Changes**: Deprecated in Zulip 14.0 (feature level ZF-2b5772).
         default_all_public_streams:
           type: boolean
+          deprecated: true
           description: |
             Whether the bot can send messages to all channels by default.
+
+            **Changes**: Deprecated in Zulip 14.0 (feature level ZF-2b5772).
         services:
           type: array
           description: |
