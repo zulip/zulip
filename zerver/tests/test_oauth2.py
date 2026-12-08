@@ -293,6 +293,99 @@ class OAuthProviderTest(ZulipTestCase):
             name_in_allowlist="Claude Code",
         )
 
+    def test_claude_and_chatgpt_documents_are_accepted(self) -> None:
+        # Their published documents, which django-oauth-toolkit 3.4.2
+        # refuses as they are.
+        self.assert_cimd_client_can_connect(
+            {
+                "client_id": "https://claude.ai/oauth/mcp-oauth-client-metadata",
+                "client_name": "Claude",
+                "client_uri": "https://claude.ai",
+                "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"],
+                "grant_types": [
+                    "authorization_code",
+                    "refresh_token",
+                    "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                ],
+                "response_types": ["code"],
+                "token_endpoint_auth_method": "none",
+            },
+            redirect_uri="https://claude.ai/api/mcp/auth_callback",
+            name_in_allowlist="Claude",
+        )
+        self.assert_cimd_client_can_connect(
+            {
+                "client_id": "https://chatgpt.com/oauth/client.json",
+                "client_uri": "https://chatgpt.com/",
+                "redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"],
+                "token_endpoint_auth_method": "private_key_jwt",
+                "token_endpoint_auth_methods_supported": ["none", "private_key_jwt"],
+                "grant_types": [
+                    "authorization_code",
+                    "refresh_token",
+                    "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                ],
+                "response_types": ["code"],
+                "client_name": "ChatGPT",
+                "logo_uri": "https://persistent.oaistatic.com/sonic/misc/openai-logo.png",
+                "token_endpoint_auth_signing_alg": "RS256",
+                "jwks_uri": "https://chatgpt.com/oauth/jwks.json",
+            },
+            redirect_uri="https://chatgpt.com/connector_platform_oauth_redirect",
+            name_in_allowlist="ChatGPT",
+        )
+
+    def assert_cimd_document_refused(self, client_metadata: dict[str, object], error: str) -> None:
+        client_id = client_metadata["client_id"]
+        assert isinstance(client_id, str)
+        with (
+            self.settings(OAUTH_CIMD_CLIENTS={client_id: "Example app"}),
+            responses.RequestsMock() as requests_mock,
+            self.assertLogs("oauth2_provider.cimd", level="INFO") as logs,
+        ):
+            requests_mock.get(client_id, json=client_metadata)
+            result = self.client_get("/o/authorize/", self.authorize_params(client_id=client_id))
+        self.assertEqual(result.status_code, 400)
+        self.assertEqual(
+            logs.output,
+            [
+                (
+                    f"INFO:oauth2_provider.cimd:CIMD resolution failed for '{client_id}': "
+                    f"CIMDError({error!r})"
+                )
+            ],
+        )
+        self.assertFalse(Application.objects.filter(client_id=client_id).exists())
+
+    def test_cimd_document_with_nothing_we_support_is_refused(self) -> None:
+        self.login("hamlet")
+        self.assert_cimd_document_refused(
+            {
+                "client_id": "https://app.example/private-key-jwt-only.json",
+                "redirect_uris": [REDIRECT_URI],
+                "token_endpoint_auth_method": "private_key_jwt",
+                "token_endpoint_auth_methods_supported": ["private_key_jwt"],
+            },
+            "CIMD clients must be public; got token_endpoint_auth_method 'private_key_jwt'",
+        )
+        self.assert_cimd_document_refused(
+            {
+                "client_id": "https://app.example/client-secret.json",
+                "redirect_uris": [REDIRECT_URI],
+                "token_endpoint_auth_method": "client_secret_basic",
+                "token_endpoint_auth_methods_supported": ["none", "client_secret_basic"],
+            },
+            "CIMD clients must be public; got token_endpoint_auth_method 'client_secret_basic'",
+        )
+        self.assert_cimd_document_refused(
+            {
+                "client_id": "https://app.example/jwt-bearer-only.json",
+                "redirect_uris": [REDIRECT_URI],
+                "grant_types": ["urn:ietf:params:oauth:grant-type:jwt-bearer"],
+            },
+            "client metadata must declare exactly one non-refresh grant type",
+        )
+
     def test_cimd_client_not_on_allowlist_is_not_fetched(self) -> None:
         self.login("hamlet")
         client_id = "https://app.example/unlisted.json"

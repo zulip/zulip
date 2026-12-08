@@ -822,7 +822,9 @@ ENABLE_ZULIP_OAUTH = False
 # (CIMD) can connect only if their client ID is listed here, mapped to
 # the name Zulip shows for them.
 DEFAULT_OAUTH_CIMD_CLIENTS = {
+    "https://chatgpt.com/oauth/client.json": "ChatGPT",
     "https://claude.ai/oauth/claude-code-client-metadata": "Claude Code",
+    "https://claude.ai/oauth/mcp-oauth-client-metadata": "Claude",
 }
 # Entries here are merged with DEFAULT_OAUTH_CIMD_CLIENTS.
 OAUTH_CIMD_CLIENTS: dict[str, str] = {}

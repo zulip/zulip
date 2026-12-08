@@ -36,6 +36,28 @@ class ZulipCIMDMetadataFetcher(SafeMetadataFetcher):
 
         # We override this to use the client name that's set in the allowlist.
         metadata["client_name"] = settings.OAUTH_CIMD_CLIENTS[client_id]
+
+        # django-oauth-toolkit 3.4.2 refuses Claude's and ChatGPT's
+        # documents. Until we upgrade to a release with its fixes for
+        # https://github.com/django-oauth/django-oauth-toolkit/issues/1855
+        # and /1857, adjust them the way those fixes do.
+        grant_types = metadata.get("grant_types")
+        if isinstance(grant_types, list):
+            # Claude also lists the jwt-bearer grant, which we don't support.
+            metadata["grant_types"] = [
+                grant_type
+                for grant_type in grant_types
+                if grant_type in ("authorization_code", "refresh_token")
+            ]
+        auth_methods = metadata.get("token_endpoint_auth_methods_supported")
+        if (
+            metadata.get("token_endpoint_auth_method") == "private_key_jwt"
+            and isinstance(auth_methods, list)
+            and "none" in auth_methods
+        ):
+            # ChatGPT prefers private_key_jwt, but can also be a public client.
+            metadata["token_endpoint_auth_method"] = "none"
+
         return metadata, max_age
 
 
