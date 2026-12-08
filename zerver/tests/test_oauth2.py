@@ -58,10 +58,12 @@ class OAuthProviderTest(ZulipTestCase):
             **overrides,
         }
 
-    def get_redirect_params(self, result: "TestHttpResponse") -> dict[str, list[str]]:
+    def get_redirect_params(
+        self, result: "TestHttpResponse", redirect_uri: str = REDIRECT_URI
+    ) -> dict[str, list[str]]:
         self.assertEqual(result.status_code, 302)
         redirect_url = urlsplit(result["Location"])
-        self.assertEqual(redirect_url._replace(query="").geturl(), REDIRECT_URI)
+        self.assertEqual(redirect_url._replace(query="").geturl(), redirect_uri)
         return parse_qs(redirect_url.query)
 
     def get_authorization_code(self) -> str:
@@ -233,6 +235,18 @@ class OAuthProviderTest(ZulipTestCase):
         self.assertEqual(result.status_code, 400)
         self.assertEqual(orjson.loads(result.content)["error"], "invalid_target")
         self.assertFalse(AccessToken.objects.exists())
+
+    def test_loopback_redirect_uri_allows_any_port(self) -> None:
+        self.login("hamlet")
+        for host in ["localhost", "127.0.0.1", "[::1]"]:
+            self.application.redirect_uris = f"http://{host}/callback"
+            self.application.save()
+            redirect_uri = f"http://{host}:3118/callback"
+            result = self.client_post(
+                "/o/authorize/",
+                {**self.authorize_params(redirect_uri=redirect_uri), "allow": "true"},
+            )
+            self.assertIn("code", self.get_redirect_params(result, redirect_uri))
 
     def test_mismatched_redirect_uri_is_not_redirected_to(self) -> None:
         self.login("hamlet")

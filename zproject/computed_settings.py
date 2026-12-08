@@ -1252,6 +1252,10 @@ OAUTH2_PROVIDER = {
     # with no secret, so they don't authenticate to the token endpoint.
     "OAUTH2_GRANT_TYPES_SUPPORTED": ["authorization_code", "refresh_token"],
     "OAUTH2_TOKEN_ENDPOINT_AUTH_METHODS_SUPPORTED": ["none"],
+    # Native apps like Claude Code listen for the redirect on whatever
+    # port the OS gives them (RFC 8252). django-oauth-toolkit allows
+    # any port on 127.0.0.1 and [::1]; this also allows it on localhost.
+    "ALLOW_LOCALHOST_LOOPBACK": True,
     "ACCESS_TOKEN_EXPIRE_SECONDS": 60 * 60,
     # Counted from the last refresh, so only unused refresh tokens expire.
     "REFRESH_TOKEN_EXPIRE_SECONDS": 90 * 24 * 60 * 60,
