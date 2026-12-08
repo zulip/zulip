@@ -672,12 +672,11 @@ class SoftDeactivationMessageTest(ZulipTestCase):
         are missing but before it saves any of them."""
 
         def filter_then_change(
-            user_profile: UserProfile,
             all_stream_messages: defaultdict[int, list[MissingMessageDict]],
             all_stream_subscription_logs: defaultdict[int, list[RealmAuditLog]],
         ) -> list[int]:
             missing_message_ids = filter_by_subscription_history(
-                user_profile, all_stream_messages, all_stream_subscription_logs
+                all_stream_messages, all_stream_subscription_logs
             )
             change(missing_message_ids)
             return missing_message_ids
