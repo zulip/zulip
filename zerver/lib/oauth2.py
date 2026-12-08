@@ -1,11 +1,56 @@
+import requests
+import urllib3
+from django.conf import settings
+from oauth2_provider.cimd import CIMDError, SafeMetadataFetcher, is_cimd_client_id
+from oauth2_provider.models import Application
 from oauth2_provider.oauth2_validators import OAuth2Validator
+from oauth2_provider.settings import oauth2_settings
 from oauthlib.common import Request
 from typing_extensions import override
 
+from zerver.lib.outgoing_http import OutgoingSession
 from zerver.models import UserProfile
 
 
+class ZulipCIMDMetadataFetcher(SafeMetadataFetcher):
+    # Fetch through OutgoingSession, so that the request goes through
+    # Smokescreen like Zulip's other outgoing requests.
+    @override
+    def fetch(self, client_id: str) -> tuple[dict[str, object], int]:
+        session = OutgoingSession(
+            role="oauth_cimd", timeout=oauth2_settings.CIMD_FETCH_TIMEOUT_SECONDS
+        )
+        try:
+            with session.get(
+                client_id,
+                headers={"Accept": "application/json"},
+                allow_redirects=False,
+                stream=True,
+            ) as response:
+                # requests leaves the raw stream compressed, and claude.ai
+                # compresses its documents.
+                response.raw.decode_content = True
+                metadata, max_age = self._read_document(response.raw)
+        except (requests.RequestException, urllib3.exceptions.HTTPError) as e:
+            raise CIMDError(f"could not fetch client_id document: {e}") from e
+
+        # We override this to use the client name that's set in the allowlist.
+        metadata["client_name"] = settings.OAUTH_CIMD_CLIENTS[client_id]
+        return metadata, max_age
+
+
 class ZulipOAuth2Validator(OAuth2Validator):
+    # oauthlib's client checks on every authorization request, code
+    # exchange, token refresh and token revocation come through here,
+    # as does every fetch of a client ID metadata document. Refuse CIMD
+    # client IDs that aren't on OAUTH_CIMD_CLIENTS, including ones taken
+    # off it after their app's row was stored.
+    @override
+    def _load_application(self, client_id: str, request: Request) -> Application | None:
+        if is_cimd_client_id(client_id) and client_id not in settings.OAUTH_CIMD_CLIENTS:
+            return None
+        return super()._load_application(client_id, request)
+
     # Users who were deactivated after allowing an app, or whose
     # organization was, shouldn't get new tokens for it.
     def is_user_active(self, request: Request) -> bool:

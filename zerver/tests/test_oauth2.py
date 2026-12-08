@@ -5,6 +5,8 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlsplit
 
 import orjson
+import requests
+import responses
 import time_machine
 from django.conf import settings
 from django.utils.timezone import now as timezone_now
@@ -20,6 +22,9 @@ if TYPE_CHECKING:
     from django.test.client import _MonkeyPatchedWSGIResponse as TestHttpResponse
 
 REDIRECT_URI = "https://app.example/callback"
+
+CLAUDE_CODE_CLIENT_ID = "https://claude.ai/oauth/claude-code-client-metadata"
+CLAUDE_CODE_REDIRECT_URI = "http://localhost:3118/callback"
 
 # The example verifier from RFC 7636 Appendix B.
 CODE_VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
@@ -118,7 +123,7 @@ class OAuthProviderTest(ZulipTestCase):
                 "revocation_endpoint_auth_methods_supported": ["none"],
                 "scopes_supported": ["mcp_read", "offline_access"],
                 "authorization_response_iss_parameter_supported": True,
-                "client_id_metadata_document_supported": False,
+                "client_id_metadata_document_supported": True,
             },
         )
 
@@ -247,6 +252,101 @@ class OAuthProviderTest(ZulipTestCase):
                 {**self.authorize_params(redirect_uri=redirect_uri), "allow": "true"},
             )
             self.assertIn("code", self.get_redirect_params(result, redirect_uri))
+
+    def assert_cimd_client_can_connect(
+        self, client_metadata: dict[str, object], redirect_uri: str, name_in_allowlist: str
+    ) -> None:
+        client_id = client_metadata["client_id"]
+        assert isinstance(client_id, str)
+        self.login("hamlet")
+        authorize_params = self.authorize_params(client_id=client_id, redirect_uri=redirect_uri)
+        with responses.RequestsMock() as requests_mock:
+            requests_mock.get(client_id, json=client_metadata)
+            result = self.client_get("/o/authorize/", authorize_params)
+            # The name in the allowlist always overrides the one in the CIMD response.
+            self.assert_in_success_response(
+                [f"<b>{name_in_allowlist}</b> wants to access your Zulip account"], result
+            )
+            application = Application.objects.get(client_id=client_id)
+            self.assertEqual(application.registration_source, Application.RegistrationSource.CIMD)
+            self.assertEqual(application.client_type, Application.CLIENT_PUBLIC)
+            self.assertEqual(application.name, name_in_allowlist)
+
+            result = self.client_post("/o/authorize/", {**authorize_params, "allow": "true"})
+            code = self.get_redirect_params(result, redirect_uri)["code"][0]
+            result = self.request_tokens(code, client_id=client_id, redirect_uri=redirect_uri)
+            self.assertEqual(result.status_code, 200)
+            # The stored row is used from then on.
+            self.assert_length(requests_mock.calls, 1)
+
+    def test_allowlisted_cimd_client_can_connect(self) -> None:
+        self.assert_cimd_client_can_connect(
+            {
+                "client_id": CLAUDE_CODE_CLIENT_ID,
+                "client_name": "Not Claude Code",
+                "redirect_uris": ["http://localhost/callback", "http://127.0.0.1/callback"],
+                "grant_types": ["authorization_code", "refresh_token"],
+                "response_types": ["code"],
+                "token_endpoint_auth_method": "none",
+            },
+            redirect_uri=CLAUDE_CODE_REDIRECT_URI,
+            name_in_allowlist="Claude Code",
+        )
+
+    def test_cimd_client_not_on_allowlist_is_not_fetched(self) -> None:
+        self.login("hamlet")
+        client_id = "https://app.example/unlisted.json"
+        with responses.RequestsMock() as requests_mock:
+            result = self.client_get("/o/authorize/", self.authorize_params(client_id=client_id))
+            self.assert_length(requests_mock.calls, 0)
+        self.assertEqual(result.status_code, 400)
+        self.assert_in_response("This app can't connect to Zulip", result)
+        self.assertFalse(Application.objects.filter(client_id=client_id).exists())
+
+    def test_cimd_document_fetch_failure(self) -> None:
+        self.login("hamlet")
+        client_id = "https://app.example/client-metadata.json"
+        with (
+            self.settings(OAUTH_CIMD_CLIENTS={client_id: "Example app"}),
+            responses.RequestsMock() as requests_mock,
+            self.assertLogs("oauth2_provider.cimd", level="INFO") as logs,
+        ):
+            requests_mock.get(client_id, body=requests.ConnectionError("Connection refused"))
+            result = self.client_get("/o/authorize/", self.authorize_params(client_id=client_id))
+        self.assertEqual(result.status_code, 400)
+        self.assert_in_response("This app can't connect to Zulip", result)
+        self.assertEqual(
+            logs.output,
+            [
+                (
+                    f"INFO:oauth2_provider.cimd:CIMD resolution failed for '{client_id}': "
+                    "CIMDError('could not fetch client_id document: Connection refused')"
+                )
+            ],
+        )
+        self.assertFalse(Application.objects.filter(client_id=client_id).exists())
+
+    def test_cimd_client_removed_from_allowlist_is_refused(self) -> None:
+        self.application = Application.objects.create(
+            client_id=CLAUDE_CODE_CLIENT_ID,
+            name="Claude Code",
+            client_type=Application.CLIENT_PUBLIC,
+            authorization_grant_type=Application.GRANT_AUTHORIZATION_CODE,
+            redirect_uris=REDIRECT_URI,
+            registration_source=Application.RegistrationSource.CIMD,
+            cimd_expires_at=timezone_now() + timedelta(days=1),
+        )
+        # The stored row is still fresh, so nothing is fetched.
+        tokens = self.exchange_code()
+        with self.settings(OAUTH_CIMD_CLIENTS={}):
+            result = self.refresh(tokens["refresh_token"])
+            self.assertEqual(result.status_code, 401)
+            self.assertEqual(orjson.loads(result.content)["error"], "invalid_client")
+            self.assertEqual(AccessToken.objects.count(), 1)
+
+            result = self.client_get("/o/authorize/", self.authorize_params())
+            self.assertEqual(result.status_code, 400)
+            self.assert_in_response("This app can't connect to Zulip", result)
 
     def test_mismatched_redirect_uri_is_not_redirected_to(self) -> None:
         self.login("hamlet")
