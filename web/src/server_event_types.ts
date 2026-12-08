@@ -182,3 +182,31 @@ export const typing_edit_message_event_schema = z.object({
 });
 
 export type TypingMessageEditEvent = z.output<typeof typing_edit_message_event_schema>;
+
+export const user_update_schema = z.intersection(
+    z.object({user_id: z.number()}),
+    z.union([
+        z.object({
+            avatar_source: z.string(),
+            avatar_url: z.nullable(z.string()),
+            avatar_url_medium: z.nullable(z.string()),
+            avatar_version: z.number(),
+        }),
+        z.object({bot_owner_id: z.number()}),
+        z.object({
+            custom_profile_field: z.object({
+                id: z.number(),
+                value: z.nullable(z.string()),
+                rendered_value: z.optional(z.string()),
+            }),
+        }),
+        z.object({delivery_email: z.nullable(z.string())}),
+        z.object({new_email: z.string()}),
+        z.object({full_name: z.string()}),
+        z.object({role: z.number()}),
+        z.object({email: z.string(), timezone: z.string()}),
+        z.object({is_active: z.boolean()}),
+    ]),
+);
+
+export type UserUpdate = z.output<typeof user_update_schema>;
