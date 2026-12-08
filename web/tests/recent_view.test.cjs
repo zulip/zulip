@@ -1809,13 +1809,12 @@ test("recent view filter input and clear button accessible names", () => {
     );
     assert.equal(search_input.getAttribute("placeholder"), "translated: Filter topics");
 
-    const clear_button = doc.querySelector("#recent-view-search-wrapper .input-close-filter-button");
+    const clear_button = doc.querySelector(
+        ":scope #recent-view-search-wrapper .input-close-filter-button",
+    );
     assert.ok(clear_button !== null);
     assert.equal(clear_button.getAttribute("type"), "button");
-    assert.equal(
-        clear_button.getAttribute("aria-label"),
-        "translated: Clear filter",
-    );
+    assert.equal(clear_button.getAttribute("aria-label"), "translated: Clear filter");
 
     const clear_icon = clear_button.querySelector("i.zulip-icon-close");
     assert.ok(clear_icon !== null);

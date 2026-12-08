@@ -50,7 +50,9 @@ run_test("inbox filter input and clear button accessible names", () => {
     assert.equal(search_input.getAttribute("aria-label"), "translated: Filter inbox");
     assert.equal(search_input.getAttribute("placeholder"), "translated: Filter");
 
-    const clear_button = doc.querySelector(".inbox-search-wrapper .input-close-filter-button");
+    const clear_button = doc.querySelector(
+        ":scope .inbox-search-wrapper .input-close-filter-button",
+    );
     assert.ok(clear_button !== null);
     assert.equal(clear_button.getAttribute("type"), "button");
     assert.equal(clear_button.getAttribute("aria-label"), "translated: Clear filter");
