@@ -1256,6 +1256,11 @@ OAUTH2_PROVIDER = {
     # port the OS gives them (RFC 8252). django-oauth-toolkit allows
     # any port on 127.0.0.1 and [::1]; this also allows it on localhost.
     "ALLOW_LOCALHOST_LOOPBACK": True,
+    # Apps on OAUTH_CIMD_CLIENTS can use their client ID metadata
+    # document's URL as their client ID. The document is fetched on
+    # first use and cached in the app's row.
+    "CIMD_ENABLED": True,
+    "CIMD_METADATA_FETCHER": "zerver.lib.oauth2.ZulipCIMDMetadataFetcher",
     "ACCESS_TOKEN_EXPIRE_SECONDS": 60 * 60,
     # Counted from the last refresh, so only unused refresh tokens expire.
     "REFRESH_TOKEN_EXPIRE_SECONDS": 90 * 24 * 60 * 60,

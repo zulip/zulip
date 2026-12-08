@@ -817,3 +817,11 @@ MIGRATIONS_ADD_REMOVE_INDEXES_CONCURRENTLY = False
 # oauth2_provider is omitted from INSTALLED_APPS and OAuth code paths are
 # not loaded; set True and run migrations before using /o/ endpoints.
 ENABLE_ZULIP_OAUTH = False
+
+# Apps that identify themselves with a client ID metadata document
+# (CIMD) can connect only if their client ID is listed here, mapped to
+# the name Zulip shows for them. Setting this replaces the whole list,
+# so a server can drop any of the default apps.
+OAUTH_CIMD_CLIENTS: dict[str, str] = {
+    "https://claude.ai/oauth/claude-code-client-metadata": "Claude Code",
+}
