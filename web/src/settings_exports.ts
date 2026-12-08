@@ -22,6 +22,7 @@ import * as loading from "./loading.ts";
 import * as people from "./people.ts";
 import * as scroll_util from "./scroll_util.ts";
 import * as settings_config from "./settings_config.ts";
+import {realm_export_type_schema} from "./settings_config.ts";
 import {current_user, realm} from "./state_data.ts";
 import * as timerender from "./timerender.ts";
 import type {HTMLSelectOneElement} from "./types.ts";
@@ -34,12 +35,6 @@ export const export_consent_schema = z.object({
     email_address_visibility: z.number(),
 });
 type ExportConsent = z.output<typeof export_consent_schema>;
-
-const realm_export_type_schema = z.enum([
-    settings_config.export_type_values.public.slug,
-    settings_config.export_type_values.full_with_consent.slug,
-    settings_config.export_type_values.full_without_consent.slug,
-]);
 
 export const realm_export_schema = z.object({
     id: z.number(),
