@@ -3096,6 +3096,45 @@ class GetOldMessagesTest(ZulipTestCase):
         self.assertIn(msg_id, message_ids)
         self.assertNotIn(other_msg_id, message_ids)
 
+    def test_get_messages_with_narrow_reaction_unicode_emoji(self) -> None:
+        self.login("hamlet")
+        hamlet = self.example_user("hamlet")
+        iago = self.example_user("iago")
+
+        octopus_msg_id = self.send_stream_message(hamlet, "Verona")
+        check_add_reaction(iago, octopus_msg_id, "octopus", "1f419", "unicode_emoji")
+        heart_msg_id = self.send_stream_message(hamlet, "Verona")
+        check_add_reaction(iago, heart_msg_id, "heart", "2764", "unicode_emoji")
+
+        def get_message_ids(operand: str) -> list[int]:
+            narrow = [dict(operator="reaction", operand=operand)]
+            results = self.get_and_check_messages(
+                dict(narrow=orjson.dumps(narrow).decode(), anchor="newest", num_before=10)
+            )
+            return [message["id"] for message in results["messages"]]
+
+        message_ids = get_message_ids("\U0001f419")
+        self.assertIn(octopus_msg_id, message_ids)
+        self.assertNotIn(heart_msg_id, message_ids)
+
+        # The emoji presentation selector (U+FE0F) is ignored, as in Markdown.
+        for operand in ["\u2764\ufe0f", "\u2764"]:
+            message_ids = get_message_ids(operand)
+            self.assertIn(heart_msg_id, message_ids)
+            self.assertNotIn(octopus_msg_id, message_ids)
+
+        narrow = [dict(operator="reaction", operand="not an emoji")]
+        result = self.client_get(
+            "/json/messages",
+            dict(
+                narrow=orjson.dumps(narrow).decode(),
+                anchor="newest",
+                num_before=10,
+                num_after=0,
+            ),
+        )
+        self.assert_json_error_contains(result, "unknown emoji")
+
     def test_get_messages_with_narrow_reaction_inaccessible_channel(self) -> None:
         hamlet = self.example_user("hamlet")
         iago = self.example_user("iago")

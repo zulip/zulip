@@ -16,7 +16,8 @@ from pydantic import BaseModel, model_validator
 from typing_extensions import override
 
 from zerver.lib.addressee import get_user_profiles, get_user_profiles_by_ids
-from zerver.lib.emoji import get_emoji_data
+from zerver.lib.emoji import EmojiData, codepoint_to_name, get_emoji_data
+from zerver.lib.emoji_utils import emoji_to_hex_codepoint, unqualify_emoji
 from zerver.lib.exceptions import ErrorCode, JsonableError, MissingAuthenticationError
 from zerver.lib.message import (
     access_message,
@@ -356,7 +357,12 @@ class NarrowBuilder:
         try:
             emoji_data = get_emoji_data(self.realm.id, operand)
         except JsonableError:
-            raise BadNarrowOperatorError("unknown emoji " + operand)
+            # The operand may also be a literal Unicode emoji (e.g. "🐙"),
+            # which we convert to a codepoint the same way Markdown does.
+            codepoint = emoji_to_hex_codepoint(unqualify_emoji(operand))
+            if codepoint not in codepoint_to_name:
+                raise BadNarrowOperatorError("unknown emoji " + operand)
+            emoji_data = EmojiData(emoji_code=codepoint, reaction_type=Reaction.UNICODE_EMOJI)
 
         exists_cond = Q(
             Exists(
