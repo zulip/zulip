@@ -1,5 +1,4 @@
 import Handlebars from "handlebars/runtime.js";
-import * as z from "zod/mini";
 
 import {page_params} from "./base_page_params.ts";
 import type {
@@ -8,6 +7,7 @@ import type {
     StreamGroupSettingName,
 } from "./group_permission_settings.ts";
 import {$t, $t_html} from "./i18n.ts";
+import type {ExportTypeSlug} from "./realm_export_types.ts";
 import type {RealmDefaultSettings} from "./realm_user_settings_defaults.ts";
 import {realm} from "./state_data.ts";
 import type {StreamSpecificNotificationSettings} from "./sub_store.ts";
@@ -1405,13 +1405,6 @@ export const stream_privacy_policy_values = {
         }),
     },
 };
-
-export const realm_export_type_schema = z.enum([
-    "public",
-    "full_with_consent",
-    "full_without_consent",
-]);
-export type ExportTypeSlug = z.output<typeof realm_export_type_schema>;
 
 export type ExportTypeOption = {
     slug: ExportTypeSlug;
