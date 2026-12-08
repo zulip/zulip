@@ -9,7 +9,11 @@ from oauthlib.common import Request
 from typing_extensions import override
 
 from zerver.lib.outgoing_http import OutgoingSession
-from zerver.models import UserProfile
+from zerver.models import OAuthAppApproval, UserProfile
+
+
+def is_oauth_app_approved(realm_id: int, client_id: str) -> bool:
+    return OAuthAppApproval.objects.filter(realm_id=realm_id, client_id=client_id).exists()
 
 
 class ZulipCIMDMetadataFetcher(SafeMetadataFetcher):
@@ -80,6 +84,14 @@ class ZulipOAuth2Validator(OAuth2Validator):
         assert isinstance(user_profile, UserProfile)
         return user_profile.is_active and not user_profile.realm.deactivated
 
+    # The organization may have withdrawn its approval of the app since
+    # the user allowed it.
+    def is_app_approved(self, request: Request) -> bool:
+        user_profile = request.user
+        assert isinstance(user_profile, UserProfile)
+        assert request.client_id is not None
+        return is_oauth_app_approved(user_profile.realm_id, request.client_id)
+
     @override
     def validate_code(
         self,
@@ -90,14 +102,18 @@ class ZulipOAuth2Validator(OAuth2Validator):
         *args: object,
         **kwargs: object,
     ) -> bool:
-        return super().validate_code(
-            client_id, code, client, request, *args, **kwargs
-        ) and self.is_user_active(request)
+        return (
+            super().validate_code(client_id, code, client, request, *args, **kwargs)
+            and self.is_user_active(request)
+            and self.is_app_approved(request)
+        )
 
     @override
     def validate_refresh_token(
         self, refresh_token: str, client: object, request: Request, *args: object, **kwargs: object
     ) -> bool:
-        return super().validate_refresh_token(
-            refresh_token, client, request, *args, **kwargs
-        ) and self.is_user_active(request)
+        return (
+            super().validate_refresh_token(refresh_token, client, request, *args, **kwargs)
+            and self.is_user_active(request)
+            and self.is_app_approved(request)
+        )

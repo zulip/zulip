@@ -16,6 +16,7 @@ from typing_extensions import override
 from zerver.actions.realm_settings import do_deactivate_realm
 from zerver.actions.users import do_deactivate_user
 from zerver.lib.test_classes import ZulipTestCase
+from zerver.models import OAuthAppApproval
 from zerver.models.realms import get_realm
 
 if TYPE_CHECKING:
@@ -47,6 +48,9 @@ class OAuthProviderTest(ZulipTestCase):
             client_type=Application.CLIENT_PUBLIC,
             authorization_grant_type=Application.GRANT_AUTHORIZATION_CODE,
             redirect_uris=REDIRECT_URI,
+        )
+        OAuthAppApproval.objects.create(
+            realm=get_realm("zulip"), client_id=self.application.client_id
         )
         self.mcp_resource = f"{get_realm('zulip').url}/mcp"
 
@@ -258,6 +262,8 @@ class OAuthProviderTest(ZulipTestCase):
     ) -> None:
         client_id = client_metadata["client_id"]
         assert isinstance(client_id, str)
+        # Approved before its first use creates the app's row.
+        OAuthAppApproval.objects.create(realm=get_realm("zulip"), client_id=client_id)
         self.login("hamlet")
         authorize_params = self.authorize_params(client_id=client_id, redirect_uri=redirect_uri)
         with responses.RequestsMock() as requests_mock:
@@ -429,6 +435,7 @@ class OAuthProviderTest(ZulipTestCase):
             registration_source=Application.RegistrationSource.CIMD,
             cimd_expires_at=timezone_now() + timedelta(days=1),
         )
+        OAuthAppApproval.objects.create(realm=get_realm("zulip"), client_id=CLAUDE_CODE_CLIENT_ID)
         # The stored row is still fresh, so nothing is fetched.
         tokens = self.exchange_code()
         with self.settings(OAUTH_CIMD_CLIENTS={}):
@@ -486,6 +493,37 @@ class OAuthProviderTest(ZulipTestCase):
             token_checksum=token_checksum(new_tokens["refresh_token"])
         )
         self.assertIsNotNone(new_refresh_token.revoked)
+
+    def test_app_not_approved_by_this_organization_cannot_connect(self) -> None:
+        OAuthAppApproval.objects.filter(client_id=self.application.client_id).update(
+            realm=get_realm("lear")
+        )
+        self.login("hamlet")
+        result = self.client_get("/o/authorize/", self.authorize_params())
+        self.assertEqual(result.status_code, 400)
+        self.assert_in_response("Your organization hasn&#39;t approved this app.", result)
+
+        # Posting the consent form without seeing it doesn't issue a code.
+        result = self.client_post("/o/authorize/", {**self.authorize_params(), "allow": "true"})
+        self.assertEqual(result.status_code, 400)
+        self.assert_in_response("Your organization hasn&#39;t approved this app.", result)
+        self.assertFalse(Grant.objects.exists())
+
+    def test_withdrawn_approval_stops_new_tokens(self) -> None:
+        tokens = self.exchange_code()
+        code = self.get_authorization_code()
+        # Another organization approving the app doesn't count.
+        OAuthAppApproval.objects.filter(client_id=self.application.client_id).update(
+            realm=get_realm("lear")
+        )
+
+        result = self.request_tokens(code)
+        self.assertEqual(result.status_code, 400)
+        self.assertEqual(orjson.loads(result.content)["error"], "invalid_grant")
+        result = self.refresh(tokens["refresh_token"])
+        self.assertEqual(result.status_code, 400)
+        self.assertEqual(orjson.loads(result.content)["error"], "invalid_grant")
+        self.assertEqual(AccessToken.objects.count(), 1)
 
     def test_deactivated_user_gets_no_tokens(self) -> None:
         code = self.get_authorization_code()
