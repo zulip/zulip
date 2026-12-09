@@ -126,7 +126,7 @@ from that user with the same header gets that response, without the
 server doing the work again. The sections below describe which
 responses are cached, and for how long.
 
-**Changes**: New in Zulip 14.0 (feature level ZF-89b894).
+**Changes**: New in Zulip 14.0 (feature level 529).
 
 ### Supported endpoints
 
