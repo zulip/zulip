@@ -9203,7 +9203,7 @@ paths:
         request header, which lets clients safely retry sending a message
         without it being sent twice.
 
-        **Changes**: Before Zulip 14.0 (feature level ZF-89b894), the
+        **Changes**: Before Zulip 14.0 (feature level 529), the
         `Idempotency-Key` request header was ignored.
       requestBody:
         required: true
@@ -9485,7 +9485,7 @@ paths:
                           [`Idempotency-Key`](/api/http-headers#the-idempotency-key-request-header)
                           header is not a UUID in a supported format.
 
-                          **Changes**: New in Zulip 14.0 (feature level ZF-89b894).
+                          **Changes**: New in Zulip 14.0 (feature level 529).
         "409":
           description: Conflict.
           content:
@@ -9498,7 +9498,7 @@ paths:
                       [`Idempotency-Key`](/api/http-headers#concurrent-requests) header is
                       still being processed.
 
-                      **Changes**: New in Zulip 14.0 (feature level ZF-89b894).
+                      **Changes**: New in Zulip 14.0 (feature level 529).
   /messages/{message_id}/history:
     get:
       operationId: get-message-history
