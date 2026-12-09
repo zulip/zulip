@@ -117,6 +117,12 @@ export function dispatch_normal_event(event) {
         case "alert_words":
             alert_words.set_words(event.alert_words);
             alert_words_ui.rerender_alert_words_ui();
+            for (const msg_list of message_lists.all_rendered_message_lists()) {
+                for (const message of msg_list.all_messages()) {
+                    alert_words.process_message(message);
+                }
+            }
+            message_live_update.rerender_messages_view();
             break;
 
         case "attachment":

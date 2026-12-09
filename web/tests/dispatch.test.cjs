@@ -139,6 +139,7 @@ message_lists.update_recipient_bar_background_color = noop;
 message_lists.current = {
     get_row: noop,
     rerender_view: noop,
+    all_messages: () => [],
     data: {
         get_messages_sent_by_user: () => [],
         get_messages_involving_user: () => [],
@@ -148,6 +149,7 @@ message_lists.current = {
 const cached_message_list = {
     get_row: noop,
     rerender_view: noop,
+    all_messages: () => [],
     data: {
         get_messages_sent_by_user: () => [],
         get_messages_involving_user: () => [],
@@ -220,6 +222,13 @@ run_test("alert_words", ({override}) => {
     assert.ok(!alert_words.has_alert_word("fire"));
     assert.ok(!alert_words.has_alert_word("lunch"));
 
+    const message = {
+        sender_id: 15,
+        content: "<p>lunch</p>",
+        alerted: false,
+    };
+    message_lists.current.all_messages = () => [message];
+
     override(alert_words_ui, "rerender_alert_words_ui", noop);
     const event = event_fixtures.alert_words;
     dispatch(event);
@@ -227,6 +236,9 @@ run_test("alert_words", ({override}) => {
     assert.deepEqual(alert_words.get_word_list(), [{word: "lunch"}, {word: "fire"}]);
     assert.ok(alert_words.has_alert_word("fire"));
     assert.ok(alert_words.has_alert_word("lunch"));
+    assert.equal(message.content, "<p><span class='alert-word'>lunch</span></p>");
+
+    message_lists.current.all_messages = () => [];
 });
 
 run_test("navigation_views", ({override}) => {
