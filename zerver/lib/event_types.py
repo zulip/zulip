@@ -55,6 +55,8 @@ class AttachmentAddEvent(BaseEvent):
 
 class AttachmentFieldForAttachmentRemoveEvent(BaseEventModel):
     id: int
+    message_ids: list[int]
+    path_id: str
 
 
 class AttachmentRemoveEvent(BaseEvent):
