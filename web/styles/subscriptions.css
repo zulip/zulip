@@ -1726,6 +1726,22 @@
         min-width: min(calc(var(--modal-input-width) - 6px), calc(100% - 6px));
     }
 
+    /* As in the admin tab switchers, the detail pane tabs wrap onto
+       another row when they do not fit. Each row keeps the usual
+       height. */
+    .group_settings_header,
+    .stream_settings_header {
+        .tab-switcher {
+            flex-wrap: wrap;
+            height: auto;
+        }
+
+        .ind-tab {
+            /* The switcher's 1px padding, top and bottom. */
+            height: calc(var(--settings-overlay-header-button-height) - 2px);
+        }
+    }
+
     .two-pane-settings-container {
         position: relative;
         overflow: hidden;
