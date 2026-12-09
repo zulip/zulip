@@ -33,9 +33,15 @@ class ZulipAccessChecker:
         now = self.clock()
         hit = self._cache.get(key)
         if hit is not None and now - hit[0] < CACHE_SECONDS:
-            return hit[1]
-        value = fetch()
-        self._cache[key] = (now, value)
+            value = hit[1]
+        else:
+            try:
+                value = fetch()
+            except ZulipError as error:
+                value = error
+            self._cache[key] = (now, value)
+        if isinstance(value, ZulipError):
+            raise value
         return value
 
     def can_view_stream(self, user_id: int, stream_id: int) -> bool:

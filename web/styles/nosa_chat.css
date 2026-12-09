@@ -382,6 +382,34 @@ pre {
     }
 }
 
+/* As in Slack, a message's actions float in a small card over its
+   top right corner instead of taking a column beside the text. */
+.message-feed {
+    .messagebox-content {
+        position: relative;
+    }
+
+    .message_controls {
+        position: absolute;
+        /* Placed by top and right rather than in the grid's controls
+           column, which is then left empty. */
+        grid-area: auto;
+        top: -0.875em;
+        right: 0.75em;
+        z-index: 2;
+        padding: 0.125em 0.25em;
+        border: 1px solid transparent;
+        border-radius: 0.5em;
+    }
+
+    .message_row:hover .message_controls,
+    .message_row:focus-within .message_controls {
+        background-color: var(--nosa-color-surface);
+        border-color: var(--nosa-color-border);
+        box-shadow: var(--nosa-shadow-card);
+    }
+}
+
 /* Reactions are rounded chips. */
 .message_reactions .message_reaction,
 .message_reactions .emoji-message-control-button-container {
