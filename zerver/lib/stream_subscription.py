@@ -377,7 +377,7 @@ def create_stream_subscription(
     user_profile: UserProfile,
     recipient: Recipient,
     stream: Stream,
-    color: str = Subscription.DEFAULT_STREAM_COLOR,
+    color: str | None = None,
 ) -> None:
     """
     Creates a single stream Subscription object, incrementing
@@ -388,11 +388,16 @@ def create_stream_subscription(
     # We only create a stream subscription in this function
     assert recipient.type == Recipient.STREAM
 
+    color_is_default = color is None
+    if color is None:
+        color = stream.default_color or Subscription.DEFAULT_STREAM_COLOR
+
     Subscription.objects.create(
         recipient=recipient,
         user_profile=user_profile,
         is_user_active=user_profile.is_active,
         color=color,
+        color_is_default=color_is_default,
     )
 
     if user_profile.is_active:

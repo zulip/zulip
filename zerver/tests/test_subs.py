@@ -4035,11 +4035,19 @@ class SubscriptionRestApiTest(ZulipTestCase):
 
         sub = Subscription.objects.get(user_profile=user, recipient=stream.recipient)
         self.assertEqual(sub.color, "#abcdef")
+        self.assertTrue(sub.color_is_default)
 
-        # Reactivation keeps the user's saved color even if the stream default changes.
-        sub.color = "#ffffff"
-        sub.active = False
-        sub.save(update_fields=["color", "active"])
+        # Explicitly choosing the current color makes it a saved user preference.
+        do_change_subscription_property(
+            user, sub, stream, "color", "#ffffff", acting_user=user
+        )
+        sub.refresh_from_db()
+        self.assertFalse(sub.color_is_default)
+
+        # Reactivation keeps that preference even if the stream default changes.
+        bulk_remove_subscriptions(realm, [user], [stream], acting_user=user)
+
+        
         stream.default_color = "#123456"
         stream.save(update_fields=["default_color"])
 
@@ -4048,6 +4056,19 @@ class SubscriptionRestApiTest(ZulipTestCase):
         sub.refresh_from_db()
         self.assertTrue(sub.active)
         self.assertEqual(sub.color, "#ffffff")
+        self.assertFalse(sub.color_is_default)
+
+    def test_automatic_subscription_color_is_marked_default(self) -> None:
+        realm = get_realm("zulip")
+        stream = ensure_stream(realm, "stream_without_default_color", acting_user=None)
+        user = self.example_user("hamlet")
+
+        bulk_add_subscriptions(realm, [stream], [user], acting_user=None)
+
+        sub = Subscription.objects.get(user_profile=user, recipient=stream.recipient)
+        self.assertIn(sub.color, STREAM_ASSIGNMENT_COLORS)
+        self.assertTrue(sub.color_is_default)
+
 
     def test_add_with_invalid_color(self) -> None:
         user = self.example_user("hamlet")
@@ -4134,6 +4155,7 @@ class SubscriptionRestApiTest(ZulipTestCase):
             recipient__type_id=get_stream("my_test_stream_2", user.realm).id,
         )
         self.assertEqual(sub.color, "#afafaf")
+        self.assertFalse(sub.color_is_default)
 
     def test_delete_empty_stream_list(self) -> None:
         user = self.example_user("hamlet")

@@ -848,6 +848,7 @@ def bulk_add_subscriptions(
                 user_profile=user_profile,
                 is_user_active=user_profile.is_active,
                 active=True,
+                color_is_default=recipient_id not in recipient_color_map,
                 color=color,
                 recipient_id=recipient_id,
             )
@@ -1218,7 +1219,11 @@ def do_change_subscription_property(
 
     old_value = getattr(sub, database_property_name)
     setattr(sub, database_property_name, database_value)
-    sub.save(update_fields=[database_property_name])
+    update_fields = [database_property_name]
+    if database_property_name == "color":
+        sub.color_is_default = False
+        update_fields.append("color_is_default")
+    sub.save(update_fields=update_fields)
     event_time = timezone_now()
     RealmAuditLog.objects.create(
         realm=user_profile.realm,

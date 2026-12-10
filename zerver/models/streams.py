@@ -398,6 +398,11 @@ class Subscription(models.Model):
 
     DEFAULT_STREAM_COLOR = "#c2c2c2"
     color = models.CharField(max_length=10, default=DEFAULT_STREAM_COLOR)
+    
+    # Whether the color was assigned automatically or inherited from the stream default.
+    # A user-selected color is retained when the stream default changes.
+    color_is_default = models.BooleanField(default=False)
+
     pin_to_top = models.BooleanField(default=False)
     # Whether the left sidebar lists the channel's resolved topics
     # after its unresolved ones. INHERIT follows the user's
