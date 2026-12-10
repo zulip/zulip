@@ -10142,7 +10142,7 @@ paths:
                     will be used to render code blocks. If not specified,
                     the organization's default code block language is used.
 
-                    **Changes**: New in Zulip 14.0 (feature level ZF-991763).
+                    **Changes**: New in Zulip 14.0 (feature level 530).
                   type: string
                   example: python
               required:
@@ -32099,7 +32099,7 @@ components:
         When set to empty string, realm's default code block
         language is used.
 
-        **Changes**: New in Zulip 14.0 (feature level ZF-991763).
+        **Changes**: New in Zulip 14.0 (feature level 530).
       type: string
       example: python
 
