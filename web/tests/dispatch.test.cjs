@@ -303,6 +303,20 @@ run_test("attachments", ({override}) => {
     assert_same(stub.get_args("event").event, event);
 });
 
+run_test("attachments remove", ({override}) => {
+    const event = event_fixtures.attachment__remove;
+    const update_stub = make_stub();
+    const refresh_stub = make_stub();
+    override(attachments_ui, "update_attachments", update_stub.f);
+    override(message_events, "refresh_deleted_attachment_images", refresh_stub.f);
+    dispatch(event);
+    assert.equal(update_stub.num_calls, 1);
+    assert.equal(refresh_stub.num_calls, 1);
+    const args = refresh_stub.get_args("path_id", "message_ids");
+    assert.equal(args.path_id, event.attachment.path_id);
+    assert.deepEqual(args.message_ids, event.attachment.message_ids);
+});
+
 run_test("user groups", ({override}) => {
     let event = event_fixtures.user_group__add;
     user_groups.add(
