@@ -62,6 +62,12 @@ export function reset(): void {
 }
 
 function sort_author_full_name(a: ServerEmoji, b: ServerEmoji): number {
+    const a_is_me = a.author_id !== null && people.is_my_user_id(a.author_id);
+    const b_is_me = b.author_id !== null && people.is_my_user_id(b.author_id);
+    if (a_is_me !== b_is_me) {
+        return a_is_me ? -1 : 1;
+    }
+
     const author_a = a.author?.full_name;
     const author_b = b.author?.full_name;
 
