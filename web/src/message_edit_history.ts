@@ -25,7 +25,6 @@ import {realm} from "./state_data.ts";
 import {get_recipient_bar_color} from "./stream_color.ts";
 import {get_color} from "./stream_data.ts";
 import * as sub_store from "./sub_store.ts";
-import * as submessage from "./submessage.ts";
 import * as timerender from "./timerender.ts";
 import * as util from "./util.ts";
 
@@ -112,6 +111,20 @@ function hide_loading_indicator(): void {
     loading.destroy_indicator($(".message-edit-history-container .loading_indicator"));
     $(".message-edit-history-container .loading_indicator").removeClass(
         "overlay_loading_indicator_style",
+    );
+}
+
+export function can_view_message_history(message: Message): boolean {
+    // Poll edits and edits that are still being saved can mark a message
+    // as edited without being in its edit history, so this checks the
+    // timestamps that the server sends.
+    return (
+        (realm.realm_message_edit_history_visibility_policy ===
+            message_edit_history_visibility_policy_values.always.code &&
+            message.last_edit_timestamp !== undefined) ||
+        (realm.realm_message_edit_history_visibility_policy !==
+            message_edit_history_visibility_policy_values.never.code &&
+            message.last_moved_timestamp !== undefined)
     );
 }
 
@@ -407,25 +420,7 @@ export function initialize(): void {
                 return;
             }
 
-            // Poll messages can show an EDITED marker for widget edits
-            // (question changes, new options) that have no server-side
-            // edit history. Skip the overlay when the message has no
-            // text edits or moves to display.
-            if (
-                submessage.is_poll_message(message) &&
-                message.last_edit_timestamp === undefined &&
-                message.last_moved_timestamp === undefined
-            ) {
-                return;
-            }
-
-            if (
-                realm.realm_message_edit_history_visibility_policy ===
-                    message_edit_history_visibility_policy_values.always.code ||
-                (realm.realm_message_edit_history_visibility_policy ===
-                    message_edit_history_visibility_policy_values.moves_only.code &&
-                    message.last_moved_timestamp !== undefined)
-            ) {
+            if (can_view_message_history(message)) {
                 fetch_and_render_message_history(message);
                 $("#message-history-overlay .exit-sign").trigger("focus");
             }

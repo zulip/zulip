@@ -12,6 +12,7 @@ import * as compose_validate from "./compose_validate.ts";
 import {show_emoji_tooltip} from "./emoji_tooltip.ts";
 import * as flatpickr from "./flatpickr.ts";
 import {$t} from "./i18n.ts";
+import * as message_edit_history from "./message_edit_history.ts";
 import * as message_lists from "./message_lists.ts";
 import * as popover_menus from "./popover_menus.ts";
 import * as reactions from "./reactions.ts";
@@ -527,17 +528,14 @@ export function initialize(): void {
                 assert(message_container.last_moved_timestamp !== undefined);
                 moved_time_string = get_time_string(message_container.last_moved_timestamp);
             }
-            // We only show the edit history if there are server-tracked text edits or moves.
-            // Widget-only edits (which have no standard server edit history) will have
-            // `last_edit_timestamp` as undefined and `moved` as false.
-            const edit_history_access =
-                (message_container.last_edit_timestamp !== undefined || message_container.moved) &&
+            const can_view_history = message_edit_history.can_view_message_history(
+                message_container.msg,
+            );
+            const shows_content_edits =
                 realm.realm_message_edit_history_visibility_policy ===
-                    message_edit_history_visibility_policy_values.always.code;
-            const message_moved_and_move_history_access =
-                realm.realm_message_edit_history_visibility_policy ===
-                    message_edit_history_visibility_policy_values.moves_only.code &&
-                message_container.moved;
+                message_edit_history_visibility_policy_values.always.code;
+            const edit_history_access = can_view_history && shows_content_edits;
+            const message_moved_and_move_history_access = can_view_history && !shows_content_edits;
             instance.setContent(
                 parse_html(
                     render_message_edit_notice_tooltip({
