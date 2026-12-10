@@ -4025,6 +4025,48 @@ class StreamAdminTest(ZulipTestCase):
 
 
 class SubscriptionRestApiTest(ZulipTestCase):
+    def test_default_color_api_permissions_and_validation(self) -> None:
+        realm = get_realm("zulip")
+        stream = ensure_stream(realm, "stream_default_color_api_validation", acting_user=None)
+        user = self.example_user("hamlet")
+        bulk_add_subscriptions(realm, [stream], [user], acting_user=None)
+        self.login_user(user)
+
+        result = self.client_patch(
+            f"/json/streams/{stream.id}",
+            {"default_color": orjson.dumps("#123456").decode()},
+        )
+        self.assert_json_error(result, "You do not have permission to administer this channel.")
+        stream.refresh_from_db()
+        self.assertIsNone(stream.default_color)
+
+        result = self.api_post(
+            user,
+            "/api/v1/users/me/subscriptions/properties",
+            {
+                "subscription_data": orjson.dumps(
+                    [
+                        {
+                            "stream_id": stream.id,
+                            "property": "default_color_decision",
+                            "value": "adopt",
+                        }
+                    ]
+                ).decode()
+            },
+        )
+        self.assert_json_error(result, "Invalid channel color update decision")
+
+        admin = self.example_user("iago")
+        self.set_user_role(admin, UserProfile.ROLE_REALM_ADMINISTRATOR)
+        self.login_user(admin)
+        result = self.client_patch(
+            f"/json/streams/{stream.id}", {"default_color": orjson.dumps("not-a-color").decode()}
+        )
+        self.assert_json_error(result, "default_color is not a valid hex color code")
+        stream.refresh_from_db()
+        self.assertIsNone(stream.default_color)
+
     def test_default_color_consent_workflow(self) -> None:
         realm = get_realm("zulip")
         stream = ensure_stream(realm, "stream_for_color_consent", acting_user=None)
