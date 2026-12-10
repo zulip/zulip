@@ -776,8 +776,22 @@ def bulk_add_subscriptions(
     *,
     acting_user: UserProfile | None,
 ) -> SubT:
+    streams = list(streams)
     users = list(users)
     user_ids = [user.id for user in users]
+
+    streams_with_default_color = [stream for stream in streams if stream.default_color is not None]
+    if streams_with_default_color:
+        # Serialize subscription creation with changes to an existing stream
+        # default so the subscription uses the latest configured value.
+        locked_default_colors = dict(
+            Stream.objects.select_for_update()
+            .filter(id__in=[stream.id for stream in streams_with_default_color])
+            .order_by("id")
+            .values_list("id", "default_color")
+        )
+        for stream in streams_with_default_color:
+            stream.default_color = locked_default_colors[stream.id]
 
     # Sanity check out callers
     for stream in streams:

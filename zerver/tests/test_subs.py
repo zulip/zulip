@@ -30,6 +30,7 @@ from zerver.actions.streams import (
     do_change_stream_permission,
     do_change_subscription_property,
     do_deactivate_stream,
+    do_respond_to_stream_default_color_update,
     do_set_stream_property,
     do_unarchive_stream,
 )
@@ -4114,6 +4115,156 @@ class SubscriptionRestApiTest(ZulipTestCase):
         self.assertEqual(keep_sub.color, keep_color)
         self.assertIsNone(keep_sub.pending_color)
         self.assertEqual(undecided_sub.pending_color, "#abcdef")
+
+    def test_default_color_consent_survives_subscription_lifecycle(self) -> None:
+        realm = get_realm("zulip")
+        stream = ensure_stream(realm, "stream_color_consent_lifecycle", acting_user=None)
+        undecided_user = self.example_user("hamlet")
+        following_user = self.example_user("cordelia")
+        explicit_user = self.example_user("othello")
+        users = [undecided_user, following_user, explicit_user]
+        bulk_add_subscriptions(realm, [stream], users, acting_user=None)
+
+        subscriptions = {
+            sub.user_profile_id: sub
+            for sub in Subscription.objects.filter(
+                user_profile__in=users, recipient=stream.recipient
+            )
+        }
+        undecided_sub = subscriptions[undecided_user.id]
+        following_sub = subscriptions[following_user.id]
+        explicit_sub = subscriptions[explicit_user.id]
+        following_sub.color = "#ffffff"
+        following_sub.save(update_fields=["color"])
+
+        admin = self.example_user("iago")
+        self.set_user_role(admin, UserProfile.ROLE_REALM_ADMINISTRATOR)
+        self.login_user(admin)
+        stream_id = stream.id
+        result = self.client_patch(
+            f"/json/streams/{stream_id}",
+            {"default_color": orjson.dumps("#123456").decode()},
+        )
+        self.assert_json_success(result)
+
+        # Accepting once follows later defaults, including while unsubscribed.
+        with self.capture_send_event_calls(expected_num_events=2) as decision_events:
+            do_respond_to_stream_default_color_update(
+                following_user, following_sub, stream, "use_default"
+            )
+        self.assertEqual(
+            [event["event"]["property"] for event in decision_events], ["color", "pending_color"]
+        )
+
+        # A manual color change while a decision is pending resolves it as an
+        # explicit preference.
+        with self.capture_send_event_calls(expected_num_events=2) as manual_events:
+            do_change_subscription_property(
+                explicit_user,
+                explicit_sub,
+                stream,
+                "color",
+                "#ffffff",
+                acting_user=explicit_user,
+            )
+        self.assertEqual(
+            [event["event"]["property"] for event in manual_events], ["color", "pending_color"]
+        )
+        explicit_sub.refresh_from_db()
+        self.assertIsNone(explicit_sub.pending_color)
+        self.assertFalse(explicit_sub.color_is_default)
+        self.assertFalse(explicit_sub.follow_stream_color_default)
+
+        bulk_remove_subscriptions(realm, [undecided_user, following_user], [stream], acting_user=admin)
+        result = self.client_patch(
+            f"/json/streams/{stream_id}",
+            {"default_color": orjson.dumps("#abcdef").decode()},
+        )
+        self.assert_json_success(result)
+
+        undecided_sub.refresh_from_db()
+        following_sub.refresh_from_db()
+        self.assertEqual(undecided_sub.pending_color, "#abcdef")
+        self.assertEqual(following_sub.color, "#abcdef")
+        self.assertTrue(following_sub.follow_stream_color_default)
+
+        with self.capture_send_event_calls(expected_num_events=3) as events:
+            bulk_add_subscriptions(realm, [stream], [undecided_user, following_user], acting_user=admin)
+        undecided_sub.refresh_from_db()
+        following_sub.refresh_from_db()
+        self.assertTrue(undecided_sub.active)
+        self.assertEqual(undecided_sub.pending_color, "#abcdef")
+        self.assertTrue(following_sub.active)
+        self.assertEqual(following_sub.color, "#abcdef")
+        self.assertTrue(following_sub.follow_stream_color_default)
+        self.assertTrue(
+            any(
+                event["event"].get("type") == "subscription" and event["event"].get("op") == "add"
+                for event in events
+            )
+        )
+        self.assertTrue(
+            any(
+                subscription["pending_color"] == "#abcdef"
+                for event in events
+                if event["event"].get("op") == "add"
+                for subscription in event["event"]["subscriptions"]
+                if subscription["stream_id"] == stream_id
+            )
+        )
+
+        # A stale decision is rejected and leaves stored state unchanged.
+        result = self.api_post(
+            undecided_user,
+            "/api/v1/users/me/subscriptions/properties",
+            {
+                "subscription_data": orjson.dumps(
+                    [
+                        {
+                            "stream_id": stream_id,
+                            "property": "default_color_decision",
+                            "value": "use_default",
+                        }
+                    ]
+                ).decode()
+            },
+        )
+        self.assert_json_success(result)
+        result = self.api_post(
+            undecided_user,
+            "/api/v1/users/me/subscriptions/properties",
+            {
+                "subscription_data": orjson.dumps(
+                    [
+                        {
+                            "stream_id": stream_id,
+                            "property": "default_color_decision",
+                            "value": "keep_current",
+                        }
+                    ]
+                ).decode()
+            },
+        )
+        self.assert_json_error(result, "There is no pending channel color update.")
+        undecided_sub.refresh_from_db()
+        self.assertEqual(undecided_sub.color, "#abcdef")
+        self.assertIsNone(undecided_sub.pending_color)
+
+    def test_subscription_creation_uses_current_stream_default(self) -> None:
+        realm = get_realm("zulip")
+        stream = ensure_stream(realm, "stream_current_default_color", acting_user=None)
+        stream.default_color = "#123456"
+        stream.save(update_fields=["default_color"])
+        stale_stream = Stream.objects.get(id=stream.id)
+        stream.default_color = "#abcdef"
+        stream.save(update_fields=["default_color"])
+        user = self.example_user("hamlet")
+
+        bulk_add_subscriptions(realm, [stale_stream], [user], acting_user=None)
+
+        sub = Subscription.objects.get(user_profile=user, recipient=stream.recipient)
+        self.assertEqual(sub.color, "#abcdef")
+        self.assertTrue(sub.color_is_default)
 
     def test_stream_default_color_on_new_subscription(self) -> None:
         realm = get_realm("zulip")
