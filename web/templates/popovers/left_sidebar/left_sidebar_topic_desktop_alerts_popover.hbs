@@ -1,0 +1,36 @@
+<div class="popover-menu no-auto-hide-left-sidebar-overlay" id="topic-desktop-alerts-popover" data-simplebar data-simplebar-tab-index="-1" role="dialog" aria-label="{{t 'Explain desktop alerts' }}">
+    <div class="topic-desktop-alerts-header">
+        <div class="topic-desktop-alerts-title-group">
+            <div class="topic-desktop-alerts-title">
+                <span class="topic-desktop-alerts-kind">{{t "Personal @mention"}}</span>
+                <span class="topic-desktop-alerts-separator" aria-hidden="true">·</span>
+                <span class="topic-desktop-alerts-topic {{#if is_empty_string_topic}}empty-topic-display{{/if}}">{{topic_display_name}}</span>
+            </div>
+            <div class="topic-desktop-alerts-channel">#{{stream_name}}</div>
+        </div>
+        {{> ../../components/icon_button icon="close" intent="neutral" custom_classes="topic-desktop-alerts-close" aria-label=(t 'Close') }}
+    </div>
+    <div role="separator" class="popover-menu-separator"></div>
+    <div class="topic-desktop-alerts-body">
+        <div class="topic-desktop-alerts-example">
+            <div class="topic-desktop-alerts-example-sender">{{t "Example from Mentor"}}</div>
+            <div class="topic-desktop-alerts-example-message">
+                {{#tr}}
+                    <z-mention></z-mention>, please check your application.
+                    {{#*inline "z-mention"}}<span class="topic-desktop-alerts-mention">@{{user_full_name}}</span>{{/inline}}
+                {{/tr}}
+            </div>
+        </div>
+        <div class="topic-desktop-alerts-status-row">
+            <span class="topic-desktop-alerts-status-label">{{t "Desktop alert:"}}</span>
+            <span class="topic-desktop-alerts-status-value {{#if allowed_in_zulip}}topic-desktop-alerts-status-on{{else}}topic-desktop-alerts-status-off{{/if}}">{{status_text}}</span>
+        </div>
+        <div class="topic-desktop-alerts-reason-row">
+            <span class="topic-desktop-alerts-reason-label">{{t "Why?"}}</span>
+            <span class="topic-desktop-alerts-reason-text">{{reason_text}}</span>
+        </div>
+        {{#if browser_warning_text}}
+        <div class="topic-desktop-alerts-browser-warning">{{browser_warning_text}}</div>
+        {{/if}}
+    </div>
+</div>

@@ -1477,3 +1477,113 @@ ul.popover-menu-list {
         list-style: none;
     }
 }
+
+#topic-desktop-alerts-popover {
+    /* 360px at 15px/1em */
+    --popover-menu-max-width: 24em;
+    color: var(--color-text-popover-menu);
+    user-select: text;
+
+    .simplebar-content {
+        /* 315px at 15px/1em */
+        width: 21em;
+    }
+
+    .topic-desktop-alerts-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.5em;
+        padding: 0.55em 0.55em 0.35em 0.75em;
+    }
+
+    .topic-desktop-alerts-title-group {
+        min-width: 0;
+        flex: 1;
+    }
+
+    .topic-desktop-alerts-title {
+        font-weight: 600;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+    }
+
+    .topic-desktop-alerts-separator {
+        color: var(--color-text-item);
+        margin: 0 0.25em;
+    }
+
+    .topic-desktop-alerts-topic {
+        white-space: pre-wrap;
+    }
+
+    .topic-desktop-alerts-channel {
+        font-size: 0.8667em;
+        color: var(--color-text-item);
+        margin-top: 0.15em;
+        overflow-wrap: anywhere;
+    }
+
+    .topic-desktop-alerts-close {
+        flex-shrink: 0;
+
+        &:focus:not(:focus-visible) {
+            outline: none;
+        }
+    }
+
+    .topic-desktop-alerts-body {
+        display: flex;
+        flex-direction: column;
+        gap: 0.55em;
+        padding: 0.45em 0.75em 0.75em;
+        font-size: 0.9333em;
+        line-height: 1.35;
+    }
+
+    .topic-desktop-alerts-example {
+        border-left: 3px solid var(--color-text-message-blockquote-border);
+        padding: 0.2em 0 0.2em 0.65em;
+    }
+
+    .topic-desktop-alerts-example-sender {
+        font-weight: 600;
+        margin-bottom: 0.15em;
+    }
+
+    .topic-desktop-alerts-mention {
+        padding: 0 0.2em;
+        border-radius: 3px;
+        color: var(--color-text-self-direct-mention);
+        background-color: var(--color-background-text-direct-mention);
+        font-weight: 600;
+    }
+
+    .topic-desktop-alerts-status-row,
+    .topic-desktop-alerts-reason-row {
+        overflow-wrap: anywhere;
+    }
+
+    .topic-desktop-alerts-status-label,
+    .topic-desktop-alerts-reason-label {
+        font-weight: 600;
+    }
+
+    .topic-desktop-alerts-status-on {
+        font-weight: 600;
+        color: var(--color-text-success-banner);
+    }
+
+    .topic-desktop-alerts-status-off {
+        font-weight: 600;
+        color: var(--color-text-item);
+    }
+
+    .topic-desktop-alerts-browser-warning {
+        padding: 0.45em 0.6em;
+        border-radius: 4px;
+        border: 1px solid var(--color-border-warning-banner);
+        background-color: var(--color-background-warning-banner);
+        color: var(--color-text-warning-banner);
+    }
+}

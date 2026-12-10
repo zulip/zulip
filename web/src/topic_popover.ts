@@ -5,6 +5,7 @@ import type * as tippy from "tippy.js";
 
 import render_delete_topic_modal from "../templates/confirm_dialog/confirm_delete_topic.hbs";
 import render_left_sidebar_topic_actions_popover from "../templates/popovers/left_sidebar/left_sidebar_topic_actions_popover.hbs";
+import render_left_sidebar_topic_desktop_alerts_popover from "../templates/popovers/left_sidebar/left_sidebar_topic_desktop_alerts_popover.hbs";
 import render_left_sidebar_topic_links_popover from "../templates/popovers/left_sidebar/left_sidebar_topic_links_popover.hbs";
 
 import * as clipboard_handler from "./clipboard_handler.ts";
@@ -105,6 +106,83 @@ function get_cross_conversation_link_render_context(link: message_store.TopicLin
     };
 }
 
+function get_focus_return_element(reference: HTMLElement): HTMLElement {
+    // Left sidebar triggers sit inside a `.topic-box` or
+    // `.selectable_sidebar_block`; return focus to that
+    // enclosing row so the user re-lands on a natural
+    // target. From inbox, recent-view, and recipient-row
+    // triggers there is no such ancestor, so fall back to the
+    // nearest focusable element (or the reference itself)
+    // rather than crashing in `util.the`.
+    const $block = $(reference).closest(".topic-box, .selectable_sidebar_block");
+    return (
+        $block[0] ??
+        $(reference).closest("[tabindex='0']")[0] ??
+        $(reference).find("button, [tabindex='0']")[0] ??
+        reference
+    );
+}
+
+function set_topic_popover_trigger_visible(instance: tippy.Instance, visible: boolean): void {
+    const $popover_trigger = $(instance.reference).closest(
+        ".recent_view_focusable, .inbox-action-button",
+    );
+    if ($popover_trigger.length === 1) {
+        $popover_trigger.toggleClass("topic-popover-visible", visible);
+        if ($popover_trigger.hasClass("recent-view-topic-visibility")) {
+            recent_view_ui.update_visibility_icon_swap_state($popover_trigger);
+        }
+    }
+}
+
+export function open_desktop_alerts_explanation(
+    stream_id: number,
+    topic_name: string,
+    placement: tippy.Placement,
+    target: tippy.ReferenceElement,
+    opened_via_keyboard = false,
+): void {
+    popover_menus.toggle_popover_menu(
+        target,
+        {
+            theme: "popover-menu",
+            placement,
+            onShow(instance) {
+                popover_menus.popover_instances.topic_desktop_alerts = instance;
+                ui_util.show_left_sidebar_menu_icon(instance.reference);
+                popover_menus.on_show_prep(instance);
+
+                const context = popover_menus_data.get_topic_desktop_alerts_popover_content_context(
+                    {
+                        stream_id,
+                        topic_name,
+                    },
+                );
+                instance.setContent(
+                    ui_util.parse_html(render_left_sidebar_topic_desktop_alerts_popover(context)),
+                );
+            },
+            onMount(instance) {
+                set_topic_popover_trigger_visible(instance, true);
+                popover_menus.focus_popover(instance);
+                $(instance.popper).on("click", ".topic-desktop-alerts-close", () => {
+                    popover_menus.hide_current_popover_if_visible(instance);
+                });
+            },
+            onHidden(instance) {
+                set_topic_popover_trigger_visible(instance, false);
+                instance.destroy();
+                popover_menus.popover_instances.topic_desktop_alerts = null;
+                ui_util.hide_left_sidebar_menu_icon();
+            },
+        },
+        {
+            opened_via_keyboard,
+            get_focus_return_element,
+        },
+    );
+}
+
 export function open_cross_topic_links(
     stream_id: number,
     topic_name: string,
@@ -180,12 +258,15 @@ export function initialize(): void {
 }
 
 function register_popover_menu(target: string, placement: tippy.Placement): void {
+    let topics_menu_opened_via_keyboard = false;
     popover_menus.register_popover_menu(
         target,
         {
             theme: "popover-menu",
             placement,
             onShow(instance) {
+                topics_menu_opened_via_keyboard =
+                    document.activeElement?.matches(":focus-visible") === true;
                 popover_menus.popover_instances.topics_menu = instance;
                 ui_util.show_left_sidebar_menu_icon(instance.reference);
                 popover_menus.on_show_prep(instance);
@@ -210,15 +291,7 @@ function register_popover_menu(target: string, placement: tippy.Placement): void
                 const topic_display_name = context.topic_display_name;
                 const is_empty_string_topic = context.is_empty_string_topic;
 
-                const $popover_trigger = $(instance.reference).closest(
-                    ".recent_view_focusable, .inbox-action-button",
-                );
-                if ($popover_trigger.length === 1) {
-                    $popover_trigger.addClass("topic-popover-visible");
-                    if ($popover_trigger.hasClass("recent-view-topic-visibility")) {
-                        recent_view_ui.update_visibility_icon_swap_state($popover_trigger);
-                    }
-                }
+                set_topic_popover_trigger_visible(instance, true);
 
                 if (!stream_id) {
                     popover_menus.hide_current_popover_if_visible(instance);
@@ -371,17 +444,26 @@ function register_popover_menu(target: string, placement: tippy.Placement): void
                         void clipboard_handler.popover_copy_link_to_clipboard(instance, $(this));
                     },
                 );
+
+                $popper.on("click", ".sidebar-popover-explain-desktop-alerts", () => {
+                    const {stream_id, topic_name} = get_conversation(instance);
+                    const actual_placement = tippyjs.get_actual_placement(instance);
+                    const reference = instance.reference;
+                    const opened_via_keyboard =
+                        document.activeElement?.matches(":focus-visible") === true ||
+                        topics_menu_opened_via_keyboard;
+                    popover_menus.hide_current_popover_if_visible(instance);
+                    open_desktop_alerts_explanation(
+                        stream_id,
+                        topic_name,
+                        actual_placement,
+                        reference,
+                        opened_via_keyboard,
+                    );
+                });
             },
             onHidden(instance) {
-                const $popover_trigger = $(instance.reference).closest(
-                    ".recent_view_focusable, .inbox-action-button",
-                );
-                if ($popover_trigger.length === 1) {
-                    $popover_trigger.removeClass("topic-popover-visible");
-                    if ($popover_trigger.hasClass("recent-view-topic-visibility")) {
-                        recent_view_ui.update_visibility_icon_swap_state($popover_trigger);
-                    }
-                }
+                set_topic_popover_trigger_visible(instance, false);
                 instance.destroy();
                 popover_menus.popover_instances.topics_menu = null;
                 ui_util.hide_left_sidebar_menu_icon();
@@ -389,17 +471,7 @@ function register_popover_menu(target: string, placement: tippy.Placement): void
         },
         {
             also_trigger_on_enter: true,
-            get_focus_return_element(reference) {
-                // Left sidebar triggers sit inside a `.topic-box` or
-                // `.selectable_sidebar_block`; return focus to that
-                // enclosing row so the user re-lands on a natural
-                // target. From inbox and recent-view triggers there
-                // is no such ancestor, so fall back to the nearest
-                // focusable ancestor (or the reference itself)
-                // rather than crashing in `util.the`.
-                const $block = $(reference).closest(".topic-box, .selectable_sidebar_block");
-                return $block[0] ?? $(reference).closest("[tabindex='0']")[0] ?? reference;
-            },
+            get_focus_return_element,
         },
     );
 }

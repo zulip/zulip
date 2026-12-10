@@ -29,6 +29,7 @@ type PopoverName =
     | "scroll_to_time"
     | "topics_menu"
     | "topic_links"
+    | "topic_desktop_alerts"
     | "send_later"
     | "change_visibility_policy"
     | "personal_menu"
@@ -56,6 +57,7 @@ export const popover_instances: Record<PopoverName, tippy.Instance | null> = {
     scroll_to_time: null,
     topics_menu: null,
     topic_links: null,
+    topic_desktop_alerts: null,
     send_later: null,
     change_visibility_policy: null,
     personal_menu: null,
@@ -496,6 +498,8 @@ export function toggle_popover_menu(
         get_focus_return_element?: GetFocusReturnElement;
         // Opens the popover at this position, like a context menu.
         mouse_position?: {x: number; y: number};
+        // Preserves keyboard focus-restoration when replacing another popover.
+        opened_via_keyboard?: boolean;
     },
 ): tippy.Instance {
     const instance = target._tippy;
@@ -575,7 +579,8 @@ export function toggle_popover_menu(
     // We check the active element rather than the target, since for some
     // popovers (e.g., buddy list) the reference element is a parent
     // container rather than the focused icon itself.
-    const opened_via_keyboard = document.activeElement?.matches(":focus-visible") === true;
+    const opened_via_keyboard =
+        options?.opened_via_keyboard ?? document.activeElement?.matches(":focus-visible") === true;
     if (opened_via_keyboard) {
         const on_hidden = props.onHidden;
         props.onHidden = (instance: tippy.Instance) => {
