@@ -1,14 +1,17 @@
 import {$} from "jquery";
 import _ from "lodash";
+import assert from "minimalistic-assert";
 import type * as tippy from "tippy.js";
 
 import render_color_picker_popover from "../templates/popovers/color_picker_popover.hbs";
 
 import * as blueslip from "./blueslip.ts";
+import {$t_html} from "./i18n.ts";
 import * as popover_menus from "./popover_menus.ts";
 import * as stream_color from "./stream_color.ts";
 import * as stream_data from "./stream_data.ts";
 import * as stream_settings_api from "./stream_settings_api.ts";
+import * as ui_report from "./ui_report.ts";
 import * as ui_util from "./ui_util.ts";
 
 const update_color_picker_preview = (color: string, $popper: JQuery): void => {
@@ -17,9 +20,21 @@ const update_color_picker_preview = (color: string, $popper: JQuery): void => {
 };
 
 const update_stream_color_debounced = _.debounce(
-    (new_color: string, stream_id: number, $popper: JQuery) => {
+    (new_color: string, stream_id: number, $popper: JQuery, is_default_color: boolean) => {
         update_color_picker_preview(new_color, $popper);
-        stream_settings_api.set_color(stream_id, new_color);
+        if (is_default_color) {
+            stream_settings_api.set_default_stream_color(stream_id, new_color, {
+                error(xhr) {
+                    ui_report.error(
+                        $t_html({defaultMessage: "Unable to update the default channel color."}),
+                        xhr,
+                        $popper.find(".color-picker-error"),
+                    );
+                },
+            });
+        } else {
+            stream_settings_api.set_color(stream_id, new_color);
+        }
     },
     // Wait for 200ms of inactivity
     200,
@@ -114,6 +129,7 @@ export function handle_keyboard(key: string): void {
 export function toggle_color_picker_popover(
     target: tippy.ReferenceElement,
     stream_id: number,
+    is_default_color = false,
 ): void {
     popover_menus.toggle_popover_menu(target, {
         theme: "popover-menu",
@@ -134,7 +150,12 @@ export function toggle_color_picker_popover(
             popover_menus.on_show_prep(instance);
 
             const stream_name = stream_data.get_stream_name_from_id(stream_id);
-            const color = stream_data.get_color(stream_id);
+            const sub = stream_data.get_sub_by_id(stream_id);
+            assert(sub !== undefined);
+            const color = is_default_color
+                ? (sub.default_color ?? "#c2c2c2")
+                : stream_data.get_color(stream_id);
+            const selected_stream_color = is_default_color ? sub.default_color : color;
             const recipient_bar_color = stream_color.get_recipient_bar_color(color);
             const stream_privacy_icon_color = stream_color.get_stream_privacy_icon_color(color);
             const invite_only = stream_data.is_invite_only_by_stream_id(stream_id);
@@ -147,6 +168,9 @@ export function toggle_color_picker_popover(
                         stream_id,
                         stream_name,
                         stream_color: color,
+                        selected_stream_color,
+                        default_color: sub.default_color,
+                        is_default_color,
                         recipient_bar_color,
                         stream_privacy_icon_color,
                         invite_only,
@@ -160,7 +184,11 @@ export function toggle_color_picker_popover(
             const $popper = $(instance.popper);
 
             const $color_picker_input = $popper.find(".color-picker-input");
-            const color = stream_data.get_color(stream_id);
+            const sub = stream_data.get_sub_by_id(stream_id);
+            assert(sub !== undefined);
+            const color = is_default_color
+                ? (sub.default_color ?? "#c2c2c2")
+                : stream_data.get_color(stream_id);
 
             $color_picker_input.val(color);
 
@@ -168,13 +196,17 @@ export function toggle_color_picker_popover(
                 "change",
                 "input[name='color-picker-select']",
                 function (this: HTMLInputElement, _e: JQuery.Event) {
-                    const prev_color = stream_data.get_color(stream_id);
+                    const current_sub = stream_data.get_sub_by_id(stream_id);
+                    assert(current_sub !== undefined);
+                    const prev_color = is_default_color
+                        ? current_sub.default_color
+                        : current_sub.color;
                     const new_color = $(this).attr("data-swatch-color")!;
                     if (prev_color === new_color) {
                         return;
                     }
                     $color_picker_input.val(new_color);
-                    update_stream_color_debounced(new_color, stream_id, $popper);
+                    update_stream_color_debounced(new_color, stream_id, $popper, is_default_color);
                 },
             );
 
@@ -191,9 +223,41 @@ export function toggle_color_picker_popover(
                         "input[name='color-picker-select']:checked",
                     );
                     $swatch_color_checked.prop("checked", false);
-                    update_stream_color_debounced(new_color, stream_id, $popper);
+                    update_stream_color_debounced(new_color, stream_id, $popper, is_default_color);
                 },
             );
+
+            $popper.on("click", ".use_channel_default_color", () => {
+                stream_settings_api.set_default_color_decision(stream_id, "use_default", {
+                    success() {
+                        popover_menus.hide_current_popover_if_visible(instance);
+                    },
+                    error(xhr) {
+                        ui_report.error(
+                            $t_html({defaultMessage: "Unable to use the channel default color."}),
+                            xhr,
+                            $popper.find(".color-picker-error"),
+                        );
+                    },
+                });
+            });
+
+            $popper.on("click", ".remove_channel_default_color", () => {
+                stream_settings_api.set_default_stream_color(stream_id, null, {
+                    success() {
+                        popover_menus.hide_current_popover_if_visible(instance);
+                    },
+                    error(xhr) {
+                        ui_report.error(
+                            $t_html({
+                                defaultMessage: "Unable to remove the default channel color.",
+                            }),
+                            xhr,
+                            $popper.find(".color-picker-error"),
+                        );
+                    },
+                });
+            });
 
             $popper.on("click", ".color_picker_confirm_button", () => {
                 popover_menus.hide_current_popover_if_visible(instance);
@@ -208,31 +272,48 @@ export function toggle_color_picker_popover(
 }
 
 export function initialize(): void {
+    const handle_color_picker_click = (
+        element: HTMLElement,
+        event: JQuery.ClickEvent,
+        is_default_color: boolean,
+    ): void => {
+        event.stopPropagation();
+        event.preventDefault();
+
+        const stream_id = Number.parseInt($(element).attr("data-stream-id")!, 10);
+
+        let target: tippy.ReferenceElement | undefined;
+        if (popover_menus.is_stream_actions_popover_displayed()) {
+            // If the stream actions popover is open, we want to open the color picker popover
+            // from the same reference element as that of the stream actions popover so that
+            // the color picker popover replaces the stream actions popover in-place.
+            // This avoids the cluttering of the UI with multiple popovers, given that we can
+            // also open the browser native color picker from the color picker popover.
+            target = popover_menus.popover_instances.stream_actions_popover?.reference;
+            popover_menus.hide_current_popover_if_visible(
+                popover_menus.popover_instances.stream_actions_popover,
+            );
+        }
+
+        // If the stream actions popover is not open, we want to open the color picker popover
+        // from the target of the click event.
+        toggle_color_picker_popover(target ?? element, stream_id, is_default_color);
+    };
+
     $("body").on(
         "click",
         ".choose_stream_color",
         function (this: HTMLElement, e: JQuery.ClickEvent) {
             e.stopPropagation();
-            e.preventDefault();
-
-            const stream_id = Number.parseInt($(this).attr("data-stream-id")!, 10);
-
-            let target: tippy.ReferenceElement | undefined;
-            if (popover_menus.is_stream_actions_popover_displayed()) {
-                // If the stream actions popover is open, we want to open the color picker popover
-                // from the same reference element as that of the stream actions popover so that
-                // the color picker popover replaces the stream actions popover in-place.
-                // This avoids the cluttering of the UI with multiple popovers, given that we can
-                // also open the browser native color picker from the color picker popover.
-                target = popover_menus.popover_instances.stream_actions_popover?.reference;
-                popover_menus.hide_current_popover_if_visible(
-                    popover_menus.popover_instances.stream_actions_popover,
-                );
-            }
-
-            // If the stream actions popover is not open, we want to open the color picker popover
-            // from the target of the click event.
-            toggle_color_picker_popover(target ?? this, stream_id);
+            handle_color_picker_click(this, e, false);
+        },
+    );
+    $("body").on(
+        "click",
+        ".choose_stream_default_color",
+        function (this: HTMLElement, e: JQuery.ClickEvent) {
+            e.stopPropagation();
+            handle_color_picker_click(this, e, true);
         },
     );
     $("body").on(

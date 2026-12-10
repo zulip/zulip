@@ -251,6 +251,28 @@ export function update_default_push_notifications_setting(
     stream_ui_updates.update_setting_element(sub, "default_push_notifications");
 }
 
+export function update_default_color_setting(
+    sub: StreamSubscription,
+    new_value: string | null,
+): void {
+    sub.default_color = new_value;
+    if (!hash_parser.is_editing_stream(sub.stream_id)) {
+        return;
+    }
+
+    const $button = stream_settings_containers
+        .get_edit_container(sub)
+        .find(".choose_stream_default_color");
+    $button.find(".stream-settings-color-preview").css("background-color", new_value ?? "");
+    $button
+        .find(".stream-settings-color-selector-label")
+        .text(
+            new_value === null
+                ? $t({defaultMessage: "Set default color"})
+                : $t({defaultMessage: "Change default color"}),
+        );
+}
+
 export function update_stream_permission_group_setting(
     setting_name: StreamPermissionGroupSetting,
     sub: StreamSubscription,

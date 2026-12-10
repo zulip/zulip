@@ -11,6 +11,7 @@ import * as color_data from "./color_data.ts";
 import * as compose_recipient from "./compose_recipient.ts";
 import * as compose_state from "./compose_state.ts";
 import * as dialog_widget from "./dialog_widget.ts";
+import * as feedback_widget from "./feedback_widget.ts";
 import * as hash_util from "./hash_util.ts";
 import {$t} from "./i18n.ts";
 import * as message_lists from "./message_lists.ts";
@@ -158,13 +159,30 @@ export function update_property<P extends keyof UpdatableStreamProperties>(
             stream_color_consent.note_subscription_color_update(sub);
         },
         default_color(value) {
-            sub.default_color = value;
+            stream_settings_ui.update_default_color_setting(sub, value);
+        },
+        default_color_changed(value) {
+            const message =
+                value === null
+                    ? $t({
+                          defaultMessage:
+                              "An administrator removed this channel's default color. Your personal color is unchanged.",
+                      })
+                    : $t({
+                          defaultMessage:
+                              "An administrator changed this channel's default color. Your personal color is unchanged.",
+                      });
+            feedback_widget.show({
+                populate($container) {
+                    $container.text(message);
+                },
+                title_text: $t({defaultMessage: "Channel default color changed"}),
+            });
         },
         pending_color(value) {
             stream_color_consent.update_pending_color(sub, value);
         },
         in_home_view(_value) {
-            
             // Legacy in_home_view events are only sent as duplicates of
             // modern is_muted events, which we handle below.
         },

@@ -1794,7 +1794,7 @@ class StreamAdminTest(ZulipTestCase):
         self.subscribe(user_profile, "private_stream")
         self.subscribe(self.example_user("cordelia"), "private_stream")
 
-        with self.capture_send_event_calls(expected_num_events=2) as events:
+        with self.capture_send_event_calls(expected_num_events=3) as events:
             stream_id = get_stream("private_stream", user_profile.realm).id
             result = self.client_patch(
                 f"/json/streams/{stream_id}",
@@ -1811,7 +1811,7 @@ class StreamAdminTest(ZulipTestCase):
         self.assertNotIn(prospero.id, notified_user_ids)
 
         # Two events should be sent: a name event and a notification event
-        with self.capture_send_event_calls(expected_num_events=2) as events:
+        with self.capture_send_event_calls(expected_num_events=3) as events:
             stream_id = get_stream("private_stream", user_profile.realm).id
             result = self.client_patch(f"/json/streams/{stream_id}", {"new_name": "whatever"})
         self.assert_json_success(result)
@@ -1863,7 +1863,7 @@ class StreamAdminTest(ZulipTestCase):
 
         def get_notified_user_ids() -> set[int]:
             # Two events should be sent: stream_name update and notification message.
-            with self.capture_send_event_calls(expected_num_events=2) as events:
+            with self.capture_send_event_calls(expected_num_events=3) as events:
                 stream = get_stream("stream_name1", user_profile.realm)
                 stream_id = stream.id
                 old_name = stream.name
@@ -4067,8 +4067,46 @@ class SubscriptionRestApiTest(ZulipTestCase):
         stream.refresh_from_db()
         self.assertIsNone(stream.default_color)
 
+        result = self.client_patch(
+            f"/json/streams/{stream.id}", {"default_color": orjson.dumps("#123456").decode()}
+        )
+        self.assert_json_success(result)
+        result = self.client_patch(
+            f"/json/streams/{stream.id}", {"default_color": orjson.dumps(None).decode()}
+        )
+        self.assert_json_success(result)
+        stream.refresh_from_db()
+        self.assertIsNone(stream.default_color)
+
+    def test_default_color_update_notification(self) -> None:
+        realm = get_realm("zulip")
+        realm.send_channel_events_messages = True
+        realm.save(update_fields=["send_channel_events_messages"])
+        stream = ensure_stream(realm, "stream_default_color_notification", acting_user=None)
+        admin = self.example_user("iago")
+        self.set_user_role(admin, UserProfile.ROLE_REALM_ADMINISTRATOR)
+        bulk_add_subscriptions(realm, [stream], [admin], acting_user=None)
+        self.login_user(admin)
+
+        for color, expected_message in [
+            ("#123456", "#123456"),
+            (None, "no default color"),
+        ]:
+            result = self.client_patch(
+                f"/json/streams/{stream.id}",
+                {"default_color": orjson.dumps(color).decode()},
+            )
+            self.assert_json_success(result)
+            message = most_recent_message(admin)
+            self.assertEqual(message.recipient_id, stream.recipient_id)
+            self.assertEqual(message.sender_id, self.notification_bot(realm).id)
+            self.assertEqual(message.topic_name(), "channel events")
+            self.assertIn(expected_message, message.content)
+
     def test_default_color_consent_workflow(self) -> None:
         realm = get_realm("zulip")
+        realm.send_channel_events_messages = False
+        realm.save(update_fields=["send_channel_events_messages"])
         stream = ensure_stream(realm, "stream_for_color_consent", acting_user=None)
         explicit_user = self.example_user("hamlet")
         accept_user = self.example_user("cordelia")
@@ -4090,14 +4128,15 @@ class SubscriptionRestApiTest(ZulipTestCase):
         self.set_user_role(admin, UserProfile.ROLE_REALM_ADMINISTRATOR)
         self.login_user(admin)
         stream_id = stream.id
-        with self.capture_send_event_calls(expected_num_events=2) as events:
+        with self.capture_send_event_calls(expected_num_events=3) as events:
             result = self.client_patch(
                 f"/json/streams/{stream_id}",
                 {"default_color": orjson.dumps("#123456").decode()},
             )
         self.assert_json_success(result)
+        self.assertTrue(any(event["event"].get("property") == "pending_color" for event in events))
         self.assertTrue(
-            any(event["event"].get("property") == "pending_color" for event in events)
+            any(event["event"].get("property") == "default_color_changed" for event in events)
         )
 
         explicit_sub.refresh_from_db()
@@ -4217,7 +4256,9 @@ class SubscriptionRestApiTest(ZulipTestCase):
         self.assertFalse(explicit_sub.color_is_default)
         self.assertFalse(explicit_sub.follow_stream_color_default)
 
-        bulk_remove_subscriptions(realm, [undecided_user, following_user], [stream], acting_user=admin)
+        bulk_remove_subscriptions(
+            realm, [undecided_user, following_user], [stream], acting_user=admin
+        )
         result = self.client_patch(
             f"/json/streams/{stream_id}",
             {"default_color": orjson.dumps("#abcdef").decode()},
@@ -4231,7 +4272,9 @@ class SubscriptionRestApiTest(ZulipTestCase):
         self.assertTrue(following_sub.follow_stream_color_default)
 
         with self.capture_send_event_calls(expected_num_events=3) as events:
-            bulk_add_subscriptions(realm, [stream], [undecided_user, following_user], acting_user=admin)
+            bulk_add_subscriptions(
+                realm, [stream], [undecided_user, following_user], acting_user=admin
+            )
         undecided_sub.refresh_from_db()
         following_sub.refresh_from_db()
         self.assertTrue(undecided_sub.active)
@@ -4292,6 +4335,37 @@ class SubscriptionRestApiTest(ZulipTestCase):
         self.assertEqual(undecided_sub.color, "#abcdef")
         self.assertIsNone(undecided_sub.pending_color)
 
+    def test_follow_current_default_color_without_pending_update(self) -> None:
+        realm = get_realm("zulip")
+        stream = ensure_stream(realm, "stream_follow_current_color", acting_user=None)
+        stream.default_color = "#123456"
+        stream.save(update_fields=["default_color"])
+        user = self.example_user("hamlet")
+        bulk_add_subscriptions(realm, [stream], [user], acting_user=None)
+        sub = Subscription.objects.get(user_profile=user, recipient=stream.recipient)
+        self.assertIsNone(sub.pending_color)
+
+        result = self.api_post(
+            user,
+            "/api/v1/users/me/subscriptions/properties",
+            {
+                "subscription_data": orjson.dumps(
+                    [
+                        {
+                            "stream_id": stream.id,
+                            "property": "default_color_decision",
+                            "value": "use_default",
+                        }
+                    ]
+                ).decode()
+            },
+        )
+        self.assert_json_success(result)
+        sub.refresh_from_db()
+        self.assertEqual(sub.color, "#123456")
+        self.assertTrue(sub.follow_stream_color_default)
+        self.assertIsNone(sub.pending_color)
+
     def test_subscription_creation_uses_current_stream_default(self) -> None:
         realm = get_realm("zulip")
         stream = ensure_stream(realm, "stream_current_default_color", acting_user=None)
@@ -4322,16 +4396,13 @@ class SubscriptionRestApiTest(ZulipTestCase):
         self.assertTrue(sub.color_is_default)
 
         # Explicitly choosing the current color makes it a saved user preference.
-        do_change_subscription_property(
-            user, sub, stream, "color", "#ffffff", acting_user=user
-        )
+        do_change_subscription_property(user, sub, stream, "color", "#ffffff", acting_user=user)
         sub.refresh_from_db()
         self.assertFalse(sub.color_is_default)
 
         # Reactivation keeps that preference even if the stream default changes.
         bulk_remove_subscriptions(realm, [user], [stream], acting_user=user)
 
-        
         stream.default_color = "#123456"
         stream.save(update_fields=["default_color"])
 
@@ -4352,7 +4423,6 @@ class SubscriptionRestApiTest(ZulipTestCase):
         sub = Subscription.objects.get(user_profile=user, recipient=stream.recipient)
         self.assertIn(sub.color, STREAM_ASSIGNMENT_COLORS)
         self.assertTrue(sub.color_is_default)
-
 
     def test_add_with_invalid_color(self) -> None:
         user = self.example_user("hamlet")

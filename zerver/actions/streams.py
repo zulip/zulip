@@ -1294,12 +1294,16 @@ def do_respond_to_stream_default_color_update(
     stream: Stream,
     decision: Literal["use_default", "keep_current"],
 ) -> None:
+    stream = Stream.objects.select_for_update(no_key=True).get(id=stream.id)
     sub = Subscription.objects.select_for_update(no_key=True).get(id=sub.id)
-    if sub.pending_color is None:
-        raise JsonableError(_("There is no pending channel color update"))
+    if decision == "keep_current" and sub.pending_color is None:
+        raise JsonableError(_("There is no pending channel color update."))
 
     if decision == "use_default":
-        sub.color = sub.pending_color
+        color = sub.pending_color if sub.pending_color is not None else stream.default_color
+        if color is None:
+            raise JsonableError(_("This channel has no default color."))
+        sub.color = color
         sub.color_is_default = True
         sub.follow_stream_color_default = True
     else:
@@ -1832,6 +1836,22 @@ def do_set_stream_property(stream: Stream, name: str, value: Any, acting_user: U
     )
     send_event_on_commit(stream.realm, event, can_access_stream_metadata_user_ids(stream))
 
+    if name == "default_color":
+        update_subscriptions_for_stream_default_color(stream, value)
+        sender = get_system_bot(settings.NOTIFICATION_BOT, acting_user.realm_id)
+        user_mention = silent_mention_syntax_for_user(acting_user)
+        with override_language(stream.realm.default_language):
+            new_color = value if value is not None else _("no default color")
+            notification_string = _(
+                "{user} changed the default color for this channel to **{new_color}**."
+            ).format(user=user_mention, new_color=new_color)
+            maybe_send_channel_events_notice(
+                sender,
+                stream,
+                notification_string,
+                archived_channel_notice=stream.deactivated,
+            )
+
     if name != "topics_policy":
         return
 
@@ -2012,6 +2032,20 @@ def do_change_stream_group_based_setting(
 
 
 def update_subscriptions_for_stream_default_color(stream: Stream, color: str | None) -> None:
+    explicit_user_ids = list(
+        Subscription.objects.filter(
+            recipient=stream.recipient,
+            color_is_default=False,
+            active=True,
+            is_user_active=True,
+        ).values_list("user_profile_id", flat=True)
+    )
+    if explicit_user_ids:
+        event = SubscriptionUpdateEvent(
+            property="default_color_changed", value=color, stream_id=stream.id
+        )
+        send_event_on_commit(stream.realm, event, explicit_user_ids)
+
     subscriptions = list(
         Subscription.objects.filter(
             recipient=stream.recipient,

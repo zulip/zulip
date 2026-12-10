@@ -302,7 +302,7 @@ def update_stream_backend(
     can_resolve_topics_group: Json[GroupSettingChangeRequest] | None = None,
     can_send_message_group: Json[GroupSettingChangeRequest] | None = None,
     can_subscribe_group: Json[GroupSettingChangeRequest] | None = None,
-    default_color: Json[str] | None = None,
+    default_color: Json[str | None] | MissingType = Missing,
     default_push_notifications: Json[bool] | None = None,
     description: ChannelDescription = None,
     folder_id: Json[int | None] | MissingType = Missing,
@@ -449,13 +449,16 @@ def update_stream_backend(
             stream, "default_push_notifications", default_push_notifications, user_profile
         )
 
-    if default_color is not None:
+    if not isinstance(default_color, MissingType):
         if not user_profile.is_realm_admin:
             raise JsonableError(_("Insufficient permission"))
-        try:
-            validated_default_color = check_color("default_color", default_color)
-        except ValueError as e:
-            raise JsonableError(str(e))
+        if default_color is None:
+            validated_default_color = None
+        else:
+            try:
+                validated_default_color = check_color("default_color", default_color)
+            except ValueError as e:
+                raise JsonableError(str(e))
         do_set_stream_property(stream, "default_color", validated_default_color, user_profile)
 
     if is_archived is not None and not is_archived:

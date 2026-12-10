@@ -63,6 +63,19 @@
                       }}
                 </div>
 
+                {{#if is_admin}}
+                <div class="input-group">
+                    <label class="settings-field-label">{{t "Default channel color"}}</label>
+                    <button class="action-button action-button-subtle-neutral stream-settings-color-selector choose_stream_default_color" data-stream-id="{{sub.stream_id}}">
+                        <span class="stream-settings-color-preview" {{#if sub.default_color}}style="background: {{sub.default_color}};"{{/if}} aria-hidden="true"></span>
+                        <span class="stream-settings-color-selector-label">
+                            {{#if sub.default_color}}{{t "Change default color"}}{{else}}{{t "Set default color"}}{{/if}}
+                        </span>
+                    </button>
+                    <p class="settings-field-description">{{t "New subscribers use this color. Existing subscribers can choose whether to use it when it changes."}}</p>
+                </div>
+                {{/if}}
+
                 <div class="input-group stream-email-box">
                     <label for="copy_stream_email_button" class="settings-field-label">
                         {{t "Email address" }}

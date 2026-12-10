@@ -20,16 +20,40 @@
     </div>
     <ul role="menu" class="popover-menu-list">
         <li role="none">
-            <div role="group" class="color-swatch-list" aria-label="{{t 'Stream color' }}">
+            <div role="group" class="color-swatch-list" aria-label="{{#if is_default_color}}{{t 'Default channel color'}}{{else}}{{t 'Stream color' }}{{/if}}">
                 {{#each stream_color_palette as |row|}}
                     {{#each row as |hex_color|}}
-                        <input type="radio" id="color-{{hex_color}}" class="color-swatch-input" name="color-picker-select" data-swatch-color="{{hex_color}}" {{#if (eq hex_color ../../stream_color)}}checked{{/if}} />
+                        <input type="radio" id="color-{{hex_color}}" class="color-swatch-input" name="color-picker-select" data-swatch-color="{{hex_color}}" {{#if (eq hex_color ../../selected_stream_color)}}checked{{/if}} />
                         <label role="menuitemradio" class="color-swatch-label tippy-zulip-delayed-tooltip" for="color-{{hex_color}}" style="background-color: {{hex_color}};" aria-label="{{hex_color}}" data-tippy-content="{{hex_color}}" data-swatch-color="{{hex_color}}" data-row="{{@../index}}" data-column="{{@index}}" tabindex="0"></label>
                     {{/each}}
                 {{/each}}
             </div>
         </li>
-        <li role="separator" class="popover-menu-separator"></li>
+        {{#if default_color}}
+            {{#unless is_default_color}}
+                <li role="none" class="link-item popover-menu-list-item">
+                    <a role="menuitem" class="popover-menu-link use_channel_default_color" tabindex="0">
+                        <span class="stream-settings-color-preview" style="background: {{default_color}};" aria-hidden="true"></span>
+                        <span class="popover-menu-label">{{t "Use channel default"}}</span>
+                    </a>
+                </li>
+            {{/unless}}
+        {{/if}}
+        {{#if is_default_color}}
+            {{#if default_color}}
+                <li role="separator" class="popover-menu-separator"></li>
+                <li role="none" class="link-item popover-menu-list-item">
+                    <a role="menuitem" class="popover-menu-link remove_channel_default_color" tabindex="0">
+                        <span class="popover-menu-label">{{t "Remove default color"}}</span>
+                    </a>
+                </li>
+                <li role="separator" class="popover-menu-separator"></li>
+            {{/if}}
+        {{else}}
+            {{#if default_color}}
+                <li role="separator" class="popover-menu-separator"></li>
+            {{/if}}
+        {{/if}}
         <li role="none" class="link-item popover-menu-list-item">
             <label role="menuitem" class="custom-color-picker popover-menu-link" tabindex="0">
                 <i class="custom-color-swatch-icon popover-menu-icon" aria-hidden="true"></i>
@@ -38,4 +62,5 @@
             </label>
         </li>
     </ul>
+    <div class="color-picker-error alert-notification" role="alert"></div>
 </div>

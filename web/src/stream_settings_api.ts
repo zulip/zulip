@@ -48,6 +48,18 @@ export function set_color(stream_id: number, color: string): void {
     set_stream_property(sub, {property: "color", value: color});
 }
 
+export function set_default_stream_color(
+    stream_id: number,
+    color: string | null,
+    options: Partial<Pick<Parameters<typeof channel.patch>[0], "success" | "error">>,
+): void {
+    void channel.patch({
+        url: `/json/streams/${stream_id}`,
+        data: {default_color: JSON.stringify(color)},
+        ...options,
+    });
+}
+
 export function set_default_color_decision(
     stream_id: number,
     decision: "use_default" | "keep_current",

@@ -10,8 +10,9 @@ import ChannelActions from "../include/_ChannelActions.mdx";
 import ChannelSettingsNavbarTip from "../include/_ChannelSettingsNavbarTip.mdx";
 import SelectChannelViewPersonal from "../include/_SelectChannelViewPersonal.mdx";
 
-Zulip assigns each of your channels a color when you subscribe to the
-channel. Changing a channel's color does not change it for anyone else.
+Zulip assigns each of your channels a personal color when you subscribe to the
+channel. Organization administrators can also set a default color for a
+channel. You can choose to use that default or keep your personal color.
 
 <Tabs>
   <TabItem label="Via left sidebar">
@@ -41,6 +42,22 @@ channel. Changing a channel's color does not change it for anyone else.
     <ChannelSettingsNavbarTip />
   </TabItem>
 </Tabs>
+
+## Set a default color for a channel
+
+Organization administrators can set a default color to help group channels
+visually. When the default changes, subscribers can choose whether to use the
+new color or keep their current color. You can also choose **Use channel
+default** from the color picker at any time.
+
+<FlattenedSteps>
+  <NavigationSteps target="relative/gear/channel-settings" />
+
+  1. Select a channel.
+  1. Under **Settings**, click **Set default color** or **Change default color**.
+  1. Select a color from the grid or use the color picker.
+  1. Click **Confirm** to apply the default.
+</FlattenedSteps>
 
 ## Related articles
 

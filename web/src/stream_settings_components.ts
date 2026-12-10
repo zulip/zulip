@@ -206,8 +206,13 @@ export function ajaxSubscribe(
     color: string,
     $stream_row: JQuery | undefined,
     $button_elem: JQuery | undefined,
+    default_color: string | null = null,
 ): void {
     // Subscribe yourself to a single stream.
+    const subscription: {name: string; color?: string} = {name: stream};
+    if (default_color === null) {
+        subscription.color = color;
+    }
     if ($stream_row !== undefined) {
         display_subscribe_toggle_spinner($stream_row);
     }
@@ -216,7 +221,7 @@ export function ajaxSubscribe(
     }
     void channel.post({
         url: "/json/users/me/subscriptions",
-        data: {subscriptions: JSON.stringify([{name: stream, color}])},
+        data: {subscriptions: JSON.stringify([subscription])},
         success(_resp, _statusText, xhr) {
             if (overlays.streams_open()) {
                 $("#create_stream_name").val("");
@@ -351,7 +356,7 @@ export function sub_or_unsub(
         }
         ajaxUnsubscribe(sub, $stream_row, $button_elem);
     } else {
-        ajaxSubscribe(sub.name, sub.color, $stream_row, $button_elem);
+        ajaxSubscribe(sub.name, sub.color, $stream_row, $button_elem, sub.default_color);
     }
 }
 
