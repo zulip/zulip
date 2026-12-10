@@ -48,7 +48,7 @@ def pick_colors(
             color = default_color_map[recipient_id]
             result[recipient_id] = color
             used_colors.add(color)
-
+        else:
             other_recipient_ids.append(recipient_id)
 
     available_colors = [s for s in STREAM_ASSIGNMENT_COLORS if s not in used_colors]

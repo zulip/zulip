@@ -1,6 +1,6 @@
 import time
 from collections import defaultdict
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
@@ -457,7 +457,6 @@ def update_stream_backend(
         except ValueError as e:
             raise JsonableError(str(e))
         do_set_stream_property(stream, "default_color", validated_default_color, user_profile)
-
 
     if is_archived is not None and not is_archived:
         do_unarchive_stream(stream, stream.name, acting_user=user_profile)
@@ -1415,7 +1414,7 @@ class SubscriptionPropertyChangeRequest(BaseModel):
             except ValueError as e:
                 # Raise JsonableError on validation failure to avoid 500.
                 raise JsonableError(str(e))
-            
+
         elif self.property == "default_color_decision":
             if self.value not in {"use_default", "keep_current"}:
                 raise JsonableError(_("Invalid channel color update decision"))
@@ -1483,11 +1482,8 @@ def update_subscription_properties_backend(
             )
 
         if property == "default_color_decision":
-            if value == "use_default":
-                decision = "use_default"
-            else:
-                assert value == "keep_current"
-                decision = "keep_current"
+            assert value in {"use_default", "keep_current"}
+            decision = cast(Literal["use_default", "keep_current"], value)
             do_respond_to_stream_default_color_update(user_profile, sub, stream, decision)
         else:
             do_change_subscription_property(

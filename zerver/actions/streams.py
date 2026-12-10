@@ -780,18 +780,16 @@ def bulk_add_subscriptions(
     users = list(users)
     user_ids = [user.id for user in users]
 
-    streams_with_default_color = [stream for stream in streams if stream.default_color is not None]
-    if streams_with_default_color:
-        # Serialize subscription creation with changes to an existing stream
-        # default so the subscription uses the latest configured value.
-        locked_default_colors = dict(
-            Stream.objects.select_for_update()
-            .filter(id__in=[stream.id for stream in streams_with_default_color])
-            .order_by("id")
-            .values_list("id", "default_color")
-        )
-        for stream in streams_with_default_color:
-            stream.default_color = locked_default_colors[stream.id]
+    # Serialize subscription creation with changes to stream defaults so the
+    # subscription uses the latest configured value.
+    locked_default_colors = dict(
+        Stream.objects.select_for_update(no_key=True)
+        .filter(id__in=[stream.id for stream in streams])
+        .order_by("id")
+        .values_list("id", "default_color")
+    )
+    for stream in streams:
+        stream.default_color = locked_default_colors[stream.id]
 
     # Sanity check out callers
     for stream in streams:
@@ -854,7 +852,6 @@ def bulk_add_subscriptions(
             list(new_recipient_ids),
             recipient_default_color_map,
         )
-        user_color_map = pick_colors(used_colors, recipient_color_map, list(new_recipient_ids))
 
         for recipient_id in new_recipient_ids:
             stream = recipient_id_to_stream[recipient_id]
@@ -1224,7 +1221,7 @@ def do_change_subscription_property(
     acting_user: UserProfile | None,
 ) -> None:
     database_property_name = property_name
-    sub = Subscription.objects.select_for_update().get(id=sub.id)
+    sub = Subscription.objects.select_for_update(no_key=True).get(id=sub.id)
     database_value = value
 
     # For this property, is_muted is used in the database, but
@@ -1288,6 +1285,52 @@ def do_change_subscription_property(
             stream_id=stream.id,
         )
         send_event_on_commit(user_profile.realm, pending_color_event, [user_profile.id])
+
+
+@transaction.atomic(durable=True)
+def do_respond_to_stream_default_color_update(
+    user_profile: UserProfile,
+    sub: Subscription,
+    stream: Stream,
+    decision: Literal["use_default", "keep_current"],
+) -> None:
+    sub = Subscription.objects.select_for_update(no_key=True).get(id=sub.id)
+    if sub.pending_color is None:
+        raise JsonableError(_("There is no pending channel color update"))
+
+    if decision == "use_default":
+        sub.color = sub.pending_color
+        sub.color_is_default = True
+        sub.follow_stream_color_default = True
+    else:
+        sub.color_is_default = False
+        sub.follow_stream_color_default = False
+    sub.pending_color = None
+    sub.save(
+        update_fields=["color", "color_is_default", "follow_stream_color_default", "pending_color"]
+    )
+
+    RealmAuditLog.objects.create(
+        realm=user_profile.realm,
+        event_type=AuditLogEventType.SUBSCRIPTION_PROPERTY_CHANGED,
+        event_time=timezone_now(),
+        modified_user=user_profile,
+        acting_user=user_profile,
+        modified_stream=stream,
+        extra_data={"property": "default_color_decision", "new_value": decision},
+    )
+    if decision == "use_default":
+        send_event_on_commit(
+            user_profile.realm,
+            SubscriptionUpdateEvent(property="color", value=sub.color, stream_id=stream.id),
+            [user_profile.id],
+        )
+    send_event_on_commit(
+        user_profile.realm,
+        SubscriptionUpdateEvent(property="pending_color", value=None, stream_id=stream.id),
+        [user_profile.id],
+    )
+
 
 def send_change_stream_permission_notification(
     stream: Stream,
@@ -1967,16 +2010,15 @@ def do_change_stream_group_based_setting(
         # a combination of users and groups.
         old_user_group.delete()
 
+
 def update_subscriptions_for_stream_default_color(stream: Stream, color: str | None) -> None:
     subscriptions = list(
         Subscription.objects.filter(
             recipient=stream.recipient,
             color_is_default=True,
         )
-        .select_for_update()
-        .values(
-            "id", "user_profile_id", "active", "is_user_active", "follow_stream_color_default"
-        )
+        .select_for_update(no_key=True)
+        .values("id", "user_profile_id", "active", "is_user_active", "follow_stream_color_default")
     )
 
     if color is None:
@@ -2026,7 +2068,6 @@ def update_subscriptions_for_stream_default_color(stream: Stream, color: str | N
                 property="pending_color", value=color, stream_id=stream.id
             )
             send_event_on_commit(stream.realm, event, user_ids)
-
 
 
 @transaction.atomic(durable=True)

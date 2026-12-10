@@ -16551,7 +16551,7 @@ paths:
                     "msg": "",
                     "result": "success",
                   }
-                  
+
         "400":
           description: Bad request.
           content:
@@ -19688,6 +19688,7 @@ paths:
                                 message_retention_days:
                                   nullable: true
                                 default_push_notifications: {}
+                                default_color: {}
                                 history_public_to_subscribers: {}
                                 topics_policy: {}
                                 first_message_id:
@@ -24851,6 +24852,7 @@ paths:
                                 message_retention_days:
                                   nullable: true
                                 default_push_notifications: {}
+                                default_color: {}
                                 history_public_to_subscribers: {}
                                 topics_policy: {}
                                 first_message_id:
@@ -24909,6 +24911,7 @@ paths:
                                 - stream_post_policy
                                 - message_retention_days
                                 - default_push_notifications
+                                - default_color
                                 - history_public_to_subscribers
                                 - first_message_id
                                 - folder_id
@@ -32052,10 +32055,9 @@ components:
         - `"color"`: The hex value of the user's display color for the channel.
 
         - `"default_color_decision"`: Respond to a pending channel default-color update.
-          Use `"use_default"` to accept the new color and follow future channel defaults,
-          or `"keep_current"` to retain the current color as a personal preference.
-          This property is only valid when `pending_color` is non-null.
-
+          Use `"use_default"` to accept the new color and follow future channel
+          defaults, or `"keep_current"` to retain the current color as a personal
+          preference. This property is only valid when `pending_color` is non-null.
 
         - `"is_muted"`: Whether the channel is [muted](/help/mute-a-channel).<br>
           **Changes**: As of Zulip 6.0 (feature level 139), updating either

@@ -13,9 +13,8 @@ def mark_existing_subscription_colors_as_unreviewed(
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ("zerver", "082_subscription_color_is_default"),
+        ("zerver", "0825_subscription_color_is_default"),
     ]
 
     operations = [
