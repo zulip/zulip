@@ -940,11 +940,26 @@ paths:
                                     property only sent one event with the deprecated `in_home_view` property.
                                 value:
                                   description: |
-                                    The new value of the changed property.
+                                    The new value of the changed property. For `color`, this is
+                                    always the resolved hex color, including when the user resets
+                                    their personal color or an administrator changes the default.
                                   oneOf:
                                     - type: integer
                                     - type: boolean
                                     - type: string
+                                auto_color:
+                                  type: string
+                                  description: |
+                                    Present only for `color` updates. The automatic fallback color.
+
+                                    **Changes**: New in Zulip 14.0 (feature level ZF-823d4a).
+                                color_is_default:
+                                  type: boolean
+                                  description: |
+                                    Present only for `color` updates. Whether this subscription
+                                    follows the channel default instead of a personal color.
+
+                                    **Changes**: New in Zulip 14.0 (feature level ZF-823d4a).
                               additionalProperties: false
                               example:
                                 {
@@ -1624,6 +1639,7 @@ paths:
                                         "is_recently_active": true,
                                         "message_retention_days": null,
                                         "default_push_notifications": false,
+                                        "default_color": null,
                                         "is_announcement_only": false,
                                         "can_add_subscribers_group": 2,
                                         "can_remove_subscribers_group": 2,
@@ -1708,6 +1724,13 @@ paths:
                                 when a property of that channel changes. See
                                 [GET /streams](/api/get-streams#response) response
                                 for details on the various properties of a channel.
+
+                                Changes to `default_color` send this event with a hex color
+                                string or `null`. Users following the default also receive a
+                                subscription color update with their resolved display color.
+
+                                **Changes**: New in Zulip 14.0 (feature level ZF-823d4a):
+                                `default_color` updates.
 
                                 This event is also sent when archiving or unarchiving a
                                 channel to all the users who can see that channel exists
@@ -13384,15 +13407,15 @@ paths:
                           created by this request. Users who are already subscribed to
                           the channel, or who were subscribed to it in the past, keep
                           their existing display color. If this key is omitted, the
-                          server assigns each new subscriber a display color, preferring
-                          one that they are not already using for another channel.
+                          new subscription follows the channel's default color. If no default
+                          is configured, the server assigns an automatic color, preferring
+                          one that the user is not already using for another channel.
+                          Clients should omit this parameter unless the user explicitly
+                          chose a personal color.
 
-                          Some clients compute a placeholder color when displaying the
-                          current user's unsubscribed channels so that they don't all
-                          show up in a list with the same color. If a client does this,
-                          then it should pass the placeholder color here so that the
-                          channel's color doesn't change when the current user is
-                          subscribed.
+                          **Changes**: New in Zulip 14.0 (feature level ZF-823d4a):
+                          subscriptions without an explicit color follow the channel default.
+                          Previously, the server always assigned a personal color.
                     required:
                       - name
                     example:
@@ -19675,6 +19698,8 @@ paths:
                                 message_retention_days:
                                   nullable: true
                                 default_push_notifications: {}
+                                default_color:
+                                  nullable: true
                                 history_public_to_subscribers: {}
                                 topics_policy: {}
                                 first_message_id:
@@ -24838,6 +24863,8 @@ paths:
                                 message_retention_days:
                                   nullable: true
                                 default_push_notifications: {}
+                                default_color:
+                                  nullable: true
                                 history_public_to_subscribers: {}
                                 topics_policy: {}
                                 first_message_id:
@@ -24896,6 +24923,7 @@ paths:
                                 - stream_post_policy
                                 - message_retention_days
                                 - default_push_notifications
+                                - default_color
                                 - history_public_to_subscribers
                                 - first_message_id
                                 - folder_id
@@ -24929,6 +24957,7 @@ paths:
                               "is_web_public": false,
                               "message_retention_days": null,
                               "default_push_notifications": false,
+                              "default_color": null,
                               "name": "management",
                               "rendered_description": "<p>A private channel</p>",
                               "stream_id": 2,
@@ -24954,6 +24983,7 @@ paths:
                               "is_web_public": false,
                               "message_retention_days": null,
                               "default_push_notifications": false,
+                              "default_color": null,
                               "name": "welcome",
                               "rendered_description": "<p>A default public channel</p>",
                               "stream_id": 1,
@@ -25011,6 +25041,7 @@ paths:
                             "is_web_public": false,
                             "message_retention_days": null,
                             "default_push_notifications": false,
+                            "default_color": null,
                             "name": "Denmark",
                             "rendered_description": "<p>A Scandinavian country</p>",
                             "stream_id": 7,
@@ -25065,6 +25096,9 @@ paths:
         - Channel [permissions](/help/channel-permissions), including
           [privacy](/help/change-the-privacy-of-a-channel) and [who can
           send](/help/channel-posting-policy).
+        - Channel [default color](/help/change-the-color-of-a-channel),
+          which determines the display color for users who have not set
+          a personal color override.
 
         Note that an organization administrator's ability to change a
         [private channel's permissions](/help/channel-permissions#private-channels)
@@ -25176,6 +25210,8 @@ paths:
                   $ref: "#/components/schemas/MessageRetentionDays"
                 default_push_notifications:
                   $ref: "#/components/schemas/DefaultPushNotifications"
+                default_color:
+                  $ref: "#/components/schemas/DefaultChannelColor"
                 is_archived:
                   description: |
                     A boolean indicating whether the channel is
@@ -25501,6 +25537,8 @@ paths:
               is_default_stream:
                 contentType: application/json
               folder_id:
+                contentType: application/json
+              default_color:
                 contentType: application/json
               can_add_subscribers_group:
                 contentType: application/json
@@ -28124,6 +28162,8 @@ components:
             message_retention_days:
               nullable: true
             default_push_notifications: {}
+            default_color:
+              nullable: true
             history_public_to_subscribers: {}
             topics_policy: {}
             first_message_id:
@@ -28173,6 +28213,7 @@ components:
             - subscriber_count
             - message_retention_days
             - default_push_notifications
+            - default_color
             - history_public_to_subscribers
             - first_message_id
             - folder_id
@@ -28292,6 +28333,8 @@ components:
             **Changes**: New in Zulip 3.0 (feature level 17).
         default_push_notifications:
           $ref: "#/components/schemas/DefaultPushNotifications"
+        default_color:
+          $ref: "#/components/schemas/DefaultChannelColor"
         history_public_to_subscribers:
           type: boolean
           description: |
@@ -29496,7 +29539,24 @@ components:
         color:
           type: string
           description: |
-            The user's personal color for the channel.
+            The effective display color for the channel in the user's interface.
+            This is the user's personal color override, if set; otherwise, it is
+            the channel's organization-defined default color, if set; otherwise,
+            it is the automatically assigned color.
+        color_is_default:
+          type: boolean
+          description: |
+            Whether the user has no personal color override and follows the channel's default
+            behavior (the organization-defined color if set, otherwise the automatic color).
+
+            **Changes**: New in Zulip 14.0 (feature level ZF-823d4a).
+        auto_color:
+          type: string
+          description: |
+            The automatically assigned color used when the user follows the channel default
+            and no organization-defined color is configured.
+
+            **Changes**: New in Zulip 14.0 (feature level ZF-823d4a).
         stream_post_policy:
           type: integer
           deprecated: true
@@ -29538,6 +29598,8 @@ components:
             **Changes**: New in Zulip 3.0 (feature level 17).
         default_push_notifications:
           $ref: "#/components/schemas/DefaultPushNotifications"
+        default_color:
+          $ref: "#/components/schemas/DefaultChannelColor"
         history_public_to_subscribers:
           type: boolean
           description: |
@@ -31672,6 +31734,15 @@ components:
 
         **Changes**: New in Zulip 13.0 (feature level 507).
       example: true
+    DefaultChannelColor:
+      type: string
+      nullable: true
+      description: |
+        The organization-defined default color for the channel. A `null` value means the
+        channel has no organization-defined color. Only organization administrators can
+        set or modify this value.
+
+        **Changes**: New in Zulip 14.0 (feature level ZF-823d4a).
     TopicsPolicy:
       type: string
       enum:
@@ -31999,7 +32070,7 @@ components:
       description: |
         One of the channel properties described below:
 
-        - `"color"`: The hex value of the user's display color for the channel.
+        - `"color"`: The hex value of the user's personal display color for the channel. Passing `null` resets the user to follow the channel default.
 
         - `"is_muted"`: Whether the channel is [muted](/help/mute-a-channel).<br>
           **Changes**: As of Zulip 6.0 (feature level 139), updating either
@@ -32047,18 +32118,22 @@ components:
           description: |
             The new integer value for the specified property.
         - type: string
+          nullable: true
           description: |
-            The hex value of the user's display color for the channel.
+            The hex value of the user's personal color, or `null` to follow the channel default.
       description: |
         The new value of the property being modified.
 
-        If the property is `"color"`, then `value` is a string
-        representing the hex value of the user's display
-        color for the channel. If the property is
+        If the property is `"color"`, then `value` is a hex color string,
+        or `null` to follow the channel default. If no channel default is set,
+        the server uses the subscription's automatic color. If the property is
         `"web_left_sidebar_topics_order"`, then `value` is an integer.
         For all other above properties, `value` is a boolean.
 
-        **Changes**: Integer values are new in Zulip 14.0 (feature level 525).
+        **Changes**: New in Zulip 14.0 (feature level ZF-823d4a): `null` is
+        accepted for `color`. Previously, a hex color string was required.
+
+        Integer values are new in Zulip 14.0 (feature level 525).
       example: "true"
 
   ###################

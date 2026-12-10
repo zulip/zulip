@@ -856,6 +856,8 @@ export function dispatch_normal_event(event) {
                     for (const rec of event.subscriptions) {
                         const sub = sub_store.get(rec.stream_id);
                         if (sub) {
+                            sub.auto_color = rec.auto_color;
+                            sub.color_is_default = rec.color_is_default;
                             stream_events.mark_subscribed(
                                 sub,
                                 rec.subscribers,
@@ -891,9 +893,15 @@ export function dispatch_normal_event(event) {
                         stream_events.mark_unsubscribed(sub);
                     }
                     break;
-                case "update":
+                case "update": {
+                    const sub = sub_store.get(event.stream_id);
+                    if (sub && event.property === "color") {
+                        sub.auto_color = event.auto_color;
+                        sub.color_is_default = event.color_is_default;
+                    }
                     stream_events.update_property(event.stream_id, event.property, event.value);
                     break;
+                }
                 default:
                     blueslip.error("Unexpected event type subscription/" + event.op);
                     break;

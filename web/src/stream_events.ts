@@ -202,6 +202,18 @@ export function update_property<P extends keyof UpdatableStreamProperties>(
         message_retention_days(value) {
             stream_settings_ui.update_message_retention_setting(sub, value);
         },
+        default_color(value) {
+            sub.default_color = value;
+            if (sub.color_is_default) {
+                stream_color_events.update_stream_color(sub, value ?? sub.auto_color);
+            }
+            const $preview = $(
+                `.subscription_settings[data-stream-id="${stream_id}"] .stream-default-color-preview`,
+            );
+            if ($preview.length > 0) {
+                $preview.css("background-color", value ?? "transparent");
+            }
+        },
         default_push_notifications(value) {
             sub.default_push_notifications = value;
             stream_settings_ui.update_default_push_notifications_setting(sub, value);

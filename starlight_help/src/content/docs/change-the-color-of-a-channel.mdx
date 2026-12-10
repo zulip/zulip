@@ -10,8 +10,15 @@ import ChannelActions from "../include/_ChannelActions.mdx";
 import ChannelSettingsNavbarTip from "../include/_ChannelSettingsNavbarTip.mdx";
 import SelectChannelViewPersonal from "../include/_SelectChannelViewPersonal.mdx";
 
-Zulip assigns each of your channels a color when you subscribe to the
-channel. Changing a channel's color does not change it for anyone else.
+Organization administrators can set a default color for a channel. New
+subscriptions use that color, or an automatically assigned color if no default
+is configured. You can choose a personal color without changing it for anyone else.
+
+Existing subscriptions keep their colors when an administrator sets a default.
+Choose **Use channel default** in the color picker to follow the default,
+including any later changes by an administrator.
+
+## Change your personal color
 
 <Tabs>
   <TabItem label="Via left sidebar">
@@ -20,8 +27,7 @@ channel. Changing a channel's color does not change it for anyone else.
 
       1. Click **Change color**.
       1. Select a color from the grid, use the color picker, or enter a hex code.
-      1. Click **Confirm** to save and apply the color change.
-      1. Click outside the box to close the menu.
+      1. Click the checkmark to close the color picker.
     </FlattenedSteps>
   </TabItem>
 
@@ -35,12 +41,29 @@ channel. Changing a channel's color does not change it for anyone else.
 
       1. Under **Personal settings**, click on the colored square below **Channel color**.
       1. Select a color from the grid, use the color picker, or enter a hex code.
-      1. Click **Choose** to save and apply the color change.
+      1. Click the checkmark to close the color picker.
     </FlattenedSteps>
 
     <ChannelSettingsNavbarTip />
   </TabItem>
 </Tabs>
+
+## Set the default channel color
+
+Only organization owners and administrators can change a channel's default color.
+This setting applies to people following the default. It does not replace
+anyone's personal color.
+
+<FlattenedSteps>
+  <NavigationSteps target="relative/gear/channel-settings" />
+
+  1. Select a channel and open the **General** tab.
+  1. Under **Default channel color**, click **Change color**.
+  1. Choose a color. To clear the default, select **Use automatic colors**.
+</FlattenedSteps>
+
+When the default is cleared, people following it use their automatic colors.
+They will follow the new default if an administrator sets one later.
 
 ## Related articles
 

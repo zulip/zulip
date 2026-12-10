@@ -96,6 +96,7 @@ from zerver.lib.event_types import (
     StreamUpdateEvent,
     SubmessageEvent,
     SubscriptionAddEvent,
+    SubscriptionColorUpdateEvent,
     SubscriptionPeerAddEvent,
     SubscriptionPeerRemoveEvent,
     SubscriptionRemoveEvent,
@@ -264,6 +265,7 @@ _check_realm_update = make_checker(RealmUpdateEvent)
 _check_realm_user_update = make_checker(RealmUserUpdateEvent)
 _check_stream_update = make_checker(StreamUpdateEvent)
 _check_subscription_update = make_checker(SubscriptionUpdateEvent)
+_check_subscription_color_update = make_checker(SubscriptionColorUpdateEvent)
 _check_update_message = make_checker(UpdateMessageEvent)
 _check_user_group_update = make_checker(UserGroupUpdateEvent)
 _check_user_settings_update = make_checker(UserSettingsUpdateEvent)
@@ -603,6 +605,9 @@ def check_stream_update(
     elif prop == "folder_id":
         assert extra_keys == set()
         assert value is None or isinstance(value, int)
+    elif prop == "default_color":
+        assert extra_keys == set()
+        assert value is None or isinstance(value, str)
     elif prop == "default_push_notifications":
         assert extra_keys == set()
         assert isinstance(value, bool)
@@ -611,9 +616,12 @@ def check_stream_update(
 
 
 def check_subscription_update(
-    var_name: str, event: dict[str, object], property: str, value: bool | int
+    var_name: str, event: dict[str, object], property: str, value: bool | int | str
 ) -> None:
-    _check_subscription_update(var_name, event)
+    if property == "color":
+        _check_subscription_color_update(var_name, event)
+    else:
+        _check_subscription_update(var_name, event)
     assert event["property"] == property
     assert event["value"] == value
 

@@ -301,6 +301,7 @@ def update_stream_backend(
     can_resolve_topics_group: Json[GroupSettingChangeRequest] | None = None,
     can_send_message_group: Json[GroupSettingChangeRequest] | None = None,
     can_subscribe_group: Json[GroupSettingChangeRequest] | None = None,
+    default_color: Json[str | None] | MissingType = Missing,
     default_push_notifications: Json[bool] | None = None,
     description: ChannelDescription = None,
     folder_id: Json[int | None] | MissingType = Missing,
@@ -320,6 +321,15 @@ def update_stream_backend(
     (stream, sub) = access_stream_for_delete_or_update_requiring_metadata_access(
         user_profile, stream_id
     )
+    if not isinstance(default_color, MissingType):
+        if not user_profile.is_realm_admin:
+            raise JsonableError(_("Insufficient permission"))
+        if default_color is not None:
+            try:
+                default_color = check_color("default_color", default_color)
+            except ValueError as e:
+                raise JsonableError(str(e))
+
     user_group_membership_details = UserGroupMembershipDetails(user_recursive_group_ids=None)
 
     # Validate that the proposed state for permissions settings is permitted.
@@ -439,6 +449,9 @@ def update_stream_backend(
         do_change_stream_message_retention_days(
             stream, user_profile, new_message_retention_days_value
         )
+
+    if not isinstance(default_color, MissingType):
+        do_set_stream_property(stream, "default_color", default_color, user_profile)
 
     if default_push_notifications is not None:
         if not user_profile.is_realm_admin:
@@ -1382,7 +1395,7 @@ def json_get_stream_id(
 class SubscriptionPropertyChangeRequest(BaseModel):
     stream_id: int
     property: str
-    value: bool | int | str
+    value: bool | int | str | None
 
     @model_validator(mode="after")
     def validate_terms(self) -> "SubscriptionPropertyChangeRequest":
@@ -1398,6 +1411,8 @@ class SubscriptionPropertyChangeRequest(BaseModel):
         }
 
         if self.property == "color":
+            if self.value is None:
+                return self
             try:
                 self.value = check_color("color", self.value)
             except ValueError as e:
@@ -1426,7 +1441,7 @@ def update_subscriptions_property(
     *,
     property: str,
     stream_id: PathOnly[Json[int]],
-    value: Annotated[Json[bool | int] | str, Field(union_mode="left_to_right")],
+    value: Annotated[Json[bool | int | None] | str, Field(union_mode="left_to_right")],
 ) -> HttpResponse:
     change_request = SubscriptionPropertyChangeRequest(
         stream_id=stream_id, property=property, value=value

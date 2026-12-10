@@ -11,7 +11,7 @@ from django.utils.translation import gettext as _
 from psycopg2.sql import SQL
 
 from zerver.lib.exceptions import JsonableError
-from zerver.lib.stream_color import STREAM_ASSIGNMENT_COLORS
+from zerver.lib.stream_color import STREAM_ASSIGNMENT_COLORS, get_subscription_colors
 from zerver.lib.stream_subscription import (
     SubscriberPeerInfo,
     get_active_subscriptions_for_stream_id,
@@ -99,6 +99,7 @@ def get_web_public_subs(
         )
         creator_id = stream.creator_id
         date_created = datetime_to_timestamp(stream.date_created)
+        default_color = stream.default_color
         default_push_notifications = stream.default_push_notifications
         description = stream.description
         first_message_id = stream.first_message_id
@@ -123,7 +124,8 @@ def get_web_public_subs(
         # Add versions of the Subscription fields based on a simulated
         # new user subscription set.
         audible_notifications = True
-        color = get_next_color()
+        auto_color = get_next_color()
+        color = default_color or auto_color
         desktop_notifications = True
         email_notifications = True
         in_home_view = True
@@ -150,8 +152,11 @@ def get_web_public_subs(
             can_resolve_topics_group=can_resolve_topics_group,
             can_subscribe_group=can_subscribe_group,
             color=color,
+            auto_color=auto_color,
+            color_is_default=True,
             creator_id=creator_id,
             date_created=date_created,
+            default_color=default_color,
             default_push_notifications=default_push_notifications,
             description=description,
             desktop_notifications=desktop_notifications,
@@ -262,6 +267,7 @@ def build_stream_api_dict(
         can_resolve_topics_group=can_resolve_topics_group,
         creator_id=raw_stream_dict["creator_id"],
         date_created=datetime_to_timestamp(raw_stream_dict["date_created"]),
+        default_color=raw_stream_dict["default_color"],
         default_push_notifications=raw_stream_dict["default_push_notifications"],
         description=raw_stream_dict["description"],
         first_message_id=raw_stream_dict["first_message_id"],
@@ -302,6 +308,7 @@ def build_stream_dict_for_sub(
     can_subscribe_group = stream_dict["can_subscribe_group"]
     creator_id = stream_dict["creator_id"]
     date_created = stream_dict["date_created"]
+    default_color = stream_dict["default_color"]
     default_push_notifications = stream_dict["default_push_notifications"]
     description = stream_dict["description"]
     first_message_id = stream_dict["first_message_id"]
@@ -322,7 +329,9 @@ def build_stream_dict_for_sub(
     topics_policy = stream_dict["topics_policy"]
 
     # Handle Subscription.API_FIELDS.
-    color = sub_dict["color"]
+    colors = get_subscription_colors(
+        sub_dict["color"], default_color, sub_dict["auto_color"], sub_dict["recipient_id"]
+    )
     is_muted = sub_dict["is_muted"]
     web_left_sidebar_topics_order = sub_dict["web_left_sidebar_topics_order"]
     pin_to_top = sub_dict["pin_to_top"]
@@ -350,9 +359,12 @@ def build_stream_dict_for_sub(
         can_remove_subscribers_group=can_remove_subscribers_group,
         can_resolve_topics_group=can_resolve_topics_group,
         can_subscribe_group=can_subscribe_group,
-        color=color,
+        color=colors["color"],
+        auto_color=colors["auto_color"],
+        color_is_default=colors["color_is_default"],
         creator_id=creator_id,
         date_created=date_created,
+        default_color=default_color,
         default_push_notifications=default_push_notifications,
         description=description,
         desktop_notifications=desktop_notifications,
@@ -389,6 +401,7 @@ def build_stream_dict_for_never_sub(
 ) -> NeverSubscribedStreamDict:
     creator_id = raw_stream_dict["creator_id"]
     date_created = datetime_to_timestamp(raw_stream_dict["date_created"])
+    default_color = raw_stream_dict["default_color"]
     default_push_notifications = raw_stream_dict["default_push_notifications"]
     description = raw_stream_dict["description"]
     first_message_id = raw_stream_dict["first_message_id"]
@@ -465,6 +478,7 @@ def build_stream_dict_for_never_sub(
         can_subscribe_group=can_subscribe_group_value,
         creator_id=creator_id,
         date_created=date_created,
+        default_color=default_color,
         default_push_notifications=default_push_notifications,
         description=description,
         first_message_id=first_message_id,
@@ -860,6 +874,7 @@ def gather_subscriptions_helper(
         get_stream_subscriptions_for_user(user_profile)
         .values(
             *Subscription.API_FIELDS,
+            "auto_color",
             "recipient_id",
             "active",
         )

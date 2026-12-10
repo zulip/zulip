@@ -30,6 +30,7 @@ from zerver.lib.event_types import (
     SingleSubscription,
     StreamUpdateEvent,
     SubscriptionAddEvent,
+    SubscriptionColorUpdateEvent,
     SubscriptionPeerAddEvent,
     SubscriptionPeerRemoveEvent,
     SubscriptionRemoveEvent,
@@ -40,7 +41,7 @@ from zerver.lib.markdown.fenced_code import wrap_in_quote_block
 from zerver.lib.mention import silent_mention_syntax_for_user, silent_mention_syntax_for_user_group
 from zerver.lib.message import get_last_message_id
 from zerver.lib.queue import queue_event_on_commit
-from zerver.lib.stream_color import pick_colors
+from zerver.lib.stream_color import get_subscription_colors, pick_colors
 from zerver.lib.stream_subscription import (
     SubInfo,
     SubscriberPeerInfo,
@@ -464,10 +465,16 @@ def send_subscription_add_events(
             stream_dict = stream_to_dict(stream, recent_traffic, anonymous_group_membership)
             # mypy rejects unpacking stream_dict here: its is_default
             # key is not a model field.
+            colors = get_subscription_colors(
+                subscription.color,
+                stream.default_color,
+                subscription.auto_color,
+                subscription.recipient_id,
+            )
             sub_dict = SingleSubscription(
                 # Fields from Subscription.API_FIELDS
                 audible_notifications=subscription.audible_notifications,
-                color=subscription.color,
+                color=colors["color"],
                 desktop_notifications=subscription.desktop_notifications,
                 email_notifications=subscription.email_notifications,
                 is_muted=subscription.is_muted,
@@ -476,6 +483,8 @@ def send_subscription_add_events(
                 web_left_sidebar_topics_order=subscription.web_left_sidebar_topics_order,
                 wildcard_mentions_notify=subscription.wildcard_mentions_notify,
                 # Computed fields not present in Subscription.API_FIELDS
+                auto_color=colors["auto_color"],
+                color_is_default=colors["color_is_default"],
                 in_home_view=not subscription.is_muted,
                 stream_weekly_traffic=stream_dict["stream_weekly_traffic"],
                 subscribers=stream_subscribers,
@@ -507,6 +516,7 @@ def send_subscription_add_events(
                 is_web_public=stream_dict["is_web_public"],
                 message_retention_days=stream_dict["message_retention_days"],
                 name=stream_dict["name"],
+                default_color=stream.default_color,
                 default_push_notifications=stream_dict["default_push_notifications"],
                 rendered_description=stream_dict["rendered_description"],
                 stream_id=stream_dict["stream_id"],
@@ -840,7 +850,8 @@ def bulk_add_subscriptions(
                 user_profile=user_profile,
                 is_user_active=user_profile.is_active,
                 active=True,
-                color=color,
+                color=color_map.get(stream.name),
+                auto_color=color,
                 recipient_id=recipient_id,
             )
             # The channel default only applies to brand-new subscriptions.
@@ -1188,6 +1199,20 @@ def bulk_remove_subscriptions(
     )
 
 
+def send_subscription_color_event(stream: Stream, sub: Subscription) -> None:
+    colors = get_subscription_colors(
+        sub.color, stream.default_color, sub.auto_color, sub.recipient_id
+    )
+    event = SubscriptionColorUpdateEvent(
+        property="color",
+        stream_id=stream.id,
+        value=colors["color"],
+        auto_color=colors["auto_color"],
+        color_is_default=colors["color_is_default"],
+    )
+    send_event_on_commit(stream.realm, event, [sub.user_profile_id])
+
+
 @transaction.atomic(durable=True)
 def do_change_subscription_property(
     user_profile: UserProfile,
@@ -1208,9 +1233,16 @@ def do_change_subscription_property(
         database_property_name = "is_muted"
         database_value = not value
 
+    update_fields = [database_property_name]
+    if property_name == "color" and sub.auto_color is None:
+        sub.auto_color = get_subscription_colors(
+            sub.color, stream.default_color, sub.auto_color, sub.recipient_id
+        )["auto_color"]
+        update_fields.append("auto_color")
+
     old_value = getattr(sub, database_property_name)
     setattr(sub, database_property_name, database_value)
-    sub.save(update_fields=[database_property_name])
+    sub.save(update_fields=update_fields)
     event_time = timezone_now()
     RealmAuditLog.objects.create(
         realm=user_profile.realm,
@@ -1238,6 +1270,10 @@ def do_change_subscription_property(
         )
 
         send_event_on_commit(user_profile.realm, in_home_view_event, [user_profile.id])
+
+    if property_name == "color":
+        send_subscription_color_event(stream, sub)
+        return
 
     event = SubscriptionUpdateEvent(
         property=database_property_name,
@@ -1746,6 +1782,26 @@ def do_set_stream_property(stream: Stream, name: str, value: Any, acting_user: U
         name=stream.name,
     )
     send_event_on_commit(stream.realm, event, can_access_stream_metadata_user_ids(stream))
+
+    if name == "default_color":
+        assert stream.recipient_id is not None
+        subscribers = Subscription.objects.filter(
+            recipient_id=stream.recipient_id, color=None, active=True, is_user_active=True
+        )
+        for sub in subscribers:
+            send_subscription_color_event(stream, sub)
+        sender = get_system_bot(settings.NOTIFICATION_BOT, stream.realm_id)
+        with override_language(stream.realm.default_language):
+            if value is None:
+                notification = _("{user} cleared the default color for this channel.")
+            else:
+                notification = _("{user} changed the default color for this channel to {color}.")
+            maybe_send_channel_events_notice(
+                sender,
+                stream,
+                notification.format(user=silent_mention_syntax_for_user(acting_user), color=value),
+                archived_channel_notice=stream.deactivated,
+            )
 
     if name != "topics_policy":
         return
