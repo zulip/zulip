@@ -929,6 +929,9 @@ paths:
                                     various subscription properties that a user can change, see
                                     [POST /users/me/subscriptions/properties](/api/update-subscription-settings).
 
+                                    `pending_color` is updated when the user needs to respond to an
+                                    administrator's default-color change or after they respond.
+
                                     Clients should generally handle an unknown property received here without
                                     crashing, since that will naturally happen when connecting to a Zulip
                                     server running a new version that adds a new subscription property.
@@ -945,6 +948,7 @@ paths:
                                     - type: integer
                                     - type: boolean
                                     - type: string
+                                      nullable: true
                               additionalProperties: false
                               example:
                                 {
@@ -1750,6 +1754,9 @@ paths:
                                     The property of the channel which has changed. See
                                     [GET /streams](/api/get-streams#response) response for details
                                     on the various properties of a channel.
+
+                                    When `default_color` changes, subscribers may also receive a
+                                    `subscription` update event for their `pending_color`.
 
                                     Clients should handle an "unknown" property received here without
                                     crashing, since that can happen when connecting to a server running a
@@ -16544,6 +16551,7 @@ paths:
                     "msg": "",
                     "result": "success",
                   }
+                  
         "400":
           description: Bad request.
           content:
@@ -16672,6 +16680,11 @@ paths:
 
         There is a single channel alternative to this bulk endpoint:
         [`POST /users/me/subscriptions/{stream_id}`](/api/update-subscription-property).
+
+        When an organization administrator changes a channel's default color, the
+        `pending_color` field in subscription data identifies a proposed color that
+        needs the user's decision. Submit `default_color_decision` with a value of
+        `use_default` or `keep_current` to respond.
 
         **Changes**: Prior to Zulip 5.0 (feature level 111), the response object
         included the `subscription_data` in the request. The endpoint now returns
@@ -25176,6 +25189,16 @@ paths:
                   $ref: "#/components/schemas/MessageRetentionDays"
                 default_push_notifications:
                   $ref: "#/components/schemas/DefaultPushNotifications"
+                default_color:
+                  type: string
+                  description: |
+                    The new default color for subscriptions to this channel. This may
+                    only be set by an organization administrator. Subscribers who have
+                    not already chosen how to handle channel default colors will receive
+                    a pending color update to accept or retain their current color.
+
+                    **Changes**: New in Zulip 15.0 (feature level ZF-481fd2).
+                  example: "#c2c2c2"
                 is_archived:
                   description: |
                     A boolean indicating whether the channel is
@@ -28124,6 +28147,7 @@ components:
             message_retention_days:
               nullable: true
             default_push_notifications: {}
+            default_color: {}
             history_public_to_subscribers: {}
             topics_policy: {}
             first_message_id:
@@ -28173,6 +28197,7 @@ components:
             - subscriber_count
             - message_retention_days
             - default_push_notifications
+            - default_color
             - history_public_to_subscribers
             - first_message_id
             - folder_id
@@ -28292,6 +28317,14 @@ components:
             **Changes**: New in Zulip 3.0 (feature level 17).
         default_push_notifications:
           $ref: "#/components/schemas/DefaultPushNotifications"
+        default_color:
+          type: string
+          nullable: true
+          description: |
+            The administrator-configured default color for new subscriptions to this
+            channel, or `null` if no default color is configured.
+
+            **Changes**: New in Zulip 15.0 (feature level ZF-481fd2).
         history_public_to_subscribers:
           type: boolean
           description: |
@@ -29497,6 +29530,22 @@ components:
           type: string
           description: |
             The user's personal color for the channel.
+        default_color:
+          type: string
+          nullable: true
+          description: |
+            The administrator-configured default color for the channel, or `null` if
+            no default color is configured.
+
+            **Changes**: New in Zulip 15.0 (feature level ZF-481fd2).
+        pending_color:
+          type: string
+          nullable: true
+          description: |
+            The new channel default color awaiting the user's decision. A `null` value
+            means there is no pending decision.
+
+            **Changes**: New in Zulip 15.0 (feature level ZF-481fd2).
         stream_post_policy:
           type: integer
           deprecated: true
@@ -31996,10 +32045,17 @@ components:
         - email_notifications
         - wildcard_mentions_notify
         - web_left_sidebar_topics_order
+        - default_color_decision
       description: |
         One of the channel properties described below:
 
         - `"color"`: The hex value of the user's display color for the channel.
+
+        - `"default_color_decision"`: Respond to a pending channel default-color update.
+          Use `"use_default"` to accept the new color and follow future channel defaults,
+          or `"keep_current"` to retain the current color as a personal preference.
+          This property is only valid when `pending_color` is non-null.
+
 
         - `"is_muted"`: Whether the channel is [muted](/help/mute-a-channel).<br>
           **Changes**: As of Zulip 6.0 (feature level 139), updating either
@@ -32048,13 +32104,15 @@ components:
             The new integer value for the specified property.
         - type: string
           description: |
-            The hex value of the user's display color for the channel.
+            The hex value of the user's display color for the channel, or a
+            `default_color_decision` value (`use_default` or `keep_current`).
       description: |
         The new value of the property being modified.
 
         If the property is `"color"`, then `value` is a string
         representing the hex value of the user's display
-        color for the channel. If the property is
+        color for the channel. If the property is `"default_color_decision"`, then
+        `value` is either `"use_default"` or `"keep_current"`. If the property is
         `"web_left_sidebar_topics_order"`, then `value` is an integer.
         For all other above properties, `value` is a boolean.
 

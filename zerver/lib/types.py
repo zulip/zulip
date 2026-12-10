@@ -180,6 +180,7 @@ class RawStreamDict(TypedDict):
     can_subscribe_group_id: int
     creator_id: int | None
     date_created: datetime
+    default_color: str | None
     deactivated: bool
     default_push_notifications: bool
     description: str
@@ -209,6 +210,7 @@ class RawSubscriptionDict(TypedDict):
     desktop_notifications: bool | None
     email_notifications: bool | None
     is_muted: bool
+    pending_color: str | None
     pin_to_top: bool
     push_notifications: bool | None
     recipient_id: int
@@ -238,6 +240,7 @@ class SubscriptionStreamDict(TypedDict):
     color: str
     creator_id: int | None
     date_created: int
+    default_color: str | None
     default_push_notifications: bool
     description: str
     desktop_notifications: bool | None
@@ -254,6 +257,7 @@ class SubscriptionStreamDict(TypedDict):
     is_web_public: bool
     message_retention_days: int | None
     name: str
+    pending_color: str | None
     partial_subscribers: NotRequired[list[int]]
     pin_to_top: bool
     push_notifications: bool | None
@@ -282,6 +286,7 @@ class NeverSubscribedStreamDict(TypedDict):
     can_subscribe_group: int | UserGroupMembersDict
     creator_id: int | None
     date_created: int
+    default_color: str | None
     default_push_notifications: bool
     description: str
     first_message_id: int | None
@@ -323,6 +328,7 @@ class DefaultStreamDict(TypedDict):
     can_subscribe_group: int | UserGroupMembersDict
     creator_id: int | None
     date_created: int
+    default_color: str | None
     default_push_notifications: bool
     description: str
     first_message_id: int | None

@@ -471,6 +471,7 @@ def send_subscription_add_events(
                 desktop_notifications=subscription.desktop_notifications,
                 email_notifications=subscription.email_notifications,
                 is_muted=subscription.is_muted,
+                pending_color=subscription.pending_color,
                 pin_to_top=subscription.pin_to_top,
                 push_notifications=subscription.push_notifications,
                 web_left_sidebar_topics_order=subscription.web_left_sidebar_topics_order,
@@ -508,6 +509,7 @@ def send_subscription_add_events(
                 message_retention_days=stream_dict["message_retention_days"],
                 name=stream_dict["name"],
                 default_push_notifications=stream_dict["default_push_notifications"],
+                default_color=stream_dict["default_color"],
                 rendered_description=stream_dict["rendered_description"],
                 stream_id=stream_dict["stream_id"],
                 stream_post_policy=stream_dict["stream_post_policy"],
@@ -1208,6 +1210,7 @@ def do_change_subscription_property(
     acting_user: UserProfile | None,
 ) -> None:
     database_property_name = property_name
+    sub = Subscription.objects.select_for_update().get(id=sub.id)
     database_value = value
 
     # For this property, is_muted is used in the database, but
@@ -1220,9 +1223,15 @@ def do_change_subscription_property(
     old_value = getattr(sub, database_property_name)
     setattr(sub, database_property_name, database_value)
     update_fields = [database_property_name]
+    was_pending = False
     if database_property_name == "color":
         sub.color_is_default = False
+        sub.follow_stream_color_default = False
+        was_pending = sub.pending_color is not None
+        sub.pending_color = None
         update_fields.append("color_is_default")
+        update_fields.append("follow_stream_color_default")
+        update_fields.append("pending_color")
     sub.save(update_fields=update_fields)
     event_time = timezone_now()
     RealmAuditLog.objects.create(
@@ -1258,7 +1267,13 @@ def do_change_subscription_property(
         stream_id=stream.id,
     )
     send_event_on_commit(user_profile.realm, event, [user_profile.id])
-
+    if was_pending:
+        pending_color_event = SubscriptionUpdateEvent(
+            property="pending_color",
+            value=None,
+            stream_id=stream.id,
+        )
+        send_event_on_commit(user_profile.realm, pending_color_event, [user_profile.id])
 
 def send_change_stream_permission_notification(
     stream: Stream,
@@ -1937,6 +1952,67 @@ def do_change_stream_group_based_setting(
         # object would be created if the setting is later set to
         # a combination of users and groups.
         old_user_group.delete()
+
+def update_subscriptions_for_stream_default_color(stream: Stream, color: str | None) -> None:
+    subscriptions = list(
+        Subscription.objects.filter(
+            recipient=stream.recipient,
+            color_is_default=True,
+        )
+        .select_for_update()
+        .values(
+            "id", "user_profile_id", "active", "is_user_active", "follow_stream_color_default"
+        )
+    )
+
+    if color is None:
+        pending_subscriptions = list(
+            Subscription.objects.filter(
+                recipient=stream.recipient, pending_color__isnull=False
+            ).values("id", "user_profile_id", "active", "is_user_active")
+        )
+        pending_ids = [sub["id"] for sub in pending_subscriptions]
+        if pending_ids:
+            Subscription.objects.filter(id__in=pending_ids).update(pending_color=None)
+            user_ids = [
+                sub["user_profile_id"]
+                for sub in pending_subscriptions
+                if sub["active"] and sub["is_user_active"]
+            ]
+            if user_ids:
+                event = SubscriptionUpdateEvent(
+                    property="pending_color", value=None, stream_id=stream.id
+                )
+                send_event_on_commit(stream.realm, event, user_ids)
+        return
+
+    follow_ids = [sub["id"] for sub in subscriptions if sub["follow_stream_color_default"]]
+    pending_subscriptions = [sub for sub in subscriptions if not sub["follow_stream_color_default"]]
+    if follow_ids:
+        Subscription.objects.filter(id__in=follow_ids).update(color=color)
+        user_ids = [
+            sub["user_profile_id"]
+            for sub in subscriptions
+            if sub["id"] in follow_ids and sub["active"] and sub["is_user_active"]
+        ]
+        if user_ids:
+            event = SubscriptionUpdateEvent(property="color", value=color, stream_id=stream.id)
+            send_event_on_commit(stream.realm, event, user_ids)
+
+    pending_ids = [sub["id"] for sub in pending_subscriptions]
+    if pending_ids:
+        Subscription.objects.filter(id__in=pending_ids).update(pending_color=color)
+        user_ids = [
+            sub["user_profile_id"]
+            for sub in pending_subscriptions
+            if sub["active"] and sub["is_user_active"]
+        ]
+        if user_ids:
+            event = SubscriptionUpdateEvent(
+                property="pending_color", value=color, stream_id=stream.id
+            )
+            send_event_on_commit(stream.realm, event, user_ids)
+
 
 
 @transaction.atomic(durable=True)

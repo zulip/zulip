@@ -99,6 +99,7 @@ def get_web_public_subs(
         )
         creator_id = stream.creator_id
         date_created = datetime_to_timestamp(stream.date_created)
+        default_color = stream.default_color
         default_push_notifications = stream.default_push_notifications
         description = stream.description
         first_message_id = stream.first_message_id
@@ -152,6 +153,7 @@ def get_web_public_subs(
             color=color,
             creator_id=creator_id,
             date_created=date_created,
+            default_color=default_color,
             default_push_notifications=default_push_notifications,
             description=description,
             desktop_notifications=desktop_notifications,
@@ -168,6 +170,7 @@ def get_web_public_subs(
             is_web_public=is_web_public,
             message_retention_days=message_retention_days,
             name=name,
+            pending_color=None,
             pin_to_top=pin_to_top,
             push_notifications=push_notifications,
             rendered_description=rendered_description,
@@ -262,6 +265,7 @@ def build_stream_api_dict(
         can_resolve_topics_group=can_resolve_topics_group,
         creator_id=raw_stream_dict["creator_id"],
         date_created=datetime_to_timestamp(raw_stream_dict["date_created"]),
+        default_color=raw_stream_dict["default_color"],
         default_push_notifications=raw_stream_dict["default_push_notifications"],
         description=raw_stream_dict["description"],
         first_message_id=raw_stream_dict["first_message_id"],
@@ -302,6 +306,7 @@ def build_stream_dict_for_sub(
     can_subscribe_group = stream_dict["can_subscribe_group"]
     creator_id = stream_dict["creator_id"]
     date_created = stream_dict["date_created"]
+    default_color = stream_dict["default_color"]
     default_push_notifications = stream_dict["default_push_notifications"]
     description = stream_dict["description"]
     first_message_id = stream_dict["first_message_id"]
@@ -323,6 +328,7 @@ def build_stream_dict_for_sub(
 
     # Handle Subscription.API_FIELDS.
     color = sub_dict["color"]
+    pending_color = sub_dict["pending_color"]
     is_muted = sub_dict["is_muted"]
     web_left_sidebar_topics_order = sub_dict["web_left_sidebar_topics_order"]
     pin_to_top = sub_dict["pin_to_top"]
@@ -353,6 +359,7 @@ def build_stream_dict_for_sub(
         color=color,
         creator_id=creator_id,
         date_created=date_created,
+        default_color=default_color,
         default_push_notifications=default_push_notifications,
         description=description,
         desktop_notifications=desktop_notifications,
@@ -369,6 +376,7 @@ def build_stream_dict_for_sub(
         is_web_public=is_web_public,
         message_retention_days=message_retention_days,
         name=name,
+        pending_color=pending_color,
         pin_to_top=pin_to_top,
         push_notifications=push_notifications,
         rendered_description=rendered_description,
@@ -389,6 +397,7 @@ def build_stream_dict_for_never_sub(
 ) -> NeverSubscribedStreamDict:
     creator_id = raw_stream_dict["creator_id"]
     date_created = datetime_to_timestamp(raw_stream_dict["date_created"])
+    default_color = raw_stream_dict["default_color"]
     default_push_notifications = raw_stream_dict["default_push_notifications"]
     description = raw_stream_dict["description"]
     first_message_id = raw_stream_dict["first_message_id"]
@@ -465,6 +474,7 @@ def build_stream_dict_for_never_sub(
         can_subscribe_group=can_subscribe_group_value,
         creator_id=creator_id,
         date_created=date_created,
+        default_color=default_color,
         default_push_notifications=default_push_notifications,
         description=description,
         first_message_id=first_message_id,

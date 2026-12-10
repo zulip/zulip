@@ -895,6 +895,7 @@ class BasicStreamFields(BaseEventModel):
     can_subscribe_group: int | UserGroupMembersDict
     creator_id: int | None
     date_created: int
+    default_color: str | None
     default_push_notifications: bool
     description: str
     first_message_id: int | None
@@ -980,6 +981,8 @@ class SingleSubscription(BaseEventModel):
     is_web_public: bool
     message_retention_days: int | None
     name: str
+    pending_color: str | None
+    default_color: str | None
     rendered_description: str
     stream_id: int
     stream_post_policy: int
@@ -1035,7 +1038,7 @@ class SubscriptionUpdateEvent(BaseEvent):
     op: Literal["update"] = "update"
     property: str
     stream_id: int
-    value: bool | int | str
+    value: bool | int | str | None
 
 
 class TypingPerson(BaseEventModel):

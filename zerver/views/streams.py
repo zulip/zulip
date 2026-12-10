@@ -39,6 +39,7 @@ from zerver.actions.streams import (
     do_change_subscription_property,
     do_deactivate_stream,
     do_rename_stream,
+    do_respond_to_stream_default_color_update,
     do_set_stream_property,
     do_unarchive_stream,
     get_subscriber_ids,
@@ -301,6 +302,7 @@ def update_stream_backend(
     can_resolve_topics_group: Json[GroupSettingChangeRequest] | None = None,
     can_send_message_group: Json[GroupSettingChangeRequest] | None = None,
     can_subscribe_group: Json[GroupSettingChangeRequest] | None = None,
+    default_color: Json[str] | None = None,
     default_push_notifications: Json[bool] | None = None,
     description: ChannelDescription = None,
     folder_id: Json[int | None] | MissingType = Missing,
@@ -446,6 +448,16 @@ def update_stream_backend(
         do_set_stream_property(
             stream, "default_push_notifications", default_push_notifications, user_profile
         )
+
+    if default_color is not None:
+        if not user_profile.is_realm_admin:
+            raise JsonableError(_("Insufficient permission"))
+        try:
+            validated_default_color = check_color("default_color", default_color)
+        except ValueError as e:
+            raise JsonableError(str(e))
+        do_set_stream_property(stream, "default_color", validated_default_color, user_profile)
+
 
     if is_archived is not None and not is_archived:
         do_unarchive_stream(stream, stream.name, acting_user=user_profile)
@@ -1403,6 +1415,11 @@ class SubscriptionPropertyChangeRequest(BaseModel):
             except ValueError as e:
                 # Raise JsonableError on validation failure to avoid 500.
                 raise JsonableError(str(e))
+            
+        elif self.property == "default_color_decision":
+            if self.value not in {"use_default", "keep_current"}:
+                raise JsonableError(_("Invalid channel color update decision"))
+
         elif self.property in boolean_properties:
             if not isinstance(self.value, bool):
                 raise JsonableError(_("{property} is not a boolean").format(property=self.property))
@@ -1465,10 +1482,17 @@ def update_subscription_properties_backend(
                 _("Not subscribed to channel ID {channel_id}").format(channel_id=stream_id)
             )
 
-        do_change_subscription_property(
-            user_profile, sub, stream, property, value, acting_user=user_profile
-        )
-
+        if property == "default_color_decision":
+            if value == "use_default":
+                decision = "use_default"
+            else:
+                assert value == "keep_current"
+                decision = "keep_current"
+            do_respond_to_stream_default_color_update(user_profile, sub, stream, decision)
+        else:
+            do_change_subscription_property(
+                user_profile, sub, stream, property, value, acting_user=user_profile
+            )
     return json_success(request)
 
 

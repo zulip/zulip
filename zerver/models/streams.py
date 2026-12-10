@@ -273,6 +273,7 @@ class Stream(models.Model):
         "creator_id",
         "date_created",
         "deactivated",
+        "default_color",
         "default_push_notifications",
         "description",
         "first_message_id",
@@ -401,7 +402,11 @@ class Subscription(models.Model):
     
     # Whether the color was assigned automatically or inherited from the stream default.
     # A user-selected color is retained when the stream default changes.
-    color_is_default = models.BooleanField(default=False)
+    color_is_default = models.BooleanField(default=True)
+    # Users who accept a stream default once continue following future defaults.
+    follow_stream_color_default = models.BooleanField(default=False)
+    # A non-null value means the user has not yet responded to this default-color update.
+    pending_color = models.CharField(max_length=10, null=True, default=None)
 
     pin_to_top = models.BooleanField(default=False)
     # Whether the left sidebar lists the channel's resolved topics
@@ -463,6 +468,7 @@ class Subscription(models.Model):
         "is_muted",
         "pin_to_top",
         "push_notifications",
+        "pending_color",
         "web_left_sidebar_topics_order",
         "wildcard_mentions_notify",
     ]
