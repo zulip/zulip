@@ -44,6 +44,7 @@ const {buddy_list} = zrequire("buddy_list");
 const activity = zrequire("activity");
 const activity_ui = zrequire("activity_ui");
 const stream_data = zrequire("stream_data");
+const unread = zrequire("unread");
 const peer_data = zrequire("peer_data");
 const message_lists = zrequire("message_lists");
 const util = zrequire("util");
@@ -146,7 +147,9 @@ function test(label, f) {
         muted_users.set_muted_users([]);
 
         activity.clear_for_testing();
+        activity_ui.clear_for_testing();
         activity_ui.set_cursor_and_filter();
+        unread.declare_bankruptcy();
 
         f(helpers);
 
@@ -205,6 +208,78 @@ test("direct_message_update_dom_counts", () => {
 
     activity_ui.update_dom_with_unread_counts({pm_count: counts});
     assert.equal($count.text(), "");
+});
+
+test("move users when their unread direct messages change", ({override}) => {
+    const moved_user_ids = [];
+    override(buddy_list, "insert_or_move", (user_ids) => {
+        moved_user_ids.push(user_ids);
+    });
+    let num_indicator_updates = 0;
+    override(buddy_list_presence, "update_indicators", () => {
+        num_indicator_updates += 1;
+    });
+    // Unread counts in the buddy list are tested above.
+    override(buddy_list, "find_li", noop);
+
+    function add_unread_dm(message_id, user_ids) {
+        unread.process_unread_message({
+            id: message_id,
+            type: "private",
+            user_ids_string: user_ids.join(","),
+            unread: true,
+            mentioned: false,
+            mentioned_me_directly: false,
+        });
+    }
+    function update_unread_counts() {
+        activity_ui.update_dom_with_unread_counts(unread.get_counts());
+    }
+
+    // The first update happens before the buddy list is built, so
+    // nobody is moved.
+    add_unread_dm(1, [alice.user_id]);
+    update_unread_counts();
+    assert.deepEqual(moved_user_ids, []);
+
+    // Users who send us direct messages at the same time are moved
+    // together.
+    add_unread_dm(2, [fred.user_id]);
+    add_unread_dm(3, [jill.user_id]);
+    update_unread_counts();
+    assert.deepEqual(moved_user_ids, [[fred.user_id, jill.user_id]]);
+
+    // Fred isn't moved again if he already had unread messages.
+    add_unread_dm(4, [fred.user_id]);
+    update_unread_counts();
+    assert.deepEqual(moved_user_ids, [[fred.user_id, jill.user_id]]);
+
+    // Reading all of Alice's and Fred's messages moves them.
+    unread.mark_as_read(1);
+    unread.mark_as_read(2);
+    unread.mark_as_read(4);
+    update_unread_counts();
+    assert.deepEqual(moved_user_ids, [
+        [fred.user_id, jill.user_id],
+        [alice.user_id, fred.user_id],
+    ]);
+
+    // Group direct messages don't move anyone, and neither do messages
+    // from bots and unknown users, since they're never in the buddy list.
+    const bot = make_user({
+        email: "unread-bot@zulip.com",
+        user_id: 77,
+        full_name: "Unread Bot",
+        is_bot: true,
+    });
+    people.add_active_user(bot);
+    const unknown_user_id = 12345;
+    add_unread_dm(5, [alice.user_id, fred.user_id]);
+    add_unread_dm(6, [bot.user_id]);
+    add_unread_dm(7, [unknown_user_id]);
+    update_unread_counts();
+    assert.equal(moved_user_ids.length, 2);
+    assert.equal(num_indicator_updates, 2);
 });
 
 test("handlers", ({override, override_rewire}) => {

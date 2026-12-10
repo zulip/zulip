@@ -140,6 +140,18 @@ export function compare_function(
         return diff;
     }
 
+    // Place offline users with unread direct messages above other offline users
+    if (!user_is_recently_active(a)) {
+        const a_has_unread = get_num_unread(a) > 0;
+        const b_has_unread = get_num_unread(b) > 0;
+        if (a_has_unread && !b_has_unread) {
+            return -1;
+        }
+        if (!a_has_unread && b_has_unread) {
+            return 1;
+        }
+    }
+
     // Sort equivalent direct message names alphabetically
     const person_a = people.maybe_get_user_by_id(a);
     const person_b = people.maybe_get_user_by_id(b);
@@ -151,7 +163,6 @@ export function compare_function(
 }
 
 export function sort_users(user_ids: number[], conversation_participants: Set<number>): number[] {
-    // TODO sort by unread count first, once we support that
     const stream_id = narrow_state.stream_id(narrow_state.filter(), true);
     const pm_ids_set = narrow_state.pm_ids_set();
     user_ids.sort((a, b) =>
@@ -422,7 +433,8 @@ function maybe_shrink_list(
                 pm_ids_set,
                 filter_by_stream_id ? stream_id : undefined,
             ) ||
-            conversation_participants.has(user_id),
+            conversation_participants.has(user_id) ||
+            get_num_unread(user_id) > 0,
     );
 
     return user_ids;
@@ -503,6 +515,13 @@ function get_filtered_user_id_list(
         const pm_ids_set = narrow_state.pm_ids_set();
         if (pm_ids_set.size > 0) {
             const base_user_id_set = new Set([...base_user_id_list, ...pm_ids_set]);
+            base_user_id_list = [...base_user_id_set];
+        }
+
+        // Always show users with unread direct messages, even without presence data.
+        const user_ids_with_unread_dms = unread.get_user_ids_with_unread_one_on_one_dms();
+        if (user_ids_with_unread_dms.size > 0) {
+            const base_user_id_set = new Set([...base_user_id_list, ...user_ids_with_unread_dms]);
             base_user_id_list = [...base_user_id_set];
         }
 

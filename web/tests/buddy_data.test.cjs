@@ -30,6 +30,7 @@ const people = zrequire("people");
 const presence = zrequire("presence");
 const stream_data = zrequire("stream_data");
 const user_status = zrequire("user_status");
+const unread = zrequire("unread");
 const buddy_data = zrequire("buddy_data");
 const message_lists = zrequire("message_lists");
 const {set_current_user, set_realm} = zrequire("state_data");
@@ -134,6 +135,7 @@ function test(label, f) {
         people.add_active_user(me);
         people.initialize_current_user(me.user_id);
         muted_users.set_muted_users([]);
+        unread.declare_bankruptcy();
         message_lists.set_current(undefined);
 
         f(helpers);
@@ -146,6 +148,17 @@ function set_presence(user_id, status) {
     presence.presence_info.set(user_id, {
         status,
         last_active: 9999,
+    });
+}
+
+function add_unread_dm(message_id, ...users) {
+    unread.process_unread_message({
+        id: message_id,
+        type: "private",
+        user_ids_string: users.map((user) => user.user_id).join(","),
+        unread: true,
+        mentioned: false,
+        mentioned_me_directly: false,
     });
 }
 
@@ -480,6 +493,39 @@ test("show offline channel subscribers for small channels", ({override_rewire}) 
     assert.deepEqual(buddy_data.get_filtered_and_sorted_user_ids(""), [me.user_id, alice.user_id]);
 });
 
+test("always show users with unread direct messages", () => {
+    // In big organizations, we don't have presence data for users who
+    // haven't been active for a long time, like Fred and Alice here.
+    people.add_active_user(fred);
+    people.add_active_user(alice);
+    assert.deepEqual(buddy_data.get_filtered_and_sorted_user_ids(""), [me.user_id]);
+
+    add_unread_dm(1, fred);
+    assert.deepEqual(buddy_data.get_filtered_and_sorted_user_ids(""), [me.user_id, fred.user_id]);
+
+    unread.mark_as_read(1);
+    assert.deepEqual(buddy_data.get_filtered_and_sorted_user_ids(""), [me.user_id]);
+
+    // Group direct messages don't count.
+    add_unread_dm(2, alice, fred);
+    assert.deepEqual(buddy_data.get_filtered_and_sorted_user_ids(""), [me.user_id]);
+
+    // With enough users, offline users are hidden too, except those with
+    // unread direct messages.
+    for (const i of _.range(2000, 2700)) {
+        people.add_active_user({
+            user_id: i,
+            full_name: `Human ${i}`,
+            email: `person${i}@example.com`,
+        });
+        set_presence(i, "offline");
+    }
+    assert.deepEqual(buddy_data.get_filtered_and_sorted_user_ids(""), [me.user_id]);
+
+    add_unread_dm(3, fred);
+    assert.deepEqual(buddy_data.get_filtered_and_sorted_user_ids(""), [me.user_id, fred.user_id]);
+});
+
 test("get_conversation_participants", () => {
     people.add_active_user(selma);
 
@@ -616,6 +662,71 @@ test("compare_function", () => {
             new Set([fred.user_id]),
             new Set(),
         ),
+    );
+});
+
+test("compare_function with unread direct messages", () => {
+    const first_user_shown_higher = -1;
+    const second_user_shown_higher = 1;
+
+    people.add_active_user(alice);
+    people.add_active_user(fred);
+    people.add_active_user(jill);
+
+    // Both offline, no unreads: Alice is higher alphabetically.
+    assert.equal(
+        second_user_shown_higher,
+        buddy_data.compare_function(fred.user_id, alice.user_id, undefined, new Set(), new Set()),
+    );
+
+    // Fred is higher because he has an unread DM and Alice doesn't.
+    add_unread_dm(1, fred);
+    assert.equal(
+        first_user_shown_higher,
+        buddy_data.compare_function(fred.user_id, alice.user_id, undefined, new Set(), new Set()),
+    );
+    assert.equal(
+        second_user_shown_higher,
+        buddy_data.compare_function(alice.user_id, fred.user_id, undefined, new Set(), new Set()),
+    );
+
+    // Unread DMs don't change the order of active or idle users.
+    for (const status of ["active", "idle"]) {
+        set_presence(alice.user_id, status);
+        set_presence(fred.user_id, status);
+        assert.equal(
+            second_user_shown_higher,
+            buddy_data.compare_function(
+                fred.user_id,
+                alice.user_id,
+                undefined,
+                new Set(),
+                new Set(),
+            ),
+        );
+    }
+    set_presence(alice.user_id, "offline");
+    set_presence(fred.user_id, "offline");
+
+    // Both have unread DMs, so back to alphabetical: Alice is higher.
+    add_unread_dm(2, alice);
+    assert.equal(
+        second_user_shown_higher,
+        buddy_data.compare_function(fred.user_id, alice.user_id, undefined, new Set(), new Set()),
+    );
+
+    // Only whether there are unread DMs matters, not how many.
+    add_unread_dm(3, fred);
+    assert.equal(
+        second_user_shown_higher,
+        buddy_data.compare_function(fred.user_id, alice.user_id, undefined, new Set(), new Set()),
+    );
+
+    // An active user is still higher than an offline user with unreads.
+    set_presence(jill.user_id, "active");
+    assert.ok(
+        buddy_data.compare_function(jill.user_id, fred.user_id, undefined, new Set(), new Set()) <
+            0,
     );
 });
 

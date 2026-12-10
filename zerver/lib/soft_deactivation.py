@@ -3,6 +3,7 @@ import logging
 from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Sequence
+from collections.abc import Set as AbstractSet
 from typing import Any, TypedDict
 
 import sentry_sdk
@@ -39,7 +40,6 @@ class MissingMessageDict(TypedDict):
 
 
 def filter_by_subscription_history(
-    user_profile: UserProfile,
     all_stream_messages: defaultdict[int, list[MissingMessageDict]],
     all_stream_subscription_logs: defaultdict[int, list[RealmAuditLog]],
 ) -> list[int]:
@@ -236,7 +236,7 @@ def add_missing_messages(user_profile: UserProfile) -> None:
     # This function does not perform any SQL related task and gets all the data
     # required for its operation in its params.
     message_ids_to_insert = filter_by_subscription_history(
-        user_profile, stream_messages, all_stream_subscription_logs
+        stream_messages, all_stream_subscription_logs
     )
 
     # Each batch is committed on its own, so that a catch-up which is
@@ -266,6 +266,48 @@ def add_missing_messages(user_profile: UserProfile) -> None:
             UserProfile.objects.filter(id=user_profile.id).update(
                 last_active_message_id=message_ids[-1]
             )
+
+
+def get_soft_deactivated_users_missing_message(
+    message: Message, user_ids: AbstractSet[int]
+) -> set[int]:
+    """Takes subscribers to a channel message's channel who don't have
+    a UserMessage row for it, and returns those whom add_missing_messages
+    would give one when they return: those who were soft-deactivated
+    and subscribed to the channel when it was sent.
+    """
+    assert message.is_channel_message
+    stream_id = message.recipient.type_id
+    subscription_logs = (
+        RealmAuditLog.objects.filter(
+            modified_user_id__in=user_ids,
+            modified_user__last_active_message_id__lt=message.id,
+            modified_stream_id=stream_id,
+            # Uses the zerver_realmauditlog_user_subscriptions_idx index.
+            event_type__in=[
+                AuditLogEventType.SUBSCRIPTION_CREATED,
+                AuditLogEventType.SUBSCRIPTION_DEACTIVATED,
+                AuditLogEventType.SUBSCRIPTION_ACTIVATED,
+            ],
+        )
+        # filter_by_subscription_history needs the logs in this order.
+        .order_by("event_last_message_id", "id")
+        .only("modified_user_id", "event_type", "event_last_message_id")
+    )
+    subscription_logs_by_user: defaultdict[int, list[RealmAuditLog]] = defaultdict(list)
+    for log in subscription_logs:
+        subscription_logs_by_user[assert_is_not_none(log.modified_user_id)].append(log)
+
+    stream_messages = defaultdict(
+        list, {stream_id: [MissingMessageDict(id=message.id, recipient__type_id=stream_id)]}
+    )
+    return {
+        user_id
+        for user_id, user_subscription_logs in subscription_logs_by_user.items()
+        if filter_by_subscription_history(
+            stream_messages, defaultdict(list, {stream_id: user_subscription_logs})
+        )
+    }
 
 
 def do_soft_deactivate_user(user_profile: UserProfile) -> None:

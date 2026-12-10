@@ -584,6 +584,7 @@ export async function build_move_topic_to_stream_popover(
     }
 
     let curr_selected_stream: number;
+    let latest_warning_run_id = 0;
 
     function get_messages_to_be_moved(
         propagate_mode: string,
@@ -618,6 +619,8 @@ export async function build_move_topic_to_stream_popover(
     // Warn if any sender of the messages being moved is NOT subscribed
     // to the destination stream.
     async function warn_unsubscribed_participants(selected_propagate_mode: string): Promise<void> {
+        latest_warning_run_id += 1;
+        const warning_run_id = latest_warning_run_id;
         $("#move_topic_modal .unsubscribed-participants-warning").remove();
 
         const destination_stream_id = stream_widget_value;
@@ -647,10 +650,9 @@ export async function build_move_topic_to_stream_popover(
             }
         }
 
-        if (destination_stream_id !== curr_selected_stream) {
-            // If user selects another stream after the above await finishes
-            // but before the function finishes, we should NOT show
-            // the banner, as it would belong to the previously selected stream.
+        if (warning_run_id !== latest_warning_run_id) {
+            // The user changed the destination channel or which messages
+            // to move while we were waiting, so this banner is outdated.
             return;
         }
 

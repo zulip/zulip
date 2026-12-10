@@ -191,6 +191,7 @@ const unread = mock_esm("../src/unread", {
     num_unread_for_user_ids_string() {
         return 0;
     },
+    get_user_ids_with_unread_one_on_one_dms: () => new Set(),
     topic_has_any_unread_mentions: () => false,
     num_unread_mentions_for_user_ids_strings(user_ids_string) {
         if (user_ids_string === "2,3") {
