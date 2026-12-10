@@ -1415,7 +1415,10 @@ export async function save_message_row_edit($row: JQuery): Promise<void> {
                     const $current_row = message_lists.current?.get_row(message_id);
                     if ($current_row && $current_row.length > 0) {
                         hide_message_edit_spinner($current_row);
-                        $current_row.find(".message_edit_save").prop("disabled", false).removeAttr("title");
+                        $current_row
+                            .find(".message_edit_save")
+                            .prop("disabled", false)
+                            .removeAttr("title");
                     }
                 }
             }
