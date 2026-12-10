@@ -2,6 +2,8 @@
 
 const assert = require("node:assert/strict");
 
+const {make_stream} = require("./lib/example_stream.cjs");
+const {make_bot, make_user} = require("./lib/example_user.cjs");
 const {zrequire} = require("./lib/namespace.cjs");
 const {run_test} = require("./lib/test.cjs");
 
@@ -15,85 +17,81 @@ const th = zrequire("typeahead_helper");
 
 const current_user = {is_guest: false, is_admin: false};
 set_current_user(current_user);
-people.initialize_current_user({user_id: 1, full_name: "Me"});
+
+const me = make_user({
+    user_id: 1,
+    full_name: "Me",
+    email: "me@example.com",
+});
+people.add_active_user(me);
+people.initialize_current_user(me.user_id);
 
 // Test users
-const user1 = {
+const user1 = make_user({
     user_id: 2,
     full_name: "Alice",
     email: "alice@example.com",
-    is_bot: false,
-};
+});
 
-const user2 = {
+const user2 = make_user({
     user_id: 3,
     full_name: "Bob",
     email: "bob@example.com",
-    is_bot: false,
-};
+});
 
-const user3 = {
+const user3 = make_user({
     user_id: 4,
     full_name: "Charlie",
     email: "charlie@example.com",
-    is_bot: false,
-};
+});
 
-const user4 = {
+const user4 = make_user({
     user_id: 5,
     full_name: "David",
     email: "david@example.com",
-    is_bot: false,
-};
+});
 
-const user5 = {
+const user5 = make_user({
     user_id: 6,
     full_name: "Eve",
     email: "eve@example.com",
-    is_bot: false,
-};
+});
 
-const bot_user = {
+const bot_user = make_bot({
     user_id: 7,
     full_name: "Bot User",
     email: "bot@example.com",
-    is_bot: true,
-};
+});
 
-const short_name_user = {
+const short_name_user = make_user({
     user_id: 8,
     full_name: "Al",
     email: "al@example.com",
-    is_bot: false,
-};
+});
 
-const long_name_user = {
+const long_name_user = make_user({
     user_id: 9,
     full_name: "Alexander",
     email: "alexander@example.com",
-    is_bot: false,
-};
+});
 
 for (const user of [user1, user2, user3, user4, user5, bot_user, short_name_user, long_name_user]) {
     people.add_active_user(user);
 }
 
 // Test streams
-const stream1 = {
+const stream1 = make_stream({
     name: "Dev",
     stream_id: 101,
     color: "blue",
-    subscriber_count: 0,
-};
+});
 
-const stream2 = {
+const stream2 = make_stream({
     name: "General",
     stream_id: 102,
     color: "green",
-    subscriber_count: 0,
-};
+});
 
-stream_data.create_streams([stream1, stream2]);
 stream_data.add_sub_for_tests(stream1);
 stream_data.add_sub_for_tests(stream2);
 
