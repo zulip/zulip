@@ -27,8 +27,13 @@ STREAM_ASSIGNMENT_COLORS = [
 
 
 def pick_colors(
-    used_colors: set[str], color_map: dict[int, str], recipient_ids: list[int]
+    used_colors: set[str],
+    color_map: dict[int, str],
+    recipient_ids: list[int],
+    default_color_map: dict[int, str] | None = None,
 ) -> dict[int, str]:
+    if default_color_map is None:
+        default_color_map = {}
     used_colors = set(used_colors)
     recipient_ids = sorted(recipient_ids)
     result = {}
@@ -39,7 +44,11 @@ def pick_colors(
             color = color_map[recipient_id]
             result[recipient_id] = color
             used_colors.add(color)
-        else:
+        elif recipient_id in default_color_map:
+            color = default_color_map[recipient_id]
+            result[recipient_id] = color
+            used_colors.add(color)
+
             other_recipient_ids.append(recipient_id)
 
     available_colors = [s for s in STREAM_ASSIGNMENT_COLORS if s not in used_colors]

@@ -788,6 +788,7 @@ def bulk_add_subscriptions(
     recipient_id_to_stream = {assert_is_not_none(stream.recipient_id): stream for stream in streams}
 
     recipient_color_map = {}
+    recipient_default_color_map = {}
     recipient_ids_set: set[int] = set()
     for stream in streams:
         assert stream.recipient_id is not None
@@ -795,6 +796,8 @@ def bulk_add_subscriptions(
         color: str | None = color_map.get(stream.name, None)
         if color is not None:
             recipient_color_map[stream.recipient_id] = color
+        elif stream.default_color is not None:
+            recipient_default_color_map[stream.recipient_id] = stream.default_color
 
     used_colors_for_user_ids: dict[int, set[str]] = get_used_colors_for_user_ids(user_ids)
 
@@ -828,8 +831,13 @@ def bulk_add_subscriptions(
                     already_subscribed.append(sub_info)
                 else:
                     subs_to_activate.append(sub_info)
-
         used_colors = used_colors_for_user_ids.get(user_profile.id, set())
+        user_color_map = pick_colors(
+            used_colors,
+            recipient_color_map,
+            list(new_recipient_ids),
+            recipient_default_color_map,
+        )
         user_color_map = pick_colors(used_colors, recipient_color_map, list(new_recipient_ids))
 
         for recipient_id in new_recipient_ids:

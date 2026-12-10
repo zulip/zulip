@@ -161,6 +161,14 @@ class TestMiscStuff(ZulipTestCase):
             },
         )
 
+        user_color_map = pick_colors(
+            set(),
+            {1: "#ffffff"},
+            [1, 2],
+            {1: "#000000", 2: "#abcdef"},
+        )
+        self.assertEqual(user_color_map, {1: "#ffffff", 2: "#abcdef"})
+
         color_map = {98: "color98", 99: "color99"}
         used_colors = set(STREAM_ASSIGNMENT_COLORS) - {"#c6a8ad", "#9987e1"}
         recipient_ids = [99, 98, 1, 2, 3, 4]
@@ -4016,6 +4024,31 @@ class StreamAdminTest(ZulipTestCase):
 
 
 class SubscriptionRestApiTest(ZulipTestCase):
+    def test_stream_default_color_on_new_subscription(self) -> None:
+        realm = get_realm("zulip")
+        stream = ensure_stream(realm, "stream_with_default_color", acting_user=None)
+        stream.default_color = "#abcdef"
+        stream.save(update_fields=["default_color"])
+
+        user = self.example_user("hamlet")
+        bulk_add_subscriptions(realm, [stream], [user], acting_user=None)
+
+        sub = Subscription.objects.get(user_profile=user, recipient=stream.recipient)
+        self.assertEqual(sub.color, "#abcdef")
+
+        # Reactivation keeps the user's saved color even if the stream default changes.
+        sub.color = "#ffffff"
+        sub.active = False
+        sub.save(update_fields=["color", "active"])
+        stream.default_color = "#123456"
+        stream.save(update_fields=["default_color"])
+
+        bulk_add_subscriptions(realm, [stream], [user], acting_user=None)
+
+        sub.refresh_from_db()
+        self.assertTrue(sub.active)
+        self.assertEqual(sub.color, "#ffffff")
+
     def test_add_with_invalid_color(self) -> None:
         user = self.example_user("hamlet")
         self.login_user(user)
