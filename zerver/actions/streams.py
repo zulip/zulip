@@ -1191,7 +1191,7 @@ def bulk_remove_subscriptions(
     )
 
 
-@transaction.atomic(durable=True)
+@transaction.atomic(savepoint=False)
 def do_change_subscription_property(
     user_profile: UserProfile,
     sub: Subscription,
