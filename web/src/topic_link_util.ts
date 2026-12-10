@@ -9,7 +9,8 @@ import * as stream_data from "./stream_data.ts";
 import type {StreamSubscription} from "./sub_store.ts";
 import * as util from "./util.ts";
 
-const invalid_stream_topic_regex = /[`>*&[\]]|(\$\$)/g;
+const invalid_stream_topic_regex = /[`>*&[\]]|(\$\$)/;
+const invalid_stream_topic_global_regex = /[`>*&[\]]|(\$\$)/g;
 
 export function will_produce_broken_stream_topic_link(word: string): boolean {
     return invalid_stream_topic_regex.test(word);
@@ -54,7 +55,7 @@ export function html_unescape_invalid_stream_topic_characters(text: string): str
 }
 
 export function html_escape_markdown_syntax_characters(text: string): string {
-    return text.replaceAll(invalid_stream_topic_regex, (text) =>
+    return text.replaceAll(invalid_stream_topic_global_regex, (text) =>
         escape_invalid_stream_topic_characters(text),
     );
 }
