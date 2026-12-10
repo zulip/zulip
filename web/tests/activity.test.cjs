@@ -921,6 +921,13 @@ test("browser_idle_detection", async ({override, override_rewire}) => {
     assert.equal(activity.compute_active_status(), "active");
     assert.equal(presence_update_count, 1);
 
+    // After permission is revoked, DOM-event tracking takes over again.
+    activity.mark_client_idle();
+    assert.equal(activity.compute_active_status(), "idle");
+    activity.mark_client_active();
+    assert.equal(activity.compute_active_status(), "active");
+    assert.equal(presence_update_count, 2);
+
     activity.mark_client_idle();
     await grant_permission({name: "AbortError"});
     assert.equal(activity.compute_active_status(), "idle");
