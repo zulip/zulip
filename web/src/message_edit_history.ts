@@ -115,6 +115,16 @@ function hide_loading_indicator(): void {
     );
 }
 
+export function can_view_message_history(message: Message): boolean {
+    return (
+        realm.realm_message_edit_history_visibility_policy ===
+            message_edit_history_visibility_policy_values.always.code ||
+        (realm.realm_message_edit_history_visibility_policy ===
+            message_edit_history_visibility_policy_values.moves_only.code &&
+            message.last_moved_timestamp !== undefined)
+    );
+}
+
 export function fetch_and_render_message_history(message: Message): void {
     assert(message_lists.current !== undefined);
     const message_container = message_lists.current.view.message_containers.get(message.id);
@@ -419,13 +429,7 @@ export function initialize(): void {
                 return;
             }
 
-            if (
-                realm.realm_message_edit_history_visibility_policy ===
-                    message_edit_history_visibility_policy_values.always.code ||
-                (realm.realm_message_edit_history_visibility_policy ===
-                    message_edit_history_visibility_policy_values.moves_only.code &&
-                    message.last_moved_timestamp !== undefined)
-            ) {
+            if (can_view_message_history(message)) {
                 fetch_and_render_message_history(message);
                 $("#message-history-overlay .exit-sign").trigger("focus");
             }
