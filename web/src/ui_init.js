@@ -145,6 +145,7 @@ import {
     state_data_schema,
 } from "./state_data.ts";
 import * as stream_card_popover from "./stream_card_popover.ts";
+import * as stream_color_consent from "./stream_color_consent.ts";
 import * as stream_create from "./stream_create.ts";
 import * as stream_data from "./stream_data.ts";
 import * as stream_edit from "./stream_edit.ts";
@@ -610,6 +611,7 @@ export async function initialize_everything(state_data) {
     user_group_edit.initialize();
     stream_edit_subscribers.initialize();
     stream_data.initialize(state_data.stream_data);
+    stream_color_consent.initialize();
     stream_data.set_channel_has_locally_available_topic(
         stream_topic_history.channel_has_locally_available_topic,
     );

@@ -1,0 +1,21 @@
+<div class="stream-default-color-consent" data-stream-id="{{stream_id}}">
+    <p>
+        {{intro}}
+    </p>
+    <div class="stream-default-color-consent-colors">
+        <div class="stream-default-color-consent-color">
+            <span class="stream-default-color-swatch stream-default-color-consent-current-swatch" style="background-color: {{current_color}}" aria-hidden="true"></span>
+            <span>{{current_color_label}}</span>
+            <code class="stream-default-color-consent-current-value">{{current_color}}</code>
+        </div>
+        <div class="stream-default-color-consent-color">
+            <span class="stream-default-color-swatch stream-default-color-consent-proposed-swatch" style="background-color: {{proposed_color}}" aria-hidden="true"></span>
+            <span>{{proposed_color_label}}</span>
+            <code class="stream-default-color-consent-proposed-value">{{proposed_color}}</code>
+        </div>
+    </div>
+    <div class="stream-default-color-consent-actions">
+        {{> components/action_button label=use_default_label variant="solid" intent="primary" custom_classes="stream-default-color-consent-choice stream-default-color-consent-use-default"}}
+        {{> components/action_button label=keep_current_label variant="subtle" intent="neutral" custom_classes="stream-default-color-consent-choice stream-default-color-consent-keep-current"}}
+    </div>
+</div>

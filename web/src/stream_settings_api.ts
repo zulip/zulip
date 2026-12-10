@@ -47,3 +47,24 @@ export function set_color(stream_id: number, color: string): void {
     assert(sub !== undefined);
     set_stream_property(sub, {property: "color", value: color});
 }
+
+export function set_default_color_decision(
+    stream_id: number,
+    decision: "use_default" | "keep_current",
+    options: Pick<Parameters<typeof channel.post>[0], "success" | "error">,
+): void {
+    void channel.post({
+        url: "/json/users/me/subscriptions/properties",
+        data: {
+            subscription_data: JSON.stringify([
+                {
+                    stream_id,
+                    property: "default_color_decision",
+                    value: decision,
+                },
+            ]),
+        },
+        timeout: 10 * 1000,
+        ...options,
+    });
+}

@@ -24,6 +24,7 @@ exports.make_stream = (opts = {}) => {
         /* This is rarely going to be the case, but a valid possibility. */
         creator_id: null,
         date_created: Date.now(),
+        default_color: null,
         description: `Description of ${name}`,
         desktop_notifications: false,
         email_address: "channel-email-address@example.com",
@@ -39,6 +40,7 @@ exports.make_stream = (opts = {}) => {
         name,
         newly_subscribed: false,
         pin_to_top: false,
+        pending_color: null,
         previously_subscribed: false,
         push_notifications: false,
         rendered_description: `<p>Description of ${name}</p>`,

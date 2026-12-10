@@ -25,6 +25,7 @@ import * as recent_view_ui from "./recent_view_ui.ts";
 import * as settings_notifications from "./settings_notifications.ts";
 import * as settings_streams from "./settings_streams.ts";
 import {realm} from "./state_data.ts";
+import * as stream_color_consent from "./stream_color_consent.ts";
 import * as stream_color_events from "./stream_color_events.ts";
 import * as stream_create from "./stream_create.ts";
 import * as stream_data from "./stream_data.ts";
@@ -154,8 +155,16 @@ export function update_property<P extends keyof UpdatableStreamProperties>(
     } = {
         color(value) {
             stream_color_events.update_stream_color(sub, value);
+            stream_color_consent.note_subscription_color_update(sub);
+        },
+        default_color(value) {
+            sub.default_color = value;
+        },
+        pending_color(value) {
+            stream_color_consent.update_pending_color(sub, value);
         },
         in_home_view(_value) {
+            
             // Legacy in_home_view events are only sent as duplicates of
             // modern is_muted events, which we handle below.
         },
@@ -302,6 +311,7 @@ export function mark_subscribed(
         stream_settings_api.set_color(sub.stream_id, color);
     }
     stream_data.subscribe_myself(sub);
+    stream_color_consent.subscription_added(sub);
     if (subscribers) {
         peer_data.set_subscribers(sub.stream_id, subscribers);
     }
@@ -365,6 +375,7 @@ export function mark_subscribed(
 export function mark_unsubscribed(sub: StreamSubscription): void {
     if (sub.subscribed) {
         stream_data.unsubscribe_myself(sub);
+        stream_color_consent.subscription_removed(sub);
         if (overlays.streams_open()) {
             stream_settings_ui.update_settings_for_unsubscribed(sub);
         }

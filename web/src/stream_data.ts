@@ -1200,6 +1200,7 @@ export function create_sub_from_server_data(
         email_notifications: null,
         wildcard_mentions_notify: null,
         color: "color" in server_attrs ? server_attrs.color : color_data.pick_color(),
+        pending_color: null,
         subscribed,
         previously_subscribed,
         ...attrs,

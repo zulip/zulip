@@ -20,6 +20,12 @@ const message_live_update = mock_esm("../src/message_live_update");
 const message_view = mock_esm("../src/message_view");
 const settings_streams = mock_esm("../src/settings_streams");
 const stream_color_events = mock_esm("../src/stream_color_events");
+const stream_color_consent = mock_esm("../src/stream_color_consent", {
+    note_subscription_color_update() {},
+    subscription_added() {},
+    subscription_removed() {},
+    update_pending_color() {},
+});
 const stream_list = mock_esm("../src/stream_list");
 const stream_muting = mock_esm("../src/stream_muting");
 const stream_settings_api = mock_esm("../src/stream_settings_api");
@@ -159,6 +165,19 @@ test("update_property", ({override, override_rewire}) => {
         const args = stub.get_args("sub", "val");
         assert.equal(args.sub.stream_id, stream_id);
         assert.equal(args.val, "blue");
+    }
+
+    // Test pending default-color consent updates are passed to the consent UI.
+    {
+        const stub = make_stub();
+        override(stream_color_consent, "update_pending_color", stub.f);
+        stream_events.update_property(stream_id, "pending_color", "#123456");
+        assert.equal(stub.num_calls, 1);
+        const args = stub.get_args("sub", "value");
+        assert.equal(args.sub.stream_id, stream_id);
+        assert.equal(args.value, "#123456");
+        stream_events.update_property(stream_id, "pending_color", null);
+        assert.equal(stub.num_calls, 2);
     }
 
     // Test in home view (code coverage; until event/property removed)

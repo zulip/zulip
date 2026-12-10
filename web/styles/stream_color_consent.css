@@ -1,0 +1,27 @@
+.stream-default-color-consent-colors {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1em 2em;
+    margin: 1em 0;
+}
+
+.stream-default-color-consent-color {
+    align-items: center;
+    display: flex;
+    gap: 0.5em;
+}
+
+.stream-default-color-swatch {
+    border: 1px solid var(--color-border-zulip-button);
+    border-radius: 50%;
+    display: inline-block;
+    height: 1.25em;
+    width: 1.25em;
+}
+
+.stream-default-color-consent-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
+    margin-top: 1.5em;
+}
