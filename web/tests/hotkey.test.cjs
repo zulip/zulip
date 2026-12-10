@@ -145,7 +145,6 @@ emoji.initialize({
     emoji_codes,
 });
 
-const settings_config = zrequire("settings_config");
 const {set_realm} = zrequire("state_data");
 const realm = make_realm();
 set_realm(realm);
@@ -547,27 +546,13 @@ test_while_not_editing_text("misc", ({override, disallow}) => {
     assert_mapping("<", compose_reply, "quote_messages");
     assert_mapping("e", message_edit, "start");
 
-    override(
-        realm,
-        "realm_message_edit_history_visibility_policy",
-        settings_config.message_edit_history_visibility_policy_values.always.code,
-    );
     override(message_lists.current, "selected_message", () => ({
         id: 1,
         type: "stream",
-        last_edit_timestamp: 123,
     }));
+    override(message_edit_history, "can_view_message_history", () => true);
     assert_mapping("H", message_edit_history, "fetch_and_render_message_history", true);
-    override(message_lists.current, "selected_message", () => ({
-        id: 2,
-        type: "stream",
-        last_moved_timestamp: 123,
-    }));
-    assert_mapping("H", message_edit_history, "fetch_and_render_message_history", true);
-    override(message_lists.current, "selected_message", () => ({
-        id: 3,
-        type: "stream",
-    }));
+    override(message_edit_history, "can_view_message_history", () => false);
     assert_unmapped("H");
 
     override(message_lists.current, "selected_message", () => ({
