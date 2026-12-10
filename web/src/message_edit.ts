@@ -184,11 +184,6 @@ export function is_message_editable_ignoring_permissions(message: Message): bool
         return false;
     }
 
-    // Messages where we're currently locally echoing an edit not yet acknowledged
-    // by the server.
-    if (currently_echoing_messages.has(message.id)) {
-        return false;
-    }
     return true;
 }
 
@@ -682,6 +677,13 @@ function edit_message($row: JQuery, raw_content: string): void {
     const $message_edit_countdown_timer = $row.find(".message_edit_countdown_timer");
     const $copy_message = $row.find(".copy_message");
 
+    if (currently_echoing_messages.has(message.id)) {
+        show_message_edit_spinner($row, true);
+        $row.find(".message_edit_save")
+            .prop("disabled", true)
+            .attr("title", $t({defaultMessage: "Saving previous changes."}));
+    }
+
     if (!is_editable) {
         $message_edit_content.attr("readonly", "readonly");
         create_copy_to_clipboard_handler($row, the($copy_message), $message_edit_content);
@@ -744,6 +746,13 @@ function edit_message($row: JQuery, raw_content: string): void {
                 $message_edit_countdown_timer.text(timer_text(seconds_left));
             }
         }, 1000);
+    }
+
+    if (currently_echoing_messages.has(message.id)) {
+        show_message_edit_spinner($row, true);
+        $row.find(".message_edit_save")
+            .prop("disabled", true)
+            .attr("title", $t({defaultMessage: "Saving previous changes."}));
     }
 
     if (!is_editable) {
@@ -1402,6 +1411,13 @@ export async function save_message_row_edit($row: JQuery): Promise<void> {
             if (edit_locally_echoed) {
                 delete message.local_edit_timestamp;
                 currently_echoing_messages.delete(message_id);
+                if (currently_editing_messages.has(message_id)) {
+                    const $current_row = message_lists.current?.get_row(message_id);
+                    if ($current_row && $current_row.length > 0) {
+                        hide_message_edit_spinner($current_row);
+                        $current_row.find(".message_edit_save").prop("disabled", false).removeAttr("title");
+                    }
+                }
             }
 
             // Ordinarily, in a code path like this, we'd make
@@ -1450,7 +1466,10 @@ export async function save_message_row_edit($row: JQuery): Promise<void> {
 
             if (echo_data !== undefined) {
                 $row = message_lists.current.get_row(message_id);
-                if (!currently_editing_messages.has(message_id)) {
+                if (currently_editing_messages.has(message_id)) {
+                    hide_message_edit_spinner($row);
+                    $row.find(".message_edit_save").prop("disabled", false).removeAttr("title");
+                } else {
                     // Return to the message editing open UI state with the edited content.
                     pre_edit_raw_content.set(message_id, echo_data.orig_raw_content);
                     start_edit_maintaining_scroll($row, echo_data.raw_content);
