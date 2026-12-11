@@ -226,6 +226,9 @@ prod = [
 
   # Used to parse User-Agent string for OS & browser names
   "ua-parser[regex]>=1.0.2",
+
+  # Needed to make Zulip server act as OAuth2 Provider
+  "django-oauth-toolkit",
 ]
 docs = [
   # Needed to build RTD docs
@@ -450,6 +453,7 @@ module = [
     "integrations.*",
     "jsonref.*",
     "ldap.*", # https://github.com/python-ldap/python-ldap/issues/368
+    "oauth2_provider.*",
     "onelogin.*",
     "pyinotify.*",
     "pyoembed.*",

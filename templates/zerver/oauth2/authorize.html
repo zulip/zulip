@@ -1,0 +1,40 @@
+{% extends "zerver/portico_signup.html" %}
+{% set skip_footer = True %}
+
+{% block title %}
+<title>{{ _("Connect an app") }} | Zulip</title>
+{% endblock %}
+
+{% block portico_content %}
+<div class="register-account flex full-page new-style" id="oauth-authorize">
+    {% if error %}
+    <div class="lead">
+        <h1 class="get-started">{{ _("This app can't connect to Zulip") }}</h1>
+    </div>
+    <div class="white-box">
+        <p>{{ error.description }}</p>
+    </div>
+    {% else %}
+    <div class="lead">
+        <h1 class="get-started">
+            {% trans app_name=application.name %}<b>{{ app_name }}</b> wants to access your Zulip account{% endtrans %}
+        </h1>
+    </div>
+    <div class="white-box">
+        <form method="post" id="oauth-authorize-form">
+            {{ csrf_input }}
+            {% for field in form.hidden_fields() %}
+            {{ field }}
+            {% endfor %}
+            <p>
+                {% trans app_name=application.name %}<b>{{ app_name }}</b> will be able to read messages, channels and other data you can access in {{ realm_name }}.{% endtrans %}
+            </p>
+            <div class="oauth-authorize-buttons">
+                <button type="submit" name="allow" value="true">{{ _("Allow") }}</button>
+                <button type="submit" class="oauth-deny-button">{{ _("Deny") }}</button>
+            </div>
+        </form>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
