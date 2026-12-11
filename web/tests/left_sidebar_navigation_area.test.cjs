@@ -341,6 +341,10 @@ function initialize_views_section({override, override_rewire, policy}) {
         const collapsed_by_scroll = views.$header.hasClass("collapsed-by-scroll");
         assert.equal(views.$icon.hasClass("rotate-icon-right"), collapsed_by_scroll);
         assert.equal(views.$icon.hasClass("rotate-icon-down"), !collapsed_by_scroll);
+        assert.equal(
+            left_sidebar_navigation_area.views_header_looks_expanded(),
+            !collapsed_by_scroll,
+        );
         return collapsed_by_scroll;
     };
 
@@ -423,6 +427,7 @@ run_test("collapsed views section stays at the top", ({override, override_rewire
     views.scroll_to(300);
     assert.ok(!views.$header.hasClass("collapsed-by-scroll"));
     assert.ok(views.$icon.hasClass("rotate-icon-right"));
+    assert.ok(!left_sidebar_navigation_area.views_header_looks_expanded());
 
     // All of the views section is in the sticky views.
     const $list_row = $.create("list-row");
@@ -440,13 +445,19 @@ run_test("collapsed views section stays at the top", ({override, override_rewire
 run_test("views menu offers what's out of view", ({override, override_rewire}) => {
     const views = initialize_views_section({override, override_rewire, policy: on_scroll.code});
 
+    // At the top, all of the views section is in view.
+    assert.ok(!left_sidebar_navigation_area.views_menu_shows_condensed_views());
+    assert.ok(!left_sidebar_navigation_area.views_menu_shows_home_view_options(false));
+
     // Scrolled down, the home view's row is out of view.
     views.scroll_to(201);
+    assert.ok(left_sidebar_navigation_area.views_menu_shows_condensed_views());
     assert.ok(left_sidebar_navigation_area.views_menu_shows_home_view_options(true));
 
     // A collapsed views section still shows the active view's row.
     views.scroll_to(0);
     views.click_header();
+    assert.ok(left_sidebar_navigation_area.views_menu_shows_condensed_views());
     assert.ok(!left_sidebar_navigation_area.views_menu_shows_home_view_options(true));
     assert.ok(left_sidebar_navigation_area.views_menu_shows_home_view_options(false));
 });
