@@ -45,6 +45,20 @@ http {
       text/javascript
       text/plain;
     gzip_vary on;
+<% if @brotli -%>
+
+    brotli on;
+    brotli_comp_level 4;
+    brotli_types
+      application/javascript
+      application/json
+      application/xml
+      application/x-javascript
+      image/svg+xml
+      text/css
+      text/javascript
+      text/plain;
+<% end -%>
 
     # https://wiki.mozilla.org/Security/Server_Side_TLS intermediate profile
     ssl_session_timeout 1d;
