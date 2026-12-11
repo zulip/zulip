@@ -35,10 +35,10 @@ from zerver.data_import.import_util import (
     UploadFileRequest,
     UploadRecordData,
     ZerverFieldsT,
-    _data_import_session,
     build_defaultstream,
     build_usermessages,
     build_zerver_realm,
+    data_import_session,
     download_and_export_upload_file,
     get_emojis,
 )
@@ -4111,7 +4111,7 @@ To Do
 
         # responses doesn't sleep between retries, so check the retry
         # settings that determine the backoff instead.
-        adapter = _data_import_session.get_adapter(request_url)
+        adapter = data_import_session.get_adapter(request_url)
         assert isinstance(adapter, HTTPAdapter)
         self.assertEqual(adapter.max_retries.total, 6)
         self.assertEqual(adapter.max_retries.backoff_factor, 2)
