@@ -416,9 +416,10 @@ export function mark_as_unread_from_here(message_id: number): void {
     const likely_offline = watchdog.suspects_user_is_offline();
     const prefer_local_ids = has_found_newest || watchdog.suspects_user_is_offline();
 
+    // Locally echoed messages don't have a server ID yet.
     const locally_available_matching_message_ids = message_lists.current
         .all_messages()
-        .filter((msg) => msg.id >= message_id && !msg.unread)
+        .filter((msg) => msg.id >= message_id && !msg.unread && !msg.locally_echoed)
         .map((msg) => msg.id);
     const locally_available_message_count = locally_available_matching_message_ids.length;
     let display_count: string;

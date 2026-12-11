@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const {mock_esm, zrequire} = require("./lib/namespace.cjs");
 const {run_test, noop} = require("./lib/test.cjs");
 
+const channel = mock_esm("../src/channel");
 mock_esm("../src/desktop_notifications", {close_notification: noop});
 mock_esm("../src/message_flags", {send_read: noop});
 mock_esm("../src/unread_ui", {
@@ -13,6 +14,8 @@ mock_esm("../src/unread_ui", {
 });
 const recent_view_ui = mock_esm("../src/recent_view_ui");
 
+const {Filter} = zrequire("filter");
+const message_lists = zrequire("message_lists");
 const message_store = zrequire("message_store");
 const {get_topic_key} = zrequire("recent_view_util");
 const unread = zrequire("unread");
@@ -142,4 +145,36 @@ run_test("notify_server_messages_read", ({override}) => {
         new Set([get_topic_key(stream_id, "lunch"), dm_user_ids_string]),
     );
     assert.equal(unread.get_unread_message_count(), 0);
+});
+
+run_test("mark_as_unread_from_here", ({override}) => {
+    const messages = [
+        {id: 301, type: "stream", stream_id, topic: "Lunch", unread: false},
+        {id: 304, type: "stream", stream_id, topic: "Lunch", unread: false},
+        {
+            id: 305.01,
+            type: "stream",
+            stream_id,
+            topic: "Lunch",
+            unread: false,
+            locally_echoed: true,
+        },
+    ];
+    message_lists.set_current({
+        data: {
+            filter: new Filter([{operator: "in", operand: "home"}]),
+            fetch_status: {has_found_newest: () => true},
+        },
+        prevent_reading: noop,
+        all_messages: () => messages,
+    });
+
+    let posted_data;
+    override(channel, "post", (opts) => {
+        posted_data = opts.data;
+    });
+    unread_ops.mark_as_unread_from_here(301);
+    assert.deepEqual(posted_data, {messages: "[301,304]", op: "remove", flag: "read"});
+
+    message_lists.set_current(undefined);
 });
