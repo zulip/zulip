@@ -142,10 +142,16 @@ def parse_narrow_url(
 
     The key difference from the web app implementation is that this
     does not validate the referenced objects (users and channels).
+
+    Returns None if the URL isn't a valid narrow URL.
     """
-    split_result = urlsplit(narrow_url)
-    fragment = split_result.fragment
+    try:
+        fragment = urlsplit(narrow_url).fragment
+    except ValueError:
+        return None
     fragment_parts = fragment.split("/")
+    if fragment_parts[0] != "narrow":
+        return None
 
     terms: list[NarrowTerm] = []
 
