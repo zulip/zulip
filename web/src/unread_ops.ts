@@ -185,6 +185,14 @@ function show_read_flag_update_success_banner(
 function bulk_update_read_flags_for_narrow(
     narrow: NarrowTerm[],
     op: "add" | "remove",
+    caller_modal_id?: string,
+): void {
+    do_bulk_update_read_flags_for_narrow(narrow, op, {}, caller_modal_id);
+}
+
+function do_bulk_update_read_flags_for_narrow(
+    narrow: NarrowTerm[],
+    op: "add" | "remove",
     {
         // We use an anchor of "oldest", not "first_unread", because
         // "first_unread" will be the oldest non-muted unread message,
@@ -199,7 +207,7 @@ function bulk_update_read_flags_for_narrow(
         messages_read_till_now?: number;
         num_after?: number;
         attempt?: number;
-    } = {},
+    },
     caller_modal_id?: string,
 ): void {
     const terms_with_integer_channel_id = narrow.map((term) => {
@@ -236,7 +244,7 @@ function bulk_update_read_flags_for_narrow(
                 assert(data.last_processed_id !== null);
                 show_read_flag_update_progress_banner(operation, messages_read_till_now);
 
-                bulk_update_read_flags_for_narrow(
+                do_bulk_update_read_flags_for_narrow(
                     narrow,
                     op,
                     {
@@ -315,7 +323,7 @@ function bulk_update_read_flags_for_narrow(
                 // against the transient-error retry budget.
                 const milliseconds_to_wait = 1000 * parsed.data["retry-after"];
                 setTimeout(() => {
-                    bulk_update_read_flags_for_narrow(
+                    do_bulk_update_read_flags_for_narrow(
                         narrow,
                         op,
                         {
@@ -329,7 +337,7 @@ function bulk_update_read_flags_for_narrow(
             } else if (is_transient_error && attempt < MAX_UPDATE_READ_FLAGS_RETRIES) {
                 const delay_secs = get_retry_backoff_seconds(xhr, attempt);
                 setTimeout(() => {
-                    bulk_update_read_flags_for_narrow(
+                    do_bulk_update_read_flags_for_narrow(
                         narrow,
                         op,
                         {
@@ -905,7 +913,7 @@ export function mark_topic_as_unread(stream_id: number, topic: string): void {
 }
 
 export function mark_all_as_read(modal_id?: string): void {
-    bulk_update_read_flags_for_narrow(all_unread_messages_narrow, "add", {}, modal_id);
+    bulk_update_read_flags_for_narrow(all_unread_messages_narrow, "add", modal_id);
 }
 
 export function mark_narrow_as_read(filter: Filter): void {
@@ -922,7 +930,6 @@ export function mark_muted_topic_messages_as_read(modal_id?: string): void {
             {operator: "is", operand: "muted", negated: false},
         ],
         "add",
-        {},
         modal_id,
     );
 }
@@ -935,7 +942,6 @@ export function mark_unfollowed_topic_messages_as_read(modal_id?: string): void 
             {operator: "is", operand: "dm", negated: true},
         ],
         "add",
-        {},
         modal_id,
     );
 }
