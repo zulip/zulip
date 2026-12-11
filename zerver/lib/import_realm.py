@@ -1502,8 +1502,8 @@ def do_import_realm(
     # on_realm_created, if given, is called with the freshly-created (still
     # deactivated) Realm inside the same durable transaction that creates it.
     # The self-serve Slack import uses this to record which realm an import
-    # owns, atomically with its creation, so a redelivered import can later
-    # recognize and clean up its own half-imported realm.
+    # owns, atomically with its creation, so it can later recognize and
+    # clean up its own half-imported realm.
     #
     # Start from a clean slate: the module-level id maps below persist across
     # imports in a long-lived worker, so reset them before touching anything.
