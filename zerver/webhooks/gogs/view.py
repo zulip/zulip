@@ -211,7 +211,11 @@ def gogs_webhook_main(
         branch = payload["ref"].tame(check_string).replace("refs/heads/", "")
         if not is_branch_name_notifiable(branch, branches):
             return json_success(request)
-        body = format_push_event(payload)
+        repo_link = "[{name}]({url})".format(
+            name=payload["repository"]["full_name"].tame(check_string),
+            url=payload["repository"]["html_url"].tame(check_string),
+        )
+        body = f"{repo_link}: {format_push_event(payload)}"
         topic_name = TOPIC_WITH_BRANCH_TEMPLATE.format(
             repo=repo,
             branch=branch,
