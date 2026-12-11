@@ -2159,6 +2159,15 @@ def do_import_realm(
             data, "zerver_scheduledmessage", "delivered_message", related_table="message"
         )
 
+        for scheduled_message in data["zerver_scheduledmessage"]:
+            target_message_id = scheduled_message.get("reminder_target_message_id")
+            if target_message_id is not None:
+                # A missing target must not resolve to an unrelated destination
+                # message. ID 0 makes delivery use the saved reminder content.
+                scheduled_message["reminder_target_message_id"] = ID_MAP["message"].get(
+                    target_message_id, 0
+                )
+
         fix_upload_links(data, "zerver_scheduledmessage")
 
         fix_message_content_attributes(
