@@ -40,3 +40,4 @@ class NarrowURLDecodeTest(ZulipTestCase):
             [NarrowTerm("dm", [UNKNOWN_USER_ID, 15], negated=False)],
         )
         self.assertIsNone(parse_narrow_url(f"http://testserver/#narrow/channel/{huge_id}-foo"))
+        self.assertIsNone(parse_narrow_url(f"http://testserver/#narrow/near/{huge_id}"))

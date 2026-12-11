@@ -123,8 +123,9 @@ def decode_narrow_operand(operator: str, operand: str) -> str | int | list[int]:
         channel_id = decode_channel_id(operand)
         return "" if channel_id is None else channel_id
 
-    if operator == "near":
-        return int(operand) if operand.isdigit() else ""
+    if operator in ["near", "with", "id"]:
+        message_id = decode_id(operand)
+        return "" if message_id is None else message_id
 
     operand = decode_hash_component(operand).strip()
 
