@@ -176,6 +176,9 @@ class TestCreateStreams(ZulipTestCase):
         stream = get_stream("stream1", realm)
 
         self.assertEqual(stream.rendered_description, "<p>#<strong>core&gt;testing</strong></p>")
+        latest_message_content = self.get_last_message().rendered_content
+        assert latest_message_content is not None
+        self.assertIn("<p>#<strong>core&gt;testing</strong></p>", latest_message_content)
 
         self.subscribe(user, "core")
 
@@ -189,6 +192,12 @@ class TestCreateStreams(ZulipTestCase):
         self.assertEqual(
             stream.rendered_description,
             f'<p><a class="stream-topic" data-stream-id="{core_stream.id}" href="/#narrow/channel/{core_stream.id}-core/topic/testing/with/{msg_id}">#{core_stream.name} &gt; testing</a></p>',
+        )
+        latest_message_content = self.get_last_message().rendered_content
+        assert latest_message_content is not None
+        self.assertIn(
+            f'<a class="stream-topic" data-stream-id="{core_stream.id}" href="/#narrow/channel/{core_stream.id}-core/topic/testing/with/{msg_id}">#{core_stream.name} &gt; testing</a>',
+            latest_message_content,
         )
 
     def test_history_public_to_subscribers_on_stream_creation(self) -> None:

@@ -1185,6 +1185,7 @@ def send_user_subscribed_and_new_channel_notifications(
                                 stream_description,
                                 default_language=stream.realm.default_code_block_language,
                             ),
+                            acting_user=user_profile,
                         ),
                     )
 
