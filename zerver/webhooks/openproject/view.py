@@ -75,11 +75,14 @@ def api_openproject_webhook(
         )
         topic = action_data["name"].tame(check_string)
     elif item == "work_package":
+        # Newer OpenProject versions send the user who triggered the event as
+        # `actor`; the work package's author is only its creator.
+        actor_name: str = payload.get("actor", {}).get("name", "").tame(check_string)
         message = WORK_PACKAGE_MESSAGE_TEMPLATE.format(
             subject=action_data["subject"].tame(check_string),
             type=action_data["_embedded"]["type"]["name"].tame(check_string),
             action=action,
-            author=action_data["_embedded"]["author"]["name"].tame(check_string),
+            author=actor_name or action_data["_embedded"]["author"]["name"].tame(check_string),
         )
         topic = action_data["_embedded"]["project"]["name"].tame(check_string)
     elif item == "attachment":
