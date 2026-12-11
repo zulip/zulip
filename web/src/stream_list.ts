@@ -1669,15 +1669,20 @@ export function set_event_handlers({
 
     // The scroll position at which the direct messages list is out of
     // view, and the headers' sticky tops, change without a scroll event
-    // when the views section resizes, or starts or stops collapsing on
-    // scroll. Resize observers run in the order they're created, and
-    // left_sidebar_navigation_area creates its observer first, so it
-    // has already updated the sticky tops.
+    // when the views section or the left sidebar resizes, or the views
+    // section starts or stops collapsing on scroll. Resize observers
+    // run in the order they're created, and left_sidebar_navigation_area
+    // creates its observer first, so it has already updated whether the
+    // views section scrolls away and the sticky tops.
     const views_resize_observer = new ResizeObserver(() => {
         toggle_pm_header_icon();
         update_header_shadows();
     });
-    for (const selector of ["#left-sidebar-navigation-area", "#left-sidebar-navigation-list"]) {
+    for (const selector of [
+        "#left_sidebar_scroll_container",
+        "#left-sidebar-navigation-area",
+        "#left-sidebar-navigation-list",
+    ]) {
         views_resize_observer.observe(util.the($(selector)));
     }
 

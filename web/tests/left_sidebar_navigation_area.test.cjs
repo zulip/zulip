@@ -282,7 +282,13 @@ run_test("second mention soon after pulse", () => {
 
 function initialize_views_section({override, override_rewire, collapse_on_scroll}) {
     window.localStorage.clear();
-    const views = {scroll_top: 0, list_height: 201.125, search_term: "", observed_elements: []};
+    const views = {
+        scroll_top: 0,
+        list_height: 201.125,
+        scroll_container_height: 600,
+        search_term: "",
+        observed_elements: [],
+    };
     let scroll_handler;
     const $scroll_container = {
         on(event_name, handler) {
@@ -322,6 +328,9 @@ function initialize_views_section({override, override_rewire, collapse_on_scroll
     $("#left-sidebar-navigation-list")[0].getBoundingClientRect = () => ({
         height: views.list_height,
     });
+    $("#left_sidebar_scroll_container")[0].getBoundingClientRect = () => ({
+        height: views.scroll_container_height,
+    });
     views.$header.addClass("showing-expanded-navigation");
     views.scroll_to = (scroll_top) => $scroll_container.scrollTop(scroll_top);
     views.sticky_height = () =>
@@ -355,6 +364,7 @@ run_test("views header stays at the top when scrolled down", ({override, overrid
     assert.equal(left_sidebar_navigation_area.get_views_collapse_scroll_top(), 201);
     assert.ok(!views.looks_collapsed());
     assert.deepEqual(views.observed_elements, [
+        $("#left_sidebar_scroll_container")[0],
         views.$area[0],
         views.$header[0],
         $("#left-sidebar-navigation-list")[0],
@@ -574,6 +584,68 @@ run_test("clearing the filter with the views section collapsed", ({override, ove
     assert.ok(views.$header.hasClass("showing-condensed-navigation"));
 });
 
+run_test("views section scrolls away on short screens", ({override, override_rewire}) => {
+    const views = initialize_views_section({override, override_rewire, collapse_on_scroll: false});
+    views.scroll_container_height = 369.125;
+    views.resize_callback();
+    assert.ok(!views.$area.hasClass("scrolls-away"));
+    assert.equal(left_sidebar_navigation_area.get_sticky_height(), 229.125);
+
+    // Staying at the top, the views section would leave less than
+    // five 28px rows of the left sidebar to scroll through.
+    views.scroll_container_height = 369;
+    views.resize_callback();
+    assert.ok(views.$area.hasClass("scrolls-away"));
+    assert.equal(left_sidebar_navigation_area.get_sticky_height(), 0);
+    assert.equal(views.sticky_height(), "0px");
+    assert.equal(left_sidebar_navigation_area.get_views_collapse_scroll_top(), 229);
+    assert.ok(!left_sidebar_navigation_area.is_in_sticky_views($.create("list-row")));
+    views.scroll_to(300);
+    assert.ok(!views.looks_collapsed());
+
+    // Collapsing a section that scrolls the left sidebar back to partway
+    // through the views section scrolls it to the top.
+    views.scroll_top = 200;
+    left_sidebar_navigation_area.scroll_to_top_if_scrolled_back_into_views(300);
+    assert.equal(views.scroll_top, 0);
+
+    // Only the header of a views section that collapses on scroll
+    // stays at the top.
+    views.scroll_to(300);
+    override(user_settings, "web_left_sidebar_collapse_views_on_scroll", true);
+    left_sidebar_navigation_area.update_collapse_on_scroll();
+    assert.ok(!views.$area.hasClass("scrolls-away"));
+    assert.equal(left_sidebar_navigation_area.get_sticky_height(), 28);
+    assert.ok(views.looks_collapsed());
+});
+
+run_test("expanding views section that scrolls away", ({override, override_rewire}) => {
+    const views = initialize_views_section({override, override_rewire, collapse_on_scroll: false});
+    views.scroll_container_height = 300;
+    views.$area[0].getBoundingClientRect = () => ({
+        height: views.$header.hasClass("showing-condensed-navigation") ? 120 : 229.125,
+    });
+    views.click_header();
+    assert.ok(!views.$area.hasClass("scrolls-away"));
+
+    // Expanded when scrolled down, the views section would scroll away
+    // out of view, so the left sidebar scrolls to the top.
+    views.scroll_to(300);
+    views.click_header();
+    assert.ok(views.$header.hasClass("showing-expanded-navigation"));
+    assert.ok(views.$area.hasClass("scrolls-away"));
+    assert.equal(views.scroll_top, 0);
+
+    // Collapsing it doesn't scroll, even if it still scrolls away.
+    views.scroll_container_height = 150;
+    views.resize_callback();
+    views.scroll_to(50);
+    views.click_header();
+    assert.ok(views.$header.hasClass("showing-condensed-navigation"));
+    assert.ok(views.$area.hasClass("scrolls-away"));
+    assert.equal(views.scroll_top, 50);
+});
+
 run_test("spectators always see all of the views section", ({override, override_rewire}) => {
     override(page_params, "is_spectator", true);
     const views = initialize_views_section({override, override_rewire, collapse_on_scroll: true});
@@ -581,6 +653,15 @@ run_test("spectators always see all of the views section", ({override, override_
     assert.equal(left_sidebar_navigation_area.get_views_collapse_scroll_top(), 0);
     views.scroll_to(300);
     assert.ok(!views.looks_collapsed());
+
+    // Clicking the header, which doesn't collapse the views section,
+    // doesn't scroll either, even if the views section scrolls away.
+    views.scroll_container_height = 250;
+    views.resize_callback();
+    assert.ok(views.$area.hasClass("scrolls-away"));
+    views.click_header();
+    assert.ok(views.$header.hasClass("showing-expanded-navigation"));
+    assert.equal(views.scroll_top, 300);
 });
 
 run_test(
@@ -623,40 +704,52 @@ run_test(
     },
 );
 
-run_test("zooming in and out when scrolled down", ({override}) => {
-    let scroll_top = 100;
-    const $scroll_container = {
-        scrollTop(value) {
-            if (value === undefined) {
-                return scroll_top;
-            }
-            scroll_top = value;
-            return this;
-        },
-    };
-    override(scroll_util, "get_left_sidebar_scroll_container", () => $scroll_container);
+run_test("zooming in and out when scrolled down", ({override, override_rewire}) => {
+    const views = initialize_views_section({override, override_rewire, collapse_on_scroll: false});
+    views.scroll_to(100);
     const views_list_height = 148.125;
 
     // Hiding the views list scrolls the left sidebar to its top, where
     // the browser leaves it once the views list is shown again.
     left_sidebar_navigation_area.zoom_in_keeping_scroll_position(() => {
-        scroll_top = Math.max(0, scroll_top - views_list_height);
+        views.scroll_top = Math.max(0, views.scroll_top - views_list_height);
     });
-    assert.equal(scroll_top, 0);
+    assert.equal(views.scroll_top, 0);
     let zoomed_out = false;
     left_sidebar_navigation_area.zoom_out_keeping_scroll_position(() => {
         zoomed_out = true;
     });
     assert.ok(zoomed_out);
-    assert.equal(scroll_top, 100);
+    assert.equal(views.scroll_top, 100);
 
     // Scrolled further down, the browser scrolls it back by itself.
-    scroll_top = 300;
+    views.scroll_top = 300;
     left_sidebar_navigation_area.zoom_in_keeping_scroll_position(() => {
-        scroll_top -= views_list_height;
+        views.scroll_top -= views_list_height;
     });
     left_sidebar_navigation_area.zoom_out_keeping_scroll_position(() => {
-        scroll_top += views_list_height;
+        views.scroll_top += views_list_height;
     });
-    assert.equal(scroll_top, 300);
+    assert.equal(views.scroll_top, 300);
+});
+
+run_test("zooming out on short screens", ({override, override_rewire}) => {
+    const views = initialize_views_section({override, override_rewire, collapse_on_scroll: false});
+    views.scroll_container_height = 250;
+    views.resize_callback();
+    assert.ok(views.$area.hasClass("scrolls-away"));
+
+    // Zooming in hides the views list, so what's left of the views
+    // section fits at the top.
+    views.$area[0].getBoundingClientRect = () => ({height: 28});
+    left_sidebar_navigation_area.zoom_in_keeping_scroll_position(() => {});
+    views.resize_callback();
+    assert.ok(!views.$area.hasClass("scrolls-away"));
+
+    // The views section scrolls away again as soon as we zoom out.
+    left_sidebar_navigation_area.zoom_out_keeping_scroll_position(() => {
+        views.$area[0].getBoundingClientRect = () => ({height: 229.125});
+    });
+    assert.ok(views.$area.hasClass("scrolls-away"));
+    assert.equal(left_sidebar_navigation_area.get_sticky_height(), 0);
 });

@@ -199,6 +199,8 @@ export function zoom_out_keeping_scroll_position(remove_zoom_classes: () => void
     const $scroll_container = scroll_util.get_left_sidebar_scroll_container();
     const scroll_top = $scroll_container.scrollTop()!;
     remove_zoom_classes();
+    // Callers may scroll to a row next, before the resize observer runs.
+    update_sticky_views();
     $scroll_container.scrollTop(scroll_top - scroll_top_change_from_zooming_in);
     scroll_top_change_from_zooming_in = 0;
 }
@@ -230,24 +232,58 @@ function collapses_on_scroll(): boolean {
     return $("#left-sidebar-navigation-area").hasClass("collapse-on-scroll");
 }
 
+function scrolls_away(): boolean {
+    return $("#left-sidebar-navigation-area").hasClass("scrolls-away");
+}
+
 export function views_section_stays_at_top(): boolean {
-    return !collapses_on_scroll();
+    return !collapses_on_scroll() && !scrolls_away();
 }
 
 // The sticky views, which stay at the top of the left sidebar's
 // scroll container, are the views section, or just its header if the
-// section collapses on scroll.
-function get_sticky_views_selector(): string {
+// section collapses on scroll. There are none if it scrolls away.
+function get_sticky_views_selector(): string | undefined {
+    if (scrolls_away()) {
+        return undefined;
+    }
     return collapses_on_scroll() ? "#views-label-container" : "#left-sidebar-navigation-area";
 }
 
 // Sticky headers below the sticky views are offset by this height.
 export function get_sticky_height(): number {
-    return util.the($(get_sticky_views_selector())).getBoundingClientRect().height;
+    const sticky_views_selector = get_sticky_views_selector();
+    if (sticky_views_selector === undefined) {
+        return 0;
+    }
+    return util.the($(sticky_views_selector)).getBoundingClientRect().height;
 }
 
 export function is_in_sticky_views($elt: JQuery): boolean {
-    return $elt.closest(get_sticky_views_selector()).length > 0;
+    const sticky_views_selector = get_sticky_views_selector();
+    return sticky_views_selector !== undefined && $elt.closest(sticky_views_selector).length > 0;
+}
+
+// On a short screen, a views section that doesn't collapse on scroll
+// would leave less than this many rows of the left sidebar to scroll
+// through if it stayed at the top, so it scrolls away with the rest
+// instead. The sticky headers for direct messages and channel folders
+// take up about two and a half of these rows.
+const MIN_SCROLLABLE_ROWS = 5;
+
+function update_scrolls_away(): void {
+    const scroll_container_height = util
+        .the($("#left_sidebar_scroll_container"))
+        .getBoundingClientRect().height;
+    const views_height = util
+        .the($("#left-sidebar-navigation-area"))
+        .getBoundingClientRect().height;
+    const row_height = util.the($("#views-label-container")).getBoundingClientRect().height;
+    $("#left-sidebar-navigation-area").toggleClass(
+        "scrolls-away",
+        !collapses_on_scroll() &&
+            scroll_container_height - views_height < MIN_SCROLLABLE_ROWS * row_height,
+    );
 }
 
 function update_sticky_height(): void {
@@ -257,16 +293,23 @@ function update_sticky_height(): void {
     );
 }
 
-// The left sidebar's scroll position at which the views list is out
-// of view under the views header, with the direct messages section
-// right below the header. This is 0 unless the views section
-// collapses on scroll, and rounded down because browsers may round
-// scroll positions down to whole pixels.
+// The left sidebar's scroll position at which the views section,
+// except for the sticky views, is out of view, with the direct
+// messages section right below the sticky views. This is 0 unless the
+// views section collapses on scroll or scrolls away, and rounded down
+// because browsers may round scroll positions down to whole pixels.
 export function get_views_collapse_scroll_top(): number {
-    if (!collapses_on_scroll()) {
-        return 0;
+    if (collapses_on_scroll()) {
+        return Math.floor(
+            util.the($("#left-sidebar-navigation-list")).getBoundingClientRect().height,
+        );
     }
-    return Math.floor(util.the($("#left-sidebar-navigation-list")).getBoundingClientRect().height);
+    if (scrolls_away()) {
+        return Math.floor(
+            util.the($("#left-sidebar-navigation-area")).getBoundingClientRect().height,
+        );
+    }
+    return 0;
 }
 
 // How far the left sidebar is scrolled past get_views_collapse_scroll_top,
@@ -301,21 +344,24 @@ export function scroll_to_top_if_scrolled_back_into_views(previous_scroll_top: n
 function update_collapsed_by_scroll(): void {
     $("#views-label-container").toggleClass(
         "collapsed-by-scroll",
-        get_views_collapse_scroll_top() > 0 && get_scroll_distance_past_views() >= 0,
+        collapses_on_scroll() &&
+            get_views_collapse_scroll_top() > 0 &&
+            get_scroll_distance_past_views() >= 0,
     );
     update_views_toggle_icon();
 }
 
 function update_sticky_views(): void {
+    update_scrolls_away();
     update_sticky_height();
     update_collapsed_by_scroll();
 }
 
 export function update_collapse_on_scroll(): void {
     // Only an expanded views section collapses on scroll. A collapsed
-    // one stays at the top of the left sidebar with its active view,
-    // and so does the views section while the left sidebar is
-    // filtered. We don't support collapsing VIEWS for spectators.
+    // one, which still shows its active view, doesn't, and neither does
+    // the views section while the left sidebar is filtered. We don't
+    // support collapsing VIEWS for spectators.
     const collapse_on_scroll =
         !page_params.is_spectator &&
         user_settings.web_left_sidebar_collapse_views_on_scroll &&
@@ -499,6 +545,7 @@ export function initialize(): void {
 
     const resize_observer = new ResizeObserver(update_sticky_views);
     for (const selector of [
+        "#left_sidebar_scroll_container",
         "#left-sidebar-navigation-area",
         "#views-label-container",
         "#left-sidebar-navigation-list",
