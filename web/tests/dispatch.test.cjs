@@ -107,7 +107,7 @@ const stream_ui_updates = mock_esm("../src/stream_ui_updates", {
     update_announce_stream_option() {},
 });
 const submessage = mock_esm("../src/submessage");
-mock_esm("../src/left_sidebar_navigation_area", {
+const left_sidebar_navigation_area = mock_esm("../src/left_sidebar_navigation_area", {
     update_starred_count() {},
     update_scheduled_messages_row() {},
     update_reminders_row() {},
@@ -1427,7 +1427,12 @@ run_test("user_settings", ({override}) => {
 
     event = event_fixtures.user_settings__web_left_sidebar_views_collapse_policy;
     override(user_settings, "web_left_sidebar_views_collapse_policy", 1);
-    dispatch(event);
+    {
+        const stub = make_stub();
+        override(left_sidebar_navigation_area, "update_collapse_on_scroll", stub.f);
+        dispatch(event);
+        assert.equal(stub.num_calls, 1);
+    }
     assert_same(user_settings.web_left_sidebar_views_collapse_policy, 2);
 
     event = event_fixtures.user_settings__receives_typing_notifications;

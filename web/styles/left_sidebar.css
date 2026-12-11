@@ -293,7 +293,10 @@
 
         /* The sticky views are always in view, so focusing them
            shouldn't scroll. */
-        &:has(#left-sidebar-navigation-area :focus) {
+        &:has(
+            #left-sidebar-navigation-area:not(.collapse-on-scroll) :focus,
+            #views-label-container :focus
+        ) {
             scroll-padding-top: 0;
         }
     }
@@ -304,6 +307,35 @@
     top: 0;
     z-index: 3;
     background-color: var(--color-background);
+
+    /* Only the views header stays at the top of the scroll container,
+       and the views list scrolls out of view under it. A sticky element
+       can't leave its parent's box, so the header and list are laid out
+       as if they had no parent. */
+    &.collapse-on-scroll {
+        display: contents;
+    }
+
+    &.collapse-on-scroll #views-label-container {
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        transition: box-shadow 150ms ease-out;
+
+        &.sidebar-header-drop-shadow {
+            box-shadow: var(--box-shadow-sidebar-sticky-header-drop);
+        }
+
+        /* Combine hover border with drop shadow since CSS box-shadow doesn't stack. */
+        &:is(
+                :hover,
+                :has(.left-sidebar-navigation-menu-icon[aria-expanded="true"])
+            ).sidebar-header-drop-shadow {
+            box-shadow:
+                inset 0 0 0 1px var(--color-shadow-sidebar-row-hover),
+                var(--box-shadow-sidebar-sticky-header-drop);
+        }
+    }
 }
 
 #left-sidebar-modal-content #direct-messages-modal,
@@ -1728,9 +1760,11 @@ li.active-sub-filter {
 }
 
 #left-sidebar-navigation-area:has(.selected-home-view.top-left-active-filter)
+    #views-label-container:not(.collapsed-by-scroll)
     .top_left_condensed_unread_marker {
     /* Hide the condensed unread marker when the home view is active,
-       since the home view row already shows the unread count. */
+       since the home view row already shows the unread count, unless
+       that row is scrolled out of view. */
     display: none;
 }
 
@@ -1772,7 +1806,17 @@ li.active-sub-filter {
     /* 28px at 16px/1em */
     grid-template-rows: 1.75em;
     cursor: pointer;
-    border-radius: 4px;
+    /* Hide rows scrolling under the header when it's sticky. */
+    background-color: var(--color-background);
+
+    /* We only set the border radius on the hover/popover/highlighted states,
+       so as to prevent the background on rows scrolling under the header
+       from bleeding through. */
+    &:hover,
+    &:has(.left-sidebar-navigation-menu-icon[aria-expanded="true"]),
+    &.highlighted_row {
+        border-radius: 4px;
+    }
 
     &:not(.remove-pointer-for-spectator):hover,
     &:has(.left-sidebar-navigation-menu-icon[aria-expanded="true"]) {
@@ -1835,7 +1879,10 @@ li.active-sub-filter {
     }
 }
 
-.left-sidebar:not(.zoom-in) #views-label-container.showing-expanded-navigation {
+.left-sidebar:not(.zoom-in)
+    #views-label-container.showing-expanded-navigation:not(
+        .collapsed-by-scroll
+    ) {
     /* When the expanded navigation is visible,
         hide the condensed navigation's controls. */
     #left-sidebar-navigation-list-condensed,

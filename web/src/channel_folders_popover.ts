@@ -85,6 +85,8 @@ function do_change_show_channel_folders_inbox(instance: tippy.Instance): void {
 }
 
 function expand_all_sections(instance: tippy.Instance): void {
+    const views_looked_collapsed = !left_sidebar_navigation_area.views_header_looks_expanded();
+
     // Expand Views section
     left_sidebar_navigation_area.force_expand_views();
 
@@ -96,12 +98,14 @@ function expand_all_sections(instance: tippy.Instance): void {
     // Expand all channel/stream sections
     stream_list.expand_all_stream_sections();
 
-    // A direct messages list that's scrolled out of view under its
-    // header looks collapsed, so scroll back to the top, unless the left
-    // sidebar's filter hides the direct messages section.
+    // Scroll back to the top, so that expanded lists are in view, if
+    // the views header looked collapsed and the views section doesn't
+    // stay at the top, or if the direct messages list is scrolled out
+    // of view under its header.
     if (
-        pm_list.is_list_scrolled_out_of_view() &&
-        !$("#left-sidebar").hasClass("direct-messages-hidden-by-filters")
+        (views_looked_collapsed && !left_sidebar_navigation_area.views_section_stays_at_top()) ||
+        (pm_list.is_list_scrolled_out_of_view() &&
+            !$("#left-sidebar").hasClass("direct-messages-hidden-by-filters"))
     ) {
         scroll_util.get_left_sidebar_scroll_container().scrollTop(0);
     }
