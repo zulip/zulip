@@ -46,6 +46,11 @@
     {
         "name": "missing_topic_operand",
         "near_link": "http://testserver/#narrow/channel/13-Denmark/topic",
+        "expected_output": null
+    },
+    {
+        "name": "empty_topic_link",
+        "near_link": "http://testserver/#narrow/channel/13-Denmark/topic/",
         "expected_output": [
             {
                 "operator": "channel",

@@ -172,10 +172,11 @@ def parse_narrow_url(
             raw_operator = raw_operator[1:]
         operator = canonicalize_operator_synonyms(raw_operator)
 
-        try:
-            raw_operand = fragment_parts[i + 1]
-        except IndexError:
-            raw_operand = ""
+        # Like the web app, reject an operator without an operand, as in
+        # `#narrow/channel/13-Denmark/topic`.
+        if i + 1 == len(fragment_parts):
+            return None
+        raw_operand = fragment_parts[i + 1]
         # The empty string is a valid topic (realm_empty_topic_display_name).
         #
         # Other empty string operands are invalid, before or after decoding.
