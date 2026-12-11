@@ -14,6 +14,7 @@ import * as drafts from "./drafts.ts";
 import * as left_sidebar_navigation_area from "./left_sidebar_navigation_area.ts";
 import * as popover_menus from "./popover_menus.ts";
 import * as popovers from "./popovers.ts";
+import * as scroll_util from "./scroll_util.ts";
 import * as settings_config from "./settings_config.ts";
 import * as starred_messages from "./starred_messages.ts";
 import * as starred_messages_ui from "./starred_messages_ui.ts";
@@ -67,6 +68,39 @@ function register_toggle_unread_message_count(
     void channel.patch({
         url: "/json/settings",
         data,
+    });
+    popover_menus.hide_current_popover_if_visible(instance);
+}
+
+function register_toggle_collapse_views_on_scroll(
+    event: JQuery.ClickEvent<
+        tippy.PopperElement,
+        {
+            instance: tippy.Instance;
+        }
+    >,
+): void {
+    const {instance} = event.data;
+    const collapse_on_scroll = user_settings.web_left_sidebar_collapse_views_on_scroll;
+    const views_looked_collapsed = !left_sidebar_navigation_area.views_header_looks_expanded();
+    void channel.patch({
+        url: "/json/settings",
+        data: {
+            web_left_sidebar_collapse_views_on_scroll: JSON.stringify(!collapse_on_scroll),
+        },
+        success() {
+            if (collapse_on_scroll) {
+                // Expand a collapsed views section, so that choosing to
+                // always keep it expanded has a visible effect. If its
+                // header looked collapsed, also scroll to the top, so
+                // that the views section is in view even on a short
+                // screen, where it scrolls away.
+                left_sidebar_navigation_area.force_expand_views();
+                if (views_looked_collapsed) {
+                    scroll_util.get_left_sidebar_scroll_container().scrollTop(0);
+                }
+            }
+        },
     });
     popover_menus.hide_current_popover_if_visible(instance);
 }
@@ -355,6 +389,13 @@ export function initialize(): void {
                     {instance},
                     register_toggle_unread_message_count,
                 );
+
+                $popper.one(
+                    "click",
+                    ".toggle_collapse_views_on_scroll",
+                    {instance},
+                    register_toggle_collapse_views_on_scroll,
+                );
                 popover_menus.focus_popover(instance);
             },
             onShow(instance) {
@@ -371,12 +412,16 @@ export function initialize(): void {
                     ui_util.parse_html(
                         render_left_sidebar_views_popover({
                             views: built_in_popover_condensed_views,
+                            show_condensed_views:
+                                left_sidebar_navigation_area.views_menu_shows_condensed_views(),
                             show_home_view_options:
                                 left_sidebar_navigation_area.views_menu_shows_home_view_options(
                                     is_home_view_active,
                                 ),
                             unread_messages_present,
                             show_unread_count,
+                            collapse_views_on_scroll:
+                                user_settings.web_left_sidebar_collapse_views_on_scroll,
                         }),
                     ),
                 );
@@ -388,6 +433,15 @@ export function initialize(): void {
         },
         {
             also_trigger_on_enter: true,
+            get_focus_return_element(reference) {
+                // Like other section headers' menu icons, this one is
+                // hidden once its menu closes, unless the views header
+                // shows the condensed views.
+                if (left_sidebar_navigation_area.views_header_looks_expanded()) {
+                    return util.the($("#toggle-top-left-navigation-area-icon"));
+                }
+                return reference;
+            },
         },
     );
 
