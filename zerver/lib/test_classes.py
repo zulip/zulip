@@ -47,7 +47,10 @@ from typing_extensions import override
 from corporate.models.customers import Customer
 from corporate.models.licenses import LicenseLedger
 from corporate.models.plans import CustomerPlan
-from zerver.actions.custom_profile_fields import do_update_user_custom_profile_data_if_changed
+from zerver.actions.custom_profile_fields import (
+    do_update_user_custom_profile_data_if_changed,
+    try_add_realm_default_custom_profile_field,
+)
 from zerver.actions.message_send import check_send_message, check_send_stream_message
 from zerver.actions.realm_settings import do_change_realm_permission_group_setting
 from zerver.actions.streams import bulk_add_subscriptions, bulk_remove_subscriptions
@@ -56,6 +59,7 @@ from zerver.actions.users import do_change_user_role
 from zerver.decorator import do_two_factor_login
 from zerver.lib.cache import bounce_key_prefix_for_testing
 from zerver.lib.email_notifications import MissedMessageData, handle_missedmessage_emails
+from zerver.lib.external_accounts import DEFAULT_EXTERNAL_ACCOUNTS
 from zerver.lib.initial_password import initial_password
 from zerver.lib.mdiff import diff_strings
 from zerver.lib.message import access_message
@@ -98,6 +102,7 @@ from zerver.lib.webhooks.common import (
 )
 from zerver.models import (
     Client,
+    CustomProfileField,
     Device,
     Message,
     NamedUserGroup,
@@ -2454,6 +2459,16 @@ class ZulipTestCase(ZulipTestCaseMixin, TestCase):
         do_update_user_custom_profile_data_if_changed(
             user_profile, data, acting_user=None, notify=False
         )
+
+    def set_user_external_account(
+        self, user: UserProfile, subtype: str, account_value: str
+    ) -> None:
+        field_name = str(DEFAULT_EXTERNAL_ACCOUNTS[subtype].name)
+        try:
+            field = CustomProfileField.objects.get(realm=user.realm, name=field_name)
+        except CustomProfileField.DoesNotExist:
+            field = try_add_realm_default_custom_profile_field(user.realm, subtype)
+        self.set_user_custom_profile_data(user, [{"id": field.id, "value": account_value}])
 
     def set_full_name(self, user_profile: UserProfile, full_name: str) -> None:
         do_change_full_name(user_profile, full_name, acting_user=None, notify=False)

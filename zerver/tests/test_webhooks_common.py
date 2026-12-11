@@ -214,20 +214,8 @@ class TestGuessZulipUserFromExternalAccount(ZulipTestCase):
         self.othello = self.example_user("othello")
         self.github_name = "GitHub username"
 
-    def get_github_field(self) -> CustomProfileField:
-        return CustomProfileField.objects.get(
-            realm=self.realm,
-            name=self.github_name,
-        )
-
-    def set_user_external_account(
-        self, user: UserProfile, field: CustomProfileField, value: str
-    ) -> None:
-        self.set_user_custom_profile_data(user, [{"id": field.id, "value": value}])
-
     def test_single_exact_match(self) -> None:
-        github_field = self.get_github_field()
-        self.set_user_external_account(self.hamlet, github_field, "octocat")
+        self.set_user_external_account(self.hamlet, "github", "octocat")
 
         result = guess_zulip_user_from_external_account(
             self.realm, "octocat", self.github_name, external_username_case_insensitive=True
@@ -241,7 +229,7 @@ class TestGuessZulipUserFromExternalAccount(ZulipTestCase):
         self.assertIsNone(result)
 
         # Test multiple matching field values found
-        self.set_user_external_account(self.othello, github_field, "octocat")
+        self.set_user_external_account(self.othello, "github", "octocat")
 
         result = guess_zulip_user_from_external_account(
             self.realm, "octocat", self.github_name, external_username_case_insensitive=True
@@ -269,7 +257,9 @@ class TestGuessZulipUserFromExternalAccount(ZulipTestCase):
             CustomProfileField.EXTERNAL_ACCOUNT,
             field_data={"subtype": "custom", "url_pattern": "https://other.com/%(username)s"},
         )
-        self.set_user_external_account(self.hamlet, external_account_field, "octocat")
+        self.set_user_custom_profile_data(
+            self.hamlet, [{"id": external_account_field.id, "value": "octocat"}]
+        )
 
         result = guess_zulip_user_from_external_account(
             self.realm,
