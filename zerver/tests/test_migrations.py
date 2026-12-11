@@ -22,47 +22,70 @@ from zerver.lib.test_classes import MigrationsTestCase
 #   "zerver_subscription" because it has pending trigger events
 
 
-class FixDeletedUserEmail(MigrationsTestCase):
-    migrate_from = "0804_backfill_user_created_audit_logs"
-    migrate_to = "0805_fix_deleteduser_email"
+class DisableChannelAndFollowedTopicEmails(MigrationsTestCase):
+    migrate_from = "0824_stream_default_code_block_language"
+    migrate_to = "0825_disable_channel_and_followed_topic_emails"
 
     @override
     def setUpBeforeMigration(self, apps: StateApps) -> None:
         Realm = apps.get_model("zerver", "Realm")
+        Stream = apps.get_model("zerver", "Stream")
+        Subscription = apps.get_model("zerver", "Subscription")
         UserProfile = apps.get_model("zerver", "UserProfile")
         realm = Realm.objects.get(string_id="zulip")
+        denmark = Stream.objects.get(realm=realm, name="Denmark")
+        verona = Stream.objects.get(realm=realm, name="Verona")
 
-        # Simulate a user deleted before the fix in 208c0c303405,
-        # after 0439_fix_deleteduser_email repaired delivery_email.
-        deleted_user = UserProfile.objects.get(realm=realm, delivery_email="hamlet@zulip.com")
-        UserProfile.objects.filter(id=deleted_user.id).update(
-            is_active=False,
-            email=f"deleteduser{deleted_user.id}@https://zulip.testserver",
-            delivery_email=f"deleteduser{deleted_user.id}@zulip.testserver",
+        # Hamlet turned off email notifications for direct messages and
+        # mentions, but has channel emails on, overall and for Denmark.
+        hamlet = UserProfile.objects.get(realm=realm, delivery_email="hamlet@zulip.com")
+        UserProfile.objects.filter(id=hamlet.id).update(
+            enable_offline_email_notifications=False, enable_stream_email_notifications=True
         )
-        self.deleted_user_id = deleted_user.id
+        self.assertEqual(
+            Subscription.objects.filter(
+                user_profile=hamlet, recipient_id=denmark.recipient_id
+            ).update(email_notifications=True),
+            1,
+        )
+        self.hamlet_id = hamlet.id
+        self.denmark_recipient_id = denmark.recipient_id
+        self.verona_recipient_id = verona.recipient_id
 
-        # A normal active user, as a control.
-        control_user = UserProfile.objects.get(realm=realm, delivery_email="cordelia@zulip.com")
-        self.control_user_id = control_user.id
-        self.control_user_email = control_user.email
+        # Cordelia has email notifications for direct messages and
+        # mentions on, so the migration must leave her settings alone.
+        cordelia = UserProfile.objects.get(realm=realm, delivery_email="cordelia@zulip.com")
+        UserProfile.objects.filter(id=cordelia.id).update(enable_stream_email_notifications=True)
+        self.assertEqual(
+            Subscription.objects.filter(
+                user_profile=cordelia, recipient_id=verona.recipient_id
+            ).update(email_notifications=True),
+            1,
+        )
+        self.cordelia_id = cordelia.id
 
-        # A deactivated user with a valid email, as a control for the
-        # is_active=False part of the migration's filter.
-        deactivated_user = UserProfile.objects.get(realm=realm, delivery_email="othello@zulip.com")
-        UserProfile.objects.filter(id=deactivated_user.id).update(is_active=False)
-        self.deactivated_user_id = deactivated_user.id
-        self.deactivated_user_email = deactivated_user.email
-
-    def test_deleted_user_email_fixed(self) -> None:
+    def test_channel_and_followed_topic_emails_disabled(self) -> None:
+        Subscription = self.apps.get_model("zerver", "Subscription")
         UserProfile = self.apps.get_model("zerver", "UserProfile")
 
-        deleted_user = UserProfile.objects.get(id=self.deleted_user_id)
-        self.assertEqual(deleted_user.email, f"deleteduser{deleted_user.id}@zulip.testserver")
-        self.assertEqual(deleted_user.email, deleted_user.delivery_email)
+        hamlet = UserProfile.objects.get(id=self.hamlet_id)
+        self.assertFalse(hamlet.enable_offline_email_notifications)
+        self.assertFalse(hamlet.enable_stream_email_notifications)
+        self.assertFalse(hamlet.enable_followed_topic_email_notifications)
+        hamlet_subscriptions = Subscription.objects.filter(user_profile_id=self.hamlet_id)
+        self.assertFalse(
+            hamlet_subscriptions.get(recipient_id=self.denmark_recipient_id).email_notifications
+        )
+        self.assertIsNone(
+            hamlet_subscriptions.get(recipient_id=self.verona_recipient_id).email_notifications
+        )
 
-        control_user = UserProfile.objects.get(id=self.control_user_id)
-        self.assertEqual(control_user.email, self.control_user_email)
-
-        deactivated_user = UserProfile.objects.get(id=self.deactivated_user_id)
-        self.assertEqual(deactivated_user.email, self.deactivated_user_email)
+        cordelia = UserProfile.objects.get(id=self.cordelia_id)
+        self.assertTrue(cordelia.enable_offline_email_notifications)
+        self.assertTrue(cordelia.enable_stream_email_notifications)
+        self.assertTrue(cordelia.enable_followed_topic_email_notifications)
+        self.assertTrue(
+            Subscription.objects.get(
+                user_profile_id=self.cordelia_id, recipient_id=self.verona_recipient_id
+            ).email_notifications
+        )

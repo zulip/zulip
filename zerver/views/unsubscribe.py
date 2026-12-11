@@ -5,10 +5,12 @@ from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
 
 from confirmation.models import Confirmation, ConfirmationKeyError, get_object_from_key
+from zerver.actions.streams import do_change_subscription_property
 from zerver.actions.user_settings import do_change_user_setting
 from zerver.context_processors import common_context
 from zerver.lib.send_email import clear_scheduled_emails
-from zerver.models import ScheduledEmail, UserProfile
+from zerver.lib.stream_subscription import get_stream_subscriptions_for_user
+from zerver.models import ScheduledEmail, Stream, UserProfile
 
 
 def process_unsubscribe(
@@ -36,9 +38,34 @@ def process_unsubscribe(
 
 
 def do_missedmessage_unsubscribe(user_profile: UserProfile) -> None:
-    do_change_user_setting(
-        user_profile, "enable_offline_email_notifications", False, acting_user=user_profile
+    for setting_name in [
+        "enable_offline_email_notifications",
+        "enable_stream_email_notifications",
+        "enable_followed_topic_email_notifications",
+    ]:
+        if getattr(user_profile, setting_name):
+            do_change_user_setting(user_profile, setting_name, False, acting_user=user_profile)
+
+    # Resubscribing to a channel keeps the subscription's settings, so
+    # this includes channels the user has left.
+    subscriptions = list(
+        get_stream_subscriptions_for_user(user_profile).filter(email_notifications=True)
     )
+    streams = {
+        stream.recipient_id: stream
+        for stream in Stream.objects.filter(
+            recipient_id__in=[sub.recipient_id for sub in subscriptions]
+        )
+    }
+    for sub in subscriptions:
+        do_change_subscription_property(
+            user_profile,
+            sub,
+            streams[sub.recipient_id],
+            "email_notifications",
+            False,
+            acting_user=user_profile,
+        )
 
 
 def do_welcome_unsubscribe(user_profile: UserProfile) -> None:
