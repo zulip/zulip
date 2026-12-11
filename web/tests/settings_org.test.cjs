@@ -446,6 +446,10 @@ test("set_up", ({override, override_rewire}) => {
             id: 9,
             name: "Google Meet",
         },
+        galene: {
+            id: 10,
+            name: "Galène",
+        },
     });
     override(realm, "realm_message_retention_days", null);
 
