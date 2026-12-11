@@ -170,9 +170,12 @@ export function force_expand_views(): void {
 
     if ($views_label_container.hasClass("showing-condensed-navigation")) {
         expand_views($views_label_container, $views_label_icon);
-        save_state(STATES.EXPANDED);
         resize.resize_stream_filters_container();
     }
+    // Save the expanded state even if the views section already looks
+    // expanded, as a collapsed one does while the left sidebar is
+    // filtered.
+    save_state(STATES.EXPANDED);
 }
 
 export function force_collapse_views(): void {
