@@ -9,8 +9,10 @@ import render_message_history_overlay from "../templates/message_history_overlay
 import * as banners from "./banners.ts";
 import {exit_overlay} from "./browser_history.ts";
 import * as channel from "./channel.ts";
+import * as hash_util from "./hash_util.ts";
 import {$t, $t_html} from "./i18n.ts";
 import * as loading from "./loading.ts";
+import * as markdown from "./markdown.ts";
 import * as message_lists from "./message_lists.ts";
 import type {Message} from "./message_store.ts";
 import * as messages_overlay_ui from "./messages_overlay_ui.ts";
@@ -18,6 +20,7 @@ import * as overlays from "./overlays.ts";
 import {page_params} from "./page_params.ts";
 import * as people from "./people.ts";
 import * as rendered_markdown from "./rendered_markdown.ts";
+import * as resolved_topic from "./resolved_topic.ts";
 import * as rows from "./rows.ts";
 import {message_edit_history_visibility_policy_values} from "./settings_config.ts";
 import * as spectators from "./spectators.ts";
@@ -46,6 +49,11 @@ type EditHistoryEntry = {
     prev_stream: string | undefined;
     prev_stream_id: number | undefined;
     new_stream: string | undefined;
+    is_pure_move?: boolean;
+    is_resolved_change?: boolean;
+    is_resolved?: boolean;
+    raw_prev_topic?: string;
+    raw_new_topic?: string;
 };
 
 const server_message_history_schema = z.object({
@@ -195,11 +203,6 @@ export function fetch_and_render_message_history(message: Message): void {
                     is_empty_string_new_topic = msg.topic === "";
                 } else if (msg.prev_topic !== undefined && msg.prev_stream) {
                     edited_by_notice = $t({defaultMessage: "Moved by {full_name}"}, {full_name});
-                    topic_edited = true;
-                    prev_topic_display_name = util.get_final_topic_display_name(msg.prev_topic);
-                    new_topic_display_name = util.get_final_topic_display_name(msg.topic);
-                    is_empty_string_prev_topic = msg.prev_topic === "";
-                    is_empty_string_new_topic = msg.topic === "";
                     stream_changed = true;
                     prev_stream_id = msg.prev_stream;
                     prev_stream = get_display_stream_name(msg.prev_stream);
@@ -207,12 +210,19 @@ export function fetch_and_render_message_history(message: Message): void {
                         prev_stream_item.new_stream = get_display_stream_name(msg.prev_stream);
                     }
                 } else if (msg.prev_topic !== undefined) {
-                    edited_by_notice = $t({defaultMessage: "Moved by {full_name}"}, {full_name});
-                    topic_edited = true;
-                    prev_topic_display_name = util.get_final_topic_display_name(msg.prev_topic);
-                    new_topic_display_name = util.get_final_topic_display_name(msg.topic);
-                    is_empty_string_prev_topic = msg.prev_topic === "";
-                    is_empty_string_new_topic = msg.topic === "";
+                    if (
+                        resolved_topic.unresolve_name(msg.prev_topic) ===
+                            resolved_topic.unresolve_name(msg.topic) &&
+                        resolved_topic.is_resolved(msg.prev_topic) !==
+                            resolved_topic.is_resolved(msg.topic)
+                    ) {
+                        const is_resolved = resolved_topic.is_resolved(msg.topic);
+                        edited_by_notice = is_resolved
+                            ? $t({defaultMessage: "Topic resolved by {full_name}"}, {full_name})
+                            : $t({defaultMessage: "Topic unresolved by {full_name}"}, {full_name});
+                    } else {
+                        edited_by_notice = $t({defaultMessage: "Moved by {full_name}"}, {full_name});
+                    }
                 } else if (msg.prev_stream) {
                     edited_by_notice = $t({defaultMessage: "Moved by {full_name}"}, {full_name});
                     stream_changed = true;
@@ -226,6 +236,9 @@ export function fetch_and_render_message_history(message: Message): void {
                     edited_by_notice = $t({defaultMessage: "Edited by {full_name}"}, {full_name});
                     body_to_render = msg.content_html_diff;
                 }
+                const is_pure_move_entry =
+                    msg.prev_content === undefined &&
+                    (msg.prev_topic !== undefined || msg.prev_stream !== undefined);
                 const item: EditHistoryEntry = {
                     initial_entry_for_move_history,
                     edited_at_time,
@@ -243,6 +256,18 @@ export function fetch_and_render_message_history(message: Message): void {
                     prev_stream,
                     prev_stream_id,
                     new_stream: undefined,
+                    is_pure_move: is_pure_move_entry,
+                    is_resolved_change:
+                        is_pure_move_entry &&
+                        msg.prev_stream === undefined &&
+                        msg.prev_topic !== undefined &&
+                        resolved_topic.unresolve_name(msg.prev_topic) ===
+                            resolved_topic.unresolve_name(msg.topic) &&
+                        resolved_topic.is_resolved(msg.prev_topic) !==
+                            resolved_topic.is_resolved(msg.topic),
+                    is_resolved: resolved_topic.is_resolved(msg.topic),
+                    raw_prev_topic: msg.prev_topic ?? msg.topic,
+                    raw_new_topic: msg.topic,
                 };
 
                 if (msg.prev_stream) {
@@ -261,22 +286,58 @@ export function fetch_and_render_message_history(message: Message): void {
             // entries in reverse chronological order.
             if (message.is_stream) {
                 // Start with the message's current location.
+                let current_stream_id: number = message.stream_id;
                 let stream_display_name: string = get_display_stream_name(message.stream_id);
                 let stream_color: string = get_color(message.stream_id);
                 let recipient_bar_color: string = get_recipient_bar_color(stream_color);
                 for (const edit_history_entry of content_edit_history.toReversed()) {
                     // The stream following this move is the one whose color we already have.
                     edit_history_entry.recipient_bar_color = recipient_bar_color;
+                    const new_stream_id = current_stream_id;
+                    const new_stream_name = stream_display_name;
                     if (edit_history_entry.stream_changed) {
                         // If this event moved the message, then immediately
                         // prior to this event, the message must have been in
                         // edit_history_event.prev_stream_id; fetch its color.
                         assert(edit_history_entry.prev_stream_id !== undefined);
+                        current_stream_id = edit_history_entry.prev_stream_id;
                         stream_display_name = get_display_stream_name(
                             edit_history_entry.prev_stream_id,
                         );
                         stream_color = get_color(edit_history_entry.prev_stream_id);
                         recipient_bar_color = get_recipient_bar_color(stream_color);
+                    }
+                    if (edit_history_entry.is_pure_move) {
+                        const old_topic = edit_history_entry.raw_prev_topic ?? "";
+                        const new_topic = edit_history_entry.raw_new_topic ?? "";
+                        const new_url = hash_util.by_stream_topic_url(new_stream_id, new_topic);
+                        const new_topic_display = util.get_final_topic_display_name(new_topic);
+                        const new_link = `[#${new_stream_name} > ${new_topic_display}](${new_url})`;
+                        let move_markdown;
+                        if (edit_history_entry.is_resolved_change) {
+                            move_markdown = edit_history_entry.is_resolved
+                                ? $t(
+                                      {defaultMessage: "{new_link} was marked as resolved."},
+                                      {new_link},
+                                  )
+                                : $t(
+                                      {defaultMessage: "{new_link} was marked as unresolved."},
+                                      {new_link},
+                                  );
+                        } else {
+                            const old_url = hash_util.by_stream_topic_url(
+                                current_stream_id,
+                                old_topic,
+                            );
+                            const old_topic_display = util.get_final_topic_display_name(old_topic);
+                            const old_link = `[#${stream_display_name} > ${old_topic_display}](${old_url})`;
+                            move_markdown = $t(
+                                {defaultMessage: "Moved from {old_link} to {new_link}."},
+                                {old_link, new_link},
+                            );
+                        }
+                        edit_history_entry.body_to_render = markdown.parse_non_message(move_markdown);
+                        }
                     }
                 }
                 if (move_history_only) {
