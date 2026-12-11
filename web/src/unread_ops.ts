@@ -763,7 +763,10 @@ export function process_unread_messages_event({
         }
     }
 
-    // Update UI for the messages marked as unread.
+    process_newly_unread_messages(message_ids);
+}
+
+function process_newly_unread_messages(message_ids: number[]): void {
     for (const list of message_lists.all_rendered_message_lists()) {
         list.view.show_messages_as_unread(message_ids);
     }
