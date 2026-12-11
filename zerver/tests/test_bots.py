@@ -16,9 +16,16 @@ from zerver.actions.realm_settings import (
 )
 from zerver.actions.streams import do_change_stream_permission
 from zerver.actions.user_groups import check_add_user_group
-from zerver.actions.users import do_change_can_create_users, do_change_user_role, do_deactivate_user
+from zerver.actions.users import (
+    do_change_can_create_users,
+    do_change_user_role,
+    do_deactivate_user,
+    get_service_dicts_for_bots,
+    get_services_for_bot,
+)
 from zerver.lib.bot_config import ConfigError, get_bot_config
 from zerver.lib.bot_lib import get_bot_handler
+from zerver.lib.event_types import BotServicesEmbedded
 from zerver.lib.integrations import EMBEDDED_BOTS, IncomingWebhookIntegration
 from zerver.lib.request import RequestNotes
 from zerver.lib.test_classes import UploadSerializeMixin, ZulipTestCase
@@ -2183,7 +2190,7 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
             f"/json/bots/{bot.id}",
             {"config_data": orjson.dumps({"key": "value"}).decode()},
         )
-        self.assert_json_error(result, "Only embedded bots have config_data.")
+        self.assert_json_error(result, "Only embedded and incoming-webhook bots have config_data.")
 
     def test_patch_embedded_bot_rejects_service_fields(self) -> None:
         self.create_test_bot(
@@ -2191,7 +2198,6 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
             user_profile=self.example_user("hamlet"),
             bot_type=UserProfile.EMBEDDED_BOT,
             service_name="followup",
-            config_data=orjson.dumps({"key": "value"}).decode(),
         )
         bot = self.get_bot_user("embeddedservicebot-bot@zulip.testserver")
 
@@ -2245,10 +2251,233 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
             f"/json/bots/{bot.id}",
             {"config_data": orjson.dumps({"key": "value"}).decode()},
         )
-        self.assert_json_error(result, "Only embedded bots have config_data.")
+        self.assert_json_error(result, "Only embedded and incoming-webhook bots have config_data.")
+
+    def test_patch_incoming_webhook_bot_config_data_without_integration(self) -> None:
+        self.login("hamlet")
+        self.create_bot(
+            full_name="My Bot",
+            short_name="mybot",
+            bot_type=UserProfile.INCOMING_WEBHOOK_BOT,
+        )
+        bot = self.get_bot_user("mybot-bot@zulip.testserver")
+
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {"config_data": orjson.dumps({"key": "value"}).decode()},
+        )
+        self.assert_json_success(result)
+
+    @patch("zerver.lib.integrations.INCOMING_WEBHOOK_INTEGRATIONS", test_sample_config_options)
+    def test_patch_incoming_webhook_bot_rejects_invalid_config_data(self) -> None:
+        self.login("hamlet")
+        self.create_bot(
+            full_name="My Stripe Bot",
+            short_name="my-stripe",
+            bot_type=UserProfile.INCOMING_WEBHOOK_BOT,
+            service_name="stripe",
+            config_data=orjson.dumps({"stripe_api_key": "sample-api-key"}).decode(),
+        )
+        bot = self.get_bot_user("my-stripe-bot@zulip.testserver")
+
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {"config_data": orjson.dumps({"stripe_api_key": "_invalid_key"}).decode()},
+        )
+        self.assert_json_error(
+            result,
+            "Invalid stripe_api_key value _invalid_key "
+            '(stripe_api_key starts with a "_" and is hence invalid.)',
+        )
+
+    @patch("zerver.lib.integrations.INCOMING_WEBHOOK_INTEGRATIONS", test_sample_config_options)
+    def test_patch_incoming_webhook_bot_rejects_unknown_config_key(self) -> None:
+        self.login("hamlet")
+        self.create_bot(
+            full_name="My Stripe Bot",
+            short_name="my-stripe",
+            bot_type=UserProfile.INCOMING_WEBHOOK_BOT,
+            service_name="stripe",
+            config_data=orjson.dumps({"stripe_api_key": "sample-api-key"}).decode(),
+        )
+        bot = self.get_bot_user("my-stripe-bot@zulip.testserver")
+
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {
+                "config_data": orjson.dumps(
+                    {"stripe_api_key": "sample-api-key", "unexpected": "value"}
+                ).decode()
+            },
+        )
+        self.assert_json_error(result, "Unexpected configuration parameters: {'unexpected'}")
+        stored_config = get_bot_config(bot)
+        self.assertEqual(
+            stored_config, {"integration_id": "stripe", "stripe_api_key": "sample-api-key"}
+        )
+
+    @patch("zerver.lib.integrations.INCOMING_WEBHOOK_INTEGRATIONS", test_sample_config_options)
+    def test_patch_incoming_webhook_bot_change_integration_id_missing_config(self) -> None:
+        self.login("hamlet")
+        self.create_bot(
+            full_name="My Hello Bot",
+            short_name="my-hello",
+            bot_type=UserProfile.INCOMING_WEBHOOK_BOT,
+            service_name="helloworld",
+        )
+        bot = self.get_bot_user("my-hello-bot@zulip.testserver")
+
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {"config_data": orjson.dumps({"integration_id": "stripe"}).decode()},
+        )
+        self.assert_json_error(
+            result,
+            "Missing configuration parameters: {'stripe_api_key'}",
+        )
+        self.assertEqual(get_bot_config(bot)["integration_id"], "helloworld")
+
+    @patch("zerver.lib.integrations.INCOMING_WEBHOOK_INTEGRATIONS", test_sample_config_options)
+    def test_patch_incoming_webhook_bot_change_integration_id_success(self) -> None:
+        self.login("hamlet")
+        self.create_bot(
+            full_name="My Hello Bot",
+            short_name="my-hello",
+            bot_type=UserProfile.INCOMING_WEBHOOK_BOT,
+            service_name="helloworld",
+        )
+        bot = self.get_bot_user("my-hello-bot@zulip.testserver")
+
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {
+                "config_data": orjson.dumps(
+                    {"integration_id": "stripe", "stripe_api_key": "sample-api-key"}
+                ).decode()
+            },
+        )
+        self.assert_json_success(result)
+        stored_config = get_bot_config(bot)
+        self.assertEqual(stored_config["integration_id"], "stripe")
+        self.assertEqual(stored_config["stripe_api_key"], "sample-api-key")
+
+    @patch("zerver.lib.integrations.INCOMING_WEBHOOK_INTEGRATIONS", test_sample_config_options)
+    def test_patch_incoming_webhook_bot_switch_to_integration_without_config_options(
+        self,
+    ) -> None:
+        self.login("hamlet")
+        self.create_bot(
+            full_name="My Stripe Bot",
+            short_name="my-stripe",
+            bot_type=UserProfile.INCOMING_WEBHOOK_BOT,
+            service_name="stripe",
+            config_data=orjson.dumps({"stripe_api_key": "sample-api-key"}).decode(),
+        )
+        bot = self.get_bot_user("my-stripe-bot@zulip.testserver")
+
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {"config_data": orjson.dumps({"integration_id": "helloworld"}).decode()},
+        )
+        self.assert_json_success(result)
+        self.assertEqual(get_bot_config(bot), {"integration_id": "helloworld"})
+
+    @patch("zerver.lib.integrations.INCOMING_WEBHOOK_INTEGRATIONS", test_sample_config_options)
+    def test_patch_incoming_webhook_bot_integration_id_alone_is_not_a_config_option(
+        self,
+    ) -> None:
+        self.login("hamlet")
+        self.create_bot(
+            full_name="My Stripe Bot",
+            short_name="my-stripe",
+            bot_type=UserProfile.INCOMING_WEBHOOK_BOT,
+            service_name="stripe",
+            config_data=orjson.dumps({"stripe_api_key": "sample-api-key"}).decode(),
+        )
+        bot = self.get_bot_user("my-stripe-bot@zulip.testserver")
+
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {"config_data": orjson.dumps({"integration_id": "stripe"}).decode()},
+        )
+        self.assert_json_success(result)
+        self.assertEqual(get_bot_config(bot)["integration_id"], "stripe")
 
     @patch("zulip_bots.bots.giphy.giphy.GiphyHandler.validate_config")
-    def test_patch_bot_config_data(self, mock_validate_config: MagicMock) -> None:
+    def test_patch_embedded_bot_config_data_without_existing_config(
+        self, mock_validate_config: MagicMock
+    ) -> None:
+        self.create_test_bot(
+            short_name="embeddedbot",
+            user_profile=self.example_user("hamlet"),
+            bot_type=UserProfile.EMBEDDED_BOT,
+            service_name="giphy",
+        )
+        bot = self.get_bot_user("embeddedbot-bot@zulip.testserver")
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {"config_data": orjson.dumps({"key": "value"}).decode()},
+        )
+        self.assert_json_success(result)
+        self.assertEqual(get_bot_config(bot)["key"], "value")
+
+    def test_patch_embedded_bot_rejects_config_data_when_handler_has_no_config(
+        self,
+    ) -> None:
+        self.create_test_bot(
+            short_name="embeddedbot",
+            user_profile=self.example_user("hamlet"),
+            bot_type=UserProfile.EMBEDDED_BOT,
+            service_name="converter",
+        )
+        bot = self.get_bot_user("embeddedbot-bot@zulip.testserver")
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {"config_data": orjson.dumps({"key": "value"}).decode()},
+        )
+        self.assert_json_error(result, "This embedded bot doesn't use bot config.")
+        with self.assertRaises(ConfigError):
+            get_bot_config(bot)
+
+    def test_patch_embedded_bot_config_data_without_validate_config(self) -> None:
+        # The followup bot has a .conf template but its handler does
+        # not define validate_config, so the template alone determines
+        # which keys are accepted.
+        self.create_test_bot(
+            short_name="embeddedbot",
+            user_profile=self.example_user("hamlet"),
+            bot_type=UserProfile.EMBEDDED_BOT,
+            service_name="followup",
+            config_data=orjson.dumps({"stream": "followup"}).decode(),
+        )
+        bot = self.get_bot_user("embeddedbot-bot@zulip.testserver")
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {"config_data": orjson.dumps({"stream": "engineering-followup"}).decode()},
+        )
+        self.assert_json_success(result)
+        self.assertEqual(get_bot_config(bot), {"stream": "engineering-followup"})
+
+    def test_patch_embedded_bot_rejects_unknown_config_key_without_validate_config(
+        self,
+    ) -> None:
+        self.create_test_bot(
+            short_name="embeddedbot",
+            user_profile=self.example_user("hamlet"),
+            bot_type=UserProfile.EMBEDDED_BOT,
+            service_name="followup",
+            config_data=orjson.dumps({"stream": "followup"}).decode(),
+        )
+        bot = self.get_bot_user("embeddedbot-bot@zulip.testserver")
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {"config_data": orjson.dumps({"unexpected": "value"}).decode()},
+        )
+        self.assert_json_error(result, "Unexpected configuration parameters: {'unexpected'}")
+        self.assertEqual(get_bot_config(bot), {"stream": "followup"})
+
+    @patch("zulip_bots.bots.giphy.giphy.GiphyHandler.validate_config")
+    def test_patch_embedded_bot_config_data(self, mock_validate_config: MagicMock) -> None:
         self.create_test_bot(
             "test",
             self.example_user("hamlet"),
@@ -2264,17 +2493,84 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         self.assert_json_success(result)
         self.assertEqual(get_bot_config(bot), {"key": "87654321"})
 
-    def test_patch_bot_config_data_for_incoming_webhook_bot(self) -> None:
+    @patch("zulip_bots.bots.giphy.giphy.GiphyHandler.validate_config")
+    def test_patch_embedded_bot_rejects_unknown_config_key(
+        self, mock_validate_config: MagicMock
+    ) -> None:
         self.create_test_bot(
             "test",
             self.example_user("hamlet"),
-            full_name="Incoming webhook bot",
-            bot_type=UserProfile.INCOMING_WEBHOOK_BOT,
+            full_name="Bot with config data",
+            bot_type=UserProfile.EMBEDDED_BOT,
+            service_name="giphy",
+            config_data=orjson.dumps({"key": "12345678"}).decode(),
         )
-        bot_info = {"config_data": orjson.dumps({"key": "87654321"}).decode()}
         email = "test-bot@zulip.testserver"
-        result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
-        self.assert_json_error(result, "Only embedded bots have config_data.")
+        bot = self.get_bot_user(email)
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {"config_data": orjson.dumps({"unexpected": "value"}).decode()},
+        )
+        self.assert_json_error(result, "Unexpected configuration parameters: {'unexpected'}")
+        self.assertEqual(get_bot_config(bot), {"key": "12345678"})
+
+    @override_settings(BOT_CONFIG_SIZE_LIMIT=20)
+    @patch("zulip_bots.bots.giphy.giphy.GiphyHandler.validate_config")
+    def test_patch_embedded_bot_config_data_exceeds_size_limit(
+        self, mock_validate_config: MagicMock
+    ) -> None:
+        self.create_test_bot(
+            "test",
+            self.example_user("hamlet"),
+            full_name="Bot with config data",
+            bot_type=UserProfile.EMBEDDED_BOT,
+            service_name="giphy",
+            config_data=orjson.dumps({"key": "12345678"}).decode(),
+        )
+        email = "test-bot@zulip.testserver"
+        bot = self.get_bot_user(email)
+        bot_info = {"config_data": orjson.dumps({"key": "x" * 30}).decode()}
+        result = self.client_patch(f"/json/bots/{bot.id}", bot_info)
+        self.assert_json_error(
+            result,
+            "Cannot store configuration. Request would require 33 characters. "
+            "The current configuration size limit is 20 characters.",
+        )
+
+    @override_settings(BOT_CONFIG_SIZE_LIMIT=50)
+    @patch("zerver.lib.integrations.INCOMING_WEBHOOK_INTEGRATIONS", test_sample_config_options)
+    def test_patch_incoming_webhook_bot_config_data_exceeds_size_limit(self) -> None:
+        self.login("hamlet")
+        self.create_bot(
+            full_name="My Stripe Bot",
+            short_name="my-stripe",
+            bot_type=UserProfile.INCOMING_WEBHOOK_BOT,
+            service_name="stripe",
+            config_data=orjson.dumps({"stripe_api_key": "sample-api-key"}).decode(),
+        )
+        bot = self.get_bot_user("my-stripe-bot@zulip.testserver")
+        bot_info = {"config_data": orjson.dumps({"stripe_api_key": "x" * 40}).decode()}
+        result = self.client_patch(f"/json/bots/{bot.id}", bot_info)
+        self.assert_json_error(
+            result,
+            "Cannot store configuration. Request would require 74 characters. "
+            "The current configuration size limit is 50 characters.",
+        )
+
+    @override_settings(BOT_CONFIG_SIZE_LIMIT=10)
+    @patch("zerver.lib.integrations.INCOMING_WEBHOOK_INTEGRATIONS", test_sample_config_options)
+    def test_create_bot_config_data_exceeds_size_limit(self) -> None:
+        self.login("hamlet")
+        bot_info = self.bot_creation_info(
+            bot_type=UserProfile.INCOMING_WEBHOOK_BOT,
+            service_name="helloworld",
+        )
+        result = self.client_post("/json/bots", bot_info)
+        self.assert_json_error(
+            result,
+            "Cannot store configuration. Request would require 24 characters. "
+            "The current configuration size limit is 10 characters.",
+        )
 
     def test_outgoing_webhook_invalid_interface(self) -> None:
         self.login("hamlet")
@@ -2364,13 +2660,14 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
                 **extras,
             )
 
-    def test_create_embedded_bot(self, **extras: Any) -> None:
+    @patch("zulip_bots.bots.giphy.giphy.GiphyHandler.validate_config")
+    def test_create_embedded_bot(self, mock_validate_config: MagicMock, **extras: Any) -> None:
         bot_config_info = {"key": "value"}
         self.create_test_bot(
             short_name="embeddedservicebot",
             user_profile=self.example_user("hamlet"),
             bot_type=UserProfile.EMBEDDED_BOT,
-            service_name="followup",
+            service_name="giphy",
             config_data=orjson.dumps(bot_config_info).decode(),
             **extras,
         )
@@ -2380,8 +2677,46 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         [service] = get_bot_services(bot.id)
         bot_config = get_bot_config(bot)
         self.assertEqual(bot_config, bot_config_info)
-        self.assertEqual(service.name, "followup")
+        self.assertEqual(service.name, "giphy")
         self.assertEqual(service.user_profile, bot)
+
+    def test_get_service_dicts_for_embedded_bot_without_config(self, **extras: Any) -> None:
+        self.create_test_bot(
+            short_name="embeddedservicebot",
+            user_profile=self.example_user("hamlet"),
+            bot_type=UserProfile.EMBEDDED_BOT,
+            service_name="followup",
+            **extras,
+        )
+        bot = self.get_bot_user("embeddedservicebot-bot@zulip.testserver")
+        self.assertEqual(
+            get_services_for_bot(bot.id),
+            [BotServicesEmbedded(service_name="followup", config_data={})],
+        )
+        self.assertEqual(
+            get_service_dicts_for_bots(
+                [{"id": bot.id, "bot_type": UserProfile.EMBEDDED_BOT}], bot.realm
+            ),
+            {bot.id: [{"config_data": {}, "service_name": "followup"}]},
+        )
+
+    def test_get_service_dicts_for_embedded_bot_without_service(self, **extras: Any) -> None:
+        self.create_test_bot(
+            short_name="embeddedservicebot",
+            user_profile=self.example_user("hamlet"),
+            bot_type=UserProfile.EMBEDDED_BOT,
+            service_name="followup",
+            **extras,
+        )
+        bot = self.get_bot_user("embeddedservicebot-bot@zulip.testserver")
+        Service.objects.filter(user_profile=bot).delete()
+        self.assertEqual(get_services_for_bot(bot.id), [])
+        self.assertEqual(
+            get_service_dicts_for_bots(
+                [{"id": bot.id, "bot_type": UserProfile.EMBEDDED_BOT}], bot.realm
+            ),
+            {bot.id: []},
+        )
 
     def test_create_embedded_bot_with_incorrect_service_name(self, **extras: Any) -> None:
         self.fail_to_create_test_bot(
@@ -2390,6 +2725,42 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
             bot_type=UserProfile.EMBEDDED_BOT,
             service_name="not_existing_service",
             assert_json_error_msg="Invalid embedded bot name.",
+            **extras,
+        )
+
+    def test_create_embedded_bot_rejects_config_data_when_handler_has_no_config(
+        self, **extras: Any
+    ) -> None:
+        self.fail_to_create_test_bot(
+            short_name="embeddedservicebot",
+            user_profile=self.example_user("hamlet"),
+            bot_type=UserProfile.EMBEDDED_BOT,
+            service_name="converter",
+            config_data=orjson.dumps({"key": "value"}).decode(),
+            assert_json_error_msg="This embedded bot doesn't use bot config.",
+            **extras,
+        )
+
+    def test_create_embedded_bot_with_config_data(self, **extras: Any) -> None:
+        self.create_test_bot(
+            short_name="embeddedservicebot",
+            user_profile=self.example_user("hamlet"),
+            bot_type=UserProfile.EMBEDDED_BOT,
+            service_name="followup",
+            config_data=orjson.dumps({"stream": "followup"}).decode(),
+            **extras,
+        )
+        bot = self.get_bot_user("embeddedservicebot-bot@zulip.testserver")
+        self.assertEqual(get_bot_config(bot), {"stream": "followup"})
+
+    def test_create_embedded_bot_rejects_unknown_config_key(self, **extras: Any) -> None:
+        self.fail_to_create_test_bot(
+            short_name="embeddedservicebot",
+            user_profile=self.example_user("hamlet"),
+            bot_type=UserProfile.EMBEDDED_BOT,
+            service_name="followup",
+            config_data=orjson.dumps({"stream": "followup", "unexpected": "value"}).decode(),
+            assert_json_error_msg="Unexpected configuration parameters: {'unexpected'}",
             **extras,
         )
 
@@ -2490,6 +2861,15 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
                 'Invalid stripe_api_key value _invalid_key (stripe_api_key starts with a "_" and is hence invalid.)',
             ),
             ({"service_name": "stripe"}, "Missing configuration parameters: {'stripe_api_key'}"),
+            (
+                {
+                    "service_name": "stripe",
+                    "config_data": orjson.dumps(
+                        {"stripe_api_key": "sample-api-key", "unexpected": "value"}
+                    ).decode(),
+                },
+                "Unexpected configuration parameters: {'unexpected'}",
+            ),
             ({"service_name": "stripes"}, "Invalid integration 'stripes'."),
         ]:
             with self.subTest(expected_error_message):
