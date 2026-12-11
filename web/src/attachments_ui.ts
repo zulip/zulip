@@ -35,7 +35,7 @@ type AttachmentEvent =
       }
     | {
           op: "remove";
-          attachment: {id: number};
+          attachment: {id: number; path_id: string; message_ids: number[]};
           upload_space_used: number;
       };
 

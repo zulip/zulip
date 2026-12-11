@@ -2020,13 +2020,32 @@ paths:
                                 attachment:
                                   type: object
                                   description: |
-                                    Dictionary containing the ID of the deleted attachment.
+                                    Dictionary containing the ID of the deleted attachment and
+                                    the IDs of the messages that contained it.
                                   additionalProperties: false
                                   properties:
                                     id:
                                       type: integer
                                       description: |
                                         The ID of the deleted attachment.
+                                    path_id:
+                                      type: string
+                                      description: |
+                                        The path ID of the deleted attachment, which clients
+                                        can use to find the file in rendered messages.
+
+                                        **Changes**: New in Zulip 12.0 (feature level ZF-c258a1).
+                                    message_ids:
+                                      type: array
+                                      description: |
+                                        Array containing the IDs of messages that contained
+                                        this attachment, limited to messages the user has
+                                        access to. Clients can use this to update the UI for
+                                        these messages.
+
+                                        **Changes**: New in Zulip 12.0 (feature level ZF-c258a1).
+                                      items:
+                                        type: integer
                                 upload_space_used:
                                   type: integer
                                   description: |
@@ -2036,7 +2055,12 @@ paths:
                                 {
                                   "type": "attachment",
                                   "op": "remove",
-                                  "attachment": {"id": 1},
+                                  "attachment":
+                                    {
+                                      "id": 1,
+                                      "path_id": "2/ce/2Xpnnwgh8JWKxBXtTfD6BHKV/zulip.txt",
+                                      "message_ids": [207],
+                                    },
                                   "upload_space_used": 0,
                                   "id": 0,
                                 }

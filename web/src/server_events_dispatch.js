@@ -121,6 +121,12 @@ export function dispatch_normal_event(event) {
 
         case "attachment":
             attachments_ui.update_attachments(event);
+            if (event.op === "remove") {
+                message_events.refresh_deleted_attachment_images(
+                    event.attachment.path_id,
+                    event.attachment.message_ids,
+                );
+            }
             break;
 
         case "channel_folder":
