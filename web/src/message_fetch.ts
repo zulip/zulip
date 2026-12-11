@@ -3,6 +3,7 @@ import * as z from "zod/mini";
 
 import * as blueslip from "./blueslip.ts";
 import * as channel from "./channel.ts";
+import * as channel_folders from "./channel_folders.ts";
 import * as compose_closed_ui from "./compose_closed_ui.ts";
 import * as compose_validate from "./compose_validate.ts";
 import * as direct_message_group_data from "./direct_message_group_data.ts";
@@ -16,7 +17,7 @@ import type {MessageList} from "./message_list.ts";
 import type {MessageListData} from "./message_list_data.ts";
 import * as message_list_data_cache from "./message_list_data_cache.ts";
 import * as message_lists from "./message_lists.ts";
-import type {Message} from "./message_store.ts";
+import type {Message, RawMessage} from "./message_store.ts";
 import {raw_message_schema} from "./message_store.ts";
 import * as message_viewport from "./message_viewport.ts";
 import * as narrow_banner from "./narrow_banner.ts";
@@ -28,10 +29,11 @@ import * as recent_view_ui from "./recent_view_ui.ts";
 import * as recent_view_util from "./recent_view_util.ts";
 import {get_retry_backoff_seconds} from "./retry_backoff.ts";
 import * as scroll_to_bottom_button from "./scroll_to_bottom_button.ts";
-import {narrow_operator_schema} from "./state_data.ts";
+import {channel_folder_schema, narrow_operator_schema} from "./state_data.ts";
 import type {NarrowTerm} from "./state_data.ts";
 import * as stream_data from "./stream_data.ts";
 import * as stream_list from "./stream_list.ts";
+import {api_stream_subscription_schema} from "./stream_types.ts";
 import * as unread from "./unread.ts";
 import * as unread_ops from "./unread_ops.ts";
 import * as unread_ui from "./unread_ui.ts";
@@ -52,6 +54,11 @@ export const message_fetch_response_schema = z.object({
 });
 
 type MessageFetchResponse = z.infer<typeof message_fetch_response_schema>;
+
+const web_public_channels_response_schema = z.object({
+    channel_folders: z.array(channel_folder_schema),
+    subscriptions: z.array(api_stream_subscription_schema),
+});
 
 type MessageFetchOptions = {
     anchor: string | number;
@@ -444,6 +451,44 @@ export function get_parameters_for_message_fetch_api(
     return data;
 }
 
+function is_message_in_unknown_channel(raw_message: RawMessage): boolean {
+    return (
+        raw_message.type === "stream" &&
+        stream_data.get_sub_by_id(raw_message.stream_id) === undefined
+    );
+}
+
+// Spectators receive no events, so a fetch can return messages in
+// channels that became web-public after the page was loaded. We fetch
+// the current list of web-public channels, and the folders they are
+// in, before processing such messages, since much of our code
+// requires a message's channel to be known.
+function fetch_web_public_channels_for_spectator(on_complete: () => void): void {
+    void channel.post({
+        url: "/json/register",
+        data: {fetch_event_types: JSON.stringify(["subscription", "channel_folders"])},
+        success(raw_data) {
+            const {channel_folders: folders, subscriptions} =
+                web_public_channels_response_schema.parse(raw_data);
+            for (const folder of folders) {
+                if (!channel_folders.is_valid_folder_id(folder.id)) {
+                    channel_folders.add(folder);
+                }
+            }
+            for (const subscription of subscriptions) {
+                if (stream_data.get_sub_by_id(subscription.stream_id) === undefined) {
+                    const sub = stream_data.create_sub_from_server_data(subscription, true, true);
+                    stream_list.add_sidebar_row(sub);
+                }
+            }
+            on_complete();
+        },
+        error() {
+            on_complete();
+        },
+    });
+}
+
 // We keep track of the load messages timeout at a module level
 // to prevent multiple load messages requests from the error codepath
 // from stacking up by cancelling the previous timeout.
@@ -477,6 +522,20 @@ export function load_messages(opts: MessageFetchOptions, attempt = 1): void {
         success(raw_data) {
             popup_banners.close_connection_error_popup_banner("message_fetch");
             const data = message_fetch_response_schema.parse(raw_data);
+            if (
+                page_params.is_spectator &&
+                data.messages.some((raw_message) => is_message_in_unknown_channel(raw_message))
+            ) {
+                fetch_web_public_channels_for_spectator(() => {
+                    // Skip messages whose channel is still unknown, which
+                    // happens if we failed to fetch the channels.
+                    data.messages = data.messages.filter(
+                        (raw_message) => !is_message_in_unknown_channel(raw_message),
+                    );
+                    get_messages_success(data, opts);
+                });
+                return;
+            }
             get_messages_success(data, opts);
         },
         error(xhr) {
