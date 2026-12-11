@@ -371,7 +371,10 @@ export function initialize(): void {
                     ui_util.parse_html(
                         render_left_sidebar_views_popover({
                             views: built_in_popover_condensed_views,
-                            is_home_view_active,
+                            show_home_view_options:
+                                left_sidebar_navigation_area.views_menu_shows_home_view_options(
+                                    is_home_view_active,
+                                ),
                             unread_messages_present,
                             show_unread_count,
                         }),

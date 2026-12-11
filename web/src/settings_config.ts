@@ -171,6 +171,20 @@ export const web_stream_unreads_count_display_policy_values: Record<
     },
 };
 
+export const web_left_sidebar_views_collapse_policy_values: Record<
+    "on_scroll" | "never",
+    SettingDescription<number>
+> = {
+    on_scroll: {
+        code: 1,
+        description: $t({defaultMessage: "When scrolled down"}),
+    },
+    never: {
+        code: 2,
+        description: $t({defaultMessage: "Never"}),
+    },
+};
+
 export const web_home_view_values: Record<
     "inbox" | "recent" | "all_messages",
     SettingDescription<string>

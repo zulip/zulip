@@ -14,6 +14,7 @@ import * as settings_config from "./settings_config.ts";
 import type {NarrowTerm} from "./state_data.ts";
 import * as ui_util from "./ui_util.ts";
 import * as unread from "./unread.ts";
+import {user_settings} from "./user_settings.ts";
 import * as util from "./util.ts";
 
 let last_mention_count = 0;
@@ -147,29 +148,53 @@ export function handle_narrow_activated(filter: Filter): void {
     select_top_left_corner_item("");
 }
 
-// The views section stays at the top of the left sidebar's scroll
-// container, so scroll anchoring would keep the rows below it in place
-// as it expands or collapses, and it would cover or uncover them. Keep
-// the scroll position instead, so that they move down or up with it.
+function is_collapsed_by_scroll(): boolean {
+    return $("#views-label-container").hasClass("collapsed-by-scroll");
+}
+
+// The views menu offers the home view's options only when its row is
+// out of view. A collapsed views section still shows the active view's
+// row.
+export function views_menu_shows_home_view_options(is_home_view_active: boolean): boolean {
+    return !is_home_view_active || is_collapsed_by_scroll();
+}
+
+export function views_header_looks_expanded(): boolean {
+    return (
+        $("#views-label-container").hasClass("showing-expanded-navigation") &&
+        !is_collapsed_by_scroll()
+    );
+}
+
+// While the views section stays at the top of the left sidebar's
+// scroll container, scroll anchoring would keep the rows below it in
+// place as it expands or collapses, and it would cover or uncover them.
+// Keep the scroll position instead, so that they move down or up with
+// it. If it doesn't stay at the top before or after, the views list
+// scrolls out of view above the rows, so we leave them in place, as
+// scroll anchoring does.
 function update_views_keeping_scroll_position(update_views: () => void): void {
     const $scroll_container = scroll_util.get_left_sidebar_scroll_container();
     const scroll_top = $scroll_container.scrollTop()!;
+    const stayed_at_top = views_section_stays_at_top();
     update_views();
-    $scroll_container.scrollTop(scroll_top);
+    if (stayed_at_top && views_section_stays_at_top()) {
+        $scroll_container.scrollTop(scroll_top);
+    }
 }
 
 function update_views_toggle_icon(): void {
-    const is_expanded = $("#views-label-container").hasClass("showing-expanded-navigation");
+    const looks_expanded = views_header_looks_expanded();
     $("#toggle-top-left-navigation-area-icon")
-        .toggleClass("rotate-icon-down", is_expanded)
-        .toggleClass("rotate-icon-right", !is_expanded);
+        .toggleClass("rotate-icon-down", looks_expanded)
+        .toggleClass("rotate-icon-right", !looks_expanded);
 }
 
 export function expand_views($views_label_container: JQuery): void {
     update_views_keeping_scroll_position(() => {
         $views_label_container.addClass("showing-expanded-navigation");
         $views_label_container.removeClass("showing-condensed-navigation");
-        update_views_toggle_icon();
+        update_collapse_on_scroll();
     });
 }
 
@@ -177,17 +202,39 @@ export function collapse_views($views_label_container: JQuery): void {
     update_views_keeping_scroll_position(() => {
         $views_label_container.addClass("showing-condensed-navigation");
         $views_label_container.removeClass("showing-expanded-navigation");
-        update_views_toggle_icon();
+        update_collapse_on_scroll();
     });
+}
+
+export function collapse_on_scroll_setting_enabled(): boolean {
+    return (
+        user_settings.web_left_sidebar_views_collapse_policy ===
+        settings_config.web_left_sidebar_views_collapse_policy_values.on_scroll.code
+    );
+}
+
+function collapses_on_scroll(): boolean {
+    return $("#left-sidebar-navigation-area").hasClass("collapse-on-scroll");
+}
+
+export function views_section_stays_at_top(): boolean {
+    return !collapses_on_scroll();
+}
+
+// The sticky views, which stay at the top of the left sidebar's
+// scroll container, are the views section, or just its header if the
+// section collapses on scroll.
+function get_sticky_views_selector(): string {
+    return collapses_on_scroll() ? "#views-label-container" : "#left-sidebar-navigation-area";
 }
 
 // Sticky headers below the sticky views are offset by this height.
 export function get_sticky_height(): number {
-    return util.the($("#left-sidebar-navigation-area")).getBoundingClientRect().height;
+    return util.the($(get_sticky_views_selector())).getBoundingClientRect().height;
 }
 
 export function is_in_sticky_views($elt: JQuery): boolean {
-    return $elt.closest("#left-sidebar-navigation-area").length > 0;
+    return $elt.closest(get_sticky_views_selector()).length > 0;
 }
 
 function update_sticky_height(): void {
@@ -195,6 +242,61 @@ function update_sticky_height(): void {
         "--left-sidebar-sticky-views-height",
         `${get_sticky_height()}px`,
     );
+}
+
+// The left sidebar's scroll position at which the views list is out
+// of view under the views header, with the direct messages section
+// right below the header. This is 0 unless the views section
+// collapses on scroll, and rounded down because browsers may round
+// scroll positions down to whole pixels.
+export function get_views_collapse_scroll_top(): number {
+    if (!collapses_on_scroll()) {
+        return 0;
+    }
+    return Math.floor(util.the($("#left-sidebar-navigation-list")).getBoundingClientRect().height);
+}
+
+// Collapsing a section of the left sidebar can make it too short to
+// stay scrolled as far down, so that the browser scrolls it back to
+// partway through the views section. Rather than leave the views
+// section partly out of view, show all of it.
+export function scroll_to_top_if_scrolled_back_into_views(previous_scroll_top: number): void {
+    const $scroll_container = scroll_util.get_left_sidebar_scroll_container();
+    const scroll_top = $scroll_container.scrollTop()!;
+    if (
+        scroll_top < previous_scroll_top &&
+        scroll_top > 0 &&
+        scroll_top < get_views_collapse_scroll_top()
+    ) {
+        $scroll_container.scrollTop(0);
+    }
+}
+
+// Like the direct messages header, the views header looks collapsed
+// while the views list is scrolled out of view under it.
+function update_collapsed_by_scroll(): void {
+    const collapse_scroll_top = get_views_collapse_scroll_top();
+    const scroll_top = scroll_util.get_left_sidebar_scroll_container().scrollTop() ?? 0;
+    $("#views-label-container").toggleClass(
+        "collapsed-by-scroll",
+        collapse_scroll_top > 0 && scroll_top >= collapse_scroll_top,
+    );
+    update_views_toggle_icon();
+}
+
+export function update_collapse_on_scroll(): void {
+    // Only an expanded views section collapses on scroll. A collapsed
+    // one stays at the top of the left sidebar with its active view,
+    // and so does the views section while the left sidebar is
+    // filtered. We don't support collapsing VIEWS for spectators.
+    const collapse_on_scroll =
+        !page_params.is_spectator &&
+        collapse_on_scroll_setting_enabled() &&
+        $("#views-label-container").hasClass("showing-expanded-navigation") &&
+        ui_util.get_left_sidebar_search_term() === "";
+    $("#left-sidebar-navigation-area").toggleClass("collapse-on-scroll", collapse_on_scroll);
+    update_sticky_height();
+    update_collapsed_by_scroll();
 }
 
 export function force_expand_views(): void {
@@ -367,14 +469,44 @@ export function initialize(): void {
     update_scheduled_messages_row();
     restore_views_state();
 
-    new ResizeObserver(update_sticky_height).observe(util.the($("#left-sidebar-navigation-area")));
+    update_collapse_on_scroll();
+
+    const resize_observer = new ResizeObserver(() => {
+        update_sticky_height();
+        update_collapsed_by_scroll();
+    });
+    for (const selector of [
+        "#left-sidebar-navigation-area",
+        "#views-label-container",
+        "#left-sidebar-navigation-list",
+    ]) {
+        resize_observer.observe(util.the($(selector)));
+    }
+
+    scroll_util.get_left_sidebar_scroll_container().on("scroll", update_collapsed_by_scroll);
 
     $("body").on(
         "click",
         "#toggle-top-left-navigation-area-icon, #views-label-container .left-sidebar-title",
         (e) => {
             e.stopPropagation();
+            const $scroll_container = scroll_util.get_left_sidebar_scroll_container();
+            // Like the direct messages header, the views header scrolls
+            // an expanded views list that's partly or entirely out of
+            // view back into view, rather than collapsing it.
+            if (collapses_on_scroll() && $scroll_container.scrollTop() !== 0) {
+                $scroll_container.scrollTop(0);
+                return;
+            }
+            const was_collapsed = $("#views-label-container").hasClass(
+                "showing-condensed-navigation",
+            );
             toggle_condensed_navigation_area();
+            // A views list expanded when scrolled down would be out of
+            // view at the top of the scroll container.
+            if (was_collapsed && !views_section_stays_at_top()) {
+                $scroll_container.scrollTop(0);
+            }
         },
     );
 }

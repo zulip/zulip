@@ -48,6 +48,7 @@ import * as ui_util from "./ui_util.ts";
 import * as unread from "./unread.ts";
 import type {FullUnreadCountsData, StreamCountInfo} from "./unread.ts";
 import {user_settings} from "./user_settings.ts";
+import * as util from "./util.ts";
 
 let pending_stream_list_rerender = false;
 let zoomed_in = false;
@@ -628,6 +629,12 @@ function toggle_section_collapse($container: JQuery): void {
     ) {
         toggle_inactive_or_muted_channels($container);
     }
+}
+
+function toggle_section_collapse_from_header($container: JQuery): void {
+    const scroll_top = scroll_util.get_left_sidebar_scroll_container().scrollTop()!;
+    toggle_section_collapse($container);
+    left_sidebar_navigation_area.scroll_to_top_if_scrolled_back_into_views(scroll_top);
 }
 
 function get_valid_section_ids(): Set<string> {
@@ -1648,9 +1655,17 @@ export function set_event_handlers({
         }
     }
 
+    // The scroll position at which the direct messages list is out of
+    // view changes without a scroll event when the views list resizes
+    // or the views section starts or stops collapsing on scroll.
+    const views_resize_observer = new ResizeObserver(toggle_pm_header_icon);
+    for (const selector of ["#left-sidebar-navigation-area", "#left-sidebar-navigation-list"]) {
+        views_resize_observer.observe(util.the($(selector)));
+    }
+
     sidebar_header_sticky_shadow.initialize(
         scroll_util.get_left_sidebar_scroll_container(),
-        "#direct-messages-section-header, .stream-list-subsection-header",
+        "#views-label-container, #direct-messages-section-header, .stream-list-subsection-header",
     );
 
     let mark_scroll_inactive_timeout: ReturnType<typeof setTimeout> | undefined;
@@ -1670,7 +1685,7 @@ export function set_event_handlers({
         ".stream-list-section-container .stream-list-subsection-header",
         function (this: HTMLElement, e: JQuery.ClickEvent) {
             e.stopPropagation();
-            toggle_section_collapse($(this).closest(".stream-list-section-container"));
+            toggle_section_collapse_from_header($(this).closest(".stream-list-section-container"));
         },
     );
 
@@ -1680,7 +1695,9 @@ export function set_event_handlers({
         function (this: HTMLElement, e: JQuery.KeyDownEvent) {
             if (keydown_util.is_enter_event(e)) {
                 e.stopPropagation();
-                toggle_section_collapse($(this).closest(".stream-list-section-container"));
+                toggle_section_collapse_from_header(
+                    $(this).closest(".stream-list-section-container"),
+                );
             }
         },
     );

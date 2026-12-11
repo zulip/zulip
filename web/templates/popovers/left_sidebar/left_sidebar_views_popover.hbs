@@ -3,7 +3,7 @@
         {{#each views}}
             {{> left_sidebar_view_popover_item .}}
         {{/each}}
-        {{#unless is_home_view_active}}
+        {{#if show_home_view_options}}
         <li role="separator" class="popover-menu-separator"></li>
         {{#if unread_messages_present}}
         <li role="none" class="link-item popover-menu-list-item">
@@ -24,6 +24,6 @@
                 {{/if}}
             </a>
         </li>
-        {{/unless}}
+        {{/if}}
     </ul>
 </div>
