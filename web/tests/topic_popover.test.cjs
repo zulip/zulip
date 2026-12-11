@@ -2,6 +2,9 @@
 
 const assert = require("node:assert/strict");
 
+const render_topic_actions_popover = require("../templates/popovers/left_sidebar/left_sidebar_topic_actions_popover.hbs");
+const render_topic_desktop_alerts_popover = require("../templates/popovers/left_sidebar/left_sidebar_topic_desktop_alerts_popover.hbs");
+
 const {make_realm} = require("./lib/example_realm.cjs");
 const {make_stream} = require("./lib/example_stream.cjs");
 const {make_user} = require("./lib/example_user.cjs");
@@ -9,9 +12,6 @@ const {mock_esm, set_global, zrequire} = require("./lib/namespace.cjs");
 const {run_test, noop} = require("./lib/test.cjs");
 const {$} = require("./lib/zjquery.cjs");
 const {page_params} = require("./lib/zpage_params.cjs");
-
-const render_topic_actions_popover = require("../templates/popovers/left_sidebar/left_sidebar_topic_actions_popover.hbs");
-const render_topic_desktop_alerts_popover = require("../templates/popovers/left_sidebar/left_sidebar_topic_desktop_alerts_popover.hbs");
 
 const tippy_instances = [];
 let active_focus_element = null;
@@ -21,9 +21,6 @@ function make_fake_document() {
     body_element = {
         tagName: "BODY",
         matches: () => false,
-        focus() {
-            active_focus_element = body_element;
-        },
     };
     active_focus_element = body_element;
 
@@ -31,20 +28,6 @@ function make_fake_document() {
         body: body_element,
         get activeElement() {
             return active_focus_element;
-        },
-        createElement(tag) {
-            if (tag === "template") {
-                return {
-                    innerHTML: "",
-                    get content() {
-                        return this.innerHTML;
-                    },
-                };
-            }
-            return {
-                tagName: tag.toUpperCase(),
-                innerHTML: "",
-            };
         },
     };
 }
@@ -58,6 +41,13 @@ function create_fake_popper() {
     let content_html = "";
     let close_button = null;
 
+    function register_delegated_handler(child_selector, event_type, handler) {
+        if (!delegated_handlers.has(child_selector)) {
+            delegated_handlers.set(child_selector, new Map());
+        }
+        delegated_handlers.get(child_selector).set(event_type, handler);
+    }
+
     const popper = {
         _tippy: undefined,
         get html() {
@@ -67,18 +57,8 @@ function create_fake_popper() {
             content_html = html;
             if (html.includes("topic-desktop-alerts-close")) {
                 close_button = {
-                    focus_visible: false,
-                    matches(sel) {
-                        return sel === ":focus-visible" && this.focus_visible;
-                    },
                     focus() {
                         active_focus_element = close_button;
-                    },
-                    getClientRects() {
-                        return [{}];
-                    },
-                    to_$() {
-                        return make_button_jq(close_button);
                     },
                 };
             } else {
@@ -103,66 +83,35 @@ function create_fake_popper() {
                         handlers.set(event_type, args[0]);
                     } else {
                         const [child_selector, handler] = args;
-                        if (!delegated_handlers.has(child_selector)) {
-                            delegated_handlers.set(child_selector, new Map());
-                        }
-                        delegated_handlers.get(child_selector).set(event_type, handler);
+                        register_delegated_handler(child_selector, event_type, handler);
                     }
                     return this;
                 },
-                one(event_type, ...args) {
-                    if (args.length === 1) {
-                        handlers.set(event_type, args[0]);
-                    } else {
-                        const [child_selector, handler] = args;
-                        if (!delegated_handlers.has(child_selector)) {
-                            delegated_handlers.set(child_selector, new Map());
-                        }
-                        delegated_handlers.get(child_selector).set(event_type, (...cb_args) => {
-                            delegated_handlers.get(child_selector).delete(event_type);
-                            return handler.apply(this, cb_args);
-                        });
-                    }
+                one(event_type, child_selector, handler) {
+                    register_delegated_handler(child_selector, event_type, (...cb_args) => {
+                        delegated_handlers.get(child_selector).delete(event_type);
+                        return handler.apply(this, cb_args);
+                    });
                     return this;
                 },
                 find(selector) {
-                    if (selector === "a, [tabindex='0']") {
-                        if (close_button !== null) {
-                            return {
-                                length: 1,
-                                eq(index) {
-                                    assert.equal(index, 0);
-                                    return make_button_jq(close_button);
-                                },
-                            };
-                        }
-                        const first_item = {
-                            focus_visible: false,
-                            matches(sel) {
-                                return sel === ":focus-visible" && this.focus_visible;
-                            },
-                            focus() {
-                                active_focus_element = first_item;
-                            },
-                            to_$() {
-                                return make_button_jq(first_item);
-                            },
-                        };
-                        return {
-                            length: 1,
-                            eq() {
-                                return make_button_jq(first_item);
-                            },
-                        };
-                    }
-                    if (selector === ".tippy-box") {
-                        return {
-                            attr: () => undefined,
-                            hasClass: () => false,
-                            addClass: noop,
-                        };
-                    }
-                    return {length: 0};
+                    assert.equal(selector, "a, [tabindex='0']");
+                    const target_item = close_button ?? {
+                        focus_visible: false,
+                        matches(sel) {
+                            return sel === ":focus-visible" && this.focus_visible;
+                        },
+                        focus() {
+                            active_focus_element = target_item;
+                        },
+                    };
+                    return {
+                        length: 1,
+                        eq(index) {
+                            assert.equal(index, 0);
+                            return make_button_jq(target_item);
+                        },
+                    };
                 },
             };
         },
@@ -200,9 +149,7 @@ function tippy_mock(target, props) {
             popper.set_content(html);
         },
         hide() {
-            if (!this.state.isVisible) {
-                return;
-            }
+            assert.ok(this.state.isVisible);
             this.state.isVisible = false;
             props.onHidden?.(this);
         },
@@ -231,7 +178,8 @@ function tippy_mock(target, props) {
     return instance;
 }
 tippy_mock.hideAll = () => {
-    for (const inst of [...tippy_instances]) {
+    const instances = [...tippy_instances];
+    for (const inst of instances) {
         inst.hide();
     }
 };
@@ -265,6 +213,18 @@ mock_esm("../src/narrow_state", {
     stream_id: () => undefined,
     topic: () => undefined,
 });
+let visibility_swap_calls = 0;
+mock_esm("../src/recent_view_ui", {
+    update_visibility_icon_swap_state() {
+        visibility_swap_calls += 1;
+    },
+});
+const marked_read_topics = [];
+mock_esm("../src/unread_ops", {
+    mark_topic_as_read(stream_id, topic_name) {
+        marked_read_topics.push({stream_id, topic_name});
+    },
+});
 mock_esm("../src/settings_data", {
     user_can_summarize_topics: () => false,
     user_has_permission_for_group_setting: () => false,
@@ -272,8 +232,6 @@ mock_esm("../src/settings_data", {
     user_can_move_messages_to_another_topic: () => false,
     user_can_resolve_topic: () => false,
 });
-
-const channel = zrequire("channel");
 
 const desktop_notifications = zrequire("desktop_notifications");
 const people = zrequire("people");
@@ -295,20 +253,20 @@ set_realm(realm);
 // Mock HTMLElement so topic_popover checks pass where needed.
 set_global("HTMLElement", Object);
 
-function make_trigger_element({
-    stream_id,
-    topic_name,
-    url,
-    kind = "left_sidebar",
-}) {
-    let focused_return_target = null;
-    const topic_box = {
-        focus_visible: false,
-        matches(sel) {
-            return sel === ":focus-visible" && this.focus_visible;
+function make_trigger_element({stream_id, topic_name, url, kind = "left_sidebar"}) {
+    let trigger_visible = false;
+    const recent_view_focusable = {
+        length: 1,
+        toggleClass(cls, visible) {
+            assert.equal(cls, "topic-popover-visible");
+            trigger_visible = visible;
         },
+        hasClass(cls) {
+            return cls === "recent-view-topic-visibility";
+        },
+    };
+    const topic_box = {
         focus() {
-            focused_return_target = topic_box;
             active_focus_element = topic_box;
         },
     };
@@ -318,7 +276,6 @@ function make_trigger_element({
             return sel === ":focus-visible" && this.focus_visible;
         },
         focus() {
-            focused_return_target = recipient_button;
             active_focus_element = recipient_button;
         },
     };
@@ -332,6 +289,9 @@ function make_trigger_element({
                 if (kind === "recipient_bar") {
                     return cls === "recipient-row-topic-menu" || cls === "recipient-bar-control";
                 }
+                if (kind === "recent_view") {
+                    return cls === "visibility-status-icon";
+                }
                 return cls === "inbox-topic-menu";
             },
         },
@@ -339,7 +299,6 @@ function make_trigger_element({
             return sel === ":focus-visible" && this.focus_visible;
         },
         focus() {
-            focused_return_target = reference;
             active_focus_element = reference;
         },
         to_$() {
@@ -377,31 +336,25 @@ function make_trigger_element({
                         return kind === "inbox" ? [reference] : [];
                     }
                     if (selector === ".recent_view_focusable, .inbox-action-button") {
-                        return {length: 0};
+                        return kind === "recent_view" ? recent_view_focusable : {length: 0};
                     }
-                    if (selector === ".message_header") {
-                        return {
-                            expectOne() {
-                                return this;
-                            },
-                            attr(name) {
-                                if (name === "data-stream-id") {
-                                    return String(stream_id);
-                                }
-                                if (name === "data-topic-name") {
-                                    return topic_name;
-                                }
-                                return undefined;
-                            },
-                        };
-                    }
-                    return {length: 0};
+                    assert.equal(selector, ".message_header");
+                    return {
+                        expectOne() {
+                            return this;
+                        },
+                        attr(name) {
+                            if (name === "data-stream-id") {
+                                return String(stream_id);
+                            }
+                            assert.equal(name, "data-topic-name");
+                            return topic_name;
+                        },
+                    };
                 },
                 find(selector) {
-                    if (selector === "button, [tabindex='0']") {
-                        return kind === "recipient_bar" ? [recipient_button] : [];
-                    }
-                    return [];
+                    assert.equal(selector, "button, [tabindex='0']");
+                    return kind === "recipient_bar" ? [recipient_button] : [];
                 },
                 attr(name) {
                     if (name === "data-stream-id") {
@@ -410,10 +363,8 @@ function make_trigger_element({
                     if (name === "data-topic-name") {
                         return topic_name;
                     }
-                    if (name === "data-topic-url") {
-                        return url;
-                    }
-                    return undefined;
+                    assert.equal(name, "data-topic-url");
+                    return url;
                 },
             };
         },
@@ -422,12 +373,14 @@ function make_trigger_element({
         reference,
         topic_box,
         recipient_button,
-        get_focused_return_target: () => focused_return_target,
+        is_trigger_visible: () => trigger_visible,
     };
 }
 
-run_test("topic_popover_explain_desktop_alerts_cases", ({override, override_rewire}) => {
+run_test("topic_popover_explain_desktop_alerts_cases", ({disallow, disallow_rewire, override}) => {
     tippy_instances.length = 0;
+    visibility_swap_calls = 0;
+    marked_read_topics.length = 0;
     stream_data.clear_subscriptions();
     user_topics.set_user_topics([]);
     page_params.is_spectator = false;
@@ -489,31 +442,18 @@ run_test("topic_popover_explain_desktop_alerts_cases", ({override, override_rewi
     override(user_settings, "enable_desktop_notifications", true);
     override(user_settings, "hide_ai_features", true);
 
-    let constructor_calls = 0;
-    let permission_requests = 0;
     class TrackingNotification {
         static permission = "granted";
 
-        static requestPermission() {
-            permission_requests += 1;
-            return Promise.resolve(this.permission);
-        }
-
+        /* istanbul ignore next */
         constructor() {
-            constructor_calls += 1;
+            throw new Error("unexpected Notification construction");
         }
     }
+    disallow(TrackingNotification, "requestPermission");
     desktop_notifications.set_notification_api(TrackingNotification);
 
-    let preference_write_calls = 0;
-    override_rewire(
-        user_topics,
-        "set_user_topic_visibility_policy",
-        () => {
-            preference_write_calls += 1;
-        },
-        {unused: false},
-    );
+    disallow_rewire(user_topics, "set_user_topic_visibility_policy");
 
     topic_popover.initialize();
 
@@ -552,7 +492,10 @@ run_test("topic_popover_explain_desktop_alerts_cases", ({override, override_rewi
     active_focus_element = {
         matches: (sel) => sel === ":focus-visible",
     };
-    topics_menu_instance.popper.trigger_delegated("click", ".sidebar-popover-explain-desktop-alerts");
+    topics_menu_instance.popper.trigger_delegated(
+        "click",
+        ".sidebar-popover-explain-desktop-alerts",
+    );
 
     assert.equal(popover_menus.popover_instances.topics_menu, null);
     const alerts_instance = popover_menus.popover_instances.topic_desktop_alerts;
@@ -568,13 +511,25 @@ run_test("topic_popover_explain_desktop_alerts_cases", ({override, override_rewi
             "This topic is muted, but personal mentions can still alert you. You have desktop alerts enabled for mentions.",
         ),
     );
-    assert.equal(preference_write_calls, 0);
-    assert.equal(constructor_calls, 0);
-    assert.equal(permission_requests, 0);
 
     // Pressing Escape calls popovers.hide_all() (which runs tippy.hideAll).
     popovers.hide_all();
     assert.equal(popover_menus.popover_instances.topic_desktop_alerts, null);
+    assert.equal(active_focus_element, gsoc_trigger.topic_box);
+
+    // Opening the menu by keyboard remembers keyboard mode even if the clicked
+    // menu item lacks :focus-visible when opening the explanation popover.
+    active_focus_element = gsoc_trigger.reference;
+    sidebar_keydown.call(gsoc_trigger.reference, {
+        key: "Enter",
+        preventDefault: noop,
+        stopPropagation: noop,
+    });
+    popover_menus.popover_instances.topics_menu.popper.trigger_delegated(
+        "click",
+        ".sidebar-popover-explain-desktop-alerts",
+    );
+    popovers.hide_all();
     assert.equal(active_focus_element, gsoc_trigger.topic_box);
 
     // Also test keyboard open -> Escape focus return from Inbox trigger (.inbox-topic-menu).
@@ -601,6 +556,7 @@ run_test("topic_popover_explain_desktop_alerts_cases", ({override, override_rewi
 
     // Case 5: Browser permission denied shows On in Zulip plus device warning, zero constructors.
     TrackingNotification.permission = "denied";
+    active_focus_element = body_element;
     const sidebar_click = $("body").get_on_handler(
         "click",
         "#stream_filters .topic-sidebar-menu-icon",
@@ -616,15 +572,33 @@ run_test("topic_popover_explain_desktop_alerts_cases", ({override, override_rewi
     const denied_html = popover_menus.popover_instances.topic_desktop_alerts.popper.html;
     assert.ok(denied_html.includes("On in Zulip"));
     assert.ok(denied_html.includes("Your browser is blocking desktop notifications."));
-    assert.equal(constructor_calls, 0);
-    assert.equal(permission_requests, 0);
 
-    // Close via the panel's Close button.
+    // Close via the panel's Close button. Mouse-opened popovers leave focus on body.
     popover_menus.popover_instances.topic_desktop_alerts.popper.trigger_delegated(
         "click",
         ".topic-desktop-alerts-close",
     );
     assert.equal(popover_menus.popover_instances.topic_desktop_alerts, null);
+    assert.equal(active_focus_element, body_element);
+
+    // Default (unprompted) browser permission shows the non-blocking prompt warning
+    // without calling Notification.requestPermission.
+    TrackingNotification.permission = "default";
+    sidebar_click.call(gsoc_trigger.reference, {
+        preventDefault: noop,
+        stopPropagation: noop,
+    });
+    popover_menus.popover_instances.topics_menu.popper.trigger_delegated(
+        "click",
+        ".sidebar-popover-explain-desktop-alerts",
+    );
+    const default_perm_html = popover_menus.popover_instances.topic_desktop_alerts.popper.html;
+    assert.ok(
+        default_perm_html.includes(
+            "Your browser has not granted permission for desktop notifications.",
+        ),
+    );
+    popovers.hide_all();
     TrackingNotification.permission = "granted";
 
     // Case 9: Switch topics with different effective settings in succession.
@@ -766,4 +740,64 @@ run_test("topic_popover_explain_desktop_alerts_cases", ({override, override_rewi
         browser_warning_text: undefined,
     });
     assert.ok(escaped_html.includes("@&lt;Prem &amp; Co&gt;"));
+
+    // Recent view triggers keep visibility state synced across menu -> explanation
+    // and fall back to focusing the reference itself on Escape.
+    const recent_view_trigger = make_trigger_element({
+        stream_id: development.stream_id,
+        topic_name: "GSoC applications",
+        url: topic_url,
+        kind: "recent_view",
+    });
+    recent_view_trigger.reference.focus_visible = true;
+    active_focus_element = recent_view_trigger.reference;
+    recipient_keydown.call(recent_view_trigger.reference, {
+        key: "Enter",
+        preventDefault: noop,
+        stopPropagation: noop,
+    });
+    assert.equal(recent_view_trigger.is_trigger_visible(), true);
+    assert.equal(visibility_swap_calls, 1);
+
+    popover_menus.popover_instances.topics_menu.popper.trigger_delegated(
+        "click",
+        ".sidebar-popover-explain-desktop-alerts",
+    );
+    assert.equal(recent_view_trigger.is_trigger_visible(), true);
+    assert.equal(visibility_swap_calls, 3);
+    popovers.hide_all();
+    assert.equal(recent_view_trigger.is_trigger_visible(), false);
+    assert.equal(visibility_swap_calls, 4);
+    assert.equal(active_focus_element, recent_view_trigger.reference);
+
+    // Direct open/toggle on the explanation popover and one-shot menu item clicks.
+    topic_popover.open_desktop_alerts_explanation(
+        development.stream_id,
+        "GSoC applications",
+        "right",
+        gsoc_trigger.reference,
+    );
+    assert.ok(popover_menus.popover_instances.topic_desktop_alerts !== null);
+    topic_popover.open_desktop_alerts_explanation(
+        development.stream_id,
+        "GSoC applications",
+        "right",
+        gsoc_trigger.reference,
+    );
+    assert.equal(popover_menus.popover_instances.topic_desktop_alerts, null);
+
+    sidebar_click.call(gsoc_trigger.reference, {
+        preventDefault: noop,
+        stopPropagation: noop,
+    });
+    popover_menus.popover_instances.topics_menu.popper.trigger_delegated(
+        "click",
+        ".sidebar-popover-mark-topic-read",
+    );
+    assert.deepEqual(marked_read_topics, [
+        {stream_id: development.stream_id, topic_name: "GSoC applications"},
+    ]);
+    assert.equal(popover_menus.popover_instances.topics_menu, null);
+
+    desktop_notifications.set_notification_api(undefined);
 });

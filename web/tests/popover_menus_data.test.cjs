@@ -638,9 +638,6 @@ test("get_topic_desktop_alerts_popover_content_context", ({override}) => {
     override(current_user, "full_name", "Prem");
     override(user_settings, "enable_desktop_notifications", true);
     override(user_settings, "enable_followed_topic_desktop_notifications", false);
-    override(stream_data, "is_subscribed", () => true);
-    override(stream_data, "is_muted", () => false);
-    override(stream_data, "receives_notifications", () => false);
 
     const GrantedNotification = {
         permission: "granted",
@@ -663,8 +660,10 @@ test("get_topic_desktop_alerts_popover_content_context", ({override}) => {
         browser_warning_text: undefined,
     });
 
-    // Empty-string topic uses the branch's display name helper.
+    // Empty-string topic uses the branch's display name helper, and an
+    // empty `current_user.full_name` falls back to the user record.
     override(realm, "realm_empty_topic_display_name", "general chat");
+    override(current_user, "full_name", "");
     const empty_topic_context = popover_menus_data.get_topic_desktop_alerts_popover_content_context(
         {
             stream_id: development.stream_id,
@@ -673,4 +672,34 @@ test("get_topic_desktop_alerts_popover_content_context", ({override}) => {
     );
     assert.equal(empty_topic_context.topic_display_name, "translated: general chat");
     assert.equal(empty_topic_context.is_empty_string_topic, true);
+    assert.equal(empty_topic_context.user_full_name, me.full_name);
+
+    // Channel desktop notifications on a muted channel keep personal mentions enabled
+    // even when mention alerts are turned off.
+    override(user_settings, "enable_desktop_notifications", false);
+    override(stream_data, "is_muted", () => true);
+    override(stream_data, "receives_notifications", () => true);
+    const muted_channel_context =
+        popover_menus_data.get_topic_desktop_alerts_popover_content_context({
+            stream_id: development.stream_id,
+            topic_name: "Design",
+        });
+    assert.equal(muted_channel_context.allowed_in_zulip, true);
+    assert.equal(muted_channel_context.status_text, "translated: On in Zulip");
+    assert.equal(
+        muted_channel_context.reason_text,
+        "translated: This channel is muted, but personal mentions can still alert you. Desktop alerts for mentions are off, and you have desktop alerts enabled for this channel.",
+    );
+
+    // Unsubscribed channels explain why desktop alerts are off.
+    override(stream_data, "is_subscribed", () => false);
+    const unsubscribed_context =
+        popover_menus_data.get_topic_desktop_alerts_popover_content_context({
+            stream_id: development.stream_id,
+            topic_name: "Design",
+        });
+    assert.equal(unsubscribed_context.allowed_in_zulip, false);
+    assert.equal(unsubscribed_context.status_text, "translated: Off");
+
+    desktop_notifications.set_notification_api(undefined);
 });
