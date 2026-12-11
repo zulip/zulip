@@ -574,6 +574,11 @@ def check_user_group_name(group_name: str) -> str:
     return group_name
 
 
+def check_user_group_name_available(realm: Realm, name: str) -> None:
+    if NamedUserGroup.objects.filter(realm_for_sharding=realm, name__iexact=name).exists():
+        raise JsonableError(_("User group '{group_name}' already exists.").format(group_name=name))
+
+
 def get_group_setting_value_for_api(
     setting_value_group: UserGroup,
 ) -> int | UserGroupMembersData:
