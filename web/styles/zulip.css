@@ -2137,7 +2137,11 @@ body:not(.spectator-view) {
         margin-top: 10px;
     }
 
-    .app-main .column-left.expanded .left-sidebar-navigation-area {
+    .app-main
+        .column-left.expanded
+        #left_sidebar_scroll_container:has(
+            #left-sidebar-navigation-area:not(.hidden-by-filters)
+        ) {
         margin-top: 10px;
     }
 

@@ -8,12 +8,13 @@ import * as message_reminder from "./message_reminder.ts";
 import * as navigation_views from "./navigation_views.ts";
 import {page_params} from "./page_params.ts";
 import * as people from "./people.ts";
-import * as resize from "./resize.ts";
 import * as scheduled_messages from "./scheduled_messages.ts";
+import * as scroll_util from "./scroll_util.ts";
 import * as settings_config from "./settings_config.ts";
 import type {NarrowTerm} from "./state_data.ts";
 import * as ui_util from "./ui_util.ts";
 import * as unread from "./unread.ts";
+import * as util from "./util.ts";
 
 let last_mention_count = 0;
 const ls_key = "left_sidebar_views_state";
@@ -146,18 +147,49 @@ export function handle_narrow_activated(filter: Filter): void {
     select_top_left_corner_item("");
 }
 
+// The views section stays at the top of the left sidebar's scroll
+// container, so scroll anchoring would keep the rows below it in place
+// as it expands or collapses, and it would cover or uncover them. Keep
+// the scroll position instead, so that they move down or up with it.
+function update_views_keeping_scroll_position(update_views: () => void): void {
+    const $scroll_container = scroll_util.get_left_sidebar_scroll_container();
+    const scroll_top = $scroll_container.scrollTop()!;
+    update_views();
+    $scroll_container.scrollTop(scroll_top);
+}
+
 export function expand_views($views_label_container: JQuery, $views_label_icon: JQuery): void {
-    $views_label_container.addClass("showing-expanded-navigation");
-    $views_label_container.removeClass("showing-condensed-navigation");
-    $views_label_icon.addClass("rotate-icon-down");
-    $views_label_icon.removeClass("rotate-icon-right");
+    update_views_keeping_scroll_position(() => {
+        $views_label_container.addClass("showing-expanded-navigation");
+        $views_label_container.removeClass("showing-condensed-navigation");
+        $views_label_icon.addClass("rotate-icon-down");
+        $views_label_icon.removeClass("rotate-icon-right");
+    });
 }
 
 export function collapse_views($views_label_container: JQuery, $views_label_icon: JQuery): void {
-    $views_label_container.addClass("showing-condensed-navigation");
-    $views_label_container.removeClass("showing-expanded-navigation");
-    $views_label_icon.addClass("rotate-icon-right");
-    $views_label_icon.removeClass("rotate-icon-down");
+    update_views_keeping_scroll_position(() => {
+        $views_label_container.addClass("showing-condensed-navigation");
+        $views_label_container.removeClass("showing-expanded-navigation");
+        $views_label_icon.addClass("rotate-icon-right");
+        $views_label_icon.removeClass("rotate-icon-down");
+    });
+}
+
+// Sticky headers below the sticky views are offset by this height.
+export function get_sticky_height(): number {
+    return util.the($("#left-sidebar-navigation-area")).getBoundingClientRect().height;
+}
+
+export function is_in_sticky_views($elt: JQuery): boolean {
+    return $elt.closest("#left-sidebar-navigation-area").length > 0;
+}
+
+function update_sticky_height(): void {
+    $("#left_sidebar_scroll_container").css(
+        "--left-sidebar-sticky-views-height",
+        `${get_sticky_height()}px`,
+    );
 }
 
 export function force_expand_views(): void {
@@ -171,7 +203,6 @@ export function force_expand_views(): void {
 
     if ($views_label_container.hasClass("showing-condensed-navigation")) {
         expand_views($views_label_container, $views_label_icon);
-        resize.resize_stream_filters_container();
     }
     // Save the expanded state even if the views section already looks
     // expanded, as a collapsed one does while the left sidebar is
@@ -191,7 +222,6 @@ export function force_collapse_views(): void {
     if ($views_label_container.hasClass("showing-expanded-navigation")) {
         collapse_views($views_label_container, $views_label_icon);
         save_state(STATES.CONDENSED);
-        resize.resize_stream_filters_container();
     }
 }
 
@@ -222,26 +252,14 @@ export function animate_unread_changes(
 
 export function highlight_inbox_view(): void {
     select_top_left_corner_item(".top_left_inbox");
-
-    setTimeout(() => {
-        resize.resize_stream_filters_container();
-    }, 0);
 }
 
 export function highlight_recent_view(): void {
     select_top_left_corner_item(".top_left_recent_view");
-
-    setTimeout(() => {
-        resize.resize_stream_filters_container();
-    }, 0);
 }
 
 export function highlight_all_messages_view(): void {
     select_top_left_corner_item(".top_left_all_messages");
-
-    setTimeout(() => {
-        resize.resize_stream_filters_container();
-    }, 0);
 }
 
 export function get_view_rows_by_view_name(view: string): JQuery {
@@ -345,6 +363,8 @@ export function initialize(): void {
     update_reminders_row();
     update_scheduled_messages_row();
     restore_views_state();
+
+    new ResizeObserver(update_sticky_height).observe(util.the($("#left-sidebar-navigation-area")));
 
     $("body").on(
         "click",

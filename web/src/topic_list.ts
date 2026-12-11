@@ -10,6 +10,7 @@ import render_topic_list_new_topic from "../templates/topic_list_new_topic.hbs";
 import * as blueslip from "./blueslip.ts";
 import {Typeahead} from "./bootstrap_typeahead.ts";
 import type {TypeaheadInputElement} from "./bootstrap_typeahead.ts";
+import * as left_sidebar_navigation_area from "./left_sidebar_navigation_area.ts";
 import {ListCursor} from "./list_cursor.ts";
 import * as mouse_drag from "./mouse_drag.ts";
 import * as popover_menus from "./popover_menus.ts";
@@ -605,6 +606,7 @@ export function left_sidebar_scroll_zoomed_in_topic_into_view(): void {
                 .find(".stream-list-subsection-header")
                 .outerHeight(true) ?? 0;
         const sticky_header_height =
+            left_sidebar_navigation_area.get_sticky_height() +
             direct_message_header_height +
             direct_message_divider_height +
             channel_folder_header_height;

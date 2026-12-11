@@ -6,9 +6,7 @@ const {mock_esm, set_global, zrequire} = require("./lib/namespace.cjs");
 const {run_test} = require("./lib/test.cjs");
 const {$} = require("./lib/zjquery.cjs");
 
-mock_esm("../src/resize", {
-    resize_stream_filters_container() {},
-});
+const scroll_util = mock_esm("../src/scroll_util");
 
 const {Filter} = zrequire("../src/filter");
 const left_sidebar_navigation_area = zrequire("left_sidebar_navigation_area");
@@ -62,9 +60,6 @@ run_test("narrowing", ({override_rewire}) => {
     assert.ok(!$(".top_left_recent_view").hasClass("top-left-active-filter"));
     assert.ok(!$(".top_left_inbox").hasClass("top-left-active-filter"));
 
-    set_global("setTimeout", (f) => {
-        f();
-    });
     left_sidebar_navigation_area.highlight_recent_view();
     assert.ok(!$(".top_left_all_messages").hasClass("top-left-active-filter"));
     assert.ok(!$(".top_left_mentions").hasClass("top-left-active-filter"));
@@ -280,11 +275,12 @@ run_test("second mention soon after pulse", () => {
     assert.ok(!$mentions_li.hasClass("new-unread-highlight"));
 });
 
-run_test("expanding views section while filtering", () => {
+run_test("expanding views section while filtering", ({override}) => {
     window.localStorage.clear();
     const $views_label_container = $("#views-label-container");
     const $views_label_icon = $("#toggle-top-left-navigation-area-icon");
     $views_label_container.addClass("showing-expanded-navigation");
+    override(scroll_util, "get_left_sidebar_scroll_container", () => ({scrollTop: () => 0}));
     left_sidebar_navigation_area.force_collapse_views();
 
     // Filtering shows a collapsed views section expanded until the
@@ -301,10 +297,11 @@ run_test("expanding views section while filtering", () => {
     assert.ok($views_label_container.hasClass("showing-expanded-navigation"));
 });
 
-run_test("clearing the filter with the views section collapsed", () => {
+run_test("clearing the filter with the views section collapsed", ({override}) => {
     window.localStorage.clear();
     const $views_label_container = $("#views-label-container");
     $views_label_container.addClass("showing-expanded-navigation");
+    override(scroll_util, "get_left_sidebar_scroll_container", () => ({scrollTop: () => 0}));
 
     // Collapsing the views section while filtering, as "Collapse all
     // sections" does, keeps it collapsed once the filter is cleared.
@@ -316,4 +313,32 @@ run_test("clearing the filter with the views section collapsed", () => {
     // also keeps it collapsed.
     left_sidebar_navigation_area.restore_views_state();
     assert.ok($views_label_container.hasClass("showing-condensed-navigation"));
+});
+
+run_test("expanding or collapsing views section when scrolled down", ({override}) => {
+    window.localStorage.clear();
+    const $views_label_container = $("#views-label-container");
+    $views_label_container.addClass("showing-expanded-navigation");
+    // Like scroll anchoring, the mocked scroll container keeps the rows
+    // below the views section in place, until its scroll position is
+    // set, by scrolling as much as the views section's height changes.
+    const get_views_height = () =>
+        $views_label_container.hasClass("showing-expanded-navigation") ? 229.125 : 81;
+    let rows_scroll_top = 300 - get_views_height();
+    const $scroll_container = {
+        scrollTop(value) {
+            if (value === undefined) {
+                return rows_scroll_top + get_views_height();
+            }
+            rows_scroll_top = value - get_views_height();
+            return this;
+        },
+    };
+    override(scroll_util, "get_left_sidebar_scroll_container", () => $scroll_container);
+
+    // The rows below the views section move up or down with it.
+    left_sidebar_navigation_area.force_collapse_views();
+    assert.equal($scroll_container.scrollTop(), 300);
+    left_sidebar_navigation_area.force_expand_views();
+    assert.equal($scroll_container.scrollTop(), 300);
 });

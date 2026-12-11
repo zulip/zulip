@@ -629,6 +629,11 @@ class LeftSidebarListCursor extends ListCursor<JQuery> {
         if (!this.is_highlight_visible) {
             return;
         }
+        // Scrolling to a row in the sticky views, which are always in
+        // view, would scroll the left sidebar to its top.
+        if (left_sidebar_navigation_area.is_in_sticky_views($li)) {
+            return;
+        }
         $li[0]!.scrollIntoView({
             block: "center",
         });

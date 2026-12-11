@@ -6,6 +6,7 @@ import * as blueslip from "./blueslip.ts";
 import type {Filter} from "./filter.ts";
 import {$t} from "./i18n.ts";
 import * as keydown_util from "./keydown_util.ts";
+import * as left_sidebar_navigation_area from "./left_sidebar_navigation_area.ts";
 import {ListCursor} from "./list_cursor.ts";
 import {localstorage} from "./localstorage.ts";
 import * as mouse_drag from "./mouse_drag.ts";
@@ -331,9 +332,11 @@ function unhighlight_all_private_messages_view(): void {
 
 function scroll_pm_into_view($target_li: JQuery): void {
     const $container = $("#left_sidebar_scroll_container");
-    const pm_header_height = $("#direct-messages-section-header").outerHeight();
+    const sticky_header_height =
+        left_sidebar_navigation_area.get_sticky_height() +
+        ($("#direct-messages-section-header").outerHeight() ?? 0);
     if ($target_li.length > 0) {
-        scroll_util.scroll_element_into_container($target_li, $container, pm_header_height);
+        scroll_util.scroll_element_into_container($target_li, $container, sticky_header_height);
     }
 }
 
