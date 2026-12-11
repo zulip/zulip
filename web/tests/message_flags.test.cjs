@@ -24,6 +24,17 @@ const {initialize_user_settings} = zrequire("user_settings");
 
 initialize_user_settings({user_settings: {}});
 
+function capture_read_flag_requests(override) {
+    const requests = [];
+    override(channel, "post", (opts) => {
+        requests.push(opts);
+    });
+    return {
+        requests,
+        sent_requests: () => requests.map((opts) => `${opts.data.op} ${opts.data.messages}`),
+    };
+}
+
 run_test("starred", ({override}) => {
     const message = {
         id: 50,
@@ -183,7 +194,9 @@ run_test("read", ({override}) => {
             op: "add",
             flag: "read",
         },
+        timeout: 10 * 1000,
         success: channel_post_opts.success,
+        error: channel_post_opts.error,
     });
 
     // Mock successful flagging of ids
@@ -199,7 +212,9 @@ run_test("read", ({override}) => {
             op: "add",
             flag: "read",
         },
+        timeout: 10 * 1000,
         success: channel_post_opts.success,
+        error: channel_post_opts.error,
     });
     success_response_data = {
         messages: [6, 7],
@@ -226,7 +241,9 @@ run_test("read", ({override}) => {
             op: "add",
             flag: "read",
         },
+        timeout: 10 * 1000,
         success: channel_post_opts.success,
+        error: channel_post_opts.error,
     });
 
     // Messages still not acked yet
@@ -250,8 +267,11 @@ run_test("read", ({override}) => {
             op: "add",
             flag: "read",
         },
+        timeout: 10 * 1000,
         success: channel_post_opts.success,
+        error: channel_post_opts.error,
     });
+    channel_post_opts.success({messages: [1, 2]});
 
     msgs_to_flag_read = [1, 2, 3, 4, 5];
     message_flags.mark_as_read(msgs_to_flag_read);
@@ -294,6 +314,64 @@ run_test("read_empty_data", ({override}) => {
     empty_data = {messages: undefined};
     success_callback(empty_data);
     assert.deepEqual(channel_post_opts, {});
+});
+
+run_test("read flag changes are sent in order", ({override}) => {
+    const {requests, sent_requests} = capture_read_flag_requests(override);
+    const msg_1 = {id: 1};
+    const msg_2 = {id: 2};
+    const msg_3 = {id: 3};
+
+    clock.tick(2000);
+    message_flags.send_read([msg_1, msg_2]);
+    assert.deepEqual(sent_requests(), ["add [1,2]"]);
+
+    // Nothing else is sent while a request is in flight.
+    message_flags.send_unread([msg_2, msg_3]);
+    message_flags.send_read([msg_3]);
+    clock.runAll();
+    assert.deepEqual(sent_requests(), ["add [1,2]"]);
+
+    // Message 2 was marked unread after the first request was sent,
+    // so that change gets sent next. Message 3 was marked read before
+    // its unread change was sent, so only the read change is sent.
+    requests.at(-1).success();
+    clock.runAll();
+    assert.deepEqual(sent_requests(), ["add [1,2]", "remove [2]"]);
+    requests.at(-1).success();
+    clock.runAll();
+    assert.deepEqual(sent_requests(), ["add [1,2]", "remove [2]", "add [3]"]);
+    requests.at(-1).success();
+    clock.runAll();
+    assert.equal(requests.length, 3);
+});
+
+run_test("read flag request errors", ({override}) => {
+    const {requests, sent_requests} = capture_read_flag_requests(override);
+    const msg_1 = {id: 1};
+    const msg_2 = {id: 2};
+
+    // A failed request's changes are sent with the next change.
+    clock.tick(2000);
+    message_flags.send_read([msg_1]);
+    requests.at(-1).error({status: 0});
+    clock.runAll();
+    assert.deepEqual(sent_requests(), ["add [1]"]);
+    message_flags.send_read([msg_2]);
+    assert.deepEqual(sent_requests(), ["add [1]", "add [1,2]"]);
+
+    // If the user changes a message again while its request is in
+    // flight, only the newer change is sent after the request fails.
+    message_flags.send_unread([msg_2]);
+    requests.at(-1).error({status: 0});
+    clock.runAll();
+    assert.deepEqual(sent_requests().slice(2), ["remove [2]"]);
+    requests.at(-1).success();
+    clock.runAll();
+    assert.deepEqual(sent_requests().slice(2), ["remove [2]", "add [1]"]);
+    requests.at(-1).success();
+    clock.runAll();
+    assert.equal(requests.length, 4);
 });
 
 run_test("collapse_and_uncollapse", ({override}) => {

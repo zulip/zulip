@@ -22,47 +22,81 @@ export function rewire__unread_batch_size(value: typeof _unread_batch_size): voi
     _unread_batch_size = value;
 }
 
-export const send_read = (function () {
-    let queue: Message[] = [];
-    let start: DebouncedFunc<() => void>;
-    function server_request(): void {
-        // Wait for server IDs before sending flags
-        const real_msgs = queue.filter((msg) => !msg.locally_echoed);
-        const real_msg_ids = real_msgs.map((msg) => msg.id);
+// Read flag changes from send_read and send_unread that we haven't
+// sent yet. We keep only the latest change for each message, and
+// send one request at a time, so that the server applies each
+// message's changes in the order the user made them.
+const unsent_read_flag_changes = new Map<Message, "add" | "remove">();
+let read_flag_request_in_flight = false;
 
-        if (real_msg_ids.length === 0) {
-            setTimeout(start, 100);
-            return;
+let send_unsent_read_flag_changes: DebouncedFunc<() => void>;
+
+function send_read_flag_request(): void {
+    if (read_flag_request_in_flight) {
+        // We'll send the rest when this request finishes.
+        return;
+    }
+
+    // Wait for server IDs before sending flags
+    const changes = [...unsent_read_flag_changes].filter(([message]) => !message.locally_echoed);
+    if (changes.length === 0) {
+        if (unsent_read_flag_changes.size > 0) {
+            setTimeout(send_unsent_read_flag_changes, 100);
         }
+        return;
+    }
 
-        const real_msg_ids_batch = real_msg_ids.slice(0, _unread_batch_size);
+    const [, op] = changes[0]!;
+    const messages = changes
+        .filter(([, message_op]) => message_op === op)
+        .slice(0, _unread_batch_size)
+        .map(([message]) => message);
+    for (const message of messages) {
+        unsent_read_flag_changes.delete(message);
+    }
 
-        // We have some real IDs.  If there are any left in the queue when this
-        // call finishes, they will be handled in the success callback.
-
-        void channel.post({
-            url: "/json/messages/flags",
-            data: {messages: JSON.stringify(real_msg_ids_batch), op: "add", flag: "read"},
-            success() {
-                const batch_set = new Set(real_msg_ids_batch);
-                queue = queue.filter((message) => !batch_set.has(message.id));
-
-                if (queue.length > 0) {
-                    start();
+    read_flag_request_in_flight = true;
+    void channel.post({
+        url: "/json/messages/flags",
+        data: {messages: JSON.stringify(messages.map((message) => message.id)), op, flag: "read"},
+        // A request that never finishes would keep us from sending
+        // any more changes.
+        timeout: 10 * 1000,
+        success() {
+            read_flag_request_in_flight = false;
+            if (unsent_read_flag_changes.size > 0) {
+                send_unsent_read_flag_changes();
+            }
+        },
+        error() {
+            read_flag_request_in_flight = false;
+            // We'll send these changes with the next change, unless
+            // the user has changed these messages again since.
+            for (const message of messages) {
+                if (!unsent_read_flag_changes.has(message)) {
+                    unsent_read_flag_changes.set(message, op);
                 }
-            },
-        });
+            }
+        },
+    });
+}
+
+send_unsent_read_flag_changes = _.throttle(send_read_flag_request, 1000);
+
+function queue_read_flag_changes(messages: Message[], op: "add" | "remove"): void {
+    for (const message of messages) {
+        unsent_read_flag_changes.set(message, op);
     }
+    send_unsent_read_flag_changes();
+}
 
-    start = _.throttle(server_request, 1000);
+export function send_read(messages: Message[]): void {
+    queue_read_flag_changes(messages, "add");
+}
 
-    function add(messages: Message[]): void {
-        queue = [...queue, ...messages];
-        start();
-    }
-
-    return add;
-})();
+export function send_unread(messages: Message[]): void {
+    queue_read_flag_changes(messages, "remove");
+}
 
 export function mark_as_read(message_ids: number[]): void {
     send_flag_update_for_messages(message_ids, "read", "add");
