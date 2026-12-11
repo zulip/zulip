@@ -5289,6 +5289,67 @@ class GenericOpenIdConnectTest(SocialAuthBaseWithSyncAttrTest):
             self.assertEqual(data["subdomain"], "zulip")
             self.assertEqual(result.status_code, 302)
 
+    def test_social_auth_non_string_attribute_sync(self) -> None:
+        # Unlike SAML attributes, OIDC claims can be any JSON value.
+        sync_custom_attrs_dict = {
+            "zulip": {
+                "oidc": {
+                    "custom__mentor": "mentor_ids",
+                    "custom__phone_number": "mobilePhone",
+                    "role": "zulip_role",
+                }
+            }
+        }
+        mentor_field = CustomProfileField.objects.get(realm=self.user_profile.realm, name="Mentor")
+        mentor_ids = [self.example_user("othello").id, self.example_user("cordelia").id]
+
+        account_data_dict = self.get_account_data_dict(email=self.email, name=self.name)
+        result = self.social_auth_test_with_sync_attrs(
+            account_data_dict,
+            subdomain="zulip",
+            extra_attrs=dict(mentor_ids=mentor_ids),
+            sync_attrs_config=sync_custom_attrs_dict,
+        )
+        data = load_subdomain_token(result)
+        self.assertEqual(data["email"], self.email)
+        self.assertEqual(result.status_code, 302)
+        mentor_field_value = CustomProfileFieldValue.objects.get(
+            user_profile=self.user_profile, field=mentor_field
+        ).value
+        self.assertEqual(orjson.loads(mentor_field_value), mentor_ids)
+
+        # Claims with values of the wrong type are logged.
+        account_data_dict = self.get_account_data_dict(email=self.email, name=self.name)
+        with self.assertLogs(self.logger_string, level="WARNING") as m:
+            result = self.social_auth_test_with_sync_attrs(
+                account_data_dict,
+                subdomain="zulip",
+                extra_attrs=dict(mobilePhone=0, zulip_role=["owner"]),
+                sync_attrs_config=sync_custom_attrs_dict,
+            )
+        data = load_subdomain_token(result)
+        self.assertEqual(data["email"], self.email)
+        self.assertEqual(result.status_code, 302)
+        self.user_profile.refresh_from_db()
+        self.assertEqual(self.user_profile.role, UserProfile.ROLE_MEMBER)
+        self.assertEqual(
+            m.output,
+            [
+                self.logger_output(
+                    f"Ignoring unsupported role value ['owner'] for user {self.user_profile.id} in SOCIAL_AUTH_SYNC_ATTRS_DICT",
+                    "warning",
+                ),
+                self.logger_output(
+                    (
+                        "Exception while syncing custom profile fields for user"
+                        f" {self.user_profile.id}: Invalid data for phone_number field:"
+                        " Phone number is not a string"
+                    ),
+                    "warning",
+                ),
+            ],
+        )
+
     @override
     def test_social_auth_no_key(self) -> None:
         """

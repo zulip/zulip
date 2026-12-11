@@ -2481,7 +2481,7 @@ def social_auth_sync_user_attributes(
             attr_value = extra_attrs.get(attr_name)
             if not attr_value:
                 continue
-            if attr_value not in UserProfile.ROLE_API_NAME_TO_ID:
+            if not isinstance(attr_value, str) or attr_value not in UserProfile.ROLE_API_NAME_TO_ID:
                 backend.logger.warning(
                     "Ignoring unsupported role value %s for user %s in SOCIAL_AUTH_SYNC_ATTRS_DICT",
                     attr_value,
@@ -4251,8 +4251,9 @@ class GenericOpenIdConnectBackend(SocialAuthMixin, OpenIdConnectAuth):
             value = get_value(extra_attr_name)
             # Empty fields are skipped. Careful not to skip other falsy values
             # like 0 or False.
-            if value is not None and (isinstance(value, str) and value.strip() != ""):
-                extra_attrs[extra_attr_name] = value
+            if value is None or (isinstance(value, str) and value.strip() == ""):
+                continue
+            extra_attrs[extra_attr_name] = value
 
         result = {
             **user_details,
