@@ -683,7 +683,7 @@ class NarrowBuilderTest(ZulipTestCase):
         term = NarrowParameter(operator="search", operand='"french fries"')
         self._do_add_term_test(
             term,
-            """WHERE ((UPPER("zerver_message"."content"::text) LIKE UPPER(%s) OR ("zerver_message"."is_channel_message" AND UPPER("zerver_message"."subject"::text) LIKE UPPER(%s))) AND ("zerver_message"."search_tsvector" @@ plainto_tsquery(%s, %s)) = %s)""",
+            """WHERE ((UPPER("zerver_message"."content"::text) LIKE UPPER(%s) OR ("zerver_message"."is_channel_message" AND UPPER("zerver_message"."subject"::text) LIKE UPPER(%s))) AND (((EXISTS (SELECT 1 FROM fts_update_log WHERE message_id = "zerver_message"."id")) = %s AND ("zerver_message"."search_tsvector" @@ plainto_tsquery(%s, %s)) = %s) OR ((EXISTS (SELECT 1 FROM fts_update_log WHERE message_id = "zerver_message"."id")) = %s AND (to_tsvector(%s, ("zerver_message"."subject" || "zerver_message"."rendered_content")) @@ plainto_tsquery(%s, %s)) = %s)))""",
         )
 
     @override_settings(USING_PGROONGA=False)
@@ -691,21 +691,23 @@ class NarrowBuilderTest(ZulipTestCase):
         term = NarrowParameter(operator="search", operand='"french fries"', negated=True)
         self._do_add_term_test(
             term,
-            """WHERE (NOT (UPPER("zerver_message"."content"::text) LIKE UPPER(%s) OR ("zerver_message"."is_channel_message" AND UPPER("zerver_message"."subject"::text) LIKE UPPER(%s))) AND NOT (("zerver_message"."search_tsvector" @@ plainto_tsquery(%s, %s)) = %s))""",
+            """WHERE (NOT (UPPER("zerver_message"."content"::text) LIKE UPPER(%s) OR ("zerver_message"."is_channel_message" AND UPPER("zerver_message"."subject"::text) LIKE UPPER(%s))) AND NOT (((EXISTS (SELECT 1 FROM fts_update_log WHERE message_id = "zerver_message"."id")) = %s AND ("zerver_message"."search_tsvector" @@ plainto_tsquery(%s, %s)) = %s) OR ((EXISTS (SELECT 1 FROM fts_update_log WHERE message_id = "zerver_message"."id")) = %s AND (to_tsvector(%s, ("zerver_message"."subject" || "zerver_message"."rendered_content")) @@ plainto_tsquery(%s, %s)) = %s)))""",
         )
 
     @override_settings(USING_PGROONGA=True)
     def test_add_term_using_search_operator_pgroonga(self) -> None:
         term = NarrowParameter(operator="search", operand='"french fries"')
         self._do_add_term_test(
-            term, 'WHERE ("zerver_message"."search_pgroonga" &@~ escape_html(%s)) = %s'
+            term,
+            """WHERE (((EXISTS (SELECT 1 FROM fts_update_log WHERE message_id = "zerver_message"."id")) = %s AND ("zerver_message"."search_pgroonga" &@~ escape_html(%s)) = %s) OR ((EXISTS (SELECT 1 FROM fts_update_log WHERE message_id = "zerver_message"."id")) = %s AND ((escape_html("zerver_message"."subject") || ' ' || "zerver_message"."rendered_content") &@~ escape_html(%s)) = %s))""",
         )
 
     @override_settings(USING_PGROONGA=True)
     def test_add_term_using_search_operator_and_negated_pgroonga(self) -> None:  # NEGATED
         term = NarrowParameter(operator="search", operand='"french fries"', negated=True)
         self._do_add_term_test(
-            term, 'WHERE NOT (("zerver_message"."search_pgroonga" &@~ escape_html(%s)) = %s)'
+            term,
+            """WHERE NOT (((EXISTS (SELECT 1 FROM fts_update_log WHERE message_id = "zerver_message"."id")) = %s AND ("zerver_message"."search_pgroonga" &@~ escape_html(%s)) = %s) OR ((EXISTS (SELECT 1 FROM fts_update_log WHERE message_id = "zerver_message"."id")) = %s AND ((escape_html("zerver_message"."subject") || ' ' || "zerver_message"."rendered_content") &@~ escape_html(%s)) = %s))""",
         )
 
     def test_add_term_using_has_operator_and_attachment_operand(self) -> None:
@@ -3037,6 +3039,7 @@ class GetOldMessagesTest(ZulipTestCase):
             subject || rendered_content)
             """
             )
+            cursor.execute("DELETE FROM fts_update_log")
 
     def test_get_visible_messages_using_narrow_with(self) -> None:
         hamlet = self.example_user("hamlet")
@@ -3316,6 +3319,38 @@ class GetOldMessagesTest(ZulipTestCase):
         )
 
     @override_settings(USING_PGROONGA=False)
+    def test_messages_in_narrow_matches_message_still_in_fts_update_log(self) -> None:
+        user = self.example_user("cordelia")
+        self.login_user(user)
+        queued_id = self.send_stream_message(user, "Verona", content="KEYWORDMATCH still queued")
+        other_id = self.send_stream_message(user, "Verona", content="nothing to see here")
+
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT 1 FROM fts_update_log WHERE message_id = %s",
+                [queued_id],
+            )
+            self.assertIsNotNone(cursor.fetchone())
+            cursor.execute(
+                "UPDATE zerver_message SET search_tsvector = NULL WHERE id = ANY(%s)",
+                [[queued_id, other_id]],
+            )
+
+        narrow = [dict(operator="search", operand="KEYWORDMATCH")]
+        raw_params = dict(msg_ids=[queued_id, other_id], narrow=narrow)
+        params = {k: orjson.dumps(v).decode() for k, v in raw_params.items()}
+        result = self.client_get("/json/messages/matches_narrow", params)
+        messages = self.assert_json_success(result)["messages"]
+        self.assertEqual(set(messages), {str(queued_id)})
+
+        with connection.cursor() as cursor:
+            cursor.execute("DELETE FROM fts_update_log WHERE message_id = %s", [queued_id])
+
+        result = self.client_get("/json/messages/matches_narrow", params)
+        messages = self.assert_json_success(result)["messages"]
+        self.assertEqual(messages, {})
+
+    @override_settings(USING_PGROONGA=False)
     def test_get_messages_with_search(self) -> None:
         self.login("cordelia")
 
@@ -3579,6 +3614,7 @@ class GetOldMessagesTest(ZulipTestCase):
                 search_pgroonga = escape_html(subject) || ' ' || rendered_content
                 """
             )
+            cursor.execute("DELETE FROM fts_update_log")
 
         narrow = [
             dict(operator="search", operand="日本"),
@@ -5571,7 +5607,7 @@ WHERE ("zerver_usermessage"."user_profile_id" = {hamlet_id} AND (NOT ("zerver_re
 FROM "zerver_stream" U0 \
 WHERE (U0."recipient_id" = ("zerver_message"."recipient_id") AND (NOT U0."invite_only" OR U0."can_subscribe_group_id" IN {hamlet_groups} OR U0."can_add_subscribers_group_id" IN {hamlet_groups})) LIMIT 1) OR EXISTS(SELECT 1 AS "a" \
 FROM "zerver_subscription" U0 \
-WHERE (U0."active" AND U0."recipient_id" = ("zerver_message"."recipient_id") AND U0."user_profile_id" = {hamlet_id}) LIMIT 1)) AND ("zerver_message"."search_tsvector" @@ plainto_tsquery('zulip.english_us_search', 'jumping')) = true) ORDER BY "zerver_usermessage"."message_id" ASC\
+WHERE (U0."active" AND U0."recipient_id" = ("zerver_message"."recipient_id") AND U0."user_profile_id" = {hamlet_id}) LIMIT 1)) AND (((EXISTS (SELECT 1 FROM fts_update_log WHERE message_id = "zerver_message"."id")) = false AND ("zerver_message"."search_tsvector" @@ plainto_tsquery('zulip.english_us_search', 'jumping')) = true) OR ((EXISTS (SELECT 1 FROM fts_update_log WHERE message_id = "zerver_message"."id")) = true AND (to_tsvector('zulip.english_us_search', ("zerver_message"."subject" || "zerver_message"."rendered_content")) @@ plainto_tsquery('zulip.english_us_search', 'jumping')) = true))) ORDER BY "zerver_usermessage"."message_id" ASC\
  LIMIT 10\
 """
         sql = sql_template.format(**query_ids)
@@ -5586,7 +5622,7 @@ FROM unnest(string_to_array(ts_headline('zulip.english_us_search', "zerver_messa
 FROM unnest(string_to_array(ts_headline('zulip.english_us_search', escape_html("zerver_message"."subject"), plainto_tsquery('zulip.english_us_search', 'jumping'), 'HighlightAll = TRUE, StartSel = <ts-match>, StopSel = </ts-match>'), '<ts-match>')) AS p\
  OFFSET 1)) AS "topic_matches" \
 FROM "zerver_message" \
-WHERE ("zerver_message"."realm_id" = 2 AND "zerver_message"."recipient_id" = 112 AND ("zerver_message"."search_tsvector" @@ plainto_tsquery('zulip.english_us_search', 'jumping')) = true) ORDER BY 1 ASC\
+WHERE ("zerver_message"."realm_id" = 2 AND "zerver_message"."recipient_id" = 112 AND (((EXISTS (SELECT 1 FROM fts_update_log WHERE message_id = "zerver_message"."id")) = false AND ("zerver_message"."search_tsvector" @@ plainto_tsquery('zulip.english_us_search', 'jumping')) = true) OR ((EXISTS (SELECT 1 FROM fts_update_log WHERE message_id = "zerver_message"."id")) = true AND (to_tsvector('zulip.english_us_search', ("zerver_message"."subject" || "zerver_message"."rendered_content")) @@ plainto_tsquery('zulip.english_us_search', 'jumping')) = true))) ORDER BY 1 ASC\
  LIMIT 10\
 """
         sql = sql_template.format(**query_ids)
@@ -5611,7 +5647,7 @@ WHERE ("zerver_usermessage"."user_profile_id" = {hamlet_id} AND (NOT ("zerver_re
 FROM "zerver_stream" U0 \
 WHERE (U0."recipient_id" = ("zerver_message"."recipient_id") AND (NOT U0."invite_only" OR U0."can_subscribe_group_id" IN {hamlet_groups} OR U0."can_add_subscribers_group_id" IN {hamlet_groups})) LIMIT 1) OR EXISTS(SELECT 1 AS "a" \
 FROM "zerver_subscription" U0 \
-WHERE (U0."active" AND U0."recipient_id" = ("zerver_message"."recipient_id") AND U0."user_profile_id" = {hamlet_id}) LIMIT 1)) AND (UPPER("zerver_message"."content"::text) LIKE UPPER('%jumping%') OR ("zerver_message"."is_channel_message" AND UPPER("zerver_message"."subject"::text) LIKE UPPER('%jumping%'))) AND ("zerver_message"."search_tsvector" @@ plainto_tsquery('zulip.english_us_search', '"jumping" quickly')) = true) ORDER BY "zerver_usermessage"."message_id" ASC\
+WHERE (U0."active" AND U0."recipient_id" = ("zerver_message"."recipient_id") AND U0."user_profile_id" = {hamlet_id}) LIMIT 1)) AND (UPPER("zerver_message"."content"::text) LIKE UPPER('%jumping%') OR ("zerver_message"."is_channel_message" AND UPPER("zerver_message"."subject"::text) LIKE UPPER('%jumping%'))) AND (((EXISTS (SELECT 1 FROM fts_update_log WHERE message_id = "zerver_message"."id")) = false AND ("zerver_message"."search_tsvector" @@ plainto_tsquery('zulip.english_us_search', '"jumping" quickly')) = true) OR ((EXISTS (SELECT 1 FROM fts_update_log WHERE message_id = "zerver_message"."id")) = true AND (to_tsvector('zulip.english_us_search', ("zerver_message"."subject" || "zerver_message"."rendered_content")) @@ plainto_tsquery('zulip.english_us_search', '"jumping" quickly')) = true))) ORDER BY "zerver_usermessage"."message_id" ASC\
  LIMIT 10\
 """
         sql = sql_template.format(**query_ids)

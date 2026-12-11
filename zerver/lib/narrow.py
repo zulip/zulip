@@ -673,6 +673,13 @@ class NarrowBuilder:
         )
         return query.filter(maybe_negate(cond))
 
+    def _fts_update_pending_sql(self) -> str:
+        return (
+            SQL("EXISTS (SELECT 1 FROM fts_update_log WHERE message_id = {message_id})")
+            .format(message_id=Identifier("zerver_message", "id"))
+            .as_string(connection.connection)
+        )
+
     def by_search(
         self, query: QuerySet[Message], operand: str, maybe_negate: ConditionTransform
     ) -> QuerySet[Message]:
@@ -706,14 +713,31 @@ class NarrowBuilder:
                 [operand],
             ),
         ).alias(
+            _fts_update_pending=RawSQL(  # noqa: S611
+                self._fts_update_pending_sql(),
+                [],
+            ),
             _pgroonga_match=RawSQL(  # noqa: S611
                 SQL("{col} &@~ escape_html(%s)")
                 .format(col=Identifier("zerver_message", "search_pgroonga"))
                 .as_string(connection.connection),
                 [operand],
-            )
+            ),
+            _unindexed_pgroonga_match=RawSQL(  # noqa: S611
+                SQL("({text}) &@~ escape_html(%s)")
+                .format(
+                    text=SQL("escape_html({topic}) || ' ' || {content}").format(
+                        topic=Identifier("zerver_message", DB_TOPIC_NAME),
+                        content=Identifier("zerver_message", "rendered_content"),
+                    )
+                )
+                .as_string(connection.connection),
+                [operand],
+            ),
         )
-        condition = Q(_pgroonga_match=True)
+        condition = (Q(_fts_update_pending=False) & Q(_pgroonga_match=True)) | (
+            Q(_fts_update_pending=True) & Q(_unindexed_pgroonga_match=True)
+        )
         return query.filter(maybe_negate(condition))
 
     def _by_search_tsearch(
@@ -744,14 +768,29 @@ class NarrowBuilder:
                 query = query.filter(maybe_negate(cond))
 
         query = query.alias(
+            _fts_update_pending=RawSQL(  # noqa: S611
+                self._fts_update_pending_sql(),
+                [],
+            ),
             _tsvector_match=RawSQL(  # noqa: S611
                 SQL("{tsvector} @@ plainto_tsquery(%s, %s)")
                 .format(tsvector=Identifier("zerver_message", "search_tsvector"))
                 .as_string(connection.connection),
                 ["zulip.english_us_search", operand],
-            )
+            ),
+            _unindexed_tsvector_match=RawSQL(  # noqa: S611
+                SQL("to_tsvector(%s, ({topic} || {content})) @@ plainto_tsquery(%s, %s)")
+                .format(
+                    topic=Identifier("zerver_message", DB_TOPIC_NAME),
+                    content=Identifier("zerver_message", "rendered_content"),
+                )
+                .as_string(connection.connection),
+                ["zulip.english_us_search", "zulip.english_us_search", operand],
+            ),
         )
-        cond = Q(_tsvector_match=True)
+        cond = (Q(_fts_update_pending=False) & Q(_tsvector_match=True)) | (
+            Q(_fts_update_pending=True) & Q(_unindexed_tsvector_match=True)
+        )
         return query.filter(maybe_negate(cond))
 
 
