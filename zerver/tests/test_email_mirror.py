@@ -1291,6 +1291,41 @@ class TestStreamEmailMessagesEmptyBody(ZulipTestCase):
             ],
         )
 
+    def test_receive_stream_email_messages_attachment_without_body(self) -> None:
+        user_profile = self.example_user("hamlet")
+        self.login_user(user_profile)
+        self.subscribe(user_profile, "Denmark")
+        stream = get_stream("Denmark", user_profile.realm)
+        email_token = get_channel_email_token(stream, creator=user_profile, sender=user_profile)
+        stream_to_address = encode_email_address(stream.name, email_token)
+        with open(
+            os.path.join(settings.DEPLOY_ROOT, "static/images/default-avatar.png"), "rb"
+        ) as f:
+            image_bytes = f.read()
+
+        # One email has no body part, and the other has an empty one.
+        for body, filename in [(None, "image1.png"), ("", "image2.png")]:
+            incoming_valid_message = EmailMessage()
+            if body is not None:
+                incoming_valid_message.set_content(body)
+            incoming_valid_message.add_attachment(
+                image_bytes, maintype="image", subtype="png", filename=filename
+            )
+
+            incoming_valid_message["Subject"] = "TestStreamEmailMessages subject"
+            incoming_valid_message["From"] = self.example_email("hamlet")
+            incoming_valid_message["To"] = stream_to_address
+            incoming_valid_message["Reply-to"] = self.example_email("othello")
+
+            with mock.patch(
+                "zerver.lib.email_mirror.upload_message_attachment",
+                return_value=("https://test_url", filename),
+            ):
+                process_message(incoming_valid_message)
+            message = most_recent_message(user_profile)
+
+            self.assertEqual(message.content, f"(No email body)\n\n[{filename}](https://test_url)")
+
     def test_receive_stream_email_messages_empty_body_after_stripping(self) -> None:
         user_profile = self.example_user("hamlet")
         self.login_user(user_profile)

@@ -173,16 +173,17 @@ def construct_zulip_body(
     prefer_text: bool = True,
     subject_in_body: bool = False,
 ) -> str:
-    body = extract_body(message, include_quotes, prefer_text)
+    postamble = extract_and_upload_attachments(message, realm, sender)
+    body = extract_body(message, include_quotes, prefer_text, has_attachments=postamble != "")
     # Remove null characters, since Zulip will reject
     body = body.replace("\x00", "")
     if not include_footer:
         body = filter_footer(body)
 
-    if not body.endswith("\n"):
-        body += "\n"
     if not body.rstrip():
         body = "(No email body)"
+    if not body.endswith("\n"):
+        body += "\n"
 
     preamble = ""
     if show_sender:
@@ -193,7 +194,6 @@ def construct_zulip_body(
     if preamble != "":
         preamble += "\n"
 
-    postamble = extract_and_upload_attachments(message, realm, sender)
     if postamble != "":
         postamble = "\n" + postamble
 
@@ -266,11 +266,19 @@ def get_message_part_by_type(message: EmailMessage, content_type: str) -> str | 
 
 
 def extract_body(
-    message: EmailMessage, include_quotes: bool = False, prefer_text: bool = True
+    message: EmailMessage,
+    include_quotes: bool = False,
+    prefer_text: bool = True,
+    *,
+    has_attachments: bool,
 ) -> str:
     plaintext_content = extract_plaintext_body(message, include_quotes)
     html_content = extract_html_body(message, include_quotes)
 
+    if not plaintext_content and not html_content and has_attachments:
+        # The attachments are still worth posting, with a placeholder
+        # for the body.
+        return ""
     if plaintext_content is None and html_content is None:
         logger.warning("Content types: %s", [part.get_content_type() for part in message.walk()])
         raise ZulipEmailForwardUserError("Unable to find plaintext or HTML message body")
