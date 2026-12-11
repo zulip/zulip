@@ -417,22 +417,21 @@ export function mark_as_unread_from_here(message_id: number): void {
     const prefer_local_ids = has_found_newest || watchdog.suspects_user_is_offline();
 
     // Locally echoed messages don't have a server ID yet.
-    const locally_available_matching_message_ids = message_lists.current
+    const locally_available_matching_messages = message_lists.current
         .all_messages()
-        .filter((msg) => msg.id >= message_id && !msg.unread && !msg.locally_echoed)
-        .map((msg) => msg.id);
-    const locally_available_message_count = locally_available_matching_message_ids.length;
+        .filter((msg) => msg.id >= message_id && !msg.unread && !msg.locally_echoed);
+    const locally_available_message_count = locally_available_matching_messages.length;
     let display_count: string;
 
-    function do_mark_unread(message_ids_to_update: number[] | undefined): void {
+    function do_mark_unread(messages_to_update: Message[] | undefined): void {
         // If we have already fully fetched the current view, we can
         // send the server the set of IDs to update, rather than
         // updating on the basis of the narrow.
         if (
-            message_ids_to_update !== undefined &&
-            (message_ids_to_update.length < 200 || likely_offline)
+            messages_to_update !== undefined &&
+            (messages_to_update.length < 200 || likely_offline)
         ) {
-            do_mark_unread_by_ids(message_ids_to_update);
+            do_mark_unread_by_ids(messages_to_update);
         } else {
             const include_anchor = true;
             const messages_marked_unread_till_now = 0;
@@ -450,7 +449,7 @@ export function mark_as_unread_from_here(message_id: number): void {
     if (!may_contain_multiple_conversations) {
         // Never display a prompt in a conversation view.
         if (prefer_local_ids) {
-            do_mark_unread(locally_available_matching_message_ids);
+            do_mark_unread(locally_available_matching_messages);
         } else {
             do_mark_unread(undefined);
         }
@@ -459,10 +458,10 @@ export function mark_as_unread_from_here(message_id: number): void {
     if (prefer_local_ids) {
         // Since we have the anchor message ID and the newest
         // messages, we know exactly which messages to mark as unread.
-        if (locally_available_matching_message_ids.length < MIN_MARK_AS_UNREAD_COUNT_KNOWN) {
+        if (locally_available_matching_messages.length < MIN_MARK_AS_UNREAD_COUNT_KNOWN) {
             // If the number is sufficiently small, we proceed without
             // a confirmation dialog.
-            do_mark_unread(locally_available_matching_message_ids);
+            do_mark_unread(locally_available_matching_messages);
             return;
         }
 
@@ -508,7 +507,7 @@ export function mark_as_unread_from_here(message_id: number): void {
         is_compact: true,
         on_click() {
             if (prefer_local_ids) {
-                do_mark_unread(locally_available_matching_message_ids);
+                do_mark_unread(locally_available_matching_messages);
             } else {
                 do_mark_unread(undefined);
             }
@@ -582,8 +581,9 @@ function do_mark_unread_by_narrow(
     });
 }
 
-function do_mark_unread_by_ids(message_ids_to_update: number[], attempt = 0): void {
+function do_mark_unread_by_ids(messages_to_update: Message[], attempt = 0): void {
     // TODO: Add support for locally echoing when we're offline.
+    const message_ids_to_update = messages_to_update.map((message) => message.id);
     void channel.post({
         url: "/json/messages/flags",
         data: {messages: JSON.stringify(message_ids_to_update), op: "remove", flag: "read"},
@@ -600,7 +600,7 @@ function do_mark_unread_by_ids(message_ids_to_update: number[], attempt = 0): vo
         error(xhr) {
             handle_mark_unread_from_here_error(xhr, {
                 retry(next_attempt) {
-                    do_mark_unread_by_ids(message_ids_to_update, next_attempt);
+                    do_mark_unread_by_ids(messages_to_update, next_attempt);
                 },
                 attempt,
             });
