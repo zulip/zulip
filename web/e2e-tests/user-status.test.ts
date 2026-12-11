@@ -15,6 +15,13 @@ async function open_set_user_status_modal(page: Page): Promise<void> {
     await common.wait_for_micromodal_to_open(page);
 }
 
+async function pick_status_emoji(page: Page, emoji_selector: string): Promise<void> {
+    await page.click("#selected_emoji .status-emoji-wrapper");
+    await page.waitForSelector(`.emoji-popover ${emoji_selector}`, {visible: true});
+    await page.click(`.emoji-popover ${emoji_selector}`);
+    await page.waitForSelector(".emoji-picker-popover", {hidden: true});
+}
+
 async function test_user_status(page: Page): Promise<void> {
     await open_set_user_status_modal(page);
     // Check by clicking on common statues.
@@ -35,11 +42,7 @@ async function test_user_status(page: Page): Promise<void> {
     // Manually adding everything.
     await page.type(".user-status", "Busy");
     const laughing_emoji_selector = ".emoji-1f606";
-    await page.click(".status-emoji-wrapper .smiley-icon");
-    // Wait until emoji popover is opened.
-    await page.waitForSelector(`.emoji-popover ${laughing_emoji_selector}`, {visible: true});
-    await page.click(`.emoji-popover  ${laughing_emoji_selector}`);
-    await page.waitForSelector(".emoji-picker-popover", {hidden: true});
+    await pick_status_emoji(page, laughing_emoji_selector);
     await page.waitForSelector(`.selected-emoji${laughing_emoji_selector}`);
 
     await page.click("#set-user-status-modal .dialog_submit_button");
