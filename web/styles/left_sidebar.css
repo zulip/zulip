@@ -1891,10 +1891,29 @@ li.active-sub-filter {
     ) {
     /* When the expanded navigation is visible,
         hide the condensed navigation's controls. */
-    #left-sidebar-navigation-list-condensed,
-    .left-sidebar-navigation-menu-icon {
+    #left-sidebar-navigation-list-condensed {
         display: none;
     }
+
+    /* Like the other section headers' menu icons, hide the menu
+       icon except on hover or focus, or while its menu is open. */
+    &:not(
+            :hover,
+            :focus-within,
+            .highlighted_row,
+            :has(.left-sidebar-navigation-menu-icon[aria-expanded="true"])
+        )
+        .left-sidebar-navigation-menu-icon {
+        display: none;
+
+        @media (hover: none) {
+            display: flex;
+            /* Show dots on touchscreens in a less distracting,
+               lighter shade. */
+            color: var(--color-vdots-hint);
+        }
+    }
+
     /* Give the sidebar title through the end of the markers
         area, if needed. */
     .left-sidebar-title {

@@ -152,11 +152,15 @@ function is_collapsed_by_scroll(): boolean {
     return $("#views-label-container").hasClass("collapsed-by-scroll");
 }
 
-// The views menu offers the home view's options only when its row is
-// out of view. A collapsed views section still shows the active view's
-// row.
+// The views menu offers views, and the home view's options, only when
+// their rows are out of view. A collapsed views section still shows the
+// active view's row.
+export function views_menu_shows_condensed_views(): boolean {
+    return !views_header_looks_expanded();
+}
+
 export function views_menu_shows_home_view_options(is_home_view_active: boolean): boolean {
-    return !is_home_view_active || is_collapsed_by_scroll();
+    return views_menu_shows_condensed_views() && (!is_home_view_active || is_collapsed_by_scroll());
 }
 
 export function views_header_looks_expanded(): boolean {
