@@ -9,7 +9,7 @@ from zerver.lib.i18n import get_default_language_for_new_user
 from zerver.lib.onboarding_steps import copy_onboarding_steps
 from zerver.lib.timezone import canonicalize_timezone
 from zerver.lib.upload import copy_avatar
-from zerver.models import Realm, RealmUserDefault, Stream, UserBaseSettings, UserProfile
+from zerver.models import Realm, RealmUserDefault, UserBaseSettings, UserProfile
 from zerver.models.realms import get_fake_email_domain
 
 
@@ -162,9 +162,6 @@ def create_user(
     is_mirror_dummy: bool = False,
     is_deleted: bool = False,
     default_language: str | None = None,
-    default_sending_stream: Stream | None = None,
-    default_events_register_stream: Stream | None = None,
-    default_all_public_streams: bool | None = None,
     source_profile: UserProfile | None = None,
     force_date_joined: datetime | None = None,
     enable_marketing_emails: bool | None = None,
@@ -207,13 +204,8 @@ def create_user(
         avatar_source = realm.default_avatar_source
     user_profile.avatar_source = avatar_source
     user_profile.timezone = timezone
-    user_profile.default_sending_stream = default_sending_stream
-    user_profile.default_events_register_stream = default_events_register_stream
     if role is not None:
         user_profile.role = role
-    # Allow the ORM default to be used if not provided
-    if default_all_public_streams is not None:
-        user_profile.default_all_public_streams = default_all_public_streams
     # If a source profile was specified, we copy settings from that
     # user.  Note that this is positioned in a way that overrides
     # other arguments passed in, which is correct for most defaults

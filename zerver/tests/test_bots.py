@@ -8,7 +8,12 @@ from django.core import mail
 from django.test import override_settings
 from zulip_bots.custom_exceptions import ConfigValidationError
 
-from zerver.actions.bots import do_change_bot_owner, do_change_default_sending_stream
+from zerver.actions.bots import (
+    do_change_bot_owner,
+    do_change_default_all_public_streams,
+    do_change_default_events_register_stream,
+    do_change_default_sending_stream,
+)
 from zerver.actions.realm_settings import (
     do_change_realm_permission_group_setting,
     do_set_realm_property,
@@ -333,31 +338,33 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         self.assert_json_error(result, "You may only upload one file at a time")
         self.assert_num_bots_equal(0)
 
-    def test_add_bot_with_default_sending_stream(self) -> None:
-        email = "hambot-bot@zulip.testserver"
-        realm = get_realm("zulip")
+    def test_add_bot_ignores_default_stream_settings(self) -> None:
         self.login("hamlet")
         self.assert_num_bots_equal(0)
-        result = self.create_bot(default_sending_stream="Denmark")
+
+        bot_info = self.bot_creation_info(
+            default_sending_stream="Denmark",
+            default_events_register_stream="Denmark",
+            default_all_public_streams=orjson.dumps(True).decode(),
+        )
+        result = self.client_post("/json/bots", bot_info)
+        response_dict = self.assert_json_success(
+            result,
+            ignored_parameters=[
+                "default_all_public_streams",
+                "default_events_register_stream",
+                "default_sending_stream",
+            ],
+        )
         self.assert_num_bots_equal(1)
-        self.assertEqual(result["default_sending_stream"], "Denmark")
+        self.assertIsNone(response_dict["default_sending_stream"])
+        self.assertIsNone(response_dict["default_events_register_stream"])
+        self.assertFalse(response_dict["default_all_public_streams"])
 
-        profile = get_user(email, realm)
-        assert profile.default_sending_stream is not None
-        self.assertEqual(profile.default_sending_stream.name, "Denmark")
-
-    def test_add_bot_with_default_sending_stream_not_subscribed(self) -> None:
-        email = "hambot-bot@zulip.testserver"
-        realm = get_realm("zulip")
-        self.login("hamlet")
-        self.assert_num_bots_equal(0)
-        result = self.create_bot(default_sending_stream="Rome")
-        self.assert_num_bots_equal(1)
-        self.assertEqual(result["default_sending_stream"], "Rome")
-
-        profile = get_user(email, realm)
-        assert profile.default_sending_stream is not None
-        self.assertEqual(profile.default_sending_stream.name, "Rome")
+        bot = self.get_bot_user("hambot-bot@zulip.testserver")
+        self.assertIsNone(bot.default_sending_stream)
+        self.assertIsNone(bot.default_events_register_stream)
+        self.assertFalse(bot.default_all_public_streams)
 
     def test_add_bot_email_address_visibility(self) -> None:
         # Test that we don't mangle the email field with
@@ -447,158 +454,6 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
 
         # Test runner automatically redirects all sent email to a dummy 'outbox'.
         self.assert_length(mail.outbox, 0)
-
-    def test_add_bot_with_default_sending_stream_private_allowed(self) -> None:
-        self.login("hamlet")
-        user_profile = self.example_user("hamlet")
-        stream = get_stream("Denmark", user_profile.realm)
-        self.subscribe(user_profile, stream.name)
-        do_change_stream_permission(
-            stream,
-            invite_only=True,
-            history_public_to_subscribers=False,
-            is_web_public=False,
-            acting_user=user_profile,
-        )
-
-        self.assert_num_bots_equal(0)
-        with self.capture_send_event_calls(expected_num_events=4) as events:
-            result = self.create_bot(default_sending_stream="Denmark")
-        self.assert_num_bots_equal(1)
-        self.assertEqual(result["default_sending_stream"], "Denmark")
-
-        email = "hambot-bot@zulip.testserver"
-        realm = get_realm("zulip")
-        profile = get_user(email, realm)
-        assert profile.default_sending_stream is not None
-        self.assertEqual(profile.default_sending_stream.name, "Denmark")
-
-        (event,) = (e for e in events if e["event"]["type"] == "realm_bot")
-        self.assertEqual(
-            dict(
-                type="realm_bot",
-                op="add",
-                bot=dict(
-                    user_id=profile.id,
-                    default_sending_stream="Denmark",
-                    default_events_register_stream=None,
-                    default_all_public_streams=False,
-                    services=[],
-                ),
-            ),
-            event["event"],
-        )
-        self.assertEqual(event["users"], [user_profile.id])
-
-    def test_add_bot_with_default_sending_stream_private_denied(self) -> None:
-        self.login("hamlet")
-        realm = self.example_user("hamlet").realm
-        stream = get_stream("Denmark", realm)
-        self.unsubscribe(self.example_user("hamlet"), "Denmark")
-        do_change_stream_permission(
-            stream,
-            invite_only=True,
-            history_public_to_subscribers=False,
-            is_web_public=False,
-            acting_user=self.example_user("hamlet"),
-        )
-
-        bot_info = {
-            "full_name": "The Bot of Hamlet",
-            "short_name": "hambot",
-            "default_sending_stream": "Denmark",
-        }
-        result = self.client_post("/json/bots", bot_info)
-        self.assert_json_error(result, "Invalid channel name 'Denmark'")
-
-    def test_add_bot_with_default_events_register_stream(self) -> None:
-        bot_email = "hambot-bot@zulip.testserver"
-        bot_realm = get_realm("zulip")
-
-        self.login("hamlet")
-        self.assert_num_bots_equal(0)
-        result = self.create_bot(default_events_register_stream="Denmark")
-        self.assert_num_bots_equal(1)
-        self.assertEqual(result["default_events_register_stream"], "Denmark")
-
-        profile = get_user(bot_email, bot_realm)
-        assert profile.default_events_register_stream is not None
-        self.assertEqual(profile.default_events_register_stream.name, "Denmark")
-
-    def test_add_bot_with_default_events_register_stream_private_allowed(self) -> None:
-        self.login("hamlet")
-        user_profile = self.example_user("hamlet")
-        stream = self.subscribe(user_profile, "Denmark")
-        do_change_stream_permission(
-            stream,
-            invite_only=True,
-            history_public_to_subscribers=False,
-            is_web_public=False,
-            acting_user=user_profile,
-        )
-
-        self.assert_num_bots_equal(0)
-        with self.capture_send_event_calls(expected_num_events=4) as events:
-            result = self.create_bot(default_events_register_stream="Denmark")
-        self.assert_num_bots_equal(1)
-        self.assertEqual(result["default_events_register_stream"], "Denmark")
-
-        bot_email = "hambot-bot@zulip.testserver"
-        bot_realm = get_realm("zulip")
-        bot_profile = get_user(bot_email, bot_realm)
-        assert bot_profile.default_events_register_stream is not None
-        self.assertEqual(bot_profile.default_events_register_stream.name, "Denmark")
-
-        (event,) = (e for e in events if e["event"]["type"] == "realm_bot")
-        self.assertEqual(
-            dict(
-                type="realm_bot",
-                op="add",
-                bot=dict(
-                    user_id=bot_profile.id,
-                    default_sending_stream=None,
-                    default_events_register_stream="Denmark",
-                    default_all_public_streams=False,
-                    services=[],
-                ),
-            ),
-            event["event"],
-        )
-        self.assertEqual(event["users"], [user_profile.id])
-
-    def test_add_bot_with_default_events_register_stream_private_denied(self) -> None:
-        self.login("hamlet")
-        realm = self.example_user("hamlet").realm
-        stream = get_stream("Denmark", realm)
-        self.unsubscribe(self.example_user("hamlet"), "Denmark")
-        do_change_stream_permission(
-            stream,
-            invite_only=True,
-            history_public_to_subscribers=False,
-            is_web_public=False,
-            acting_user=self.example_user("hamlet"),
-        )
-
-        self.assert_num_bots_equal(0)
-        bot_info = {
-            "full_name": "The Bot of Hamlet",
-            "short_name": "hambot",
-            "default_events_register_stream": "Denmark",
-        }
-        result = self.client_post("/json/bots", bot_info)
-        self.assert_json_error(result, "Invalid channel name 'Denmark'")
-
-    def test_add_bot_with_default_all_public_streams(self) -> None:
-        self.login("hamlet")
-        self.assert_num_bots_equal(0)
-        result = self.create_bot(default_all_public_streams=orjson.dumps(True).decode())
-        self.assert_num_bots_equal(1)
-        self.assertTrue(result["default_all_public_streams"])
-
-        bot_email = "hambot-bot@zulip.testserver"
-        bot_realm = get_realm("zulip")
-        profile = get_user(bot_email, bot_realm)
-        self.assertEqual(profile.default_all_public_streams, True)
 
     def test_deactivate_bot(self) -> None:
         self.login("hamlet")
@@ -1678,64 +1533,49 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         profile = get_user(bot_email, bot_realm)
         self.assertEqual(profile.avatar_source, UserProfile.AVATAR_FROM_GRAVATAR)
 
-    def test_patch_bot_to_stream(self) -> None:
-        self.login("hamlet")
-        bot_info = {
-            "full_name": "The Bot of Hamlet",
-            "short_name": "hambot",
-        }
-        result = self.client_post("/json/bots", bot_info)
-        self.assert_json_success(result)
-        bot_info = {
-            "default_sending_stream": "Denmark",
-        }
-        email = "hambot-bot@zulip.testserver"
-        result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
-        self.assert_json_success(result)
+    def test_patch_bot_deprecated_default_stream_settings(self) -> None:
+        hamlet = self.example_user("hamlet")
+        self.login_user(hamlet)
+        self.create_bot()
+        bot = self.get_bot_user("hambot-bot@zulip.testserver")
+        url = f"/json/bots/{bot.id}"
 
-        bot = self.get_bot()
-        self.assertEqual("Denmark", bot["default_sending_stream"])
+        denmark = get_stream("Denmark", hamlet.realm)
+        do_change_default_sending_stream(bot, denmark, acting_user=None)
+        do_change_default_events_register_stream(bot, denmark, acting_user=None)
+        do_change_default_all_public_streams(bot, True, acting_user=None)
 
-    def test_patch_bot_to_stream_not_subscribed(self) -> None:
-        self.login("hamlet")
-        bot_info = {
-            "full_name": "The Bot of Hamlet",
-            "short_name": "hambot",
-        }
-        result = self.client_post("/json/bots", bot_info)
+        for setting_name, value in (
+            ("default_sending_stream", "Verona"),
+            ("default_events_register_stream", "Verona"),
+            ("default_all_public_streams", orjson.dumps(True).decode()),
+        ):
+            result = self.client_patch(url, {setting_name: value})
+            self.assert_json_error(
+                result, f"'{setting_name}' is deprecated and can only be reset to its default."
+            )
+        bot_dict = self.get_bot()
+        self.assertEqual(bot_dict["default_sending_stream"], "Denmark")
+        self.assertEqual(bot_dict["default_events_register_stream"], "Denmark")
+        self.assertTrue(bot_dict["default_all_public_streams"])
+
+        # Bots cannot edit their own settings.
+        result = self.api_patch(bot, f"/api/v1/bots/{bot.id}", {"default_sending_stream": ""})
+        self.assert_json_error_contains(result, "endpoint does not accept")
+
+        result = self.client_patch(
+            url,
+            {
+                "default_sending_stream": "",
+                "default_events_register_stream": "",
+                "default_all_public_streams": orjson.dumps(False).decode(),
+            },
+        )
         self.assert_json_success(result)
-        bot_info = {
-            "default_sending_stream": "Rome",
-        }
-        email = "hambot-bot@zulip.testserver"
-        result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
-        self.assert_json_success(result)
-
-        bot = self.get_bot()
-        self.assertEqual("Rome", bot["default_sending_stream"])
-
-    def test_patch_bot_to_stream_none(self) -> None:
-        self.login("hamlet")
-        bot_info = {
-            "full_name": "The Bot of Hamlet",
-            "short_name": "hambot",
-        }
-        result = self.client_post("/json/bots", bot_info)
-        self.assert_json_success(result)
-        bot_info = {
-            "default_sending_stream": "",
-        }
-        email = "hambot-bot@zulip.testserver"
-        result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
-        self.assert_json_success(result)
-
-        bot_email = "hambot-bot@zulip.testserver"
-        bot_realm = get_realm("zulip")
-        default_sending_stream = get_user(bot_email, bot_realm).default_sending_stream
-        self.assertEqual(None, default_sending_stream)
-
-        bot = self.get_bot()
-        self.assertEqual(None, bot["default_sending_stream"])
+        bot.refresh_from_db()
+        self.assertIsNone(bot.default_sending_stream)
+        self.assertIsNone(bot.default_events_register_stream)
+        self.assertFalse(bot.default_all_public_streams)
 
     def test_patch_bot_role(self) -> None:
         self.login("desdemona")
@@ -1780,251 +1620,6 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
 
         result = self.client_patch(f"/json/bots/{user_profile.id}", req)
         self.assert_json_error(result, "Must be an organization administrator")
-
-    def test_patch_bot_to_stream_private_allowed(self) -> None:
-        self.login("hamlet")
-        user_profile = self.example_user("hamlet")
-        stream = self.subscribe(user_profile, "Denmark")
-        do_change_stream_permission(
-            stream,
-            invite_only=True,
-            history_public_to_subscribers=False,
-            is_web_public=False,
-            acting_user=user_profile,
-        )
-
-        bot_info = {
-            "full_name": "The Bot of Hamlet",
-            "short_name": "hambot",
-        }
-        result = self.client_post("/json/bots", bot_info)
-        self.assert_json_success(result)
-
-        bot_info = {
-            "default_sending_stream": "Denmark",
-        }
-        email = "hambot-bot@zulip.testserver"
-        result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
-        self.assert_json_success(result)
-
-        bot = self.get_bot()
-        self.assertEqual("Denmark", bot["default_sending_stream"])
-
-    def test_patch_bot_to_stream_private_denied(self) -> None:
-        self.login("hamlet")
-        realm = self.example_user("hamlet").realm
-        stream = get_stream("Denmark", realm)
-        self.unsubscribe(self.example_user("hamlet"), "Denmark")
-        do_change_stream_permission(
-            stream,
-            invite_only=True,
-            history_public_to_subscribers=False,
-            is_web_public=False,
-            acting_user=self.example_user("hamlet"),
-        )
-
-        bot_info = {
-            "full_name": "The Bot of Hamlet",
-            "short_name": "hambot",
-        }
-        result = self.client_post("/json/bots", bot_info)
-        self.assert_json_success(result)
-
-        bot_info = {
-            "default_sending_stream": "Denmark",
-        }
-        email = "hambot-bot@zulip.testserver"
-        result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
-        self.assert_json_error(result, "Invalid channel name 'Denmark'")
-
-    def test_patch_bot_to_stream_not_found(self) -> None:
-        self.login("hamlet")
-        bot_info = {
-            "full_name": "The Bot of Hamlet",
-            "short_name": "hambot",
-        }
-        result = self.client_post("/json/bots", bot_info)
-        self.assert_json_success(result)
-        bot_info = {
-            "default_sending_stream": "missing",
-        }
-        email = "hambot-bot@zulip.testserver"
-        result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
-        self.assert_json_error(result, "Invalid channel name 'missing'")
-
-    def test_patch_bot_events_register_stream(self) -> None:
-        hamlet = self.example_user("hamlet")
-        self.login_user(hamlet)
-        bot_info = {
-            "full_name": "The Bot of Hamlet",
-            "short_name": "hambot",
-        }
-        result = self.client_post("/json/bots", bot_info)
-        self.assert_json_success(result)
-
-        email = "hambot-bot@zulip.testserver"
-        bot_user = self.get_bot_user(email)
-        url = f"/json/bots/{bot_user.id}"
-
-        # Successfully give the bot a default stream.
-        stream_name = "Denmark"
-        bot_info = dict(default_events_register_stream=stream_name)
-        result = self.client_patch(url, bot_info)
-        self.assert_json_success(result)
-
-        bot = self.get_bot()
-        self.assertEqual(stream_name, bot["default_events_register_stream"])
-
-        # Make sure we are locked out of an unsubscribed private stream.
-        # We'll subscribe the bot but not the owner (since the check is
-        # on owner).
-        stream_name = "private_stream"
-        self.make_stream(stream_name, hamlet.realm, invite_only=True)
-        self.subscribe(bot_user, stream_name)
-        bot_info = dict(default_events_register_stream=stream_name)
-        result = self.client_patch(url, bot_info)
-        self.assert_json_error_contains(result, "Invalid channel name")
-
-        # Subscribing the owner allows us to patch the stream.
-        self.subscribe(hamlet, stream_name)
-        bot_info = dict(default_events_register_stream=stream_name)
-        result = self.client_patch(url, bot_info)
-        self.assert_json_success(result)
-
-        # Make sure the bot cannot create their own default stream.
-        url = f"/api/v1/bots/{bot_user.id}"
-        result = self.api_patch(bot_user, url, bot_info)
-        self.assert_json_error_contains(result, "endpoint does not accept")
-
-    def test_patch_bot_events_register_stream_allowed(self) -> None:
-        self.login("hamlet")
-        user_profile = self.example_user("hamlet")
-        stream = self.subscribe(user_profile, "Denmark")
-        do_change_stream_permission(
-            stream,
-            invite_only=True,
-            history_public_to_subscribers=False,
-            is_web_public=False,
-            acting_user=user_profile,
-        )
-
-        bot_info = {
-            "full_name": "The Bot of Hamlet",
-            "short_name": "hambot",
-        }
-        result = self.client_post("/json/bots", bot_info)
-        self.assert_json_success(result)
-        bot_info = {
-            "default_events_register_stream": "Denmark",
-        }
-        email = "hambot-bot@zulip.testserver"
-        result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
-        self.assert_json_success(result)
-
-        bot = self.get_bot()
-        self.assertEqual("Denmark", bot["default_events_register_stream"])
-
-    def test_patch_bot_events_register_stream_denied(self) -> None:
-        self.login("hamlet")
-        realm = self.example_user("hamlet").realm
-        stream = get_stream("Denmark", realm)
-        self.unsubscribe(self.example_user("hamlet"), "Denmark")
-        do_change_stream_permission(
-            stream,
-            invite_only=True,
-            history_public_to_subscribers=False,
-            is_web_public=False,
-            acting_user=self.example_user("hamlet"),
-        )
-
-        bot_info = {
-            "full_name": "The Bot of Hamlet",
-            "short_name": "hambot",
-        }
-        result = self.client_post("/json/bots", bot_info)
-        self.assert_json_success(result)
-        bot_info = {
-            "default_events_register_stream": "Denmark",
-        }
-        email = "hambot-bot@zulip.testserver"
-        result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
-        self.assert_json_error(result, "Invalid channel name 'Denmark'")
-
-    def test_patch_bot_events_register_stream_none(self) -> None:
-        self.login("hamlet")
-        bot_info = {
-            "full_name": "The Bot of Hamlet",
-            "short_name": "hambot",
-        }
-        result = self.client_post("/json/bots", bot_info)
-        self.assert_json_success(result)
-        bot_info = {
-            "default_events_register_stream": "",
-        }
-        email = "hambot-bot@zulip.testserver"
-        result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
-        self.assert_json_success(result)
-
-        bot_email = "hambot-bot@zulip.testserver"
-        bot_realm = get_realm("zulip")
-        default_events_register_stream = get_user(
-            bot_email, bot_realm
-        ).default_events_register_stream
-        self.assertEqual(None, default_events_register_stream)
-
-        bot = self.get_bot()
-        self.assertEqual(None, bot["default_events_register_stream"])
-
-    def test_patch_bot_events_register_stream_not_found(self) -> None:
-        self.login("hamlet")
-        bot_info = {
-            "full_name": "The Bot of Hamlet",
-            "short_name": "hambot",
-        }
-        result = self.client_post("/json/bots", bot_info)
-        self.assert_json_success(result)
-        bot_info = {
-            "default_events_register_stream": "missing",
-        }
-        email = "hambot-bot@zulip.testserver"
-        result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
-        self.assert_json_error(result, "Invalid channel name 'missing'")
-
-    def test_patch_bot_default_all_public_streams_true(self) -> None:
-        self.login("hamlet")
-        bot_info = {
-            "full_name": "The Bot of Hamlet",
-            "short_name": "hambot",
-        }
-        result = self.client_post("/json/bots", bot_info)
-        self.assert_json_success(result)
-        bot_info = {
-            "default_all_public_streams": orjson.dumps(True).decode(),
-        }
-        email = "hambot-bot@zulip.testserver"
-        result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
-        self.assert_json_success(result)
-
-        bot = self.get_bot()
-        self.assertEqual(bot["default_all_public_streams"], True)
-
-    def test_patch_bot_default_all_public_streams_false(self) -> None:
-        self.login("hamlet")
-        bot_info = {
-            "full_name": "The Bot of Hamlet",
-            "short_name": "hambot",
-        }
-        result = self.client_post("/json/bots", bot_info)
-        self.assert_json_success(result)
-        bot_info = {
-            "default_all_public_streams": orjson.dumps(False).decode(),
-        }
-        email = "hambot-bot@zulip.testserver"
-        result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
-        self.assert_json_success(result)
-
-        bot = self.get_bot()
-        self.assertEqual(bot["default_all_public_streams"], False)
 
     def test_patch_bot_via_post(self) -> None:
         self.login("hamlet")

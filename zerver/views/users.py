@@ -61,7 +61,6 @@ from zerver.lib.send_email import FromAddress, send_email
 from zerver.lib.stream_subscription import get_user_subscribed_streams
 from zerver.lib.streams import (
     access_stream_by_id,
-    access_stream_by_name,
     get_metadata_access_streams,
     subscribed_to_stream,
 )
@@ -486,6 +485,25 @@ def patch_bot_backend(
 ) -> HttpResponse:
     bot = access_bot_by_id(user_profile, bot_id)
 
+    if default_sending_stream not in (None, ""):
+        raise JsonableError(
+            _("'{setting_name}' is deprecated and can only be reset to its default.").format(
+                setting_name="default_sending_stream"
+            )
+        )
+    if default_events_register_stream not in (None, ""):
+        raise JsonableError(
+            _("'{setting_name}' is deprecated and can only be reset to its default.").format(
+                setting_name="default_events_register_stream"
+            )
+        )
+    if default_all_public_streams:
+        raise JsonableError(
+            _("'{setting_name}' is deprecated and can only be reset to its default.").format(
+                setting_name="default_all_public_streams"
+            )
+        )
+
     # Handle short_name change
     if short_name is not None:
         try:
@@ -540,22 +558,12 @@ def patch_bot_backend(
         if previous_owner != owner:
             do_change_bot_owner(bot, owner, user_profile)
 
-    if default_sending_stream is not None:
-        if default_sending_stream == "":
-            stream: Stream | None = None
-        else:
-            (stream, _sub) = access_stream_by_name(user_profile, default_sending_stream)
-        do_change_default_sending_stream(bot, stream, acting_user=user_profile)
-    if default_events_register_stream is not None:
-        if default_events_register_stream == "":
-            stream = None
-        else:
-            (stream, _sub) = access_stream_by_name(user_profile, default_events_register_stream)
-        do_change_default_events_register_stream(bot, stream, acting_user=user_profile)
-    if default_all_public_streams is not None:
-        do_change_default_all_public_streams(
-            bot, default_all_public_streams, acting_user=user_profile
-        )
+    if default_sending_stream == "":
+        do_change_default_sending_stream(bot, None, acting_user=user_profile)
+    if default_events_register_stream == "":
+        do_change_default_events_register_stream(bot, None, acting_user=user_profile)
+    if default_all_public_streams is False:
+        do_change_default_all_public_streams(bot, False, acting_user=user_profile)
 
     check_valid_bot_service_and_config_update(
         bot.bot_type,
@@ -624,13 +632,6 @@ def add_bot_backend(
     *,
     bot_type: Json[int] = UserProfile.DEFAULT_BOT,
     config_data: Json[Mapping[str, str]] | None = None,
-    default_all_public_streams: Json[bool] | None = None,
-    default_events_register_stream_name: Annotated[
-        str | None, ApiParamConfig("default_events_register_stream")
-    ] = None,
-    default_sending_stream_name: Annotated[
-        str | None, ApiParamConfig("default_sending_stream")
-    ] = None,
     full_name_raw: Annotated[str, ApiParamConfig("full_name")],
     interface_type: Json[int] = Service.GENERIC,
     payload_url: Json[Annotated[str, AfterValidator(check_url)]] = "",
@@ -690,18 +691,6 @@ def add_bot_backend(
     elif len(request.FILES) > 1:
         raise JsonableError(_("You may only upload one file at a time"))
 
-    default_sending_stream = None
-    if default_sending_stream_name is not None:
-        (default_sending_stream, _sub) = access_stream_by_name(
-            user_profile, default_sending_stream_name
-        )
-
-    default_events_register_stream = None
-    if default_events_register_stream_name is not None:
-        (default_events_register_stream, _sub) = access_stream_by_name(
-            user_profile, default_events_register_stream_name
-        )
-
     if bot_type == UserProfile.INCOMING_WEBHOOK_BOT and service_name:
         check_valid_incoming_webhook_bot_config(service_name, config_data)
     elif bot_type == UserProfile.EMBEDDED_BOT and service_name:
@@ -715,9 +704,6 @@ def add_bot_backend(
         bot_type=bot_type,
         bot_owner=user_profile,
         avatar_source=avatar_source,
-        default_sending_stream=default_sending_stream,
-        default_events_register_stream=default_events_register_stream,
-        default_all_public_streams=default_all_public_streams,
         acting_user=user_profile,
     )
     if len(request.FILES) == 1:
