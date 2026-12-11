@@ -20,6 +20,8 @@ import * as ListWidget from "./list_widget.ts";
 import type {ListWidget as ListWidgetType} from "./list_widget.ts";
 import * as loading from "./loading.ts";
 import * as people from "./people.ts";
+import {realm_export_schema, realm_export_type_schema} from "./realm_export_types.ts";
+import type {ExportTypeSlug, RealmExport} from "./realm_export_types.ts";
 import * as scroll_util from "./scroll_util.ts";
 import * as settings_config from "./settings_config.ts";
 import {current_user, realm} from "./state_data.ts";
@@ -35,25 +37,6 @@ export const export_consent_schema = z.object({
 });
 type ExportConsent = z.output<typeof export_consent_schema>;
 
-const realm_export_type_schema = z.enum([
-    settings_config.export_type_values.public.slug,
-    settings_config.export_type_values.full_with_consent.slug,
-    settings_config.export_type_values.full_without_consent.slug,
-]);
-
-export const realm_export_schema = z.object({
-    id: z.number(),
-    export_time: z.number(),
-    acting_user_id: z.number(),
-    export_url: z.nullable(z.string()),
-    deleted_timestamp: z.nullable(z.number()),
-    failed_timestamp: z.nullable(z.number()),
-    pending: z.boolean(),
-    export_from_prior_server: z.boolean(),
-    export_type: realm_export_type_schema,
-});
-type RealmExport = z.output<typeof realm_export_schema>;
-
 const meta = {
     loaded: false,
 };
@@ -66,9 +49,7 @@ function get_export_type_options_to_render(): settings_config.ExportTypeOption[]
     return [settings_config.export_type_values.public, standard_option];
 }
 
-function get_export_type_from_select(
-    $export_type: JQuery<HTMLSelectOneElement>,
-): settings_config.ExportTypeSlug {
+function get_export_type_from_select($export_type: JQuery<HTMLSelectOneElement>): ExportTypeSlug {
     return realm_export_type_schema.parse($export_type.val());
 }
 
@@ -339,9 +320,7 @@ export function refresh_allow_private_data_export_banner(): void {
     }
 }
 
-function maybe_show_notes_about_unusable_users_if_exported(
-    export_type: settings_config.ExportTypeSlug,
-): void {
+function maybe_show_notes_about_unusable_users_if_exported(export_type: ExportTypeSlug): void {
     // Show warnings if there are users whose accounts will be inaccessible
     // once exported. A user account will be inaccessible if:
     //  - In a standard export: they don’t consent to their private data

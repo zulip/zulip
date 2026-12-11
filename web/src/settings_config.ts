@@ -7,6 +7,7 @@ import type {
     StreamGroupSettingName,
 } from "./group_permission_settings.ts";
 import {$t, $t_html} from "./i18n.ts";
+import type {ExportTypeSlug} from "./realm_export_types.ts";
 import type {RealmDefaultSettings} from "./realm_user_settings_defaults.ts";
 import {realm} from "./state_data.ts";
 import type {StreamSpecificNotificationSettings} from "./sub_store.ts";
@@ -1404,8 +1405,6 @@ export const stream_privacy_policy_values = {
         }),
     },
 };
-
-export type ExportTypeSlug = "public" | "full_with_consent" | "full_without_consent";
 
 export type ExportTypeOption = {
     slug: ExportTypeSlug;

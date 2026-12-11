@@ -126,3 +126,87 @@ export const channel_folder_update_event_schema = z.object({
     }),
 });
 export type ChannelFolderUpdateEvent = z.output<typeof channel_folder_update_event_schema>;
+
+export const presence_info_from_event_schema = z.record(
+    z.string(),
+    z.object({
+        active_timestamp: z.number(),
+        idle_timestamp: z.number(),
+    }),
+);
+export type PresenceInfoFromEvent = z.output<typeof presence_info_from_event_schema>;
+
+export const typing_user_schema = z.object({
+    email: z.string(),
+    user_id: z.number(),
+});
+
+export const typing_event_schema = z.intersection(
+    z.object({
+        id: z.number(),
+        op: z.enum(["start", "stop"]),
+        type: z.literal("typing"),
+    }),
+    z.discriminatedUnion("message_type", [
+        z.object({
+            message_type: z.literal("stream"),
+            sender: typing_user_schema,
+            stream_id: z.number(),
+            topic: z.string(),
+        }),
+        z.object({
+            message_type: z.literal("direct"),
+            recipients: z.array(typing_user_schema),
+            sender: typing_user_schema,
+        }),
+    ]),
+);
+export type TypingEvent = z.output<typeof typing_event_schema>;
+
+export const typing_edit_message_event_schema = z.object({
+    message_id: z.number(),
+    op: z.enum(["start", "stop"]),
+    type: z.literal("typing_edit_message"),
+    sender_id: z.number(),
+    recipient: z.discriminatedUnion("type", [
+        z.object({
+            type: z.literal("channel"),
+            channel_id: z.number(),
+            topic: z.string(),
+        }),
+        z.object({
+            type: z.literal("direct"),
+            user_ids: z.array(z.number()),
+        }),
+    ]),
+});
+
+export type TypingMessageEditEvent = z.output<typeof typing_edit_message_event_schema>;
+
+export const user_update_schema = z.intersection(
+    z.object({user_id: z.number()}),
+    z.union([
+        z.object({
+            avatar_source: z.string(),
+            avatar_url: z.nullable(z.string()),
+            avatar_url_medium: z.nullable(z.string()),
+            avatar_version: z.number(),
+        }),
+        z.object({bot_owner_id: z.number()}),
+        z.object({
+            custom_profile_field: z.object({
+                id: z.number(),
+                value: z.nullable(z.string()),
+                rendered_value: z.optional(z.string()),
+            }),
+        }),
+        z.object({delivery_email: z.nullable(z.string())}),
+        z.object({new_email: z.string()}),
+        z.object({full_name: z.string()}),
+        z.object({role: z.number()}),
+        z.object({email: z.string(), timezone: z.string()}),
+        z.object({is_active: z.boolean()}),
+    ]),
+);
+
+export type UserUpdate = z.output<typeof user_update_schema>;

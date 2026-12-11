@@ -17,7 +17,7 @@ import * as people from "./people.ts";
 import * as pm_list from "./pm_list.ts";
 import * as popovers from "./popovers.ts";
 import * as presence from "./presence.ts";
-import type {PresenceInfoFromEvent} from "./presence.ts";
+import type {PresenceInfoFromEvent} from "./server_event_types.ts";
 import * as sidebar_ui from "./sidebar_ui.ts";
 import {realm} from "./state_data.ts";
 import * as ui_util from "./ui_util.ts";
