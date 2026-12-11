@@ -357,5 +357,52 @@
         "name": "broken_link_unsafe_channel_id",
         "near_link": "http://testserver/#narrow/channel/9007199254740992-foo",
         "expected_output": null
+    },
+    {
+        "name": "topic_link_with_message",
+        "near_link": "http://testserver/#narrow/channel/13-Denmark/topic/desktop/with/555",
+        "expected_output": [
+            {
+                "operator": "channel",
+                "operand": 13,
+                "negated": false
+            },
+            {
+                "operator": "topic",
+                "operand": "desktop",
+                "negated": false
+            },
+            {
+                "operator": "with",
+                "operand": 555,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "message_id_link",
+        "near_link": "http://testserver/#narrow/id/555",
+        "expected_output": [
+            {
+                "operator": "id",
+                "operand": 555,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "broken_link_invalid_with_operand",
+        "near_link": "http://testserver/#narrow/channel/13-Denmark/with/abc",
+        "expected_output": null
+    },
+    {
+        "name": "broken_link_superscript_message_id",
+        "near_link": "http://testserver/#narrow/near/²",
+        "expected_output": null
+    },
+    {
+        "name": "broken_link_fullwidth_message_id",
+        "near_link": "http://testserver/#narrow/id/１２",
+        "expected_output": null
     }
 ]
