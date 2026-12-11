@@ -404,5 +404,25 @@
         "name": "broken_link_fullwidth_message_id",
         "near_link": "http://testserver/#narrow/id/１２",
         "expected_output": null
+    },
+    {
+        "name": "combined_feed_link",
+        "near_link": "http://testserver/#narrow",
+        "expected_output": []
+    },
+    {
+        "name": "not_narrow_link",
+        "near_link": "http://testserver/#channels/13/Denmark",
+        "expected_output": null
+    },
+    {
+        "name": "link_without_fragment",
+        "near_link": "http://testserver/help/",
+        "expected_output": null
+    },
+    {
+        "name": "malformed_url",
+        "near_link": "http://[/#narrow/dm/9",
+        "expected_output": null
     }
 ]
