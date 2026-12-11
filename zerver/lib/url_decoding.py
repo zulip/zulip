@@ -156,8 +156,13 @@ def parse_narrow_url(
     terms: list[NarrowTerm] = []
 
     for i in range(1, len(fragment_parts), 2):
-        raw_operator = decode_hash_component(fragment_parts[i]).strip()
+        raw_operator = decode_hash_component(fragment_parts[i])
+        # Like the web app, ignore the rest of the URL after an empty
+        # operator, as in a URL that ends with a slash.
+        if raw_operator == "":
+            break
 
+        raw_operator = raw_operator.strip()
         if not raw_operator:
             return None
 
