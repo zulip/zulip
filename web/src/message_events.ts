@@ -475,8 +475,12 @@ export function update_messages(events: UpdateMessageEvent[]): void {
                 anchor_message.is_me_message = event.is_me_message;
             }
 
-            // mark the current message edit attempt as complete.
-            message_edit.end_message_edit(event.message_id);
+            // A content edit completes the current message edit attempt.
+            // Moves keep any open edit; it is restored when the moved
+            // message is rerendered.
+            if (event.orig_content !== undefined) {
+                message_edit.end_message_edit(event.message_id);
+            }
 
             // Save the content edit to the front end anchor_message.edit_history
             // before topic edits to ensure that combined topic / content
