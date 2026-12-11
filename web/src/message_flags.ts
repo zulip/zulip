@@ -40,6 +40,7 @@ let read_flag_request_in_flight = false;
 let read_flag_request_failures = 0;
 let read_flag_retry_timeout: ReturnType<typeof setTimeout> | undefined;
 let read_flag_rate_limited = false;
+let on_unread_rejected: (messages: Message[]) => void;
 
 let send_read_flag_changes: DebouncedFunc<() => void>;
 
@@ -94,6 +95,12 @@ function send_read_flag_request(): void {
 
             // Retrying won't fix other errors, like a bad request.
             finish_read_flag_changes(messages, op);
+            if (op === "remove") {
+                // Leave alone messages the user has changed again since.
+                on_unread_rejected(
+                    messages.filter((message) => !unconfirmed_read_flag_changes.has(message)),
+                );
+            }
             blueslip.error(`Failed to mark messages as ${op === "add" ? "read" : "unread"}`, {
                 status: xhr.status,
                 body: xhr.responseText,
@@ -169,7 +176,13 @@ export function has_newer_read_flag_change(message_id: number, op: "add" | "remo
     return latest_op !== undefined && latest_op !== op;
 }
 
-export function initialize(): void {
+export function initialize({
+    on_unread_rejected: callback,
+}: {
+    on_unread_rejected: typeof on_unread_rejected;
+}): void {
+    on_unread_rejected = callback;
+
     window.addEventListener("online", () => {
         // Send changes made while offline now, rather than when the
         // backoff from those failed requests runs out.
