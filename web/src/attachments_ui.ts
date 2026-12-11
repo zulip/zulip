@@ -1,3 +1,4 @@
+import Handlebars from "handlebars/runtime.js";
 import {$} from "jquery";
 import type * as z from "zod/mini";
 
@@ -214,7 +215,7 @@ export function update_attachments(event: AttachmentEvent): void {
 export function set_up_attachments(): void {
     // The settings page must be rendered before this function gets called.
 
-    const $status = $("#delete-upload-status");
+    const $error_container = $("#attachments-load-error").expectOne();
     loading.make_indicator($("#attachments_loading_indicator"), {
         text: $t({defaultMessage: "Loading…"}),
     });
@@ -242,7 +243,19 @@ export function set_up_attachments(): void {
         },
         error(xhr) {
             loading.destroy_indicator($("#attachments_loading_indicator"));
-            ui_report.error($t_html({defaultMessage: "Failed"}), xhr, $status);
+            const error_message = channel.xhr_error_message(
+                $t_html({defaultMessage: "Failed"}),
+                xhr,
+            );
+            banners.open(
+                {
+                    intent: "danger",
+                    label: new Handlebars.SafeString(error_message),
+                    buttons: [],
+                    close_button: false,
+                },
+                $error_container,
+            );
         },
     });
 }
