@@ -316,6 +316,12 @@
         display: contents;
     }
 
+    /* On short screens, the views section scrolls with the rest of
+       the left sidebar. */
+    &.scrolls-away {
+        position: static;
+    }
+
     &.collapse-on-scroll #views-label-container {
         position: sticky;
         top: 0;
