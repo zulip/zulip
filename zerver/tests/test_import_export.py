@@ -1633,6 +1633,9 @@ class RealmImportExportTest(ExportFile):
         stream_mention_message = "Subscribe to #**Denmark**"
         self.send_stream_message(self.example_user("hamlet"), "Verona", stream_mention_message)
 
+        topic_link_message = "See #**Scotland>desktop**"
+        self.send_stream_message(self.example_user("hamlet"), "Verona", topic_link_message)
+
         user_group_mention_message = "Hello @*hamletcharacters*"
         self.send_stream_message(self.example_user("othello"), "Verona", user_group_mention_message)
 
@@ -2448,6 +2451,13 @@ class RealmImportExportTest(ExportFile):
             data_stream_id = f'data-stream-id="{mentioned_stream.id}"'
             mention_message = get_stream_messages(r).get(rendered_content__contains=data_stream_id)
             return mention_message.content
+
+        @getter
+        def get_topic_link(r: Realm) -> str:
+            linked_stream = get_stream("Scotland", r)
+            data_stream_id = f'data-stream-id="{linked_stream.id}"'
+            link_message = get_stream_messages(r).get(rendered_content__contains=data_stream_id)
+            return link_message.content
 
         @getter
         def get_user_group_mention(r: Realm) -> str:

@@ -611,7 +611,7 @@ def fix_message_content_attributes(
                         mention["data-user-id"] = str(user_id_map[old_user_id])
                 message[rendered_content_key] = str(soup)
 
-            stream_mentions = soup.find_all("a", {"class": "stream"})
+            stream_mentions = soup.find_all("a", {"class": ["stream", "stream-topic"]})
             if len(stream_mentions) != 0:
                 stream_id_map = ID_MAP["stream"]
                 for mention in stream_mentions:
