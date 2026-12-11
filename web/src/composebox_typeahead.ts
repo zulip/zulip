@@ -17,6 +17,7 @@ import type {EmojiDict} from "./emoji.ts";
 import * as flatpickr from "./flatpickr.ts";
 import {$t} from "./i18n.ts";
 import * as keydown_util from "./keydown_util.ts";
+import * as linkifiers from "./linkifiers.ts";
 import * as message_lists from "./message_lists.ts";
 import * as message_store from "./message_store.ts";
 import * as message_util from "./message_util.ts";
@@ -107,6 +108,14 @@ export type TopicSuggestion = {
     is_new_topic: boolean;
 };
 
+export type StreamTopicSuggestion = {
+    topic: string;
+    topic_display_name: string;
+    is_empty_string_topic: boolean;
+    type: "stream_topic";
+    stream_data: StreamPillData;
+};
+
 type TimeJumpSuggestion = {
     message: string;
     type: "time_jump";
@@ -125,6 +134,7 @@ export type TypeaheadSuggestion =
     | TimeJumpSuggestion
     | LanguageSuggestion
     | TopicSuggestion
+    | StreamTopicSuggestion
     | EmojiSuggestion
     | SlashCommandSuggestion;
 
@@ -266,6 +276,105 @@ function get_topic_matcher(query: string): (topic: string) => boolean {
             should_remove_diacritics,
         );
     };
+}
+
+function query_matches_linkifier_pattern(query: string): boolean {
+    for (const pattern of linkifiers.get_linkifier_map().keys()) {
+        if (pattern.test(query)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+type MatchedStreamTopic = {
+    suggestion: StreamTopicSuggestion;
+    is_local_echo: boolean;
+    message_id: number;
+};
+
+function compare_matched_stream_topics(a: MatchedStreamTopic, b: MatchedStreamTopic): number {
+    if (a.is_local_echo !== b.is_local_echo) {
+        return a.is_local_echo ? -1 : 1;
+    }
+    return b.message_id - a.message_id;
+}
+
+// Finds topics matching `token` in every channel, so `#keyword` can
+// suggest topics without picking a channel first.  Only topic history
+// the client already has is used; fetching every channel on each
+// keystroke would be too slow.
+function get_stream_topic_matches(
+    token: string,
+    candidate_list: StreamPillData[],
+): StreamTopicSuggestion[] {
+    const topic_matcher = get_topic_matcher(token);
+    const current_stream_id = compose_state.stream_id();
+    // Topics in the channel we are composing to are the most likely
+    // match, so we collect them separately to sort them first.
+    const current_stream_topic_matches: MatchedStreamTopic[] = [];
+    const other_stream_topic_matches: MatchedStreamTopic[] = [];
+    for (const sub of candidate_list) {
+        const is_current_stream = sub.stream_id === current_stream_id;
+        const is_empty_topic_only = stream_data.is_empty_topic_only_channel(sub.stream_id);
+        const {local_echo_topics, server_topics} = stream_topic_history.get_recent_topics_unsorted(
+            sub.stream_id,
+        );
+        const target_list = is_current_stream
+            ? current_stream_topic_matches
+            : other_stream_topic_matches;
+
+        // Filter before sorting so we only sort matching topics by recency
+        // and relevance, rather than sorting every channel's full history.
+        const add_matching_topics = (
+            topics: {pretty_name: string; message_id: number}[],
+            is_local_echo: boolean,
+        ): void => {
+            for (const {pretty_name: topic, message_id} of topics) {
+                if (!topic_matcher(topic)) {
+                    continue;
+                }
+                if (is_empty_topic_only && topic !== "") {
+                    continue;
+                }
+                // Skip the empty topic elsewhere; it exists in nearly every
+                // channel and would bury real topics.
+                if (topic === "" && !is_current_stream) {
+                    continue;
+                }
+                target_list.push({
+                    suggestion: {
+                        topic,
+                        topic_display_name: util.get_final_topic_display_name(topic),
+                        is_empty_string_topic: topic === "",
+                        type: "stream_topic",
+                        stream_data: sub,
+                    },
+                    is_local_echo,
+                    message_id,
+                });
+            }
+        };
+
+        add_matching_topics(local_echo_topics, true);
+        add_matching_topics(server_topics, false);
+    }
+
+    current_stream_topic_matches.sort(compare_matched_stream_topics);
+    other_stream_topic_matches.sort(compare_matched_stream_topics);
+
+    return [
+        ...typeahead_helper.sorter(
+            token,
+            current_stream_topic_matches.map((match) => match.suggestion),
+            (x) => x.topic_display_name,
+        ),
+        ...typeahead_helper.sorter(
+            token,
+            other_stream_topic_matches.map((match) => match.suggestion),
+            (x) => x.topic_display_name,
+        ),
+    ];
 }
 
 export function should_enter_send(e: JQuery.KeyDownEvent): boolean {
@@ -1315,7 +1424,8 @@ export function get_candidates(
         }
 
         current_token = current_token.slice(1);
-        if (current_token.startsWith("**")) {
+        const uses_channel_mention_syntax = current_token.startsWith("**");
+        if (uses_channel_mention_syntax) {
             current_token = current_token.slice(2);
         }
 
@@ -1334,7 +1444,25 @@ export function get_candidates(
             }));
         const matcher = get_stream_matcher(token);
         const matches = candidate_list.filter((item) => matcher(item));
-        return typeahead_helper.sort_streams(matches, token);
+        const sorted_stream_matches = typeahead_helper.sort_streams(matches, token);
+
+        // Typing an issue number is a common use of `#`, so we never
+        // open the typeahead only to show topics.  If a channel matches
+        // we show its topics too.  Linkifier patterns usually include
+        // the `#`, so we test what the user typed; `#**` clearly means
+        // a channel, so it is exempt.
+        if (
+            sorted_stream_matches.length === 0 &&
+            !uses_channel_mention_syntax &&
+            query_matches_linkifier_pattern("#" + token)
+        ) {
+            return [];
+        }
+
+        if (token.length === 0 || sorted_stream_matches.length >= max_num_items) {
+            return sorted_stream_matches;
+        }
+        return [...sorted_stream_matches, ...get_stream_topic_matches(token, candidate_list)];
     }
 
     if (ALLOWED_MARKDOWN_FEATURES.timestamp) {
@@ -1387,6 +1515,8 @@ export function content_item_html(
                 }
                 return typeahead_helper.render_stream_topic(item);
             }
+            case "stream_topic":
+                return typeahead_helper.render_stream_and_topic(item);
             case "time_jump":
                 return typeahead_helper.render_typeahead_item({primary: item.message});
             default:
@@ -1591,6 +1721,21 @@ export function content_typeahead_selected(
             beginning = beginning.slice(0, syntax_start_index) + replacement_text + " ";
             break;
         }
+        case "stream_topic": {
+            completing = "stream_topic";
+            // Like the "stream" case: the token excludes the `#` and
+            // the `**`, so remove the `#*` left behind.
+            beginning = beginning.slice(0, -token.length - 1);
+            if (beginning.endsWith("#*")) {
+                beginning = beginning.slice(0, -2);
+            }
+
+            void compose_validate.warn_if_private_stream_is_linked(item.stream_data, $textbox);
+            beginning +=
+                topic_link_util.get_stream_topic_link_syntax(item.stream_data.name, item.topic) +
+                " ";
+            break;
+        }
         case "time_jump": {
             let timestring = beginning.slice(Math.max(0, beginning.lastIndexOf("<time:")));
             if (timestring.startsWith("<time:") && timestring.endsWith(">")) {
@@ -1643,8 +1788,11 @@ export function compose_automated_selection(): boolean {
     return false;
 }
 
-function compose_trigger_selection(event: JQuery.KeyDownEvent): boolean {
-    if (completing === "stream" && event.key === ">") {
+function compose_trigger_selection(
+    event: JQuery.KeyDownEvent,
+    item?: TypeaheadSuggestion,
+): boolean {
+    if (completing === "stream" && item?.type === "stream" && event.key === ">") {
         // complete stream typeahead partially to immediately start the topic_list typeahead.
         return true;
     }

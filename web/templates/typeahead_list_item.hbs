@@ -29,13 +29,18 @@
     {{else}}
     {{!-- Separate container to ensure overflowing text remains in this container. --}}
     <div class="typeahead-text-container{{#if has_secondary_html}} has_secondary_html{{/if}}">
-        <strong class="typeahead-strong-section{{#if is_empty_string_topic}} empty-topic-display{{/if}}{{#if is_default_language}} default-language-display{{/if}}">
-            {{~#if stream~}}
-                {{~> decorated_channel_name stream=stream ~}}
-                {{~else~}}
-                {{~ primary ~}}
-            {{~/if~}}
+        {{#if stream~}}
+        <strong class="typeahead-strong-section">
+            {{~> decorated_channel_name stream=stream ~}}
         </strong>
+        {{~#if topic~}}
+            <span class="stream-to-topic-separator">&gt;</span><strong class="typeahead-strong-section{{#if topic_is_empty_string}} empty-topic-display{{/if}}">{{~ topic ~}}</strong>
+        {{~/if~}}
+        {{~else}}
+        <strong class="typeahead-strong-section{{#if is_empty_string_topic}} empty-topic-display{{/if}}{{#if is_default_language}} default-language-display{{/if}}">
+            {{~ primary ~}}
+        </strong>
+        {{~/if}}
         {{~#if is_bot}}
             <i class="zulip-icon zulip-icon-bot" aria-label="{{t 'Bot' }}"></i>
         {{/if}}
