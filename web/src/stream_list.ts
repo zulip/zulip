@@ -48,6 +48,7 @@ import * as ui_util from "./ui_util.ts";
 import * as unread from "./unread.ts";
 import type {FullUnreadCountsData, StreamCountInfo} from "./unread.ts";
 import {user_settings} from "./user_settings.ts";
+import * as util from "./util.ts";
 
 let pending_stream_list_rerender = false;
 let zoomed_in = false;
@@ -169,9 +170,11 @@ function zoom_in(stream_id: number): void {
     pm_list.close();
     zoom_in_topics(stream_id);
     topic_list.zoom_in(get_stream_li(stream_id)!, stream_id);
-    $("#left-sidebar").addClass("zoom-in");
-    $("#left-sidebar").addClass("zoom-in-topics");
-    $("#left-sidebar-modal").addClass("zoom-in-topics");
+    left_sidebar_navigation_area.zoom_in_keeping_scroll_position(() => {
+        $("#left-sidebar").addClass("zoom-in");
+        $("#left-sidebar").addClass("zoom-in-topics");
+        $("#left-sidebar-modal").addClass("zoom-in-topics");
+    });
 }
 
 export function set_pending_stream_list_rerender(value: boolean): void {
@@ -814,14 +817,16 @@ export function zoom_in_topics(stream_id: number): void {
 }
 
 export function zoom_out_topics(): void {
-    $("#left-sidebar").removeClass("zoom-in");
-    $("#left-sidebar").removeClass("zoom-in-topics");
-    $("#left-sidebar-modal").removeClass("zoom-in-topics");
+    left_sidebar_navigation_area.zoom_out_keeping_scroll_position(() => {
+        $("#left-sidebar").removeClass("zoom-in");
+        $("#left-sidebar").removeClass("zoom-in-topics");
+        $("#left-sidebar-modal").removeClass("zoom-in-topics");
+    });
     $("#stream_filters li.narrow-filter").toggleClass("hide", false);
     $("#more-topics-modal").empty();
     zoomed_in_row = undefined;
-    // The left sidebar search and navigation area are visible again,
-    // so the scroll container's max height needs to be recomputed.
+    // The left sidebar search is visible again, so the scroll
+    // container's max height needs to be recomputed.
     resize.resize_stream_filters_container();
 }
 
@@ -1648,10 +1653,15 @@ export function set_event_handlers({
         }
     }
 
-    sidebar_header_sticky_shadow.initialize(
+    const update_header_shadows = sidebar_header_sticky_shadow.initialize(
         scroll_util.get_left_sidebar_scroll_container(),
         "#direct-messages-section-header, .stream-list-subsection-header",
     );
+    // The headers' sticky tops change without a scroll event when the
+    // views section resizes. Resize observers run in the order they're
+    // created, and left_sidebar_navigation_area creates its observer
+    // first, so it has already updated the sticky tops.
+    new ResizeObserver(update_header_shadows).observe(util.the($("#left-sidebar-navigation-area")));
 
     let mark_scroll_inactive_timeout: ReturnType<typeof setTimeout> | undefined;
     // check for user scrolls on streams list for first time
@@ -1768,10 +1778,12 @@ export let scroll_stream_into_view = function ($stream_li?: JQuery): void {
     // be visible.
     const $stream_header = $stream_li.find(".subscription_block");
     const header_height =
+        left_sidebar_navigation_area.get_sticky_height() +
         $stream_li
             .closest(".stream-list-section-container")
             .children(".stream-list-subsection-header")
-            .outerHeight()! + 2; // + 2px for top border
+            .outerHeight()! +
+        2; // + 2px for top border
     scroll_util.scroll_element_into_container($stream_header, $container, header_height);
     // Note: If the stream is in a collapsed folder, we don't uncollapse
     // the folder. We do uncollapse when the user clicks on the channel,
