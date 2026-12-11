@@ -59,14 +59,9 @@ export function toggle(opts: {
             $tab.text(value.label);
         }
 
-        // add proper classes for styling in CSS.
         if (i === 0) {
             // this should be default selected unless otherwise specified.
-            $tab.addClass("first selected");
-        } else if (i === opts.values.length - 1) {
-            $tab.addClass("last");
-        } else {
-            $tab.addClass("middle");
+            $tab.addClass("selected");
         }
         $component.append($tab);
     }

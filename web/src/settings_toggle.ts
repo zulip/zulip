@@ -15,6 +15,7 @@ export function goto(tab_name: string): void {
 
 export function initialize(): void {
     toggler = components.toggle({
+        html_class: "full-width",
         child_wants_focus: true,
         values: [
             {label: $t({defaultMessage: "Personal"}), key: "settings"},

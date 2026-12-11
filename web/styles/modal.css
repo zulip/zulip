@@ -895,7 +895,8 @@
 }
 
 .modal__body,
-.modal__content {
+.modal__content,
+.overlay-content {
     .dropdown-widget-button,
     .dropdown_widget_with_label_wrapper {
         max-width: 100%;

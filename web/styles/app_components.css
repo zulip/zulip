@@ -120,24 +120,115 @@ textarea::-webkit-resizer {
     background-image: var(--svg-resize-handle);
 }
 
+/* -- tab picker look --
+   The tab picker (.tab-picker: radio options with a sliding
+   highlight, as in the theme switcher) and the tab switcher
+   (.tab-switcher: the tabs built by components.toggle) share one
+   look, defined only here: a tinted track, options with rounded
+   corners, a hover tint, and the selected option on a raised
+   surface. Each keeps its own layout and markup below. */
+.tab-picker,
+.tab-switcher {
+    box-sizing: border-box;
+    gap: var(--grid-gap-tab-picker);
+    padding: 1px;
+    border-radius: 5px;
+    background-color: var(--color-background-tab-picker-container);
+}
+
+.tab-picker .tab-option-content,
+.tab-switcher .ind-tab {
+    box-sizing: border-box;
+    padding: 3px 7px;
+    /* Avoids layout shift while showing a border when pressed. */
+    border: 1px solid transparent;
+    border-radius: 4px;
+    /* Unselected options use the muted icon purple for both labels
+       and icons; only the selected option gets the brand purple. */
+    color: var(--color-icon-purple);
+}
+
+.tab-picker .tab-option-content .zulip-icon,
+.tab-switcher .ind-tab .zulip-icon {
+    color: inherit;
+}
+
+.tab-picker .tab-option:not(:checked) + .tab-option-content,
+.tab-switcher .ind-tab:not(.selected, .disabled) {
+    &:hover,
+    &:focus-visible {
+        background-color: var(--color-background-tab-picker-tab-option-hover);
+    }
+
+    &:active {
+        background-color: var(--color-background-tab-picker-tab-option-active);
+    }
+}
+
+.tab-picker .slider,
+.tab-switcher .ind-tab.selected {
+    border: 1px solid var(--color-outline-tab-picker-tab-option);
+    border-radius: 4px;
+    background-color: var(--color-background-tab-picker-selected-tab);
+}
+
+.tab-picker .tab-option:checked + .tab-option-content,
+.tab-switcher .ind-tab.selected {
+    color: var(--color-text-tab-picker-selected-tab);
+}
+
+@media (prefers-reduced-motion) {
+    .tab-picker .tab-option:not(:checked) + .tab-option-content:active,
+    .tab-switcher .ind-tab:not(.selected, .disabled):active {
+        border-color: var(--color-outline-tab-picker-tab-option);
+    }
+}
+
+/* -- navigation rows --
+   Rows that navigate between views look and behave like the left
+   sidebar's navigation rows (.top_left_row): a hover tint with a
+   hairline ring, the left sidebar's focus ring, and the "active
+   narrow" chip for the current row. */
+.sidebar-list .sidebar-item,
+.stream-row,
+.group-row {
+    padding: var(--navigation-row-padding);
+    border-radius: var(--navigation-row-border-radius);
+    color: var(--color-text-sidebar-row);
+    outline: none;
+
+    &:hover {
+        background-color: var(--color-background-hover-narrow-filter);
+        box-shadow: inset 0 0 0 1px var(--color-shadow-sidebar-row-hover);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--color-outline-focus);
+        outline-offset: -2px;
+    }
+
+    &.active {
+        color: var(--color-text-active-narrow-filter);
+        background-color: var(--color-background-active-narrow-filter);
+    }
+}
+
 /* -- tab switcher -- */
 
 .tab-switcher {
     font-weight: initial;
     margin: 2px 4px;
-    display: inline-block;
+    display: inline-flex;
 
     .ind-tab {
         display: inline-block;
-        width: 90px;
-        margin: 0 -0.5px;
+        /* 90px for the label, plus the shared look's padding and
+           border. */
+        width: 106px;
         text-align: center;
         text-overflow: ellipsis;
         white-space: nowrap;
         overflow: hidden;
-        vertical-align: bottom; /* See https://stackoverflow.com/a/43266155/ */
-        padding: 3px 10px;
-        background-color: var(--color-background-tab-switcher-ind-tab);
         cursor: pointer;
         justify-content: center;
         align-items: center;
@@ -147,42 +238,28 @@ textarea::-webkit-resizer {
             outline-offset: -2px;
         }
 
-        &:not(.selected) {
-            border: 1px solid var(--color-border-tab-switcher-ind-tab);
-        }
-
-        &.first {
-            border-radius: 5px 0 0 5px;
-            border-right: 1px solid transparent;
-        }
-
-        &.middle {
-            border-right: 1px solid transparent;
-        }
-
-        &.last {
-            border-radius: 0 5px 5px 0;
-        }
-
-        &.selected {
-            position: relative;
-            background-color: var(
-                --color-background-tab-switcher-ind-tab-selected
-            );
-            color: var(--color-text-on-solid);
-            border: 1px solid var(--color-border-tab-switcher-ind-tab-selected);
-            z-index: 2;
-        }
-
         &.disabled {
             cursor: default;
             color: var(--color-text-tab-switcher-ind-tab-disabled);
-            border-color: var(--color-border-tab-switcher-ind-tab-disabled);
         }
     }
 
     &.large .ind-tab {
         width: 100%;
+    }
+
+    /* Fills the width of its container, in equal tabs. */
+    &.full-width {
+        flex: 1 1 auto;
+        display: flex;
+        margin: 0;
+
+        .ind-tab {
+            flex: 1 1 0;
+            display: flex;
+            width: auto;
+            min-width: 0;
+        }
     }
 
     &.allow-overflow {
@@ -192,7 +269,6 @@ textarea::-webkit-resizer {
             display: flex;
             text-overflow: initial;
             white-space: initial;
-            vertical-align: middle;
         }
     }
 }
@@ -240,8 +316,11 @@ div.overlay {
         padding: 15px;
     }
 
+    /* The overlay frame. */
     .overlay-container {
-        background-color: var(--color-background-modal);
+        background-color: var(--color-background-overlay-container);
+        border-radius: 10px;
+        box-shadow: var(--box-shadow-overlay);
     }
 
     &:focus {
@@ -644,7 +723,7 @@ input.settings_text_input {
 
     tbody > tr:nth-child(odd) {
         td {
-            background-color: var(--color-background-modal);
+            background-color: var(--color-background-overlay-container);
         }
 
         th {
@@ -724,11 +803,17 @@ input.settings_text_input {
     }
 }
 
+/* A subsection header holds the title, its help icon, and the
+   save/discard buttons and status, all vertically centered. The
+   minimum height fits the 28px save/discard buttons, so the content
+   below does not shift when they appear. */
 .subsection-header {
     display: flex;
     flex-wrap: wrap;
-    margin: 0.2857em 0;
-    gap: 0 0.625em; /* 10px at 16px em */
+    /* 28px, 12px and 4px at 16px/1em */
+    min-height: 1.75em;
+    margin: 0 0 0.75em;
+    gap: 0.25em 0.75em;
     align-items: center;
 }
 
@@ -806,8 +891,6 @@ input.settings_text_input {
 .overlay-messages-container {
     position: relative;
     height: 95%;
-    background-color: var(--color-background-modal);
-    border-radius: 4px;
     padding: 0;
     width: 58%;
     overflow: hidden;
@@ -823,37 +906,29 @@ input.settings_text_input {
     }
 
     .overlay-messages-header {
+        position: relative;
         padding-top: 4px;
         padding-bottom: 8px;
         text-align: center;
-        background-color: var(--color-background-modal-bar);
         border-bottom: 1px solid var(--color-border-modal-bar);
 
+        /* The title reads like the settings and channel overlay
+           titles: sentence case, on the same inset as the list. */
         & h1 {
             margin: 0;
-            font-size: 1.1em;
-            font-weight: bold;
+            /* The list below is inset 25px too. The right padding
+               keeps the title clear of the close button. */
+            padding: 8px 48px 0 25px;
+            font-size: 1em;
+            font-weight: 600;
             line-height: var(--header-line-height);
-            text-transform: uppercase;
+            text-align: left;
         }
 
         .exit {
-            font-weight: 400;
             position: absolute;
-            top: 10px;
-            right: 10px;
-            color: var(--color-text-overlay-header-control);
-            cursor: pointer;
-
-            .exit-sign {
-                position: relative;
-                top: 1px;
-                margin-left: 3px;
-                font-size: 1.5rem;
-                line-height: 1;
-                font-weight: 600;
-                cursor: pointer;
-            }
+            top: 0.25em; /* 4px at 16px/1em */
+            right: 0.5em; /* 8px at 16px/1em */
         }
     }
 
@@ -1002,12 +1077,6 @@ input.settings_text_input {
     }
 }
 
-div.overlay .flex.overlay-content > .overlay-container,
-#settings_page,
-.informational-overlays .overlay-content {
-    box-shadow: var(--box-shadow-overlay);
-}
-
 .delete-selected-drafts-button-container {
     display: flex;
 }
@@ -1098,13 +1167,8 @@ div.overlay .flex.overlay-content > .overlay-container,
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
-    gap: var(--grid-gap-tab-picker);
-    box-sizing: border-box;
-    border-radius: 5px;
     /* Using max-content ensures equal width tabs. */
     min-width: max-content;
-    padding: 1px;
-    background-color: var(--color-background-tab-picker-container);
     /* 16px at 15px/1em */
     font-size: 1.0666em;
 
@@ -1117,32 +1181,10 @@ div.overlay .flex.overlay-content > .overlay-container,
         display: flex;
         justify-content: center;
         align-items: center;
-        /* Avoids layout shift while showing a border when pressed.  */
-        border: 1px solid transparent;
-        border-radius: 4px;
-        box-sizing: border-box;
-        padding: 3px 7px;
-        color: var(--color-text-dropdown-menu);
 
         & .zulip-icon {
             /* Clear inherited position. */
             position: static;
-            color: var(--color-icon-purple);
-        }
-    }
-
-    .tab-option:not(:checked) + .tab-option-content {
-        &:hover,
-        &:focus-visible {
-            background-color: var(
-                --color-background-tab-picker-tab-option-hover
-            );
-        }
-
-        &:active {
-            background-color: var(
-                --color-background-tab-picker-tab-option-active
-            );
         }
     }
 
@@ -1185,9 +1227,6 @@ div.overlay .flex.overlay-content > .overlay-container,
         );
         transition: transform 0.25s cubic-bezier(0.64, 0, 0.78, 0);
         box-sizing: border-box;
-        border: 1px solid var(--color-outline-tab-picker-tab-option);
-        border-radius: 4px;
-        background-color: var(--color-background-tab-picker-selected-tab);
     }
 
     /* Detect if a user has enabled a setting on their device
@@ -1195,10 +1234,6 @@ div.overlay .flex.overlay-content > .overlay-container,
     @media (prefers-reduced-motion) {
         .slider {
             transition: none;
-        }
-
-        .tab-option:not(:checked) + .tab-option-content:active {
-            border-color: var(--color-outline-tab-picker-tab-option);
         }
     }
 

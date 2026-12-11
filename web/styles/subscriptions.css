@@ -67,36 +67,27 @@
     height: var(--settings-overlay-header-button-height);
 }
 
+/* The create (+) button is a subtle brand action button, sized
+   as a square. */
 .two-pane-settings-plus-button {
     font-weight: 400;
-    position: relative;
-    border: 1px solid var(--color-border-settings-plus-button);
-    border-radius: 5px;
-    background-color: var(--color-background-settings-plus-button);
-    color: var(--color-text-settings-plus-button);
     margin: 0;
+    padding: 0;
     height: 100%;
     width: var(--settings-overlay-header-button-height);
-    display: flex;
-    align-items: center;
-    justify-content: center;
     font-size: inherit;
-
-    &:hover {
-        border: 1px solid hsl(0deg 0% 47%);
-    }
 
     .create_button_plus_sign {
         line-height: 1em;
         display: block;
         font-size: 1.2em;
-        opacity: 0.8;
     }
 
     &:disabled {
-        /* Replicate disabled values */
+        /* Unlike other disabled action buttons, keep pointer events,
+           so the button's tooltip still shows when it is disabled. */
+        pointer-events: auto;
         cursor: not-allowed;
-        opacity: 0.5;
     }
 }
 
@@ -466,12 +457,14 @@
         height: var(--settings-overlay-header-button-height);
     }
 
+    /* The detail pane title sits on the left, on the same inset as
+       the tabs and content below it. */
     .display-type {
         display: flex;
-        justify-content: center;
         align-items: center;
         font-weight: 600;
-        padding: 10px;
+        /* 16px above and 8px below at 16px/em */
+        padding: 1em var(--two-pane-settings-pane-inset) 0.5em;
         overflow: hidden;
         width: 100%;
 
@@ -494,20 +487,18 @@
 
         .stream-info-title {
             display: flex;
-            justify-content: center;
         }
 
         .user-group-info-title {
             display: block;
-            text-align: center;
             text-overflow: ellipsis;
             white-space: nowrap;
         }
 
         .stream-info-title,
         .user-group-info-title {
-            font-size: 1.5em; /* 21px at 14px/em */
-            line-height: 1.25;
+            font-size: 1.25em; /* 20px at 16px/em */
+            line-height: 1.3;
             font-weight: 600;
             overflow-wrap: break-word;
             overflow: hidden;
@@ -614,7 +605,6 @@
 
             .large-icon {
                 display: inline-block;
-                margin-left: 5px;
                 /* Square off the icon box for better alignment
                    with adjacent text. */
                 line-height: 1;
@@ -647,12 +637,11 @@
         "settings-overlay-header   " var(--settings-overlay-header-height)
         "settings-overlay-content     " minmax(0, 1fr) / 100%;
     height: 95%;
-    border-radius: 4px;
     padding: 0;
     width: 97%;
     position: relative;
     overflow: hidden;
-    max-width: 1200px;
+    max-width: var(--overlay-container-max-width);
     max-height: var(--overlay-container-max-height);
 
     /* This variable allows JavaScript to detect whether we are showing both
@@ -674,15 +663,21 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        text-transform: uppercase;
-        font-weight: 700;
-        background-color: var(--color-background-modal-bar);
+        font-weight: 600;
+        /* 8px at 16px/1em */
+        padding-right: 0.5em;
         border-bottom: 1px solid var(--color-border-modal-bar);
 
+        .subscriptions-title,
+        .user-groups-title {
+            flex: 1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
         .exit {
-            font-weight: 600;
-            color: var(--color-text-overlay-header-control);
-            cursor: pointer;
+            flex-shrink: 0;
         }
     }
 
@@ -702,16 +697,8 @@
         }
     }
 
-    .exit-sign {
-        font-size: 1.5em;
-        margin-right: 0.7142em; /* 10px at 14px em */
-        font-weight: 600;
-        cursor: pointer;
-    }
-
     .left .no-streams-to-show,
-    .left .no-groups-to-show,
-    .right .nothing-selected .create-stream-button-container {
+    .left .no-groups-to-show {
         display: block;
         text-align: center;
         font-size: 1em;
@@ -731,19 +718,31 @@
         margin-top: 1.25em;
     }
 
+    /* The intro banner sits at the top, on the detail pane's
+       inset, and the create button is centered in the space left
+       below it. jQuery's show() and hide() set an inline display,
+       which overrides the flex display here. */
     .right .nothing-selected {
-        padding: 5px 5px 0;
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+        height: 100%;
+        /* 16px above at 16px/em */
+        padding: 1em var(--two-pane-settings-pane-inset) 0;
+
+        .stream-info-banner {
+            flex: none;
+        }
 
         .stream-info-banner a {
             color: inherit;
         }
 
-        .create-stream-button-container {
-            margin-top: calc(45vh - 128px);
-        }
-
+        .create-stream-button-container,
         .create-group-button-container {
-            margin-top: calc(45vh - 134px);
+            margin: auto;
+            padding: 1.5em 0; /* 24px at 16px/em */
+            max-width: 40ch;
             text-align: center;
 
             .settings-empty-option-text {
@@ -752,14 +751,22 @@
         }
     }
 
+    /* The list pane sits on the app background, like the
+       settings navigation column. */
     .left {
         width: 40%;
+        background-color: var(--color-background);
     }
 
     .right {
         width: calc(60% + 1px);
         border-left: 1px solid var(--color-border-modal-bar);
         box-sizing: border-box;
+
+        /* The tabs sit directly under the title, with no divider. */
+        .two-pane-settings-subheader {
+            border-bottom: none;
+        }
 
         .nothing-selected .create_stream_button,
         .nothing-selected .create_user_group_button {
@@ -924,18 +931,27 @@
     }
 }
 
+/* The row look is shared with other navigation rows in
+   app_components.css. */
 .stream-row,
 .group-row {
-    padding: 0.9375em 0.625em 0.6875em; /* 15px 10px 11px at 16px font size */
-    border-bottom: 1px solid var(--color-border-modal-bar);
+    position: relative;
+    box-sizing: border-box;
+    margin: 0 var(--navigation-list-inset-right) 0
+        var(--navigation-list-inset-left);
     cursor: pointer;
     display: flex;
     align-items: center;
 
+    &:first-child {
+        margin-top: 0.25em; /* 4px at 16px font size */
+    }
+
     .check {
-        width: 1.5625em; /* 25px at 16px font size */
-        height: 1.5625em; /* 25px at 16px font size */
-        margin-right: 0.75em; /* 12px at 16px font size */
+        flex: none;
+        width: 1.375em; /* 22px at 16px font size */
+        height: 1.375em; /* 22px at 16px font size */
+        margin-right: 0.625em; /* 10px at 16px font size */
         background-size: 60% auto;
         background-repeat: no-repeat;
         background-position: center center;
@@ -950,7 +966,7 @@
                center to make the icon color same as the web app. Do change
                the color there when changing the color here */
             color: var(--color-stream-group-row-plus-icon);
-            font-size: 1.0938em; /* 70% of 1.5625em */
+            font-size: 0.9625em; /* 70% of 1.375em */
 
             &.hide {
                 display: none;
@@ -1017,11 +1033,12 @@
     }
 
     .icon {
-        width: 2.1875em; /* 35px at 16px font size */
-        height: 2.1875em; /* 35px at 16px font size */
-        margin-right: 0.75em; /* 12px at 16px font size */
+        flex: none;
+        width: 1.75em; /* 28px at 16px font size */
+        height: 1.75em; /* 28px at 16px font size */
+        margin-right: 0.625em; /* 10px at 16px font size */
         background-color: hsl(300deg 100% 25%);
-        border-radius: 4px;
+        border-radius: 6px;
         color: var(--color-text-on-solid);
 
         .symbol {
@@ -1035,36 +1052,36 @@
         }
     }
 
-    .sub-info-box {
-        /* 5.5em = width of checkmark (1.5625em) + right margin for checkmark (0.75em)
-        + width of privacy icon (2.1875em) + right margin for privacy icon (0.75em) +
-        right margin for this element (0.25em) */
-        width: calc(100% - 5.5em);
-    }
-
-    .group-info-box {
-        /* 2.5625em = width of checkmark (1.5625em) + right margin for checkmark (0.75em)
-        + right margin for this element (0.25em) */
-        width: calc(100% - 2.5625em);
-    }
-
-    &.system-group .group-info-box {
-        /* We want to align this with the search filter placeholder.
-           Search filter box and group info box have the same left
-           margin in ems. Since filter box has a left padding of 6px,
-           we set the same as left margin here. */
-        margin-left: var(--input-horizontal-padding);
-    }
-
     .sub-info-box,
     .group-info-box {
+        flex: 1;
+        min-width: 0;
         margin-right: 0.25em; /* 4px at 16px font size */
 
         .top-bar,
         .bottom-bar {
             display: flex;
+            align-items: baseline;
             justify-content: space-between;
             position: relative;
+            line-height: 1.3;
+        }
+
+        /* The name reads first; the description and counts below it
+           are smaller and muted. */
+        .top-bar .stream-name,
+        .top-bar .group-name {
+            font-weight: 600;
+            color: var(--color-text-default);
+        }
+
+        .bottom-bar {
+            font-size: 0.875em; /* 14px at 16px font size */
+            color: var(--color-text-settings-secondary);
+        }
+
+        .top-bar .subscriber-count {
+            font-size: 0.875em; /* 14px at 16px font size */
         }
 
         .top-bar .group-name-wrapper {
@@ -1087,7 +1104,8 @@
         .top-bar .subscriber-count,
         .bottom-bar .stream-message-count {
             white-space: nowrap;
-            color: hsl(0deg 0% 67%);
+            color: var(--color-text-settings-secondary);
+            font-variant-numeric: tabular-nums;
             /* Center the icon against its count, rather than nudging it. */
             display: flex;
             align-items: center;
@@ -1112,18 +1130,6 @@
         .top-bar .subscriber-count-text {
             margin-left: 0.156em; /* 2.5px at 16px font size */
         }
-
-        .top-bar .stream-name {
-            font-weight: 600;
-        }
-
-        .bottom-bar {
-            line-height: 1.5;
-        }
-    }
-
-    &.active {
-        background-color: var(--color-active-row-modal);
     }
 
     &::selection,
@@ -1136,7 +1142,7 @@
 .group-row .group-info-box .description:empty::after {
     content: attr(data-no-description);
     font-style: italic;
-    color: hsl(0deg 0% 67%);
+    color: var(--color-text-settings-secondary);
 }
 
 .add_subscribers_container.add_subscribers_disabled,
@@ -1204,18 +1210,31 @@
         outline: none;
         -webkit-overflow-scrolling: touch;
 
+        /* The form sits on the same inset as the detail pane
+           content. */
         .user-group-creation-body,
         .stream-creation-body {
-            padding: 15px 15px 0;
+            /* 20px above at 16px/em */
+            padding: 1.25em var(--two-pane-settings-pane-inset) 0;
         }
 
+        /* The footer is on the overlay surface, with a hairline
+           above it. */
         .settings-sticky-footer {
             display: flex;
             justify-content: space-between;
-            padding: 9px 15px;
-            text-align: right;
-            background-color: var(--color-background-modal-bar);
+            align-items: center;
+            /* 12px at 16px/em */
+            padding: 0.75em var(--two-pane-settings-pane-inset);
+            background-color: var(--color-background-overlay-container);
             border-top: 1px solid var(--color-border-modal-bar);
+        }
+
+        .settings-sticky-footer-left,
+        .settings-sticky-footer-right {
+            display: flex;
+            align-items: center;
+            gap: 0.5em; /* 8px at 16px/em */
         }
 
         @container settings-overlay (width > $settings_overlay_sidebar_collapse_breakpoint) {
@@ -1255,14 +1274,34 @@
     }
 
     .inner-box {
-        margin: 18px;
+        /* 20px above at 16px/em */
+        margin: 1.25em var(--two-pane-settings-pane-inset)
+            var(--two-pane-settings-pane-inset);
+    }
+
+    /* "Created by ... on ...", and the ID, read as quiet secondary
+       text. */
+    .creator_details {
+        font-size: 0.875em; /* 14px at 16px/em */
+        line-height: 1.45;
+        color: var(--color-text-settings-secondary);
+    }
+
+    /* A hairline divider and space before each subsection, as in
+       the settings overlay. */
+    :is(.stream_details_box, .group_detail_box, .settings-subsection-parent)
+        + .settings-subsection-parent,
+    .subsection-parent + .subsection-parent {
+        margin-top: var(--settings-subsection-gap);
+        padding-top: var(--settings-subsection-divider-space);
+        border-top: 1px solid var(--color-border-settings-subsection-divider);
     }
 
     .group_settings_header,
     .stream_settings_header {
         flex-wrap: wrap;
         display: flex;
-        margin-left: 18px;
+        margin: 0 var(--two-pane-settings-pane-inset);
 
         .tab-container {
             .tab-switcher {
@@ -1287,10 +1326,20 @@
 
         /* Subtract the total horizontal padding and border width from the input width
            so that this matches other setting elements using box-sizing: border-box. */
+        .stream-description,
+        .user-group-description {
+            max-width: 100%;
+        }
+
         .settings-view-only-textarea {
             width: calc(
                 var(--modal-input-width) - 2 *
                     var(--view-only-field-horizontal-padding) - 2 *
+                    var(--input-border-width)
+            );
+            /* Never wider than a narrow pane. */
+            max-width: calc(
+                100% - 2 * var(--view-only-field-horizontal-padding) - 2 *
                     var(--input-border-width)
             );
         }
@@ -1544,7 +1593,7 @@
            for comments about these values. */
         box-sizing: unset;
         width: calc(var(--modal-input-width) - 33px);
-        max-width: 100%;
+        max-width: calc(100% - 33px);
         padding-top: 4px;
         padding-bottom: 4px;
         height: 1.4em;
@@ -1632,8 +1681,9 @@
     width: auto;
     /* Set minimum width such that the total width of dropdown
     button and "Create folder" button is at least equal to the
-    minimum width of pill inputs for permission settings. */
-    min-width: var(--modal-input-width);
+    minimum width of pill inputs for permission settings, but no
+    wider than a narrow pane, where they wrap instead. */
+    min-width: min(var(--modal-input-width), 100%);
     flex-wrap: wrap;
 
     .dropdown_widget_value {
@@ -1689,6 +1739,30 @@
 /* We should eventually consolidate some of these styles with the styles
    in settings.css, using shared classnames. */
 @container settings-overlay (width < $settings_overlay_sidebar_collapse_breakpoint) {
+    /* Pill inputs keep their usual minimum width, but never get
+       wider than a narrow pane. */
+    .group-permissions .pill-container,
+    .advanced-configurations-container .pill-container,
+    .channel-permissions .pill-container {
+        min-width: min(calc(var(--modal-input-width) - 6px), calc(100% - 6px));
+    }
+
+    /* As in the admin tab switchers, the detail pane tabs wrap onto
+       another row when they do not fit. Each row keeps the usual
+       height. */
+    .group_settings_header,
+    .stream_settings_header {
+        .tab-switcher {
+            flex-wrap: wrap;
+            height: auto;
+        }
+
+        .ind-tab {
+            /* The switcher's 1px padding, top and bottom. */
+            height: calc(var(--settings-overlay-header-button-height) - 2px);
+        }
+    }
+
     .two-pane-settings-container {
         position: relative;
         overflow: hidden;
@@ -1715,7 +1789,7 @@
         position: absolute;
         transform: translateX(101%);
         transition: transform 0.3s ease;
-        background-color: var(--color-background-modal);
+        background-color: var(--color-background-overlay-container);
         z-index: 10;
         width: 100%;
 

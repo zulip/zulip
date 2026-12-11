@@ -3,9 +3,7 @@
         <div class="overlay-messages-container overlay-container scheduled-messages-container">
             <div class="overlay-messages-header">
                 <h1>{{t 'Scheduled messages' }}</h1>
-                <div class="exit">
-                    <span class="exit-sign">&times;</span>
-                </div>
+                {{> ./components/icon_button icon="close" custom_classes="exit" intent="neutral" squared=true aria-label=(t "Close") }}
                 <div class="removed-drafts">
                     <div class="overlay-keyboard-shortcuts">
                         {{#tr}}

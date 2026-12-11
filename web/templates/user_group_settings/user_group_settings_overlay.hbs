@@ -4,16 +4,14 @@
             <div class="two-pane-settings-header">
                 <div class="fa fa-chevron-left"></div>
                 <span class="user-groups-title">{{t 'User groups' }}</span>
-                <div class="exit">
-                    <span class="exit-sign">&times;</span>
-                </div>
+                {{> ../components/icon_button icon="close" custom_classes="exit" intent="neutral" squared=true aria-label=(t "Close") }}
             </div>
             <div class="two-pane-settings-content">
                 <div class="left">
                     <div class="two-pane-settings-subheader">
                         <div class="list-toggler-container">
                             <div id="add_new_user_group">
-                                <button class="create_user_group_button two-pane-settings-plus-button">
+                                <button class="create_user_group_button two-pane-settings-plus-button action-button action-button-subtle-brand">
                                     <i class="create_button_plus_sign zulip-icon zulip-icon-user-group-plus" aria-hidden="true"></i>
                                 </button>
                                 <div class="float-clear"></div>

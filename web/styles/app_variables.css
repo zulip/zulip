@@ -484,8 +484,13 @@
     */
     --message-area-max-width: 57.4125em;
 
-    /* Box shadow for overlays across the web app */
-    --box-shadow-overlay: none;
+    /* Box shadow for overlays across the web app: a hairline ring
+       and a tight contact shadow under a wide, soft one, so the
+       overlay frame reads as a layered surface. */
+    --box-shadow-overlay:
+        0 0 0 1px var(--color-outline-overlay-container),
+        0 2px 6px var(--color-shadow-overlay-container-contact),
+        0 24px 64px -12px var(--color-shadow-overlay-container);
 
     /* Shared sidebar typography and effects values. */
     --font-weight-sidebar-heading: 600;
@@ -701,13 +706,43 @@
     /* Buttons */
     --icon-button-padding: 0.375em;
 
-    /* Overlay heights for streams modal */
+    /* Sizes of the settings, channel and group overlays */
     --overlay-container-height: 95vh;
     --overlay-container-max-height: 1000px;
+    --overlay-container-max-width: 1200px;
+    /* Navigation rows outside the left sidebar, like the settings
+       sidebar and the channel and group lists, use the left
+       sidebar's row metrics. */
+    /* 8px and 12px at 16px/1em, from the list's left and right
+       edges */
+    --navigation-list-inset-left: 0.5em;
+    --navigation-list-inset-right: 0.75em;
+    /* 4px 8px at 16px/1em */
+    --navigation-row-padding: 0.25em 0.5em;
+    --navigation-row-border-radius: 4px;
+    --navigation-row-icon-column-width: var(--left-sidebar-icon-column-width);
+    --navigation-row-icon-gap: var(--left-sidebar-icon-content-gap);
+    /* Settings panes */
+    /* 760px at 16px/1em */
+    --settings-section-max-width: 47.5em;
+    /* 24px, 32px and 40px at 16px/1em */
+    --settings-pane-padding-top: 1.5em;
+    --settings-pane-padding-inline: 2em;
+    --settings-pane-padding-bottom: 2.5em;
+    /* Space before a subsection's divider, and between the divider
+       and the subsection. 32px and 24px at 16px/1em */
+    --settings-subsection-gap: 2em;
+    --settings-subsection-divider-space: 1.5em;
+    /* Space between checkboxes that follow each other. 12px at
+       16px/1em */
+    --settings-checkbox-run-gap: 0.75em;
+    /* The inset of the detail pane in the channel and group
+       overlays. 24px at 16px/1em */
+    --two-pane-settings-pane-inset: 1.5em;
     /* The width of the settings sidebar. */
-    --settings-sidebar-width: 18.2142em; /* 255px at 14px/em */
+    --settings-sidebar-width: 16em; /* 256px at 16px/1em */
     /* .two-pane-settings-header and .settings-header */
-    --settings-overlay-header-height: 3.2143em; /* 45px at 14px/em */
+    --settings-overlay-header-height: 3em; /* 48px at 16px/1em */
     /* .display-type and .list-toggler-container
        in subscriptions and user group settings overlays */
     --settings-overlay-subheader-height: 3.1429em; /* 44px at 14px/em */
@@ -976,10 +1011,6 @@
         hsl(0deg 0% 30%)
     );
     --color-failed-message-send-icon: hsl(3.88deg 98.84% 66.27%);
-    --color-active-row-modal: light-dark(
-        hsl(0deg 0% 98%),
-        hsl(0deg 0% 0% / 20%)
-    );
     --color-background-overlay: light-dark(
         hsl(0deg 0% 13% / 80%),
         hsl(212deg 28% 8% / 75%)
@@ -1166,6 +1197,9 @@
     --color-background-tab-picker-selected-tab: light-dark(
         hsl(0deg 0% 100%),
         hsl(0deg 0% 100% / 7%)
+    );
+    --color-text-tab-picker-selected-tab: var(
+        --color-text-brand-text-action-button
     );
     --color-outline-tab-picker-tab-option: light-dark(
         hsl(0deg 0% 0% / 30%),
@@ -1653,6 +1687,43 @@
         hsl(200deg 100% 25%),
         hsl(200deg 79% 66%)
     );
+    --color-background-overlay-container: light-dark(
+        hsl(0deg 0% 100%),
+        hsl(0deg 0% 15%)
+    );
+    --color-outline-overlay-container: light-dark(
+        hsl(0deg 0% 0% / 10%),
+        hsl(0deg 0% 100% / 8%)
+    );
+    --color-shadow-overlay-container: light-dark(
+        hsl(0deg 0% 0% / 22%),
+        hsl(0deg 0% 0% / 55%)
+    );
+    --color-shadow-overlay-container-contact: light-dark(
+        hsl(0deg 0% 0% / 8%),
+        hsl(0deg 0% 0% / 35%)
+    );
+    /* Secondary text in settings and the channel and group
+       overlays, like row descriptions and counts. */
+    --color-text-settings-secondary: light-dark(
+        hsl(240deg 4% 42%),
+        hsl(240deg 5% 66%)
+    );
+    --color-border-settings-subsection-divider: light-dark(
+        hsl(0deg 0% 0% / 8%),
+        hsl(0deg 0% 100% / 7%)
+    );
+    --color-border-image-upload-widget: var(--color-outline-overlay-container);
+    /* Image upload widgets sit over a photo or logo, so their
+       controls use the same dark scrim in both themes. */
+    --color-background-image-upload-widget-hover: hsl(0deg 0% 0% / 45%);
+    --color-background-image-upload-widget-chip: hsl(0deg 0% 0% / 50%);
+    --color-background-image-upload-widget-chip-hover: hsl(0deg 0% 0% / 70%);
+    --color-text-image-upload-widget-chip: hsl(0deg 0% 100% / 85%);
+    --color-text-image-upload-widget-label: hsl(0deg 0% 100% / 90%);
+    --color-border-settings-radio-divider: var(
+        --color-border-settings-subsection-divider
+    );
     --color-text-settings-field-hint: light-dark(
         hsl(0deg 0% 57%),
         hsl(0deg 0% 52%)
@@ -1664,18 +1735,6 @@
     --color-text-clear-search-button-hover: light-dark(
         hsl(0deg 0% 0%),
         hsl(0deg 0% 100%)
-    );
-    --color-text-settings-plus-button: light-dark(
-        hsl(0deg 0% 0%),
-        hsl(0deg 0% 100%)
-    );
-    --color-background-settings-plus-button: light-dark(
-        hsl(0deg 0% 100%),
-        hsl(0deg 0% 0% / 20%)
-    );
-    --color-border-settings-plus-button: light-dark(
-        hsl(0deg 0% 80%),
-        hsl(0deg 0% 0% / 60%)
     );
 
     /* User Profile Modal */
@@ -1856,33 +1915,9 @@
     );
 
     /* Tab-switcher colors */
-    /* The non-selected colors here are shared with numerous other
-       inputs and buttons in dark theme. A refactor here would make
-       more generic names for those colors, and help to clean out
-       the huge stack of selectors in the dark theme CSS file. */
-    --color-background-tab-switcher-ind-tab: light-dark(
-        hsl(0deg 0% 100%),
-        hsl(0deg 0% 0% / 20%)
-    );
-    --color-background-tab-switcher-ind-tab-selected: light-dark(
-        hsl(0deg 0% 53%),
-        hsl(0deg 0% 0% / 50%)
-    );
-    --color-border-tab-switcher-ind-tab: light-dark(
-        hsl(0deg 0% 80%),
-        hsl(0deg 0% 0% / 60%)
-    );
-    --color-border-tab-switcher-ind-tab-selected: light-dark(
-        hsl(0deg 0% 47%),
-        hsl(0deg 0% 0% / 90%)
-    );
     --color-text-tab-switcher-ind-tab-disabled: light-dark(
         hsl(0deg 0% 80%),
         hsl(0deg 0% 42% / 90%)
-    );
-    --color-border-tab-switcher-ind-tab-disabled: light-dark(
-        hsl(0deg 0% 87%),
-        hsl(0deg 0% 0% / 60%)
     );
 
     /* Settings table colors */
@@ -3340,9 +3375,6 @@
        don't apply negative margin that would otherwise pull
        the unread marker to the left. */
     --unread-marker-left: 0;
-
-    /* Box shadow for overlays across the web app */
-    --box-shadow-overlay: 0 0 30px hsl(212deg 32% 7%);
 
     /* Shadow layers use full-opacity black on dark backgrounds so the drop
        shadow still reads as a crisp separation. */
