@@ -158,21 +158,26 @@ function update_views_keeping_scroll_position(update_views: () => void): void {
     $scroll_container.scrollTop(scroll_top);
 }
 
-export function expand_views($views_label_container: JQuery, $views_label_icon: JQuery): void {
+function update_views_toggle_icon(): void {
+    const is_expanded = $("#views-label-container").hasClass("showing-expanded-navigation");
+    $("#toggle-top-left-navigation-area-icon")
+        .toggleClass("rotate-icon-down", is_expanded)
+        .toggleClass("rotate-icon-right", !is_expanded);
+}
+
+export function expand_views($views_label_container: JQuery): void {
     update_views_keeping_scroll_position(() => {
         $views_label_container.addClass("showing-expanded-navigation");
         $views_label_container.removeClass("showing-condensed-navigation");
-        $views_label_icon.addClass("rotate-icon-down");
-        $views_label_icon.removeClass("rotate-icon-right");
+        update_views_toggle_icon();
     });
 }
 
-export function collapse_views($views_label_container: JQuery, $views_label_icon: JQuery): void {
+export function collapse_views($views_label_container: JQuery): void {
     update_views_keeping_scroll_position(() => {
         $views_label_container.addClass("showing-condensed-navigation");
         $views_label_container.removeClass("showing-expanded-navigation");
-        $views_label_icon.addClass("rotate-icon-right");
-        $views_label_icon.removeClass("rotate-icon-down");
+        update_views_toggle_icon();
     });
 }
 
@@ -199,10 +204,9 @@ export function force_expand_views(): void {
     }
 
     const $views_label_container = $("#views-label-container");
-    const $views_label_icon = $("#toggle-top-left-navigation-area-icon");
 
     if ($views_label_container.hasClass("showing-condensed-navigation")) {
-        expand_views($views_label_container, $views_label_icon);
+        expand_views($views_label_container);
     }
     // Save the expanded state even if the views section already looks
     // expanded, as a collapsed one does while the left sidebar is
@@ -217,10 +221,9 @@ export function force_collapse_views(): void {
     }
 
     const $views_label_container = $("#views-label-container");
-    const $views_label_icon = $("#toggle-top-left-navigation-area-icon");
 
     if ($views_label_container.hasClass("showing-expanded-navigation")) {
-        collapse_views($views_label_container, $views_label_icon);
+        collapse_views($views_label_container);
         save_state(STATES.CONDENSED);
     }
 }

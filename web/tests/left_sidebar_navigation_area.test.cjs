@@ -278,20 +278,19 @@ run_test("second mention soon after pulse", () => {
 run_test("expanding views section while filtering", ({override}) => {
     window.localStorage.clear();
     const $views_label_container = $("#views-label-container");
-    const $views_label_icon = $("#toggle-top-left-navigation-area-icon");
     $views_label_container.addClass("showing-expanded-navigation");
     override(scroll_util, "get_left_sidebar_scroll_container", () => ({scrollTop: () => 0}));
     left_sidebar_navigation_area.force_collapse_views();
 
     // Filtering shows a collapsed views section expanded until the
     // filter is cleared.
-    left_sidebar_navigation_area.expand_views($views_label_container, $views_label_icon);
+    left_sidebar_navigation_area.expand_views($views_label_container);
     left_sidebar_navigation_area.restore_views_state();
     assert.ok($views_label_container.hasClass("showing-condensed-navigation"));
 
     // Expanding it while filtering, as "Expand all sections" does,
     // keeps it expanded.
-    left_sidebar_navigation_area.expand_views($views_label_container, $views_label_icon);
+    left_sidebar_navigation_area.expand_views($views_label_container);
     left_sidebar_navigation_area.force_expand_views();
     left_sidebar_navigation_area.restore_views_state();
     assert.ok($views_label_container.hasClass("showing-expanded-navigation"));
