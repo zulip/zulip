@@ -106,6 +106,10 @@
             color: var(--color-compose-chevron-arrow);
             text-decoration: none;
         }
+
+        .stream-to-topic-separator {
+            flex-shrink: 0;
+        }
     }
 
     .active > a {

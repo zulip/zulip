@@ -232,7 +232,7 @@ export class Typeahead<ItemType extends string | object> {
     ) => ItemType[];
     dropup: boolean;
     automated: () => boolean;
-    trigger_selection: (event: JQuery.KeyDownEvent) => boolean;
+    trigger_selection: (event: JQuery.KeyDownEvent, item?: ItemType) => boolean;
     on_escape: (() => void) | undefined;
     // returns a string to show in typeahead footer or false.
     footer_html: (matching_items: ItemType[]) => string | false;
@@ -770,7 +770,10 @@ export class Typeahead<ItemType extends string | object> {
     }
 
     keydown(e: JQuery.KeyDownEvent): void {
-        if (this.trigger_selection(e)) {
+        const active_item = this.has_active_item()
+            ? this.values.get(the(this.$menu.find(".active")))
+            : undefined;
+        if (this.trigger_selection(e, active_item)) {
             if (!this.shown) {
                 return;
             }
@@ -990,7 +993,7 @@ type TypeaheadOptions<ItemType extends string | object> = {
     stopAdvance?: boolean;
     tabIsEnter?: boolean;
     select_on_escape_condition?: () => boolean;
-    trigger_selection?: (event: JQuery.KeyDownEvent) => boolean;
+    trigger_selection?: (event: JQuery.KeyDownEvent, item?: ItemType) => boolean;
     updater?: (
         item: ItemType,
         query: string,
