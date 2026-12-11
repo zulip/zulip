@@ -1,5 +1,6 @@
 import assert from "minimalistic-assert";
 
+import type {EmojiRenderingDetails} from "./emoji.ts";
 import * as hash_util from "./hash_util.ts";
 import {$t} from "./i18n.ts";
 import * as message_lists from "./message_lists.ts";
@@ -217,7 +218,7 @@ export type BuddyUserInfo = {
     name: string;
     user_id: number;
     profile_picture: string;
-    status_emoji_info: user_status.UserStatusEmojiInfo | undefined;
+    status_emoji_info: EmojiRenderingDetails | undefined;
     is_current_user: boolean;
     num_unread: number;
     user_circle_class: string;
