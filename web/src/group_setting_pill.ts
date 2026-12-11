@@ -64,7 +64,7 @@ export function create_item_from_text(
     text: string,
     current_items: GroupSettingPill[],
     pill_config?: InputPillConfig,
-): GroupSettingPill | undefined {
+): input_pill.InputPillCreationResult<GroupSettingPill> {
     const setting_name = pill_config?.setting_name;
     assert(setting_name !== undefined);
     const setting_type = pill_config?.setting_type;
@@ -81,9 +81,14 @@ export function create_item_from_text(
 
     const user_item = user_pill.create_item_from_user_id(text, current_items);
     if (user_item) {
+        if ("kind" in user_item) {
+            return user_item;
+        }
+
         if (check_user_allowed_for_setting(user_item, setting_name, setting_type)) {
             return user_item;
         }
+
         return undefined;
     }
 
@@ -125,8 +130,13 @@ export function create_pills(
     setting_name: string,
     setting_type: "realm" | "stream" | "group",
 ): GroupSettingPillContainer {
+    const $error_element = $pill_container
+        .closest(".input-group")
+        .find(".group-setting-error")
+        .expectOne();
     const pill_widget = input_pill.create<GroupSettingPill>({
         $container: $pill_container,
+        $error_element,
         create_item_from_text,
         get_text_from_item,
         get_display_value_from_item,
