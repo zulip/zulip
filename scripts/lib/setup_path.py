@@ -17,6 +17,14 @@ def setup_path() -> None:
                 sys.path,
             )
         )
+        # A uWSGI master started from an older deployment has already
+        # installed the `import orjson` hook from meteorjson[orjson] in
+        # that deployment's venv, which may since have been deleted.
+        # Remove it, so that activate_this.py installs this venv's.
+        sys.meta_path = [
+            finder for finder in sys.meta_path if type(finder).__module__ != "_meteorjson_orjson"
+        ]
+        sys.modules.pop("_meteorjson_orjson", None)
         activate_this = os.path.join(venv, "bin", "activate_this.py")
         activate_locals = dict(__file__=activate_this)
         with open(activate_this) as f:
