@@ -34,14 +34,15 @@ class MissedMessageTest(ZulipTestCase):
 
         def assert_presence_idle_user_ids(user_ids: list[int]) -> None:
             presence_idle_user_ids = filter_presence_idle_user_ids(
-                get_notifiable_if_idle_user_ids(
+                realm_ids={realm.id},
+                user_ids=get_notifiable_if_idle_user_ids(
                     realm=realm,
                     sender_id=sender.id,
                     user_notifications_data_list=[
                         hamlet_notifications_data,
                         othello_notifications_data,
                     ],
-                )
+                ),
             )
             self.assertEqual(sorted(user_ids), sorted(presence_idle_user_ids))
 
