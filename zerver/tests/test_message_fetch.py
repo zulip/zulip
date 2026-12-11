@@ -674,6 +674,15 @@ class NarrowBuilderTest(ZulipTestCase):
         term = NarrowParameter(operator="id", operand=str(Message.MAX_POSSIBLE_MESSAGE_ID + 1))
         self.assertRaises(BadNarrowOperatorError, self._build_query, term)
 
+        # `str.isdigit` accepts these, but they aren't message IDs.
+        for operand in ["²", "１２"]:
+            term = NarrowParameter(operator="id", operand=operand)
+            self.assertRaises(BadNarrowOperatorError, self._build_query, term)
+
+        # `int` raises an error for strings this long.
+        term = NarrowParameter(operator="id", operand="1" * 5000)
+        self.assertRaises(BadNarrowOperatorError, self._build_query, term)
+
     def test_add_term_using_id_operator_and_negated(self) -> None:  # NEGATED
         term = NarrowParameter(operator="id", operand=555, negated=True)
         self._do_add_term_test(term, 'WHERE NOT ("zerver_message"."id" = %s)')

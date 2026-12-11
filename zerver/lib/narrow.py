@@ -503,7 +503,10 @@ class NarrowBuilder:
     def by_id(
         self, query: QuerySet[Message], operand: int | str, maybe_negate: ConditionTransform
     ) -> QuerySet[Message]:
-        if not str(operand).isdigit() or int(operand) > Message.MAX_POSSIBLE_MESSAGE_ID:
+        if (
+            re.fullmatch(r"[0-9]{1,10}", str(operand)) is None
+            or int(operand) > Message.MAX_POSSIBLE_MESSAGE_ID
+        ):
             raise BadNarrowOperatorError("Invalid message ID")
         cond = Q(id=int(operand))
         return query.filter(maybe_negate(cond))
