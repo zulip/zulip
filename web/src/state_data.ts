@@ -493,6 +493,7 @@ export const realm_schema = z.object({
     realm_can_add_custom_emoji_group: group_setting_value_schema,
     realm_can_add_subscribers_group: group_setting_value_schema,
     realm_can_create_bots_group: group_setting_value_schema,
+    realm_can_create_calls_group: group_setting_value_schema,
     realm_can_create_groups: group_setting_value_schema,
     realm_can_create_public_channel_group: group_setting_value_schema,
     realm_can_create_private_channel_group: group_setting_value_schema,

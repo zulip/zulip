@@ -611,6 +611,7 @@ class RealmUpdateDictData(BaseEventModel):
     can_add_custom_emoji_group: int | UserGroupMembersDict | None = None
     can_add_subscribers_group: int | UserGroupMembersDict | None = None
     can_create_bots_group: int | UserGroupMembersDict | None = None
+    can_create_calls_group: int | UserGroupMembersDict | None = None
     can_create_groups: int | UserGroupMembersDict | None = None
     can_create_public_channel_group: int | UserGroupMembersDict | None = None
     can_create_private_channel_group: int | UserGroupMembersDict | None = None
