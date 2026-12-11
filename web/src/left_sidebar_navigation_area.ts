@@ -31,9 +31,10 @@ export function restore_views_state(): void {
     }
 
     const views_state = ls.get(ls_key);
-    // Expanded state is default, so we only need to toggle if the state is condensed.
+    // Expanded state is default, so we only need to collapse the views
+    // section if the state is condensed.
     if (views_state === STATES.CONDENSED) {
-        toggle_condensed_navigation_area();
+        force_collapse_views();
     }
 }
 
