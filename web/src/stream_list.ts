@@ -1637,13 +1637,7 @@ export function set_event_handlers({
             return;
         }
 
-        const scroll_position = $(
-            "#left_sidebar_scroll_container .simplebar-content-wrapper",
-        ).scrollTop();
-        const pm_list_height = $("#direct-messages-list").height();
-        assert(scroll_position !== undefined);
-        assert(pm_list_height !== undefined);
-        if (scroll_position > pm_list_height) {
+        if (pm_list.is_list_scrolled_out_of_view()) {
             $("#toggle-direct-messages-section-icon").addClass("rotate-icon-right");
             $("#toggle-direct-messages-section-icon").removeClass("rotate-icon-down");
             pm_list.set_temporarily_collapsed(true);
