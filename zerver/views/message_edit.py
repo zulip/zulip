@@ -139,7 +139,9 @@ def get_message_edit_history(
     )
 
     visible_message_edit_history = visible_edit_history_for_message(
-        user_realm_message_edit_history_visibility_policy, message_edit_history
+        user_realm_message_edit_history_visibility_policy,
+        message_edit_history,
+        edit_history_disabled=message.edit_history_disabled,
     )
 
     return json_success(
@@ -153,6 +155,7 @@ def update_message_backend(
     user_profile: UserProfile,
     *,
     content: str | None = None,
+    disable_edit_history: Json[bool] = False,
     message_id: PathOnly[NonNegativeInt],
     prev_content_sha256: str | None = None,
     propagate_mode: PropagateMode = "change_one",
@@ -171,6 +174,7 @@ def update_message_backend(
         send_notification_to_new_thread,
         content,
         prev_content_sha256,
+        disable_edit_history=disable_edit_history,
     )
 
     # Include the number of messages changed in the logs

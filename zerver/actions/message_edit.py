@@ -8,7 +8,19 @@ from typing import Any
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import (
+    Case,
+    Exists,
+    F,
+    Func,
+    IntegerField,
+    JSONField,
+    OuterRef,
+    Q,
+    Value,
+    When,
+)
+from django.db.models.functions import Cast
 from django.utils.timezone import now as timezone_now
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
@@ -32,6 +44,7 @@ from zerver.lib.addressee import Addressee
 from zerver.lib.cache import cache_delete, cache_delete_many, to_dict_cache_key_id
 from zerver.lib.event_types import TopicLink
 from zerver.lib.exceptions import (
+    EditHistoryLimitError,
     JsonableError,
     MessageMoveError,
     MessagesNotAllowedInEmptyTopicError,
@@ -211,6 +224,52 @@ def validate_user_can_edit_message(
         deadline_seconds = user_profile.realm.message_content_edit_limit_seconds + edit_limit_buffer
         if (timezone_now() - message.date_sent) > timedelta(seconds=deadline_seconds):
             raise JsonableError(_("The time limit for editing this message has passed"))
+
+
+def check_edit_history_limits(user_profile: UserProfile, message: Message) -> None:
+    if message.last_edit_time is None:
+        return
+
+    # The edit history isn't fetched when editing, so the database
+    # measures it. octet_length reads the size without decompressing
+    # the history. Counting the content edits parses the history, so
+    # that's skipped when the history is over the size limit.
+    content_edit_count_expression = Func(
+        Func(
+            Cast(F("edit_history"), JSONField()),
+            Value("$[*] ? (exists(@.prev_content))"),
+            function="jsonb_path_query_array",
+            output_field=JSONField(),
+        ),
+        function="jsonb_array_length",
+        output_field=IntegerField(),
+    )
+    edit_history_bytes, content_edit_count = (
+        Message.objects.filter(id=message.id)
+        .annotate(
+            edit_history_bytes=Func(
+                F("edit_history"), function="octet_length", output_field=IntegerField()
+            ),
+            content_edit_count=Case(
+                When(
+                    edit_history_bytes__lt=settings.MAX_EDIT_HISTORY_BYTES,
+                    then=content_edit_count_expression,
+                ),
+                output_field=IntegerField(),
+            ),
+        )
+        .values_list("edit_history_bytes", "content_edit_count")
+        .get()
+    )
+    if edit_history_bytes >= settings.MAX_EDIT_HISTORY_BYTES:
+        raise EditHistoryLimitError(is_bot=user_profile.is_bot)
+
+    if user_profile.is_bot:
+        max_content_edits = settings.MAX_CONTENT_EDITS_PER_MESSAGE_BY_BOTS
+    else:
+        max_content_edits = settings.MAX_CONTENT_EDITS_PER_MESSAGE
+    if content_edit_count >= max_content_edits:
+        raise EditHistoryLimitError(is_bot=user_profile.is_bot)
 
 
 def get_unread_user_ids_for_resolved_topic_notifications(
@@ -642,9 +701,12 @@ def update_message_content(
     # setting must be enforced on the client side, and making a
     # change here simply complicates the logic for clients parsing
     # edit history events.
-    edit_history_event["prev_content"] = target_message.content
-    edit_history_event["prev_rendered_content"] = target_message.rendered_content
-    edit_history_event["prev_rendered_content_version"] = target_message.rendered_content_version
+    if not target_message.edit_history_disabled:
+        edit_history_event["prev_content"] = target_message.content
+        edit_history_event["prev_rendered_content"] = target_message.rendered_content
+        edit_history_event["prev_rendered_content_version"] = (
+            target_message.rendered_content_version
+        )
 
     event.orig_content = target_message.content
     event.orig_rendered_content = target_message.rendered_content
@@ -1049,6 +1111,8 @@ def do_update_message(
     rendering_result: MessageRenderingResult | None,
     prior_mention_user_ids: set[int],
     mention_data: MentionData | None = None,
+    *,
+    disable_edit_history: bool = False,
 ) -> UpdateMessageResult:
     """
     The main function for message editing.  A message edit event can
@@ -1066,7 +1130,6 @@ def do_update_message(
     determines whether other message also have their topics edited.
     """
     timestamp = timezone_now()
-    target_message.last_edit_time = timestamp
 
     event = InternalUpdateMessageEvent(
         user_id=user_profile.id,
@@ -1079,6 +1142,10 @@ def do_update_message(
         "user_id": user_profile.id,
         "timestamp": event.edit_timestamp,
     }
+
+    if disable_edit_history and not target_message.edit_history_disabled:
+        target_message.edit_history_disabled = True
+        event.edit_history_disabled = True
 
     realm = user_profile.realm
     attachment_reference_change = AttachmentChangeResult(False, [])
@@ -1118,6 +1185,8 @@ def do_update_message(
             edit_history_event,
             stream_topic,
         )
+        if target_message.edit_history_disabled:
+            target_message.last_unrecorded_edit_time = timestamp
 
         # target_message.has_image and target_message.has_link will have been
         # already updated by Markdown rendering in the caller.
@@ -1127,10 +1196,14 @@ def do_update_message(
         target_message.has_attachment = attachment_reference_change.did_attachment_change
 
         if isinstance(message_edit_request, DirectMessageEditRequest):
-            update_edit_history(target_message, timestamp, edit_history_event)
+            save_edit_history = not target_message.edit_history_disabled
+            if save_edit_history:
+                update_edit_history(target_message, timestamp, edit_history_event)
 
             # This does message.save(update_fields=[...])
-            save_message_for_edit_use_case(message=target_message)
+            save_message_for_edit_use_case(
+                message=target_message, save_edit_history=save_edit_history
+            )
 
             # Invalidate the message cache.  The delete is buffered
             # until this atomic block commits (see
@@ -1294,7 +1367,11 @@ def do_update_message(
         edit_history_event["prev_topic"] = orig_topic_name
         edit_history_event["topic"] = topic_name
 
-    update_edit_history(target_message, timestamp, edit_history_event)
+    save_edit_history = (
+        message_edit_request.is_message_moved or not target_message.edit_history_disabled
+    )
+    if save_edit_history:
+        update_edit_history(target_message, timestamp, edit_history_event)
 
     # 'target_topic_has_messages', 'target_stream', and 'target_topic_name'
     # will be used while migrating user_topic records later in this
@@ -1396,7 +1473,7 @@ def do_update_message(
             )
 
     # This does message.save(update_fields=[...])
-    save_message_for_edit_use_case(message=target_message)
+    save_message_for_edit_use_case(message=target_message, save_edit_history=save_edit_history)
 
     # Execute the bulk UPDATE of topic/stream/edit_history fields
     # for any propagated messages.
@@ -1934,6 +2011,8 @@ def check_update_message(
     send_notification_to_new_thread: bool = True,
     content: str | None = None,
     prev_content_sha256: str | None = None,
+    *,
+    disable_edit_history: bool = False,
 ) -> UpdateMessageResult:
     """This will update a message given the message id and user profile.
     It checks whether the user profile has the permission to edit the message
@@ -1941,6 +2020,11 @@ def check_update_message(
     It returns the number changed.
     """
     message = access_message(user_profile, message_id, lock_message=True, is_modifying_message=True)
+
+    if disable_edit_history and (not user_profile.is_bot or message.sender_id != user_profile.id):
+        raise JsonableError(
+            _("Only bots can disable edit history, and only for messages they sent.")
+        )
 
     # If there is a change to the content, check that it hasn't been too long
     # This buffer stays in sync with the client-side editing grace period.
@@ -1977,6 +2061,13 @@ def check_update_message(
         topic_name=topic_name,
         content=content,
     )
+
+    if (
+        message_edit_request.is_content_edited
+        and not message.edit_history_disabled
+        and not disable_edit_history
+    ):
+        check_edit_history_limits(user_profile, message)
 
     if isinstance(message_edit_request, StreamMessageEditRequest):
         default_code_block_language = get_default_code_block_language(
@@ -2102,6 +2193,7 @@ def check_update_message(
         rendering_result,
         prior_mention_user_ids,
         mention_data,
+        disable_edit_history=disable_edit_history,
     )
 
     if links_for_embed:

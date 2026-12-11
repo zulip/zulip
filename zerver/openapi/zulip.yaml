@@ -3106,6 +3106,18 @@ paths:
                                     [/me status message][status-messages].
 
                                     [status-messages]: /help/format-your-message-using-markdown#status-messages
+                                edit_history_disabled:
+                                  type: boolean
+                                  description: |
+                                    Only present, and `true`, if this event disabled edit
+                                    history for the message with ID `message_id`. Clients
+                                    should set the message's `edit_history_disabled` field
+                                    to `true`, and update their copy of its `edit_history`
+                                    to include only moves, without `prev_content` or
+                                    `prev_rendered_content` fields. Later content edits
+                                    shouldn't be added to it.
+
+                                    **Changes**: New in Zulip 14.0 (feature level ZF-f6facd).
                               required:
                                 - type
                                 - id
@@ -9069,6 +9081,7 @@ paths:
                                 content_type: {}
                                 display_recipient: {}
                                 edit_history: {}
+                                edit_history_disabled: {}
                                 id: {}
                                 is_me_message: {}
                                 last_edit_timestamp: {}
@@ -9326,6 +9339,23 @@ paths:
 
                     **Changes**: New in Zulip 8.0 (feature level 236).
                   example: true
+                disable_edit_history:
+                  type: boolean
+                  description: |
+                    Whether to leave content edits to this message out of its
+                    [edit history](/help/view-a-messages-edit-history). This is
+                    intended for messages that a bot keeps editing, such as a
+                    message that shows the progress of a task.
+
+                    Only [bots](/help/bots-overview) can use this; requests from
+                    other users that set it to `true` fail with an error. The
+                    [limits on content edits](/api/update-message) don't apply to
+                    such messages. Moves to a different channel or topic are still
+                    recorded in the edit history.
+
+                    **Changes**: New in Zulip 14.0 (feature level ZF-f6facd).
+                  default: false
+                  example: false
               required:
                 - type
                 - to
@@ -9334,6 +9364,8 @@ paths:
               to:
                 contentType: application/json
               read_by_sender:
+                contentType: application/json
+              disable_edit_history:
                 contentType: application/json
       responses:
         "200":
@@ -9512,6 +9544,14 @@ paths:
         Note that edit history may be disabled in some organizations; see the
         [Zulip help center documentation on editing messages][edit-settings].
 
+        For a message whose `edit_history_disabled` field is `true`, only
+        the original message and its moves are returned, without content, as
+        when the organization shows only move history.
+
+        **Changes**: Before Zulip 14.0 (feature level ZF-f6facd), content edits
+        were returned for every message in organizations that show all edit
+        history.
+
         [edit-settings]: /help/view-a-messages-edit-history
       parameters:
         - $ref: "#/components/parameters/MessageId"
@@ -9539,6 +9579,10 @@ paths:
         modified fields for that particular edit (e.g. if only the topic or channel
         was edited, `prev_content`, `prev_rendered_content`, and
         `content_html_diff` will not appear).
+
+        When only move history is returned, the snapshots contain no content
+        fields: only `timestamp`, `user_id` and `topic`, plus `prev_topic`,
+        `stream` and `prev_stream` for moves.
       responses:
         "200":
           description: Success.
@@ -9594,23 +9638,32 @@ paths:
                                 The raw [Zulip-flavored Markdown](/help/format-your-message-using-markdown) content of the message
                                 immediately after this edit event.
 
+                                Not present for messages whose `edit_history_disabled` field
+                                is `true`, or if the organization shows only move history.
                             rendered_content:
                               type: string
                               description: |
                                 The rendered HTML representation of `content`.
 
+                                Not present for messages whose `edit_history_disabled` field
+                                is `true`, or if the organization shows only move history.
+
                                 See [Markdown message formatting](/api/message-formatting) for details on Zulip's HTML format.
                             prev_content:
                               type: string
                               description: |
-                                Only present if message's content was edited.
+                                Only present if message's content was edited, unless the
+                                message's `edit_history_disabled` field is `true` or the
+                                organization shows only move history.
 
                                 The raw [Zulip-flavored Markdown](/help/format-your-message-using-markdown) content of the message immediately
                                 prior to this edit event.
                             prev_rendered_content:
                               type: string
                               description: |
-                                Only present if message's content was edited.
+                                Only present if message's content was edited, unless the
+                                message's `edit_history_disabled` field is `true` or the
+                                organization shows only move history.
 
                                 The rendered HTML representation of `prev_content`.
 
@@ -9630,7 +9683,9 @@ paths:
                             content_html_diff:
                               type: string
                               description: |
-                                Only present if message's content was edited.
+                                Only present if message's content was edited, unless the
+                                message's `edit_history_disabled` field is `true` or the
+                                organization shows only move history.
 
                                 An HTML diff between this version of the message
                                 and the previous one.
@@ -10568,6 +10623,7 @@ paths:
                               content_type: {}
                               display_recipient: {}
                               edit_history: {}
+                              edit_history_disabled: {}
                               id: {}
                               is_me_message: {}
                               last_edit_timestamp: {}
@@ -10694,7 +10750,19 @@ paths:
         of the [`realm op: update_dict`](/api/get-events#realm-update_dict)
         event in [`GET /events`](/api/get-events).
 
-        **Changes**: Prior to Zulip 10.0 (feature level 367), the permission for
+        By default, a message's content can be edited at most 300 times (50
+        times for messages sent by bots), and only while its
+        [edit history](/help/view-a-messages-edit-history) is smaller than
+        10 MiB. Past these limits, requests that edit the content fail with
+        the `EDIT_HISTORY_LIMIT_EXCEEDED` error code. Requests that only move
+        the message still work. These limits don't apply to messages whose
+        `edit_history_disabled` field is `true`, or to an edit that sets
+        `disable_edit_history`, since those content edits aren't recorded.
+
+        **Changes**: Before Zulip 14.0 (feature level ZF-f6facd), a message's
+        content could be edited any number of times.
+
+        Prior to Zulip 10.0 (feature level 367), the permission for
         resolving a topic was managed by `can_move_messages_between_topics_group`.
         As of this feature level, users belonging to the `can_resolve_topics_group`
         will have the permission to [resolve topics](/help/resolve-a-topic) in the organization.
@@ -10877,12 +10945,38 @@ paths:
                     New in Zulip 3.0 (feature level 1).
                   type: integer
                   example: 43
+                disable_edit_history:
+                  description: |
+                    Whether to stop recording content edits to this message in its
+                    [edit history](/help/view-a-messages-edit-history), as with the
+                    `disable_edit_history` parameter of
+                    [`POST /messages`](/api/send-message#parameter-disable_edit_history).
+                    Only the bot that sent the message can use this, and only together
+                    with a change to the message's content, topic or channel.
+
+                    Content edits from this edit onward aren't recorded, and the
+                    limits on edits don't apply to them, so this works even for a
+                    message that has reached those limits. Moves are still
+                    recorded. Content edits recorded earlier are kept, but are no
+                    longer included in `edit_history` or the [message history
+                    endpoint](/api/get-message-history), as for other messages whose
+                    `edit_history_disabled` field is `true`.
+
+                    Once disabled, edit history can't be enabled again for the
+                    message; passing `false` has no effect.
+
+                    **Changes**: New in Zulip 14.0 (feature level ZF-f6facd).
+                  type: boolean
+                  default: false
+                  example: false
             encoding:
               send_notification_to_old_thread:
                 contentType: application/json
               send_notification_to_new_thread:
                 contentType: application/json
               stream_id:
+                contentType: application/json
+              disable_edit_history:
                 contentType: application/json
       responses:
         "200":
@@ -11021,6 +11115,26 @@ paths:
                           New in Zulip 7.0 (feature level 172).
 
                           [private-channels]: /help/channel-permissions#private-channels
+                  - allOf:
+                      - $ref: "#/components/schemas/CodedError"
+                      - example:
+                          {
+                            "code": "EDIT_HISTORY_LIMIT_EXCEEDED",
+                            "msg": "This message has been edited too many times. Send a new message instead.",
+                            "result": "error",
+                          }
+                        description: |
+                          A special failed JSON response (`"code": "EDIT_HISTORY_LIMIT_EXCEEDED"`)
+                          for when the message's content can't be edited again, because it has
+                          already been edited the maximum number of times, or its edit history is
+                          too large.
+
+                          A bot that keeps a message up to date by editing it should set
+                          [`disable_edit_history`](#parameter-disable_edit_history) to `true`, so
+                          that these limits don't apply to the message. This also works when
+                          retrying an edit that failed with this error.
+
+                          **Changes**: New in Zulip 14.0 (feature level ZF-f6facd).
                   - allOf:
                       - $ref: "#/components/schemas/CodedError"
                       - example:
@@ -27729,6 +27843,7 @@ paths:
                           content_type: {}
                           display_recipient: {}
                           edit_history: {}
+                          edit_history_disabled: {}
                           id: {}
                           is_me_message: {}
                           last_edit_timestamp: {}
@@ -29790,6 +29905,7 @@ components:
             content_type: {}
             display_recipient: {}
             edit_history: {}
+            edit_history_disabled: {}
             id: {}
             is_me_message: {}
             last_edit_timestamp: {}
@@ -29887,14 +30003,18 @@ components:
               prev_content:
                 type: string
                 description: |
-                  Only present if message's content was edited.
+                  Only present if message's content was edited, unless the
+                  message's `edit_history_disabled` field is `true` or the
+                  organization shows only move history.
 
                   The content of the message immediately prior to this
                   edit event.
               prev_rendered_content:
                 type: string
                 description: |
-                  Only present if message's content was edited.
+                  Only present if message's content was edited, unless the
+                  message's `edit_history_disabled` field is `true` or the
+                  organization shows only move history.
 
                   The rendered HTML representation of `prev_content`.
 
@@ -29965,7 +30085,10 @@ components:
 
             Not present if the message has never been edited or moved,
             or if [viewing message edit history][edit-history-access]
-            is not allowed in the organization.
+            is not allowed in the organization. For messages whose
+            `edit_history_disabled` field is `true`, it includes only
+            moves, so it may be empty or not present even though the
+            message's content was edited.
 
             Every object will contain `user_id` and `timestamp`.
 
@@ -29980,6 +30103,22 @@ components:
             **Changes**: In Zulip 10.0 (feature level 284), removed the
             `prev_rendered_content_version` field as it is an internal
             server implementation detail not used by any client.
+        edit_history_disabled:
+          type: boolean
+          description: |
+            Present and `true` if a bot disabled edit history for the
+            message. Content edits made since then aren't recorded.
+            `edit_history` and the [message history
+            endpoint](/api/get-message-history) include only the
+            message's moves, even if earlier content edits were
+            recorded, as when the organization shows only move history.
+
+            Clients shouldn't add content edits from [`update_message`
+            events](/api/get-events#update_message) to their copy of the
+            message's `edit_history`. They should still use
+            `last_edit_timestamp` to show that the message was edited.
+
+            **Changes**: New in Zulip 14.0 (feature level ZF-f6facd).
         id:
           type: integer
           description: |

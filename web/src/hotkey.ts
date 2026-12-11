@@ -58,12 +58,10 @@ import * as reminders_overlay_ui from "./reminders_overlay_ui.ts";
 import * as saved_snippets_ui from "./saved_snippets_ui.ts";
 import * as scheduled_messages_overlay_ui from "./scheduled_messages_overlay_ui.ts";
 import * as search from "./search.ts";
-import {message_edit_history_visibility_policy_values} from "./settings_config.ts";
 import * as settings_data from "./settings_data.ts";
 import * as sidebar_ui from "./sidebar_ui.ts";
 import * as spectators from "./spectators.ts";
 import * as starred_messages_ui from "./starred_messages_ui.ts";
-import {realm} from "./state_data.ts";
 import * as stream_list from "./stream_list.ts";
 import * as stream_popover from "./stream_popover.ts";
 import * as stream_settings_ui from "./stream_settings_ui.ts";
@@ -1511,9 +1509,8 @@ function process_hotkey(e: JQuery.KeyDownEvent, hotkey: Hotkey): boolean {
         }
         case "view_edit_history": {
             if (
-                realm.realm_message_edit_history_visibility_policy !==
-                    message_edit_history_visibility_policy_values.never.code &&
-                (msg.last_edit_timestamp !== undefined || msg.last_moved_timestamp !== undefined)
+                (msg.last_edit_timestamp !== undefined || msg.last_moved_timestamp !== undefined) &&
+                message_edit_history.can_view_message_history(msg)
             ) {
                 message_edit_history.fetch_and_render_message_history(msg);
                 $("#message-history-overlay .exit-sign").trigger("focus");

@@ -1750,6 +1750,7 @@ def check_send_message(
     skip_stream_access_check: bool = False,
     read_by_sender: bool = False,
     idempotent_request: IdempotentRequest | None = None,
+    disable_edit_history: bool = False,
 ) -> SentMessageResult:
     def validate() -> SendMessageRequest:
         addressee = Addressee.legacy_build(sender, recipient_type_name, message_to, topic_name)
@@ -1766,6 +1767,7 @@ def check_send_message(
             sender_queue_id,
             widget_content,
             skip_stream_access_check=skip_stream_access_check,
+            disable_edit_history=disable_edit_history,
         )
 
     def send(message_request: SendMessageRequest) -> SentMessageResult:
@@ -2030,6 +2032,7 @@ def check_message(
     no_previews: bool = False,
     acting_user: UserProfile | None = None,
     prefetched_direct_message_data: PrefetchedDirectMessageData | None = None,
+    disable_edit_history: bool = False,
 ) -> SendMessageRequest:
     """See
     https://zulip.readthedocs.io/en/latest/subsystems/sending-messages.html
@@ -2038,6 +2041,9 @@ def check_message(
     prefetched_direct_message_data has data already fetched for a
     batch of direct messages that this message is part of.
     """
+    if disable_edit_history and not sender.is_bot:
+        raise JsonableError(_("Only bots can disable edit history."))
+
     stream = None
     user_group_membership_details: UserGroupMembershipDetails | None = None
     sender_is_subscribed: bool | None = None
@@ -2156,6 +2162,7 @@ def check_message(
     message.recipient = recipient
     message.type = message_type
     message.realm = realm
+    message.edit_history_disabled = disable_edit_history
     if addressee.is_stream():
         message.set_topic_name(topic_name)
         message.is_channel_message = True

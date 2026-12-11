@@ -12,6 +12,7 @@ import * as compose_validate from "./compose_validate.ts";
 import {show_emoji_tooltip} from "./emoji_tooltip.ts";
 import * as flatpickr from "./flatpickr.ts";
 import {$t} from "./i18n.ts";
+import * as message_edit_history from "./message_edit_history.ts";
 import * as message_lists from "./message_lists.ts";
 import * as popover_menus from "./popover_menus.ts";
 import * as reactions from "./reactions.ts";
@@ -532,11 +533,11 @@ export function initialize(): void {
             // `last_edit_timestamp` as undefined and `moved` as false.
             const edit_history_access =
                 (message_container.last_edit_timestamp !== undefined || message_container.moved) &&
-                realm.realm_message_edit_history_visibility_policy ===
-                    message_edit_history_visibility_policy_values.always.code;
+                message_edit_history.shows_content_edit_history(message_container.msg);
             const message_moved_and_move_history_access =
-                realm.realm_message_edit_history_visibility_policy ===
-                    message_edit_history_visibility_policy_values.moves_only.code &&
+                realm.realm_message_edit_history_visibility_policy !==
+                    message_edit_history_visibility_policy_values.never.code &&
+                !message_edit_history.shows_content_edit_history(message_container.msg) &&
                 message_container.moved;
             instance.setContent(
                 parse_html(

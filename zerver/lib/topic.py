@@ -124,25 +124,28 @@ def get_latest_message_for_user_in_topic(
     return None
 
 
-def save_message_for_edit_use_case(message: Message) -> None:
-    message.save(
-        update_fields=[
-            TOPIC_NAME,
-            "content",
-            "rendered_content",
-            "rendered_content_version",
-            "last_edit_time",
-            "edit_history",
-            "has_attachment",
-            "has_image",
-            "has_link",
-            "recipient_id",
-        ]
-    )
-    # The database computed the new edit_history value from an
-    # expression; drop the expression so that the field is lazily
-    # fetched from the database if it is accessed again.
-    del message.edit_history
+def save_message_for_edit_use_case(message: Message, *, save_edit_history: bool) -> None:
+    update_fields = [
+        TOPIC_NAME,
+        "content",
+        "rendered_content",
+        "rendered_content_version",
+        "last_edit_time",
+        "last_unrecorded_edit_time",
+        "edit_history_disabled",
+        "has_attachment",
+        "has_image",
+        "has_link",
+        "recipient_id",
+    ]
+    if save_edit_history:
+        update_fields.append("edit_history")
+    message.save(update_fields=update_fields)
+    if save_edit_history:
+        # The database computed the new edit_history value from an
+        # expression; drop the expression so that the field is lazily
+        # fetched from the database if it is accessed again.
+        del message.edit_history
 
 
 def user_message_exists_for_topic(
