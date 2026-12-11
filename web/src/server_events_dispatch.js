@@ -32,6 +32,7 @@ import * as left_sidebar_navigation_area from "./left_sidebar_navigation_area.ts
 import * as linkifiers from "./linkifiers.ts";
 import * as message_edit from "./message_edit.ts";
 import * as message_events from "./message_events.ts";
+import * as message_flags from "./message_flags.ts";
 import * as message_lists from "./message_lists.ts";
 import * as message_live_update from "./message_live_update.ts";
 import * as message_reminder from "./message_reminder.ts";
@@ -1188,21 +1189,32 @@ export function dispatch_normal_event(event) {
                         new_value,
                     );
                     break;
-                case "read":
+                case "read": {
+                    // Messages the user has changed since already show
+                    // that newer change, which the server will apply
+                    // after this one.
+                    const message_ids = event.messages.filter(
+                        (message_id) =>
+                            !message_flags.has_newer_read_flag_change(message_id, event.op),
+                    );
+                    if (message_ids.length === 0) {
+                        break;
+                    }
                     if (event.op === "add") {
-                        unread_ops.process_read_messages_event(event.messages);
+                        unread_ops.process_read_messages_event(message_ids);
                     } else {
                         unread_ops.process_unread_messages_event({
-                            message_ids: event.messages,
+                            message_ids,
                             message_details: event.message_details,
                         });
                     }
                     message_events.update_views_filtered_on_message_property(
-                        event.messages,
+                        message_ids,
                         "is-unread",
                         new_value,
                     );
                     break;
+                }
                 case "collapsed":
                     for (const message_id of event.messages) {
                         const message = message_store.get(message_id);

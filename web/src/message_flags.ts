@@ -5,6 +5,7 @@ import * as z from "zod/mini";
 import * as blueslip from "./blueslip.ts";
 import * as channel from "./channel.ts";
 import type {Message} from "./message_store.ts";
+import * as message_store from "./message_store.ts";
 import {get_retry_backoff_seconds} from "./retry_backoff.ts";
 import * as starred_messages from "./starred_messages.ts";
 
@@ -29,7 +30,7 @@ export function rewire__unread_batch_size(value: typeof _unread_batch_size): voi
 // send one request at a time, so that the server applies each
 // message's changes in the order the user made them.
 const unsent_read_flag_changes = new Map<Message, "add" | "remove">();
-let read_flag_request_in_flight = false;
+let read_flag_request_in_flight: {messages: Set<Message>; op: "add" | "remove"} | undefined;
 let read_flag_request_failures = 0;
 let read_flag_retry_timeout: ReturnType<typeof setTimeout> | undefined;
 let read_flag_rate_limited = false;
@@ -37,7 +38,7 @@ let read_flag_rate_limited = false;
 let send_unsent_read_flag_changes: DebouncedFunc<() => void>;
 
 function send_read_flag_request(): void {
-    if (read_flag_request_in_flight || read_flag_retry_timeout !== undefined) {
+    if (read_flag_request_in_flight !== undefined || read_flag_retry_timeout !== undefined) {
         // We'll send these changes when the request in flight
         // finishes, or when we retry the one that failed.
         return;
@@ -61,7 +62,7 @@ function send_read_flag_request(): void {
         unsent_read_flag_changes.delete(message);
     }
 
-    read_flag_request_in_flight = true;
+    read_flag_request_in_flight = {messages: new Set(messages), op};
     void channel.post({
         url: "/json/messages/flags",
         data: {messages: JSON.stringify(messages.map((message) => message.id)), op, flag: "read"},
@@ -69,14 +70,14 @@ function send_read_flag_request(): void {
         // any more changes.
         timeout: 10 * 1000,
         success() {
-            read_flag_request_in_flight = false;
+            read_flag_request_in_flight = undefined;
             read_flag_request_failures = 0;
             if (unsent_read_flag_changes.size > 0) {
                 send_unsent_read_flag_changes();
             }
         },
         error(xhr) {
-            read_flag_request_in_flight = false;
+            read_flag_request_in_flight = undefined;
             // Messages the user has changed again since already have a
             // newer change to send.
             const unchanged_messages = messages.filter(
@@ -136,6 +137,28 @@ export function send_read(messages: Message[]): void {
 
 export function send_unread(messages: Message[]): void {
     queue_read_flag_changes(messages, "remove");
+}
+
+// Whether the user has changed this message's read flag in a way
+// that the server will apply after the change reported by an event
+// with this op.
+export function has_newer_read_flag_change(message_id: number, op: "add" | "remove"): boolean {
+    const message = message_store.get(message_id);
+    if (message === undefined) {
+        return false;
+    }
+    if (unsent_read_flag_changes.has(message)) {
+        return true;
+    }
+    // An event that contradicts the request in flight is almost always
+    // from before it, since otherwise a change from elsewhere, like
+    // another client, would have to have reached the server while we
+    // waited for that request.
+    return (
+        read_flag_request_in_flight !== undefined &&
+        read_flag_request_in_flight.messages.has(message) &&
+        read_flag_request_in_flight.op !== op
+    );
 }
 
 export function initialize(): void {
