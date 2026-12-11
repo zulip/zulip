@@ -1,5 +1,5 @@
 {{#if stream_settings_link}}
-<a class="message-header-channel-button tippy-zulip-tooltip" data-tippy-content="{{t 'Go to channel settings' }}" data-tippy-placement="bottom" href="{{stream_settings_link}}">
+<a class="message-header-channel-button tippy-zulip-tooltip" role="button" tabindex="0" aria-haspopup="true" data-stream-id="{{stream.stream_id}}" data-tippy-content="{{t 'Open channel actions menu' }}" data-tippy-placement="bottom" data-tippy-trigger="mouseenter">
     {{> navbar_icon_and_title . }}
 </a>
 <span class="narrow_description rendered_markdown single-line-rendered-markdown">
