@@ -704,12 +704,11 @@ function actually_update_left_sidebar_for_search(): void {
     // Update left sidebar navigation area.
     update_expanded_views_for_search(search_value);
     const $views_label_container = $("#views-label-container");
-    const $views_label_icon = $("#toggle-top-left-navigation-area-icon");
     if (
         !$views_label_container.hasClass("showing-expanded-navigation") &&
         is_left_sidebar_search_active
     ) {
-        left_sidebar_navigation_area.expand_views($views_label_container, $views_label_icon);
+        left_sidebar_navigation_area.expand_views($views_label_container);
     } else if (!is_left_sidebar_search_active) {
         left_sidebar_navigation_area.restore_views_state();
     }
