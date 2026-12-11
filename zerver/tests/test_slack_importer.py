@@ -3527,8 +3527,12 @@ To Do
             },
         )
 
-        def create_realm_then_fail(*args: object, **kwargs: object) -> Realm:
-            do_create_realm(string_id=prereg_realm.string_id, name=prereg_realm.name)
+        def create_realm_then_fail(
+            *args: object, on_realm_created: object = None, **kwargs: object
+        ) -> Realm:
+            new_realm = do_create_realm(string_id=prereg_realm.string_id, name=prereg_realm.name)
+            assert callable(on_realm_created)
+            on_realm_created(new_realm)
             raise AssertionError("Import failed")
 
         mock_do_import_realm.side_effect = create_realm_then_fail
@@ -3546,6 +3550,133 @@ To Do
         self.assertIsNone(prereg_realm.created_realm)
         self.assertFalse(prereg_realm.data_import_metadata["is_import_work_queued"])
         self.assertFalse(Realm.objects.filter(string_id=prereg_realm.string_id).exists())
+
+    @mock.patch("zerver.actions.data_import.do_import_realm")
+    @mock.patch("zerver.actions.data_import.do_convert_zipfile")
+    @mock.patch("zerver.actions.data_import.save_attachment_contents")
+    def test_import_slack_data_conversion_failure_keeps_other_realm(
+        self,
+        mock_save_attachment_contents: mock.Mock,
+        mock_do_convert_zipfile: mock.Mock,
+        mock_do_import_realm: mock.Mock,
+    ) -> None:
+        # The subdomain stays available for regular signup while the import
+        # converts the Slack export. If someone registers it then and the
+        # conversion fails, the failure handler must not delete their realm,
+        # since this import never created one.
+        prereg_realm = PreregistrationRealm.objects.create(
+            string_id="test-realm",
+            name="Test Realm",
+            email="test@example.com",
+            data_import_metadata={
+                "import_from": "slack",
+                "slack_access_token": "xoxb-valid-token",
+                "uploaded_import_file_path_id": "import/test/slack.zip",
+            },
+        )
+
+        def register_realm_then_fail(*args: object, **kwargs: object) -> None:
+            other_realm = do_create_realm(string_id=prereg_realm.string_id, name="Other Realm")
+            UserProfile.objects.create(
+                realm=other_realm,
+                delivery_email="someone@example.com",
+                email="someone@example.com",
+            )
+            raise SlackImportInvalidFileError("Uploaded zip file is not a valid Slack export.")
+
+        mock_do_convert_zipfile.side_effect = register_realm_then_fail
+        event = {
+            "preregistration_realm_id": prereg_realm.id,
+        }
+
+        with (
+            self.assertLogs("zulip.registration", "ERROR") as logs,
+            self.assertRaises(SlackImportInvalidFileError),
+        ):
+            import_slack_data(event)
+        self.assertIn("Uploaded zip file is not a valid Slack export.", logs.output[0])
+
+        mock_do_import_realm.assert_not_called()
+        other_realm = Realm.objects.get(string_id=prereg_realm.string_id)
+        self.assertTrue(
+            UserProfile.objects.filter(
+                realm=other_realm, delivery_email="someone@example.com"
+            ).exists()
+        )
+        prereg_realm.refresh_from_db()
+        self.assertIsNone(prereg_realm.created_realm)
+        self.assertFalse(prereg_realm.data_import_metadata["is_import_work_queued"])
+        self.assertEqual(
+            prereg_realm.data_import_metadata["invalid_file_error_message"],
+            "Uploaded zip file is not a valid Slack export.",
+        )
+
+    @mock.patch("zerver.actions.data_import.do_import_realm")
+    @mock.patch("zerver.actions.data_import.do_convert_zipfile")
+    @mock.patch("zerver.actions.data_import.save_attachment_contents")
+    def test_import_slack_data_failure_with_stale_import_created_realm_id(
+        self,
+        mock_save_attachment_contents: mock.Mock,
+        mock_do_convert_zipfile: mock.Mock,
+        mock_do_import_realm: mock.Mock,
+    ) -> None:
+        # A redelivered import deletes the orphaned realm from its crashed
+        # earlier attempt, after which the stored import_created_realm_id
+        # names a realm that no longer exists. If someone registers the
+        # freed subdomain during conversion and the conversion fails, the
+        # failure handler must keep their realm and re-raise the original
+        # error.
+        prereg_realm = PreregistrationRealm.objects.create(
+            string_id="test-realm",
+            name="Test Realm",
+            email="test@example.com",
+            data_import_metadata={
+                "import_from": "slack",
+                "slack_access_token": "xoxb-valid-token",
+                "uploaded_import_file_path_id": "import/test/slack.zip",
+                "is_import_work_queued": True,
+            },
+        )
+        orphan = do_create_realm(string_id=prereg_realm.string_id, name=prereg_realm.name)
+        prereg_realm.data_import_metadata["import_created_realm_id"] = orphan.id
+        prereg_realm.save(update_fields=["data_import_metadata"])
+
+        def register_realm_then_fail(*args: object, **kwargs: object) -> None:
+            other_realm = do_create_realm(string_id=prereg_realm.string_id, name="Other Realm")
+            UserProfile.objects.create(
+                realm=other_realm,
+                delivery_email="someone@example.com",
+                email="someone@example.com",
+            )
+            raise SlackImportInvalidFileError("Uploaded zip file is not a valid Slack export.")
+
+        mock_do_convert_zipfile.side_effect = register_realm_then_fail
+        event = {
+            "preregistration_realm_id": prereg_realm.id,
+        }
+
+        with (
+            self.assertLogs("zulip.registration", "WARNING") as logs,
+            self.assertRaises(SlackImportInvalidFileError),
+        ):
+            import_slack_data(event)
+        self.assertEqual(
+            logs.output[0],
+            "WARNING:zulip.registration:"
+            "(test-realm) Cleaning up our own orphaned realm from a prior import attempt",
+        )
+        self.assertIn("Uploaded zip file is not a valid Slack export.", logs.output[1])
+
+        self.assertFalse(Realm.objects.filter(id=orphan.id).exists())
+        other_realm = Realm.objects.get(string_id=prereg_realm.string_id)
+        self.assertTrue(
+            UserProfile.objects.filter(
+                realm=other_realm, delivery_email="someone@example.com"
+            ).exists()
+        )
+        prereg_realm.refresh_from_db()
+        self.assertIsNone(prereg_realm.created_realm)
+        self.assertFalse(prereg_realm.data_import_metadata["is_import_work_queued"])
 
     @mock.patch("zerver.actions.data_import.do_import_realm")
     @mock.patch("zerver.actions.data_import.do_convert_zipfile")
@@ -3632,8 +3763,12 @@ To Do
             },
         )
 
-        def create_realm_then_unrelated_conflict(*args: object, **kwargs: object) -> Realm:
-            do_create_realm(string_id=prereg_realm.string_id, name=prereg_realm.name)
+        def create_realm_then_unrelated_conflict(
+            *args: object, on_realm_created: object = None, **kwargs: object
+        ) -> Realm:
+            new_realm = do_create_realm(string_id=prereg_realm.string_id, name=prereg_realm.name)
+            assert callable(on_realm_created)
+            on_realm_created(new_realm)
             raise slack_import_integrity_error("zerver_useractivityinterval_uniq")
 
         mock_do_import_realm.side_effect = create_realm_then_unrelated_conflict

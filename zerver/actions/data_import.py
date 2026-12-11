@@ -137,9 +137,9 @@ def import_slack_data(event: dict[str, Any]) -> None:
 
             def record_created_realm(new_realm: Realm) -> None:
                 # Stamp the registration with the realm it owns, atomically
-                # with the realm's creation, so a redelivered import (after a
-                # crash) can recognize and clean up its own half-imported realm
-                # instead of mistaking it for a foreign conflict.
+                # with the realm's creation, so the failure handler below and
+                # a redelivered import (after a crash) can recognize and clean
+                # up its own half-imported realm.
                 preregistration_realm.data_import_metadata["import_created_realm_id"] = new_realm.id
                 preregistration_realm.save(update_fields=["data_import_metadata"])
 
@@ -205,34 +205,32 @@ def import_slack_data(event: dict[str, Any]) -> None:
                 # Store the error to be displayed to the user.
                 preregistration_realm.data_import_metadata["invalid_file_error_message"] = str(e)
 
-            # do_import_realm creates the realm with this string_id. If a
-            # concurrent or earlier import of the same subdomain won the
-            # race to create it, our realm insert violates the unique
-            # constraint on Realm.string_id and do_import_realm raises that
-            # IntegrityError. The existing realm belongs to the other
-            # import, so we must not clean it up: deleting it would destroy
-            # their data and can deadlock against their in-progress work on
-            # zerver_userprofile. We record the conflict for the status poll
-            # to surface instead.
-            subdomain_taken = is_string_id_unique_violation(e)
-            if subdomain_taken:
+            # do_import_realm creates the realm with this string_id. If
+            # another realm took this subdomain while the import was
+            # running, our realm insert violates the unique constraint on
+            # Realm.string_id and do_import_realm raises that
+            # IntegrityError. We record the conflict for the status poll
+            # to surface.
+            if is_string_id_unique_violation(e):
                 preregistration_realm.data_import_metadata["subdomain_unavailable"] = True
             preregistration_realm.save()
 
-            # For any other failure -- including IntegrityErrors from
-            # genuine bugs on some other constraint -- delete the realm
-            # this import created, if it got that far. A failure before
-            # do_import_realm creates the realm (e.g. an invalid-file error
-            # during conversion) leaves no such realm, so the get() below
-            # raises Realm.DoesNotExist, which we swallow. Otherwise the
-            # realm with this string_id is the (possibly half-imported) one
-            # we created. The age assertion is a last line of defense
-            # against a bug ever pointing this deletion at an established
-            # realm; a Slack import's realm is created at conversion time,
-            # so it is always far younger than a day by the time we get
-            # here.
-            if not subdomain_taken:
-                realm = Realm.objects.get(string_id=string_id)
+            # Delete the (possibly half-imported) realm this import
+            # created, if it got that far. We find it by ID because another
+            # realm may have taken the subdomain while the import was
+            # running. The ID may name a realm that no longer exists (rolled
+            # back in this attempt, or deleted after an earlier one), so the
+            # get() below can raise Realm.DoesNotExist, which we swallow.
+            #
+            # The age assertion is a last line of defense against a bug
+            # ever pointing this deletion at an established realm; a Slack
+            # import's realm is created at conversion time, so it is always
+            # far younger than a day by the time we get here.
+            created_realm_id = preregistration_realm.data_import_metadata.get(
+                "import_created_realm_id"
+            )
+            if created_realm_id is not None:
+                realm = Realm.objects.get(id=created_realm_id)
                 assert realm.date_created >= timezone_now() - timedelta(hours=24)
                 do_delete_realm(realm)
         except Realm.DoesNotExist:
