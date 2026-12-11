@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import MISSING, AfterValidator, BaseModel, ConfigDict, Field
 
 from zerver.lib.types import PropagateMode, UserGroupMembersDict
 from zerver.models.realms import RealmExportSlug
@@ -90,10 +90,10 @@ class ChannelFolderAddEvent(BaseEvent):
 
 class ChannelFolderDataForUpdate(BaseEventModel):
     # TODO: fix types to avoid optional fields
-    name: str | None = None
-    description: str | None = None
-    rendered_description: str | None = None
-    is_archived: bool | None = None
+    name: str | MISSING = MISSING
+    description: str | MISSING = MISSING
+    rendered_description: str | MISSING = MISSING
+    is_archived: bool | MISSING = MISSING
 
 
 class ChannelFolderReorderEvent(BaseEvent):
@@ -122,8 +122,8 @@ class DetailedCustomProfileCore(BaseEventModel):
 
 class DetailedCustomProfile(DetailedCustomProfileCore):
     # TODO: fix types to avoid optional fields
-    display_in_profile_summary: bool | None = None
-    use_for_user_matching: bool | None = None
+    display_in_profile_summary: bool | MISSING = MISSING
+    use_for_user_matching: bool | MISSING = MISSING
 
 
 class CustomProfileFieldsEvent(BaseEvent):
@@ -155,10 +155,10 @@ class DeleteMessageCoreEvent(BaseEvent):
 
 class DeleteMessageEvent(DeleteMessageCoreEvent):
     # TODO: fix types to avoid optional fields
-    message_id: int | None = None
-    message_ids: list[int] | None = None
-    stream_id: int | None = None
-    topic: str | None = None
+    message_id: int | MISSING = MISSING
+    message_ids: list[int] | MISSING = MISSING
+    stream_id: int | MISSING = MISSING
+    topic: str | MISSING = MISSING
 
 
 class TopicLink(BaseEventModel):
@@ -210,7 +210,7 @@ class DraftFieldsCore(BaseEventModel):
 
 class DraftFields(DraftFieldsCore):
     # TODO: fix types to avoid optional fields
-    timestamp: int | None = None
+    timestamp: int | MISSING = MISSING
 
 
 class DraftsAddEvent(BaseEvent):
@@ -323,11 +323,11 @@ class DeviceUpdateEvent(BaseEvent):
     type: Literal["device"] = "device"
     op: Literal["update"] = "update"
     device_id: int
-    push_key_id: int | None = None
-    push_token_id: str | None = None
-    pending_push_token_id: str | None = None
-    push_token_last_updated_timestamp: int | None = None
-    push_registration_error_code: str | None = None
+    push_key_id: int | MISSING = MISSING
+    push_token_id: str | MISSING | None = MISSING
+    pending_push_token_id: str | MISSING | None = MISSING
+    push_token_last_updated_timestamp: int | MISSING = MISSING
+    push_registration_error_code: str | MISSING | None = MISSING
 
 
 class NavigationViewFields(BaseEventModel):
@@ -349,8 +349,8 @@ class NavigationViewRemoveEvent(BaseEvent):
 
 
 class NavigationViewFieldsForUpdate(BaseEventModel):
-    is_pinned: bool | None = None
-    name: str | None = None
+    is_pinned: bool | MISSING | None = MISSING
+    name: str | MISSING | None = MISSING
 
 
 class NavigationViewUpdateEvent(BaseEvent):
@@ -376,7 +376,7 @@ class LegacyPresenceCoreEvent(BaseEvent):
 
 class LegacyPresenceEvent(LegacyPresenceCoreEvent):
     # TODO: fix types to avoid optional fields
-    email: str | None = None
+    email: str | MISSING = MISSING
 
 
 class ModernPresence(BaseEventModel):
@@ -450,10 +450,10 @@ class BotTypeForUpdateCore(BaseEventModel):
 
 class BotTypeForUpdate(BotTypeForUpdateCore):
     # TODO: fix types to avoid optional fields
-    default_all_public_streams: bool | None = None
-    default_events_register_stream: str | None = None
-    default_sending_stream: str | None = None
-    services: list[BotServicesOutgoing | BotServicesEmbedded] | None = None
+    default_all_public_streams: bool | MISSING = MISSING
+    default_events_register_stream: str | MISSING | None = MISSING
+    default_sending_stream: str | MISSING | None = MISSING
+    services: list[BotServicesOutgoing | BotServicesEmbedded] | MISSING = MISSING
 
 
 class RealmBotUpdateEvent(BaseEvent):
@@ -507,7 +507,7 @@ class RealmEmojiAddEvent(BaseEvent):
 
 
 class RealmEmojiUpdateData(BaseEventModel):
-    deactivated: bool | None = None
+    deactivated: bool | MISSING = MISSING
 
 
 class RealmEmojiUpdateOneEvent(BaseEvent):
@@ -550,8 +550,8 @@ class RealmLinkifier(BaseEventModel):
     pattern: str
     url_template: str
     id: int
-    example_input: str | None = None
-    reverse_template: str | None = None
+    example_input: str | MISSING | None = MISSING
+    reverse_template: str | MISSING | None = MISSING
     alternative_url_templates: list[str] = []
 
 
@@ -579,58 +579,58 @@ class AuthenticationMethodDictCore(BaseEventModel):
 
 class AuthenticationMethodDict(AuthenticationMethodDictCore):
     # TODO: fix types to avoid optional fields
-    unavailable_reason: str | None = None
+    unavailable_reason: str | MISSING = MISSING
 
 
 class RealmUpdateDictData(BaseEventModel):
     # Every field is optional: each event sets only the subset of
     # fields that changed, and unset fields are omitted when the event
     # is sent.
-    allow_message_editing: bool | None = None
-    message_content_edit_limit_seconds: int | None = None
-    topics_policy: str | None = None
-    mandatory_topics: bool | None = None
-    description: str | None = None
-    rendered_description: str | None = None
-    authentication_methods: dict[str, AuthenticationMethodDict] | None = None
-    plan_type: int | None = None
-    upload_quota_mib: int | None = None
-    max_file_upload_size_mib: int | None = None
-    icon_url: str | None = None
-    icon_source: str | None = None
-    logo_url: str | None = None
-    logo_source: str | None = None
-    night_logo_url: str | None = None
-    night_logo_source: str | None = None
-    moderation_request_channel_id: int | None = None
-    new_stream_announcements_stream_id: int | None = None
-    signup_announcements_stream_id: int | None = None
-    zulip_update_announcements_stream_id: int | None = None
-    create_multiuse_invite_group: int | UserGroupMembersDict | None = None
-    can_access_all_users_group: int | UserGroupMembersDict | None = None
-    can_add_custom_emoji_group: int | UserGroupMembersDict | None = None
-    can_add_subscribers_group: int | UserGroupMembersDict | None = None
-    can_create_bots_group: int | UserGroupMembersDict | None = None
-    can_create_groups: int | UserGroupMembersDict | None = None
-    can_create_public_channel_group: int | UserGroupMembersDict | None = None
-    can_create_private_channel_group: int | UserGroupMembersDict | None = None
-    can_create_web_public_channel_group: int | UserGroupMembersDict | None = None
-    can_create_write_only_bots_group: int | UserGroupMembersDict | None = None
-    can_delete_any_message_group: int | UserGroupMembersDict | None = None
-    can_delete_own_message_group: int | UserGroupMembersDict | None = None
-    can_invite_users_group: int | UserGroupMembersDict | None = None
-    can_manage_all_groups: int | UserGroupMembersDict | None = None
-    can_manage_billing_group: int | UserGroupMembersDict | None = None
-    can_mention_many_users_group: int | UserGroupMembersDict | None = None
-    can_move_messages_between_channels_group: int | UserGroupMembersDict | None = None
-    can_move_messages_between_topics_group: int | UserGroupMembersDict | None = None
-    can_resolve_topics_group: int | UserGroupMembersDict | None = None
-    can_set_delete_message_policy_group: int | UserGroupMembersDict | None = None
-    can_set_topics_policy_group: int | UserGroupMembersDict | None = None
-    can_summarize_topics_group: int | UserGroupMembersDict | None = None
-    direct_message_initiator_group: int | UserGroupMembersDict | None = None
-    direct_message_permission_group: int | UserGroupMembersDict | None = None
-    workplace_users_group: int | UserGroupMembersDict | None = None
+    allow_message_editing: bool | MISSING = MISSING
+    message_content_edit_limit_seconds: int | MISSING | None = MISSING
+    topics_policy: str | MISSING = MISSING
+    mandatory_topics: bool | MISSING = MISSING
+    description: str | MISSING = MISSING
+    rendered_description: str | MISSING = MISSING
+    authentication_methods: dict[str, AuthenticationMethodDict] | MISSING = MISSING
+    plan_type: int | MISSING = MISSING
+    upload_quota_mib: int | MISSING | None = MISSING
+    max_file_upload_size_mib: int | MISSING = MISSING
+    icon_url: str | MISSING = MISSING
+    icon_source: str | MISSING = MISSING
+    logo_url: str | MISSING = MISSING
+    logo_source: str | MISSING = MISSING
+    night_logo_url: str | MISSING = MISSING
+    night_logo_source: str | MISSING = MISSING
+    moderation_request_channel_id: int | MISSING = MISSING
+    new_stream_announcements_stream_id: int | MISSING = MISSING
+    signup_announcements_stream_id: int | MISSING = MISSING
+    zulip_update_announcements_stream_id: int | MISSING = MISSING
+    create_multiuse_invite_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_access_all_users_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_add_custom_emoji_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_add_subscribers_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_create_bots_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_create_groups: int | UserGroupMembersDict | MISSING = MISSING
+    can_create_public_channel_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_create_private_channel_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_create_web_public_channel_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_create_write_only_bots_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_delete_any_message_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_delete_own_message_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_invite_users_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_manage_all_groups: int | UserGroupMembersDict | MISSING = MISSING
+    can_manage_billing_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_mention_many_users_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_move_messages_between_channels_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_move_messages_between_topics_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_resolve_topics_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_set_delete_message_policy_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_set_topics_policy_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_summarize_topics_group: int | UserGroupMembersDict | MISSING = MISSING
+    direct_message_initiator_group: int | UserGroupMembersDict | MISSING = MISSING
+    direct_message_permission_group: int | UserGroupMembersDict | MISSING = MISSING
+    workplace_users_group: int | UserGroupMembersDict | MISSING = MISSING
 
 
 class RealmUpdateDictEvent(BaseEvent):
@@ -645,7 +645,6 @@ class RealmUpdateEvent(BaseEvent):
     op: Literal["update"] = "update"
     property: str
     value: bool | int | str | None
-    rendered_description: str | None = None
 
 
 class RealmUserCore(BaseEventModel):
@@ -664,7 +663,7 @@ class RealmUserCore(BaseEventModel):
     date_joined: str
     delivery_email: str | None
     # TODO: fix types to avoid optional fields
-    is_deleted: bool | None = None
+    is_deleted: bool | MISSING = MISSING
 
 
 class RealmHumanUser(RealmUserCore):
@@ -677,7 +676,7 @@ class RealmBotUser(RealmUserCore):
     bot_type: int
     bot_owner_id: int | None
     # TODO: fix types to avoid optional fields
-    is_system_bot: bool | None = None
+    is_system_bot: bool | MISSING = MISSING
 
 
 class RealmUserAddEvent(BaseEvent):
@@ -724,7 +723,7 @@ class CustomProfileFieldCore(BaseEventModel):
 
 class CustomProfileField(CustomProfileFieldCore):
     # TODO: fix types to avoid optional fields
-    rendered_value: str | None = None
+    rendered_value: str | MISSING = MISSING
 
 
 class PersonCustomProfileField(BaseEventModel):
@@ -836,7 +835,7 @@ class ScheduledMessageFieldsCore(BaseEventModel):
 
 class ScheduledMessageFields(ScheduledMessageFieldsCore):
     # TODO: fix types to avoid optional fields
-    topic: str | None = None
+    topic: str | MISSING = MISSING
 
 
 class ScheduledMessagesAddEvent(BaseEvent):
@@ -941,9 +940,9 @@ class StreamUpdateCoreEvent(BaseEvent):
 
 class StreamUpdateEvent(StreamUpdateCoreEvent):
     # TODO: fix types to avoid optional fields
-    rendered_description: str | None = None
-    history_public_to_subscribers: bool | None = None
-    is_web_public: bool | None = None
+    rendered_description: str | MISSING = MISSING
+    history_public_to_subscribers: bool | MISSING = MISSING
+    is_web_public: bool | MISSING = MISSING
 
 
 class SubmessageEvent(BaseEvent):
@@ -1054,9 +1053,9 @@ class TypingStartCoreEvent(BaseEvent):
 
 class TypingStartEvent(TypingStartCoreEvent):
     # TODO: fix types to avoid optional fields
-    recipients: list[TypingPerson] | None = None
-    stream_id: int | None = None
-    topic: str | None = None
+    recipients: list[TypingPerson] | MISSING = MISSING
+    stream_id: int | MISSING = MISSING
+    topic: str | MISSING = MISSING
 
 
 class TypingStopCoreEvent(BaseEvent):
@@ -1068,9 +1067,9 @@ class TypingStopCoreEvent(BaseEvent):
 
 class TypingStopEvent(TypingStopCoreEvent):
     # TODO: fix types to avoid optional fields
-    recipients: list[TypingPerson] | None = None
-    stream_id: int | None = None
-    topic: str | None = None
+    recipients: list[TypingPerson] | MISSING = MISSING
+    stream_id: int | MISSING = MISSING
+    topic: str | MISSING = MISSING
 
 
 class RecipientFieldForTypingEditChannelMessage(BaseEventModel):
@@ -1112,18 +1111,18 @@ class UpdateMessageCoreEvent(BaseEvent):
 
 class UpdateMessageOptionalFields(BaseEventModel):
     # TODO: fix types to avoid optional fields
-    stream_id: int | None = None
-    stream_name: str | None = None
-    is_me_message: bool | None = None
-    orig_content: str | None = None
-    orig_rendered_content: str | None = None
-    content: str | None = None
-    rendered_content: str | None = None
-    topic_links: list[TopicLink] | None = None
-    subject: str | None = None
-    new_stream_id: int | None = None
-    propagate_mode: PropagateMode | None = None
-    orig_subject: str | None = None
+    stream_id: int | MISSING = MISSING
+    stream_name: str | MISSING = MISSING
+    is_me_message: bool | MISSING = MISSING
+    orig_content: str | MISSING = MISSING
+    orig_rendered_content: str | MISSING | None = MISSING
+    content: str | MISSING = MISSING
+    rendered_content: str | MISSING = MISSING
+    topic_links: list[TopicLink] | MISSING = MISSING
+    subject: str | MISSING = MISSING
+    new_stream_id: int | MISSING = MISSING
+    propagate_mode: PropagateMode | MISSING = MISSING
+    orig_subject: str | MISSING = MISSING
 
 
 class UpdateMessageEvent(UpdateMessageCoreEvent, UpdateMessageOptionalFields):
@@ -1145,11 +1144,11 @@ class MessageDetailsCore(BaseEventModel):
 
 class MessageDetails(MessageDetailsCore):
     # TODO: fix types to avoid optional fields
-    mentioned: bool | None = None
-    user_ids: list[int] | None = None
-    stream_id: int | None = None
-    topic: str | None = None
-    unmuted_stream_msg: bool | None = None
+    mentioned: bool | MISSING = MISSING
+    user_ids: list[int] | MISSING = MISSING
+    stream_id: int | MISSING = MISSING
+    topic: str | MISSING = MISSING
+    unmuted_stream_msg: bool | MISSING = MISSING
 
 
 class UpdateMessageFlagsRemoveCoreEvent(BaseEvent):
@@ -1163,7 +1162,7 @@ class UpdateMessageFlagsRemoveCoreEvent(BaseEvent):
 
 class UpdateMessageFlagsRemoveEvent(UpdateMessageFlagsRemoveCoreEvent):
     # TODO: fix types to avoid optional fields
-    message_details: dict[str, MessageDetails] | None = None
+    message_details: dict[str, MessageDetails] | MISSING = MISSING
 
 
 class Group(BaseEventModel):
@@ -1236,15 +1235,15 @@ class UserGroupDataCore(BaseEventModel):
 
 class UserGroupData(UserGroupDataCore):
     # TODO: fix types to avoid optional fields
-    name: str | None = None
-    description: str | None = None
-    can_add_members_group: int | UserGroupMembersDict | None = None
-    can_join_group: int | UserGroupMembersDict | None = None
-    can_leave_group: int | UserGroupMembersDict | None = None
-    can_manage_group: int | UserGroupMembersDict | None = None
-    can_mention_group: int | UserGroupMembersDict | None = None
-    can_remove_members_group: int | UserGroupMembersDict | None = None
-    deactivated: bool | None = None
+    name: str | MISSING = MISSING
+    description: str | MISSING = MISSING
+    can_add_members_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_join_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_leave_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_manage_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_mention_group: int | UserGroupMembersDict | MISSING = MISSING
+    can_remove_members_group: int | UserGroupMembersDict | MISSING = MISSING
+    deactivated: bool | MISSING = MISSING
 
 
 class UserGroupUpdateEvent(BaseEvent):
@@ -1263,7 +1262,7 @@ class UserSettingsUpdateCoreEvent(BaseEvent):
 
 class UserSettingsUpdateEvent(UserSettingsUpdateCoreEvent):
     # TODO: fix types to avoid optional fields
-    language_name: str | None = None
+    language_name: str | MISSING = MISSING
 
 
 class UserStatusCoreEvent(BaseEvent):
@@ -1273,11 +1272,11 @@ class UserStatusCoreEvent(BaseEvent):
 
 class UserStatusEvent(UserStatusCoreEvent):
     # TODO: fix types to avoid optional fields
-    away: bool | None = None
-    status_text: str | None = None
-    emoji_name: str | None = None
-    emoji_code: str | None = None
-    reaction_type: ReactionType | None = None
+    away: bool | MISSING = MISSING
+    status_text: str | MISSING = MISSING
+    emoji_name: str | MISSING = MISSING
+    emoji_code: str | MISSING = MISSING
+    reaction_type: ReactionType | MISSING = MISSING
 
 
 class UserTopicEvent(BaseEvent):
