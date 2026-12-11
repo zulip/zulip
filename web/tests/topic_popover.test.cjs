@@ -503,6 +503,7 @@ run_test("topic_popover_explain_desktop_alerts_cases", ({disallow, disallow_rewi
     assert.ok(alerts_instance.state.isVisible);
     assert.ok(alerts_instance.popper.html.includes("Personal @mention"));
     assert.ok(alerts_instance.popper.html.includes("GSoC applications"));
+    assert.ok(alerts_instance.popper.html.includes("Example from mentor"));
     assert.ok(alerts_instance.popper.html.includes("@Prem"));
     assert.ok(alerts_instance.popper.html.includes("please check your application."));
     assert.ok(alerts_instance.popper.html.includes("On in Zulip"));
