@@ -1016,6 +1016,7 @@ export function dispatch_normal_event(event) {
                 "web_stream_unreads_count_display_policy",
                 "web_suggest_update_timezone",
                 "web_left_sidebar_unreads_count_summary",
+                "web_left_sidebar_collapse_views_on_scroll",
                 "web_left_sidebar_show_channel_folders",
                 "web_inbox_show_channel_folders",
                 "web_left_sidebar_topics_order",

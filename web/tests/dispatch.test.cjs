@@ -1428,6 +1428,11 @@ run_test("user_settings", ({override}) => {
     dispatch(event);
     assert_same(user_settings.web_left_sidebar_unreads_count_summary, false);
 
+    event = event_fixtures.user_settings__web_left_sidebar_collapse_views_on_scroll;
+    override(user_settings, "web_left_sidebar_collapse_views_on_scroll", true);
+    dispatch(event);
+    assert_same(user_settings.web_left_sidebar_collapse_views_on_scroll, false);
+
     event = event_fixtures.user_settings__receives_typing_notifications;
     override(user_settings, "receives_typing_notifications", false);
     dispatch(event);
