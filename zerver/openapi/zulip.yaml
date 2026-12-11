@@ -14903,6 +14903,16 @@ paths:
                   type: string
                   format: binary
                   example: /path/to/img.png
+                search_keywords:
+                  type: string
+                  example: happy, celebration, party
+                  description: |
+                    Optional comma-separated keywords that help users find the emoji in
+                    search. Leading and trailing whitespace is removed from each keyword,
+                    and empty keywords are ignored. These keywords do not change the
+                    emoji's name or how it is referenced.
+
+                    **Changes**: New in Zulip 15.0 (feature level ZF-11f820).
       responses:
         "200":
           $ref: "#/components/responses/SimpleSuccess"
@@ -28864,6 +28874,15 @@ components:
 
             **Changes**: New in Zulip 3.0 (feature level 7). Previously
             was accessible via an `author` object with an `id` field.
+        search_keywords:
+          type: array
+          items:
+            type: string
+          description: |
+            List of search terms that help users find the emoji. This array can be
+            empty. These terms do not change the emoji's name or how it is referenced.
+
+            **Changes**: New in Zulip 15.0 (feature level ZF-11f820).
     RealmDomain:
       type: object
       additionalProperties: false

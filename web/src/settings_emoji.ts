@@ -267,6 +267,7 @@ function show_modal(): void {
         for (const [i, file] of [...files].entries()) {
             formData.append("file-" + i, file);
         }
+        formData.append("search_keywords", emoji["search_keywords"] ?? "");
 
         if (is_default_emoji(emoji["name"])) {
             if (!current_user.is_admin) {

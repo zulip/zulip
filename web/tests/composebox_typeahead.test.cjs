@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const {get_final_topic_display_name} = require("../src/util.ts");
 
 const {mock_banners} = require("./lib/compose_banner.cjs");
+const events = require("./lib/events.cjs");
 const {make_user_group} = require("./lib/example_group.cjs");
 const {make_realm} = require("./lib/example_realm.cjs");
 const {server_supported_permission_settings} = require("./lib/example_settings.cjs");
@@ -267,6 +268,7 @@ const emoji_stadium = {
 const emoji_tada = {
     name: "tada",
     aliases: ["tada"],
+    search_keywords: ["celebration", "party", "happy"],
     emoji_url: "TBD",
     emoji_code: "1f389",
 };
@@ -384,11 +386,11 @@ const emoji_codes = {
 };
 
 emoji.initialize({
-    realm_emoji: {},
+    realm_emoji: events.test_realm_emojis,
     emoji_codes,
 });
-emoji.active_realm_emojis.clear();
-emoji.emojis_by_name.clear();
+emoji.active_realm_emojis.delete("zulip");
+emoji.emojis_by_name.delete("zulip");
 for (const [key, val] of emojis_by_name) {
     emoji.emojis_by_name.set(key, val);
 }
@@ -764,6 +766,7 @@ const make_emoji = (emoji_dict) => ({
     reaction_type: "unicode_emoji",
     is_realm_emoji: false,
     type: "emoji",
+    search_keywords: emoji_dict.search_keywords ?? [],
 });
 
 // Empty query: compare_users_for_dms sorts alphabetically
@@ -1969,6 +1972,27 @@ test("initialize", ({override, override_rewire, mock_template}) => {
                 assert.equal(matcher(make_emoji(emoji_tada)), true);
                 assert.equal(matcher(make_emoji(emoji_moneybag)), false);
 
+                matcher = typeahead.get_emoji_matcher("party");
+                assert.equal(matcher(make_emoji(emoji_tada)), true);
+                assert.equal(matcher(make_emoji(emoji_moneybag)), false);
+
+                const custom_emoji = {
+                    emoji_name: "green_tick",
+                    reaction_type: "realm_emoji",
+                    is_realm_emoji: true,
+                    search_keywords: ["success", "approved", "done", "checkmark"],
+                    type: "emoji",
+                };
+                matcher = typeahead.get_emoji_matcher("done");
+                assert.equal(matcher(custom_emoji), true);
+                matcher = typeahead.get_emoji_matcher("green");
+                assert.equal(matcher(custom_emoji), true);
+                matcher = typeahead.get_emoji_matcher("t");
+                assert.equal(matcher(custom_emoji), true);
+                matcher = typeahead.get_emoji_matcher("ta");
+                assert.equal(matcher(custom_emoji), false);
+                assert.equal(custom_emoji.emoji_name, "green_tick");
+
                 matcher = ct.get_stream_matcher("swed");
                 assert.equal(matcher(sweden_stream), true);
                 assert.equal(matcher(denmark_stream), false);
@@ -2826,6 +2850,7 @@ test("begins_typeahead", ({override, override_rewire}) => {
             "thumbs_up",
             "tada",
             "thermometer",
+            "green_tick",
             "heart",
             "stadium",
             "japanese_post_office",
@@ -2833,11 +2858,14 @@ test("begins_typeahead", ({override, override_rewire}) => {
     );
     assert_typeahead_equals("hi emoji :ta", emoji_objects(["tada", "stadium"]));
     assert_typeahead_equals("hi emoji :da", emoji_objects(["panda_face", "tada"]));
+    assert_typeahead_equals("hi emoji :green", emoji_objects(["green_tick"]));
+    assert_typeahead_equals("hi emoji :done", emoji_objects(["green_tick"]));
+    assert_typeahead_equals("hi emoji :party", emoji_objects(["tada"]));
     // We store the emoji panda_face with underscore, but that's not part of the emoji's name
     assert_typeahead_equals("hi emoji :da_", emoji_objects([]));
     assert_typeahead_equals("hi emoji :da ", emoji_objects([]));
     assert_typeahead_equals("hi emoji\n:da", emoji_objects(["panda_face", "tada"]));
-    assert_typeahead_equals("hi emoji\n :ra", []);
+    assert_typeahead_equals("hi emoji\n :ra", emoji_objects(["tada"]));
     assert_typeahead_equals(":+", []);
     assert_typeahead_equals(":la", []);
     assert_typeahead_equals(" :lee", []);
@@ -3335,60 +3363,13 @@ test("typeahead_results", ({override}) => {
         const returned = composebox_typeahead.all_slash_commands.filter((item) => matcher(item));
         assert.deepEqual(returned, expected);
     }
-    assert_emoji_matches("da", [
-        {
-            emoji_name: "panda_face",
-            emoji_code: "1f43c",
-            reaction_type: "unicode_emoji",
-            is_realm_emoji: false,
-            type: "emoji",
-        },
-        {
-            emoji_name: "tada",
-            emoji_code: "1f389",
-            reaction_type: "unicode_emoji",
-            is_realm_emoji: false,
-            type: "emoji",
-        },
-    ]);
+    assert_emoji_matches("da", [make_emoji(emoji_panda_face), make_emoji(emoji_tada)]);
     assert_emoji_matches("da_", []);
     assert_emoji_matches("da ", []);
-    assert_emoji_matches("panda ", [
-        {
-            emoji_name: "panda_face",
-            emoji_code: "1f43c",
-            reaction_type: "unicode_emoji",
-            is_realm_emoji: false,
-            type: "emoji",
-        },
-    ]);
-    assert_emoji_matches("panda_", [
-        {
-            emoji_name: "panda_face",
-            emoji_code: "1f43c",
-            reaction_type: "unicode_emoji",
-            is_realm_emoji: false,
-            type: "emoji",
-        },
-    ]);
-    assert_emoji_matches("japanese_post_", [
-        {
-            emoji_name: "japanese_post_office",
-            emoji_code: "1f3e3",
-            reaction_type: "unicode_emoji",
-            is_realm_emoji: false,
-            type: "emoji",
-        },
-    ]);
-    assert_emoji_matches("japanese post ", [
-        {
-            emoji_name: "japanese_post_office",
-            emoji_code: "1f3e3",
-            reaction_type: "unicode_emoji",
-            is_realm_emoji: false,
-            type: "emoji",
-        },
-    ]);
+    assert_emoji_matches("panda ", [make_emoji(emoji_panda_face)]);
+    assert_emoji_matches("panda_", [make_emoji(emoji_panda_face)]);
+    assert_emoji_matches("japanese_post_", [make_emoji(emoji_japanese_post_office)]);
+    assert_emoji_matches("japanese post ", [make_emoji(emoji_japanese_post_office)]);
     assert_emoji_matches("notaemoji", []);
 
     // Autocomplete user mentions by user name.

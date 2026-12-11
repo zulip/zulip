@@ -3441,9 +3441,15 @@ class NormalActionsTest(BaseAction):
         author = self.example_user("iago")
         with get_test_image_file("img.png") as img_file, self.verify_action() as events:
             check_add_realm_emoji(
-                self.user_profile.realm, "my_emoji", author, img_file, "image/png"
+                self.user_profile.realm,
+                "my_emoji",
+                author,
+                img_file,
+                "image/png",
+                search_keywords=["celebration", "party"],
             )
         check_realm_emoji_add("events[0]", events[0])
+        self.assertEqual(events[0]["emoji"]["search_keywords"], ["celebration", "party"])
 
         with self.verify_action() as events:
             do_remove_realm_emoji(
@@ -3458,7 +3464,12 @@ class NormalActionsTest(BaseAction):
             self.verify_action(individual_emoji_changes=False) as events,
         ):
             check_add_realm_emoji(
-                self.user_profile.realm, "my_emoji", author, img_file, "image/png"
+                self.user_profile.realm,
+                "my_emoji",
+                author,
+                img_file,
+                "image/png",
+                search_keywords=["celebration", "party"],
             )
         check_realm_emoji_update("events[0]", events[0])
 
