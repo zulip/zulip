@@ -405,11 +405,11 @@ in the example above `square-plus` is imported as `SquarePlusIcon`.
 You can include any file inside another MDX file as a regular import, which
 helps to eliminate repeated content in our documentation.
 
-All our include files live at `starlight_help/src/content/docs/include`,
+All our include files live at `starlight_help/src/content/include`,
 and can be imported and used as a regular component:
 
 ```
-import AdminOnly from "./include/_AdminOnly.mdx";
+import AdminOnly from "../include/_AdminOnly.mdx";
 
 <AdminOnly />
 ```
