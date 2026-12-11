@@ -1,12 +1,10 @@
 from unittest.mock import MagicMock, patch
 
-from zerver.actions.custom_profile_fields import try_add_realm_default_custom_profile_field
 from zerver.lib.request import RequestNotes
 from zerver.lib.test_classes import WebhookTestCase
 from zerver.lib.test_helpers import HostRequestMock
 from zerver.lib.validator import wrap_wild_value
 from zerver.models.clients import get_client
-from zerver.models.realms import get_realm
 from zerver.webhooks.bitbucket.view import get_user_info
 
 TOPIC = "Repository name"
@@ -459,12 +457,9 @@ class BitbucketHookTests(WebhookTestCase):
         self.assertEqual(get_user_info(request, wrap_wild_value("request", user)), "Unknown user")
 
     def test_push_event_message_silent_mention(self) -> None:
-        realm = get_realm("zulip")
-        atlassian_field = try_add_realm_default_custom_profile_field(realm, "atlassian")
         hamlet = self.example_user("hamlet")
-        self.set_user_custom_profile_data(
-            hamlet,
-            [{"id": atlassian_field.id, "value": "557058:c0b72ad0-1cb5-4018-9cdc-0cde8492c443"}],
+        self.set_user_external_account(
+            hamlet, "atlassian", "557058:c0b72ad0-1cb5-4018-9cdc-0cde8492c443"
         )
         commit_info = "* first commit ([84b96adc644](https://bitbucket.org/kolaszek/repository-name/commits/84b96adc644a30fd6465b3d196369d880762afed))"
         expected_message = f"@_**{hamlet.full_name}|{hamlet.id}** [pushed](https://bitbucket.org/kolaszek/repository-name/branch/master) 1 commit to branch master.\n\n{commit_info}"
