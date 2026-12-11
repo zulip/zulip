@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 
 const {clock, mock_esm, with_overrides, zrequire} = require("./lib/namespace.cjs");
-const {run_test} = require("./lib/test.cjs");
+const {noop, run_test} = require("./lib/test.cjs");
 const blueslip = require("./lib/zblueslip.cjs");
 
 const channel = mock_esm("../src/channel", {
@@ -430,7 +430,7 @@ run_test("read flag requests retry when back online", ({override, override_rewir
         assert.equal(event_name, "online");
         on_online = f;
     });
-    message_flags.initialize();
+    message_flags.initialize({on_unread_rejected: noop});
     const msg_1 = {id: 1};
 
     clock.tick(2000);
@@ -498,6 +498,39 @@ run_test("read flag changes rejected by the server", ({override, override_rewire
         "add [1]",
         "add [1]",
     ]);
+});
+
+run_test("rejected unread changes", ({override}) => {
+    const {requests, sent_requests} = capture_read_flag_requests(override);
+    override(window, "addEventListener", noop);
+    const rejected_messages = [];
+    message_flags.initialize({
+        on_unread_rejected(messages) {
+            rejected_messages.push(...messages);
+        },
+    });
+    const msg_1 = {id: 1};
+    const msg_2 = {id: 2};
+
+    // When the server rejects marking messages as unread, we undo that
+    // locally, except for messages the user has marked read again since.
+    clock.tick(2000);
+    message_flags.send_unread([msg_1, msg_2]);
+    message_flags.send_read([msg_2]);
+    blueslip.expect("error", "Failed to mark messages as unread");
+    requests.at(-1).error({status: 400, responseText: "{}"});
+    assert.deepEqual(rejected_messages, [msg_1]);
+    clock.runAll();
+    assert.deepEqual(sent_requests(), ["remove [1,2]", "add [2]"]);
+    requests.at(-1).success();
+
+    // Rejected read changes aren't undone.
+    clock.tick(1000);
+    message_flags.send_read([msg_1]);
+    blueslip.expect("error", "Failed to mark messages as read");
+    requests.at(-1).error({status: 400, responseText: "{}"});
+    assert.deepEqual(sent_requests(), ["remove [1,2]", "add [2]", "add [1]"]);
+    assert.deepEqual(rejected_messages, [msg_1]);
 });
 
 run_test("has_newer_read_flag_change", ({override}) => {

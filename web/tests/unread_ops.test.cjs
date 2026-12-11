@@ -2,13 +2,15 @@
 
 const assert = require("node:assert/strict");
 
+const {make_stream} = require("./lib/example_stream.cjs");
 const {mock_esm, zrequire} = require("./lib/namespace.cjs");
 const {run_test, noop} = require("./lib/test.cjs");
+const {$} = require("./lib/zjquery.cjs");
 
-const channel = mock_esm("../src/channel");
 mock_esm("../src/desktop_notifications", {close_notification: noop});
-mock_esm("../src/message_flags", {send_read: noop});
-mock_esm("../src/unread_ui", {
+const feedback_widget = mock_esm("../src/feedback_widget");
+const message_flags = mock_esm("../src/message_flags", {send_read: noop});
+const unread_ui = mock_esm("../src/unread_ui", {
     hide_unread_banner: noop,
     update_unread_counts: noop,
 });
@@ -18,6 +20,7 @@ const {Filter} = zrequire("filter");
 const message_lists = zrequire("message_lists");
 const message_store = zrequire("message_store");
 const {get_topic_key} = zrequire("recent_view_util");
+const stream_data = zrequire("stream_data");
 const unread = zrequire("unread");
 const unread_ops = zrequire("unread_ops");
 
@@ -148,9 +151,34 @@ run_test("notify_server_messages_read", ({override}) => {
 });
 
 run_test("mark_as_unread_from_here", ({override}) => {
+    override(window, "to_$", () => $("window-stub"));
+    let updated_views;
+    unread_ops.initialize({
+        update_views_filtered_on_message_property(message_ids, property_term_type, property_value) {
+            updated_views = {message_ids, property_term_type, property_value};
+        },
+    });
+
+    unread.declare_bankruptcy();
+    stream_data.add_sub_for_tests(make_stream({stream_id, name: "Food", subscribed: true}));
+    const unsubscribed_stream_id = 8;
+    stream_data.add_sub_for_tests(
+        make_stream({stream_id: unsubscribed_stream_id, name: "Other", subscribed: false}),
+    );
     const messages = [
         {id: 301, type: "stream", stream_id, topic: "Lunch", unread: false},
-        {id: 304, type: "stream", stream_id, topic: "Lunch", unread: false},
+        {id: 302, type: "stream", stream_id, topic: "Lunch", unread: true},
+        {id: 303, type: "stream", stream_id: unsubscribed_stream_id, topic: "Lunch", unread: false},
+        {
+            id: 304,
+            type: "stream",
+            stream_id,
+            topic: "Lunch",
+            unread: false,
+            mentioned: true,
+            mentioned_me_directly: true,
+        },
+        {id: 305, type: "private", display_recipient: [{id: 5}], unread: false},
         {
             id: 305.01,
             type: "stream",
@@ -160,21 +188,100 @@ run_test("mark_as_unread_from_here", ({override}) => {
             locally_echoed: true,
         },
     ];
+    message_store.set_messages_for_tests(messages.map((message) => ({message})));
+    track_unread_stream_message(302, "Lunch");
+
+    let reading_prevented = false;
     message_lists.set_current({
         data: {
             filter: new Filter([{operator: "in", operand: "home"}]),
             fetch_status: {has_found_newest: () => true},
         },
-        prevent_reading: noop,
+        prevent_reading() {
+            reading_prevented = true;
+        },
+        can_mark_messages_read: () => !reading_prevented,
+        has_unread_messages: () => unread.get_unread_message_count() > 0,
         all_messages: () => messages,
     });
-
-    let posted_data;
-    override(channel, "post", (opts) => {
-        posted_data = opts.data;
+    const rows_shown_as_unread = new Set();
+    message_lists.rendered_message_lists.set(1, {
+        view: {
+            show_messages_as_unread(message_ids) {
+                for (const message_id of message_ids) {
+                    rows_shown_as_unread.add(message_id);
+                }
+            },
+            show_message_as_read(message) {
+                rows_shown_as_unread.delete(message.id);
+            },
+        },
     });
-    unread_ops.mark_as_unread_from_here(301);
-    assert.deepEqual(posted_data, {messages: "[301,304]", op: "remove", flag: "read"});
+    let sent_messages;
+    override(message_flags, "send_unread", (messages) => {
+        sent_messages = messages;
+    });
+    let feedback_title;
+    override(feedback_widget, "show", (opts) => {
+        feedback_title = opts.title_text;
+    });
+    override(recent_view_ui, "complete_rerender", noop);
+    override(recent_view_ui, "bulk_inplace_rerender", noop);
+    override(unread_ui, "notify_messages_remain_unread", noop);
 
+    // We mark messages as unread locally right away, skipping
+    // messages that are already unread, not sent yet, or in channels
+    // we're not subscribed to.
+    unread_ops.mark_as_unread_from_here(301);
+    assert.ok(reading_prevented);
+    assert.deepEqual(
+        sent_messages.map((message) => message.id),
+        [301, 304, 305],
+    );
+    assert.deepEqual(
+        unread.get_unread_message_ids([301, 302, 303, 304, 305]),
+        [301, 302, 304, 305],
+    );
+    assert.deepEqual(
+        messages.map((message) => message.unread),
+        [true, true, false, true, true, false],
+    );
+    assert.deepEqual([...unread.unread_mentions_counter], [304]);
+    assert.equal(unread.num_unread_for_user_ids_string(dm_user_ids_string), 1);
+    assert.deepEqual([...rows_shown_as_unread], [301, 304, 305]);
+    assert.deepEqual(updated_views, {
+        message_ids: [301, 304, 305],
+        property_term_type: "is-unread",
+        property_value: true,
+    });
+    assert.equal(feedback_title, "translated: Skipped unsubscribed channels");
+
+    // Nothing else happens if every message is in an unsubscribed channel.
+    const marked_unread_messages = sent_messages;
+    sent_messages = undefined;
+    updated_views = undefined;
+    feedback_title = undefined;
+    unread_ops.mark_as_unread_from_here(303);
+    assert.equal(sent_messages, undefined);
+    assert.equal(updated_views, undefined);
+    assert.equal(feedback_title, "translated: Skipped unsubscribed channels");
+
+    // If the server rejects the change, we mark those messages read again.
+    unread_ops.revert_mark_as_unread(marked_unread_messages);
+    assert.deepEqual(unread.get_unread_message_ids([301, 302, 303, 304, 305]), [302]);
+    assert.deepEqual(
+        messages.map((message) => message.unread),
+        [false, true, false, false, false, false],
+    );
+    assert.deepEqual([...unread.unread_mentions_counter], []);
+    assert.equal(unread.num_unread_for_user_ids_string(dm_user_ids_string), 0);
+    assert.deepEqual([...rows_shown_as_unread], []);
+    assert.deepEqual(updated_views, {
+        message_ids: [301, 304, 305],
+        property_term_type: "is-unread",
+        property_value: false,
+    });
+
+    message_lists.rendered_message_lists.delete(1);
     message_lists.set_current(undefined);
 });

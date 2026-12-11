@@ -27,6 +27,7 @@ import * as recent_view_util from "./recent_view_util.ts";
 import {get_retry_backoff_seconds} from "./retry_backoff.ts";
 import type {MessageDetails} from "./server_event_types.ts";
 import type {NarrowTerm} from "./state_data.ts";
+import * as stream_data from "./stream_data.ts";
 import * as sub_store from "./sub_store.ts";
 import * as unread from "./unread.ts";
 import * as unread_ui from "./unread_ui.ts";
@@ -34,6 +35,14 @@ import * as watchdog from "./watchdog.ts";
 
 let update_read_flag_banner_displayed = false;
 let unsubscribed_ignored_channels: number[] = [];
+
+// Set in initialize, since importing message_events would create an
+// import cycle.
+let update_views_filtered_on_message_property: (
+    message_ids: number[],
+    property_term_type: string,
+    property_value: boolean,
+) => void;
 
 // We might want to use a slightly smaller batch for the first
 // request, because empirically, the first request can be
@@ -102,10 +111,6 @@ const update_flags_for_narrow_response_schema = z.object({
     last_processed_id: z.nullable(z.number()),
     found_oldest: z.boolean(),
     found_newest: z.boolean(),
-    ignored_because_not_subscribed_channels: z.array(z.number()),
-});
-
-const update_flags_for_response_schema = z.object({
     ignored_because_not_subscribed_channels: z.array(z.number()),
 });
 
@@ -581,31 +586,38 @@ function do_mark_unread_by_narrow(
     });
 }
 
-function do_mark_unread_by_ids(messages_to_update: Message[], attempt = 0): void {
-    // TODO: Add support for locally echoing when we're offline.
-    const message_ids_to_update = messages_to_update.map((message) => message.id);
-    void channel.post({
-        url: "/json/messages/flags",
-        data: {messages: JSON.stringify(message_ids_to_update), op: "remove", flag: "read"},
-        success(raw_data) {
-            show_read_flag_update_success_banner("unread", message_ids_to_update.length);
-
-            const data = update_flags_for_response_schema.parse(raw_data);
-            const ignored_because_not_subscribed_channels =
-                data.ignored_because_not_subscribed_channels;
-            if (ignored_because_not_subscribed_channels.length > 0) {
-                handle_skipped_unsubscribed_streams(ignored_because_not_subscribed_channels);
-            }
-        },
-        error(xhr) {
-            handle_mark_unread_from_here_error(xhr, {
-                retry(next_attempt) {
-                    do_mark_unread_by_ids(messages_to_update, next_attempt);
-                },
-                attempt,
-            });
-        },
+function do_mark_unread_by_ids(messages: Message[]): void {
+    // The server doesn't let messages in channels the user isn't
+    // subscribed to be unread.
+    const unsubscribed_channel_ids = new Set<number>();
+    const messages_to_update = messages.filter((message) => {
+        if (message.type === "stream" && !stream_data.is_subscribed(message.stream_id)) {
+            unsubscribed_channel_ids.add(message.stream_id);
+            return false;
+        }
+        return true;
     });
+    handle_skipped_unsubscribed_streams([...unsubscribed_channel_ids]);
+    if (messages_to_update.length === 0) {
+        return;
+    }
+
+    message_flags.send_unread(messages_to_update);
+
+    for (const message of messages_to_update) {
+        message.unread = true;
+    }
+    unread.process_loaded_messages(messages_to_update);
+    const message_ids = messages_to_update.map((message) => message.id);
+    process_newly_unread_messages(message_ids);
+    update_views_filtered_on_message_property(message_ids, "is-unread", true);
+}
+
+export function revert_mark_as_unread(messages: Message[]): void {
+    // The server rejected marking these messages as unread.
+    const message_ids = messages.map((message) => message.id);
+    process_read_messages_event(message_ids);
+    update_views_filtered_on_message_property(message_ids, "is-unread", false);
 }
 
 function handle_mark_unread_from_here_error(
@@ -936,7 +948,13 @@ export function mark_pm_as_read(user_ids_string: string): void {
     message_flags.mark_as_read(unread_msg_ids);
 }
 
-export function initialize(): void {
+export function initialize({
+    update_views_filtered_on_message_property: update_views,
+}: {
+    update_views_filtered_on_message_property: typeof update_views_filtered_on_message_property;
+}): void {
+    update_views_filtered_on_message_property = update_views;
+
     $(window).on("focus", () => {
         // Update many places on the DOM to reflect unread
         // counts.

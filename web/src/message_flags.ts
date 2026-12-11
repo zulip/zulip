@@ -34,6 +34,7 @@ let read_flag_request_in_flight: {messages: Set<Message>; op: "add" | "remove"} 
 let read_flag_request_failures = 0;
 let read_flag_retry_timeout: ReturnType<typeof setTimeout> | undefined;
 let read_flag_rate_limited = false;
+let on_unread_rejected: (messages: Message[]) => void;
 
 let send_unsent_read_flag_changes: DebouncedFunc<() => void>;
 
@@ -99,6 +100,9 @@ function send_read_flag_request(): void {
 
             // Retrying won't fix other errors, like a bad request.
             read_flag_request_failures = 0;
+            if (op === "remove") {
+                on_unread_rejected(unchanged_messages);
+            }
             if (unsent_read_flag_changes.size > 0) {
                 send_unsent_read_flag_changes();
             }
@@ -161,7 +165,13 @@ export function has_newer_read_flag_change(message_id: number, op: "add" | "remo
     );
 }
 
-export function initialize(): void {
+export function initialize({
+    on_unread_rejected: callback,
+}: {
+    on_unread_rejected: typeof on_unread_rejected;
+}): void {
+    on_unread_rejected = callback;
+
     window.addEventListener("online", () => {
         // Send changes made while offline now, rather than when the
         // backoff from those failed requests runs out.
