@@ -10,8 +10,13 @@ const {$} = require("./lib/zjquery.cjs");
 const {page_params} = require("./lib/zpage_params.cjs");
 
 mock_esm("../src/electron_bridge");
+const message_view = mock_esm("../src/message_view", {
+    narrow_to_message_near() {},
+});
 mock_esm("../src/spoilers", {hide_spoilers_in_notification() {}});
 
+const message_helper = zrequire("message_helper");
+const message_store = zrequire("message_store");
 const user_topics = zrequire("user_topics");
 const stream_data = zrequire("stream_data");
 const people = zrequire("people");
@@ -399,6 +404,8 @@ test("basic_notifications", () => {
     $("<div>").set_find_results(".emoji", $emoji_stub);
     $("<div>").set_find_results("span.katex", $katex_stub);
     $("<div>").set_children([]);
+    $("<div>").text("@Prem, please check your application.");
+    $("#user-notification-sound-audio")[0].play = async () => {};
 
     let n; // Object for storing all notification data for assertions.
     let last_closed_message_id = null;
@@ -565,4 +572,353 @@ test("basic_notifications", () => {
     message_notifications.process_notification(stream_message_1);
     n = desktop_notifications.get_notifications();
     assert.equal(n.size, 0);
+});
+
+test("personal_mention_desktop_alerts_and_delivery", ({override}) => {
+    const $emoji_stub = $.create("emoji-stub");
+    $emoji_stub.set_matches("img", false);
+    $emoji_stub.set_contents([]);
+    const $katex_stub = $.set_results("katex-stub", []);
+    $("<div>").set_find_results(".emoji", $emoji_stub);
+    $("<div>").set_find_results("span.katex", $katex_stub);
+    $("<div>").set_children([]);
+    $("<div>").text("@Prem, please check your application.");
+    $("#user-notification-sound-audio")[0].play = async () => {};
+
+    message_store.clear_for_testing();
+    desktop_notifications.get_notifications().clear();
+
+    const prem = make_user({
+        email: "prem@example.com",
+        full_name: "Prem",
+        user_id: 99,
+    });
+    const mentor = make_user({
+        email: "mentor@example.com",
+        full_name: "Mentor",
+        user_id: 100,
+    });
+    const classmate = make_user({
+        email: "classmate@example.com",
+        full_name: "Classmate",
+        user_id: 101,
+    });
+    people.add_active_user(prem);
+    people.add_active_user(mentor);
+    people.add_active_user(classmate);
+    people.initialize_current_user(prem.user_id);
+    override(current_user, "user_id", prem.user_id);
+    override(current_user, "full_name", prem.full_name);
+
+    const development = make_stream({
+        subscribed: true,
+        name: "development",
+        stream_id: 30,
+        is_muted: false,
+        desktop_notifications: false,
+        wildcard_mentions_notify: false,
+    });
+    const announcements = make_stream({
+        subscribed: true,
+        name: "announcements",
+        stream_id: 31,
+        is_muted: false,
+        desktop_notifications: true,
+        wildcard_mentions_notify: false,
+    });
+    const muted_channel = make_stream({
+        subscribed: true,
+        name: "muted-channel",
+        stream_id: 32,
+        is_muted: true,
+        desktop_notifications: false,
+        wildcard_mentions_notify: false,
+    });
+    const unsubscribed_channel = make_stream({
+        subscribed: false,
+        name: "public-other",
+        stream_id: 33,
+        is_muted: false,
+        desktop_notifications: true,
+        wildcard_mentions_notify: false,
+    });
+    stream_data.add_sub_for_tests(development);
+    stream_data.add_sub_for_tests(announcements);
+    stream_data.add_sub_for_tests(muted_channel);
+    stream_data.add_sub_for_tests(unsubscribed_channel);
+
+    user_topics.update_user_topics(
+        development.stream_id,
+        development.name,
+        "GSoC applications",
+        user_topics.all_visibility_policies.MUTED,
+        1,
+    );
+    user_topics.update_user_topics(
+        development.stream_id,
+        development.name,
+        "Mentors",
+        user_topics.all_visibility_policies.FOLLOWED,
+        1,
+    );
+
+    const constructed_notifications = [];
+    class RecordingNotification {
+        static permission = "granted";
+
+        constructor(title, options) {
+            this.title = title;
+            this.options = options;
+            this.tag = options.tag;
+            this.closed = false;
+            this.listeners = new Map();
+            constructed_notifications.push(this);
+        }
+
+        addEventListener(type, listener) {
+            const list = this.listeners.get(type) ?? [];
+            list.push(listener);
+            this.listeners.set(type, list);
+        }
+
+        dispatch(type) {
+            const listeners = this.listeners.get(type) ?? [];
+            for (const listener of listeners) {
+                listener();
+            }
+        }
+
+        close() {
+            this.closed = true;
+            this.dispatch("close");
+        }
+    }
+
+    desktop_notifications.set_notification_api(RecordingNotification);
+
+    let window_focused = false;
+    override(window, "focus", () => {
+        window_focused = true;
+    });
+
+    function make_server_stream_message({
+        id,
+        sender = mentor,
+        stream = development,
+        topic = "GSoC applications",
+        content = "<p><span class='user-mention' data-user-id='99'>@Prem</span>, please check your application.</p>",
+        flags = ["mentioned"],
+    }) {
+        return message_helper.process_new_server_message({
+            id,
+            sender_id: sender.user_id,
+            sender_full_name: sender.full_name,
+            sender_email: sender.email,
+            display_recipient: stream.name,
+            stream_id: stream.stream_id,
+            topic,
+            type: "stream",
+            content,
+            flags,
+            reactions: [],
+            submessages: [],
+            avatar_url: `/avatar/${sender.user_id}`,
+        });
+    }
+
+    // Isolate triggers: channel alerts off unless set on stream, mentions on, followed off.
+    override(user_settings, "enable_stream_desktop_notifications", false);
+    override(user_settings, "enable_followed_topic_desktop_notifications", false);
+    override(user_settings, "enable_desktop_notifications", true);
+    override(user_settings, "wildcard_mentions_notify", false);
+    override(user_settings, "enable_followed_topic_wildcard_mentions_notify", false);
+
+    // Case 2: Muted topic, channel alerts off, mentions on.
+    let summary = message_notifications.get_personal_mention_desktop_alert_summary(
+        development.stream_id,
+        "GSoC applications",
+    );
+    assert.equal(summary.allowed_in_zulip, true);
+    assert.equal(summary.status_text, "translated: On in Zulip");
+    assert.equal(
+        summary.reason_text,
+        "translated: This topic is muted, but personal mentions can still alert you. You have desktop alerts enabled for mentions.",
+    );
+    assert.equal(summary.browser_warning_text, undefined);
+    // Computing the summary must never construct a popup.
+    assert.equal(constructed_notifications.length, 0);
+
+    const case2_message = make_server_stream_message({id: 5001});
+    message_notifications.received_messages([case2_message]);
+    assert.equal(constructed_notifications.length, 1);
+    assert.equal(constructed_notifications[0].title, "Mentor (#development > GSoC applications)");
+    assert.equal(
+        constructed_notifications[0].options.body,
+        "@Prem, please check your application.",
+    );
+
+    // Case 8: Click the real popup and inspect navigation target.
+    const narrowed_calls = [];
+    override(message_view, "narrow_to_message_near", (msg, trigger) => {
+        narrowed_calls.push({msg, trigger});
+    });
+    constructed_notifications[0].dispatch("click");
+    assert.equal(constructed_notifications[0].closed, true);
+    assert.equal(window_focused, true);
+    assert.deepEqual(narrowed_calls, [{msg: case2_message, trigger: "notification"}]);
+    assert.equal(desktop_notifications.get_notifications().size, 0);
+
+    // Case 7: Already read or already notified produces no additional popup.
+    const already_read_message = make_server_stream_message({
+        id: 5002,
+        flags: ["read", "mentioned"],
+    });
+    message_notifications.received_messages([already_read_message]);
+    assert.equal(constructed_notifications.length, 1);
+
+    // Re-processing the same message (now notification_sent === true) does not notify again.
+    message_notifications.received_messages([case2_message]);
+    assert.equal(constructed_notifications.length, 1);
+
+    const already_notified_message = make_server_stream_message({id: 5003});
+    already_notified_message.notification_sent = true;
+    message_notifications.received_messages([already_notified_message]);
+    assert.equal(constructed_notifications.length, 1);
+
+    // Own-message guard: a direct mention sent by current user does not notify.
+    const own_mention = make_server_stream_message({id: 5004, sender: prem});
+    message_notifications.received_messages([own_mention]);
+    assert.equal(constructed_notifications.length, 1);
+
+    // Case 6: Wrong target, plain-text @, and wildcard mention do not qualify as personal mention.
+    const mention_someone_else = make_server_stream_message({
+        id: 5005,
+        content: "<p><span class='user-mention' data-user-id='101'>@Classmate</span> hi</p>",
+        flags: [],
+    });
+    const plain_text_at = make_server_stream_message({
+        id: 5006,
+        content: "<p>@Prem please check</p>",
+        flags: [],
+    });
+    const wildcard_in_muted = make_server_stream_message({
+        id: 5007,
+        content: "<p><span class='user-mention' data-user-id='*'>@all</span> check</p>",
+        flags: ["stream_wildcard_mentioned"],
+    });
+    const plain_text_unmuted = make_server_stream_message({
+        id: 5008,
+        topic: "general discussion",
+        content: "<p>@Prem please check</p>",
+        flags: [],
+    });
+    const wildcard_unmuted_off = make_server_stream_message({
+        id: 5009,
+        topic: "general discussion",
+        content: "<p><span class='user-mention' data-user-id='*'>@all</span> check</p>",
+        flags: ["stream_wildcard_mentioned"],
+    });
+    message_notifications.received_messages([
+        mention_someone_else,
+        plain_text_at,
+        wildcard_in_muted,
+        plain_text_unmuted,
+        wildcard_unmuted_off,
+    ]);
+    assert.equal(constructed_notifications.length, 1);
+
+    // Case 5: Browser blocks popups (permission denied).
+    RecordingNotification.permission = "denied";
+    summary = message_notifications.get_personal_mention_desktop_alert_summary(
+        development.stream_id,
+        "GSoC applications",
+    );
+    assert.equal(summary.allowed_in_zulip, true);
+    assert.equal(summary.status_text, "translated: On in Zulip");
+    assert.equal(
+        summary.browser_warning_text,
+        "translated: Your browser is blocking desktop notifications.",
+    );
+    const blocked_message = make_server_stream_message({id: 5010});
+    message_notifications.received_messages([blocked_message]);
+    assert.equal(constructed_notifications.length, 1);
+    RecordingNotification.permission = "granted";
+
+    // Case 3: Muted topic, mentions off.
+    override(user_settings, "enable_desktop_notifications", false);
+    summary = message_notifications.get_personal_mention_desktop_alert_summary(
+        development.stream_id,
+        "GSoC applications",
+    );
+    assert.equal(summary.allowed_in_zulip, false);
+    assert.equal(summary.status_text, "translated: Off");
+    assert.equal(
+        summary.reason_text,
+        "translated: This topic is muted, and desktop alerts for mentions and for this channel are off.",
+    );
+    assert.equal(summary.browser_warning_text, undefined);
+    const muted_mentions_off_msg = make_server_stream_message({id: 5011});
+    message_notifications.received_messages([muted_mentions_off_msg]);
+    assert.equal(constructed_notifications.length, 1);
+
+    // Case 4: Other trigger qualifies (unmuted channel with desktop alerts on, mentions off).
+    summary = message_notifications.get_personal_mention_desktop_alert_summary(
+        announcements.stream_id,
+        "Release",
+    );
+    assert.equal(summary.allowed_in_zulip, true);
+    assert.equal(summary.status_text, "translated: On in Zulip");
+    assert.equal(
+        summary.reason_text,
+        "translated: Desktop alerts for mentions are off, but you have desktop alerts enabled for all messages in this channel.",
+    );
+    const channel_trigger_msg = make_server_stream_message({
+        id: 5012,
+        stream: announcements,
+        topic: "Release",
+    });
+    message_notifications.received_messages([channel_trigger_msg]);
+    assert.equal(constructed_notifications.length, 2);
+    assert.equal(constructed_notifications[1].title, "Mentor (#announcements > Release)");
+    desktop_notifications.close_notification(channel_trigger_msg.id);
+
+    // Also test global stream desktop setting fallback & followed-topic trigger.
+    override(user_settings, "enable_followed_topic_desktop_notifications", true);
+    summary = message_notifications.get_personal_mention_desktop_alert_summary(
+        development.stream_id,
+        "Mentors",
+    );
+    assert.equal(summary.allowed_in_zulip, true);
+    assert.equal(summary.status_text, "translated: On in Zulip");
+    assert.equal(
+        summary.reason_text,
+        "translated: You follow this topic. Desktop alerts for mentions are off, but you have desktop alerts enabled for followed topics.",
+    );
+    const followed_trigger_msg = make_server_stream_message({
+        id: 5013,
+        stream: development,
+        topic: "Mentors",
+    });
+    message_notifications.received_messages([followed_trigger_msg]);
+    assert.equal(constructed_notifications.length, 3);
+    desktop_notifications.close_notification(followed_trigger_msg.id);
+
+    // Case 9: Switching across topics with different effective settings.
+    override(user_settings, "enable_desktop_notifications", true);
+    const muted_channel_summary = message_notifications.get_personal_mention_desktop_alert_summary(
+        muted_channel.stream_id,
+        "Any topic",
+    );
+    assert.equal(muted_channel_summary.allowed_in_zulip, true);
+    assert.equal(
+        muted_channel_summary.reason_text,
+        "translated: This channel is muted, but personal mentions can still alert you. You have desktop alerts enabled for mentions.",
+    );
+
+    const unsubscribed_summary = message_notifications.get_personal_mention_desktop_alert_summary(
+        unsubscribed_channel.stream_id,
+        "Welcome",
+    );
+    assert.equal(unsubscribed_summary.allowed_in_zulip, false);
+    assert.equal(unsubscribed_summary.status_text, "translated: Off");
 });

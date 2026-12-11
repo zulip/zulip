@@ -9,9 +9,16 @@ const {mock_esm, zrequire} = require("./lib/namespace.cjs");
 const {run_test, noop} = require("./lib/test.cjs");
 const {$} = require("./lib/zjquery.cjs");
 
+mock_esm("../src/activity", {
+    set_received_new_messages: noop,
+});
 const message_edit = mock_esm("../src/message_edit");
-const message_lists = mock_esm("../src/message_lists");
-const message_notifications = mock_esm("../src/message_notifications");
+const message_lists = mock_esm("../src/message_lists", {
+    non_rendered_data: () => [],
+});
+const message_notifications = mock_esm("../src/message_notifications", {
+    received_messages: noop,
+});
 const pm_list = mock_esm("../src/pm_list");
 const stream_list = mock_esm("../src/stream_list");
 const unread_ui = mock_esm("../src/unread_ui");
@@ -342,3 +349,49 @@ run_test(
         assert.deepEqual(message_store.topic_links_to_narrow(denmark.stream_id, "dinner"), []);
     },
 );
+
+run_test("insert_new_messages forwards direct mention to message_notifications", ({override}) => {
+    message_store.clear_for_testing();
+    const notified_batches = [];
+    override(message_lists, "current", {
+        data: {
+            filter: {
+                can_apply_locally: () => true,
+            },
+        },
+        add_messages: noop,
+    });
+    override(message_notifications, "received_messages", (messages) => {
+        notified_batches.push(messages);
+    });
+    override(unread_ui, "update_unread_counts", noop);
+    override(stream_list, "update_streams_sidebar_for_messages", noop);
+    override(pm_list, "update_private_messages", noop);
+
+    message_events.insert_new_messages({
+        type: "server_message",
+        sent_by_this_client: false,
+        raw_messages: [
+            {
+                id: 444,
+                display_recipient: denmark.name,
+                flags: ["mentioned"],
+                sender_id: alice.user_id,
+                stream_id: denmark.stream_id,
+                topic: "GSoC applications",
+                type: "stream",
+                content: "<p><span class='user-mention'>@Prem</span>, please check</p>",
+                reactions: [],
+                submessages: [],
+                avatar_url: `/avatar/${alice.user_id}`,
+            },
+        ],
+    });
+
+    assert.equal(notified_batches.length, 1);
+    assert.equal(notified_batches[0].length, 1);
+    assert.equal(notified_batches[0][0].id, 444);
+    assert.equal(notified_batches[0][0].mentioned_me_directly, true);
+    assert.equal(notified_batches[0][0].unread, true);
+    assert.equal(notified_batches[0][0].sent_by_me, false);
+});

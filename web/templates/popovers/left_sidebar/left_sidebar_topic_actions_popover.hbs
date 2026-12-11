@@ -85,6 +85,14 @@
                     <span class="popover-menu-label">{{t "Copy link to topic" }}</span>
                 </a>
             </li>
+            {{#unless is_spectator}}
+            <li role="none" class="link-item popover-menu-list-item hidden-for-spectators">
+                <a role="menuitem" class="sidebar-popover-explain-desktop-alerts popover-menu-link" tabindex="0">
+                    <i class="popover-menu-icon zulip-icon zulip-icon-info" aria-hidden="true"></i>
+                    <span class="popover-menu-label">{{t "Explain desktop alerts" }}</span>
+                </a>
+            </li>
+            {{/unless}}
             {{!-- Group 3 --}}
             {{#if (or can_move_topic can_rename_topic is_realm_admin)}}
                 {{#unless stream_archived}}

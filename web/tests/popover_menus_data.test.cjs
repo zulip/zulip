@@ -4,9 +4,10 @@ const assert = require("node:assert/strict");
 
 const {make_user_group} = require("./lib/example_group.cjs");
 const {make_realm} = require("./lib/example_realm.cjs");
+const {make_stream} = require("./lib/example_stream.cjs");
 const {make_user} = require("./lib/example_user.cjs");
 const {mock_esm, zrequire} = require("./lib/namespace.cjs");
-const {run_test} = require("./lib/test.cjs");
+const {run_test, noop} = require("./lib/test.cjs");
 const {$} = require("./lib/zjquery.cjs");
 const {page_params} = require("./lib/zpage_params.cjs");
 
@@ -14,18 +15,37 @@ const {Filter} = zrequire("filter");
 const {MessageList} = zrequire("message_list");
 const message_lists = zrequire("message_lists");
 
+mock_esm("../src/electron_bridge");
+mock_esm("../src/message_list_view", {
+    MessageListView,
+});
+mock_esm("../src/ui_util", {
+    listener_for_preferred_color_scheme_change: noop,
+});
 const message_parser = mock_esm("../src/message_parser", {
     message_has_link_preview: () => false,
 });
+const stream_data = mock_esm("../src/stream_data", {
+    is_subscribed: () => true,
+    is_stream_archived_by_id: () => false,
+    get_sub_by_id: () => noop,
+    is_muted: () => false,
+    receives_notifications: () => false,
+    user_can_move_messages_within_channel: () => true,
+    is_empty_topic_only_channel: () => false,
+});
 
 const popover_menus_data = zrequire("popover_menus_data");
+const desktop_notifications = zrequire("desktop_notifications");
 const people = zrequire("people");
+const sub_store = zrequire("sub_store");
 const user_groups = zrequire("user_groups");
+const user_settings = {};
+zrequire("user_settings").initialize_user_settings({user_settings});
+const user_topics = zrequire("user_topics");
 const {MessageListData} = zrequire("message_list_data");
 const {set_current_user, set_realm} = zrequire("state_data");
 const settings_config = zrequire("settings_config");
-
-const noop = function () {};
 
 // Define MessageList stuff
 function MessageListView() {
@@ -58,21 +78,8 @@ function MessageListView() {
         message_containers: new Map(),
     };
 }
-mock_esm("../src/message_list_view", {
-    MessageListView,
-});
-mock_esm("../src/ui_util", {
-    listener_for_preferred_color_scheme_change: noop,
-});
 mock_esm("../src/hash_util", {
     by_conversation_and_time_url: () => "conversation_and_time_url",
-});
-mock_esm("../src/stream_data", {
-    is_subscribed: () => true,
-    is_stream_archived_by_id: () => false,
-    get_sub_by_id: () => noop,
-    user_can_move_messages_within_channel: () => true,
-    is_empty_topic_only_channel: () => false,
 });
 mock_esm("../src/group_permission_settings", {
     get_group_permission_setting_config() {
@@ -605,4 +612,94 @@ run_test("get_scroll_to_date_suggestions - clicked slot is replaced not dropped"
     const filtered_dates = filtered.map((date) => date.iso_date_string.slice(0, 10));
     assert.equal(filtered.length, baseline.length);
     assert.ok(!filtered_dates.includes(clicked_date));
+});
+
+test("get_topic_desktop_alerts_popover_content_context", ({override}) => {
+    sub_store.clear();
+    user_topics.set_user_topics([]);
+
+    const development = make_stream({
+        subscribed: true,
+        name: "development",
+        stream_id: 77,
+        is_muted: false,
+        desktop_notifications: false,
+    });
+    sub_store.add_hydrated_sub(development.stream_id, development);
+    user_topics.update_user_topics(
+        development.stream_id,
+        development.name,
+        "GSoC applications",
+        user_topics.all_visibility_policies.MUTED,
+        1,
+    );
+
+    override(current_user, "user_id", me.user_id);
+    override(current_user, "full_name", "Prem");
+    override(user_settings, "enable_desktop_notifications", true);
+    override(user_settings, "enable_followed_topic_desktop_notifications", false);
+
+    const GrantedNotification = {
+        permission: "granted",
+    };
+    desktop_notifications.set_notification_api(GrantedNotification);
+
+    const muted_mentions_on = popover_menus_data.get_topic_desktop_alerts_popover_content_context({
+        stream_id: development.stream_id,
+        topic_name: "GSoC applications",
+    });
+    assert.deepEqual(muted_mentions_on, {
+        stream_name: "development",
+        topic_display_name: "GSoC applications",
+        is_empty_string_topic: false,
+        user_full_name: "Prem",
+        allowed_in_zulip: true,
+        status_text: "translated: On in Zulip",
+        reason_text:
+            "translated: This topic is muted, but personal mentions can still alert you. You have desktop alerts enabled for mentions.",
+        browser_warning_text: undefined,
+    });
+
+    // Empty-string topic uses the branch's display name helper, and an
+    // empty `current_user.full_name` falls back to the user record.
+    override(realm, "realm_empty_topic_display_name", "general chat");
+    override(current_user, "full_name", "");
+    const empty_topic_context = popover_menus_data.get_topic_desktop_alerts_popover_content_context(
+        {
+            stream_id: development.stream_id,
+            topic_name: "",
+        },
+    );
+    assert.equal(empty_topic_context.topic_display_name, "translated: general chat");
+    assert.equal(empty_topic_context.is_empty_string_topic, true);
+    assert.equal(empty_topic_context.user_full_name, me.full_name);
+
+    // Channel desktop notifications on a muted channel keep personal mentions enabled
+    // even when mention alerts are turned off.
+    override(user_settings, "enable_desktop_notifications", false);
+    override(stream_data, "is_muted", () => true);
+    override(stream_data, "receives_notifications", () => true);
+    const muted_channel_context =
+        popover_menus_data.get_topic_desktop_alerts_popover_content_context({
+            stream_id: development.stream_id,
+            topic_name: "Design",
+        });
+    assert.equal(muted_channel_context.allowed_in_zulip, true);
+    assert.equal(muted_channel_context.status_text, "translated: On in Zulip");
+    assert.equal(
+        muted_channel_context.reason_text,
+        "translated: This channel is muted, but personal mentions can still alert you. Desktop alerts for mentions are off, and you have desktop alerts enabled for this channel.",
+    );
+
+    // Unsubscribed channels explain why desktop alerts are off.
+    override(stream_data, "is_subscribed", () => false);
+    const unsubscribed_context =
+        popover_menus_data.get_topic_desktop_alerts_popover_content_context({
+            stream_id: development.stream_id,
+            topic_name: "Design",
+        });
+    assert.equal(unsubscribed_context.allowed_in_zulip, false);
+    assert.equal(unsubscribed_context.status_text, "translated: Off");
+
+    desktop_notifications.set_notification_api(undefined);
 });

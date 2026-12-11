@@ -264,6 +264,243 @@ export function message_is_notifiable(message: Message | TestNotificationMessage
     return true;
 }
 
+export type TopicDesktopNotificationTriggers = {
+    channel: boolean;
+    followed_topic: boolean;
+    mention: boolean;
+};
+
+export type PersonalMentionDesktopAlertSummary = {
+    allowed_in_zulip: boolean;
+    status_text: string;
+    reason_text: string;
+    browser_warning_text: string | undefined;
+};
+
+export function get_topic_desktop_notification_triggers(
+    stream_id: number,
+    topic: string,
+): TopicDesktopNotificationTriggers {
+    return {
+        channel: stream_data.receives_notifications(stream_id, "desktop_notifications"),
+        followed_topic:
+            user_topics.is_topic_followed(stream_id, topic) &&
+            user_settings.enable_followed_topic_desktop_notifications,
+        mention: user_settings.enable_desktop_notifications,
+    };
+}
+
+function get_personal_mention_reason_text(opts: {
+    triggers: TopicDesktopNotificationTriggers;
+    is_topic_muted: boolean;
+    is_topic_unmuted: boolean;
+    is_topic_followed: boolean;
+    is_channel_muted: boolean;
+}): string {
+    const {triggers, is_topic_muted, is_topic_unmuted, is_topic_followed, is_channel_muted} = opts;
+
+    if (is_topic_muted) {
+        if (triggers.mention && triggers.channel) {
+            return $t({
+                defaultMessage:
+                    "This topic is muted, but personal mentions can still alert you. You have desktop alerts enabled for mentions and for this channel.",
+            });
+        }
+        if (triggers.mention) {
+            return $t({
+                defaultMessage:
+                    "This topic is muted, but personal mentions can still alert you. You have desktop alerts enabled for mentions.",
+            });
+        }
+        if (triggers.channel) {
+            return $t({
+                defaultMessage:
+                    "This topic is muted, but personal mentions can still alert you. Desktop alerts for mentions are off, and you have desktop alerts enabled for this channel.",
+            });
+        }
+        return $t({
+            defaultMessage:
+                "This topic is muted, and desktop alerts for mentions and for this channel are off.",
+        });
+    }
+
+    if (is_channel_muted && !is_topic_unmuted && !is_topic_followed) {
+        if (triggers.mention && triggers.channel) {
+            return $t({
+                defaultMessage:
+                    "This channel is muted, but personal mentions can still alert you. You have desktop alerts enabled for mentions and for this channel.",
+            });
+        }
+        if (triggers.mention) {
+            return $t({
+                defaultMessage:
+                    "This channel is muted, but personal mentions can still alert you. You have desktop alerts enabled for mentions.",
+            });
+        }
+        if (triggers.channel) {
+            return $t({
+                defaultMessage:
+                    "This channel is muted, but personal mentions can still alert you. Desktop alerts for mentions are off, and you have desktop alerts enabled for this channel.",
+            });
+        }
+        return $t({
+            defaultMessage:
+                "This channel is muted, and desktop alerts for mentions and for this channel are off.",
+        });
+    }
+
+    if (is_topic_followed) {
+        if (triggers.followed_topic && triggers.mention && triggers.channel) {
+            return $t({
+                defaultMessage:
+                    "You follow this topic, and you have desktop alerts enabled for followed topics, mentions, and this channel.",
+            });
+        }
+        if (triggers.followed_topic && triggers.mention) {
+            return $t({
+                defaultMessage:
+                    "You follow this topic, and you have desktop alerts enabled for followed topics and mentions.",
+            });
+        }
+        if (triggers.followed_topic && triggers.channel) {
+            return $t({
+                defaultMessage:
+                    "You follow this topic. Desktop alerts for mentions are off, but you have desktop alerts enabled for followed topics and this channel.",
+            });
+        }
+        if (triggers.followed_topic) {
+            return $t({
+                defaultMessage:
+                    "You follow this topic. Desktop alerts for mentions are off, but you have desktop alerts enabled for followed topics.",
+            });
+        }
+        if (triggers.mention && triggers.channel) {
+            return $t({
+                defaultMessage:
+                    "You follow this topic, and you have desktop alerts enabled for mentions and this channel.",
+            });
+        }
+        if (triggers.mention) {
+            return $t({
+                defaultMessage:
+                    "You follow this topic, and you have desktop alerts enabled for mentions (desktop alerts for followed topics are off).",
+            });
+        }
+        if (triggers.channel) {
+            return $t({
+                defaultMessage:
+                    "You follow this topic. Desktop alerts for mentions and followed topics are off, but you have desktop alerts enabled for this channel.",
+            });
+        }
+        return $t({
+            defaultMessage:
+                "You follow this topic, but desktop alerts for followed topics, mentions, and this channel are off.",
+        });
+    }
+
+    if (is_channel_muted && is_topic_unmuted) {
+        if (triggers.mention && triggers.channel) {
+            return $t({
+                defaultMessage:
+                    "You unmuted this topic, and you have desktop alerts enabled for mentions and for all messages in this channel.",
+            });
+        }
+        if (triggers.mention) {
+            return $t({
+                defaultMessage:
+                    "You unmuted this topic, and you have desktop alerts enabled for mentions.",
+            });
+        }
+        if (triggers.channel) {
+            return $t({
+                defaultMessage:
+                    "You unmuted this topic. Desktop alerts for mentions are off, but you have desktop alerts enabled for all messages in this channel.",
+            });
+        }
+    }
+
+    if (triggers.mention && triggers.channel) {
+        return $t({
+            defaultMessage:
+                "You have desktop alerts enabled for mentions and for all messages in this channel.",
+        });
+    }
+    if (triggers.mention) {
+        return $t({
+            defaultMessage: "You have desktop alerts enabled for mentions.",
+        });
+    }
+    if (triggers.channel) {
+        return $t({
+            defaultMessage:
+                "Desktop alerts for mentions are off, but you have desktop alerts enabled for all messages in this channel.",
+        });
+    }
+    return $t({
+        defaultMessage: "Desktop alerts for mentions and for this channel are off.",
+    });
+}
+
+export function get_personal_mention_desktop_alert_summary(
+    stream_id: number,
+    topic: string,
+): PersonalMentionDesktopAlertSummary {
+    if (!stream_data.is_subscribed(stream_id)) {
+        return {
+            allowed_in_zulip: false,
+            status_text: $t({defaultMessage: "Off"}),
+            reason_text: $t({
+                defaultMessage:
+                    "You are not subscribed to this channel, so messages here will not notify you.",
+            }),
+            browser_warning_text: undefined,
+        };
+    }
+
+    const triggers = get_topic_desktop_notification_triggers(stream_id, topic);
+    const allowed_in_zulip = triggers.channel || triggers.followed_topic || triggers.mention;
+    const reason_text = get_personal_mention_reason_text({
+        triggers,
+        is_topic_muted: user_topics.is_topic_muted(stream_id, topic),
+        is_topic_unmuted: user_topics.is_topic_unmuted(stream_id, topic),
+        is_topic_followed: user_topics.is_topic_followed(stream_id, topic),
+        is_channel_muted: stream_data.is_muted(stream_id),
+    });
+
+    if (!allowed_in_zulip) {
+        return {
+            allowed_in_zulip: false,
+            status_text: $t({defaultMessage: "Off"}),
+            reason_text,
+            browser_warning_text: undefined,
+        };
+    }
+
+    let browser_warning_text: string | undefined;
+    if (!desktop_notifications.granted_desktop_notifications_permission()) {
+        if (
+            !desktop_notifications.has_notification_support() ||
+            desktop_notifications.permission_state() === "denied"
+        ) {
+            browser_warning_text = $t({
+                defaultMessage: "Your browser is blocking desktop notifications.",
+            });
+        } else {
+            browser_warning_text = $t({
+                defaultMessage:
+                    "Your browser has not granted permission for desktop notifications.",
+            });
+        }
+    }
+
+    return {
+        allowed_in_zulip: true,
+        status_text: $t({defaultMessage: "On in Zulip"}),
+        reason_text,
+        browser_warning_text,
+    };
+}
+
 export function should_send_desktop_notification(
     message: Message | TestNotificationMessage,
 ): boolean {
@@ -272,28 +509,19 @@ export function should_send_desktop_notification(
         return true;
     }
 
-    // For streams, send if desktop notifications are enabled for all
-    // message on this stream.
-    if (
-        message.type === "stream" &&
-        stream_data.receives_notifications(message.stream_id, "desktop_notifications")
-    ) {
-        return true;
-    }
-
-    // enable_followed_topic_desktop_notifications determines whether we pop up
-    // a notification for messages in followed topics.
-    if (
-        message.type === "stream" &&
-        user_topics.is_topic_followed(message.stream_id, message.topic) &&
-        user_settings.enable_followed_topic_desktop_notifications
-    ) {
-        return true;
-    }
-
-    // enable_desktop_notifications determines whether we pop up a
-    // notification for direct messages, mentions, and/or alerts.
-    if (!user_settings.enable_desktop_notifications) {
+    if (message.type === "stream") {
+        const triggers = get_topic_desktop_notification_triggers(message.stream_id, message.topic);
+        // Send if desktop notifications are enabled for all messages on this
+        // channel or for followed topics when this topic is followed.
+        if (triggers.channel || triggers.followed_topic) {
+            return true;
+        }
+        // enable_desktop_notifications determines whether we pop up a
+        // notification for mentions, wildcard mentions, and/or alerts.
+        if (!triggers.mention) {
+            return false;
+        }
+    } else if (!user_settings.enable_desktop_notifications) {
         return false;
     }
 

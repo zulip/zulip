@@ -11,6 +11,7 @@ import {$t} from "./i18n.ts";
 import * as message_delete from "./message_delete.ts";
 import * as message_edit from "./message_edit.ts";
 import * as message_lists from "./message_lists.ts";
+import * as message_notifications from "./message_notifications.ts";
 import * as message_parser from "./message_parser.ts";
 import type {Message} from "./message_store.ts";
 import * as message_store from "./message_store.ts";
@@ -80,6 +81,17 @@ type TopicPopoverContext = {
     can_summarize_topics: boolean;
     show_ai_features: boolean;
     has_topic_links: boolean;
+};
+
+type TopicDesktopAlertsPopoverContext = {
+    stream_name: string;
+    topic_display_name: string;
+    is_empty_string_topic: boolean;
+    user_full_name: string;
+    allowed_in_zulip: boolean;
+    status_text: string;
+    reason_text: string;
+    browser_warning_text: string | undefined;
 };
 
 type VisibilityChangePopoverContext = {
@@ -387,6 +399,31 @@ export function get_topic_popover_content_context({
         can_summarize_topics: settings_data.user_can_summarize_topics(),
         show_ai_features: !user_settings.hide_ai_features,
         has_topic_links,
+    };
+}
+
+export function get_topic_desktop_alerts_popover_content_context({
+    stream_id,
+    topic_name,
+}: {
+    stream_id: number;
+    topic_name: string;
+}): TopicDesktopAlertsPopoverContext {
+    const sub = sub_store.get(stream_id);
+    assert(sub !== undefined);
+    const alert_summary = message_notifications.get_personal_mention_desktop_alert_summary(
+        stream_id,
+        topic_name,
+    );
+    const user_full_name =
+        current_user.full_name ||
+        (people.maybe_get_user_by_id(current_user.user_id)?.full_name ?? "");
+    return {
+        stream_name: sub.name,
+        topic_display_name: util.get_final_topic_display_name(topic_name),
+        is_empty_string_topic: topic_name === "",
+        user_full_name,
+        ...alert_summary,
     };
 }
 
