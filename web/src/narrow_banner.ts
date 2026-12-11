@@ -3,6 +3,7 @@ import _ from "lodash";
 import assert from "minimalistic-assert";
 
 import * as compose_validate from "./compose_validate.ts";
+import * as emoji from "./emoji.ts";
 import type {Filter} from "./filter.ts";
 import * as hash_util from "./hash_util.ts";
 import {$t, $t_html} from "./i18n.ts";
@@ -629,6 +630,18 @@ export function pick_empty_narrow_banner(
             return {
                 title_html: NO_SEARCH_RESULTS_TITLE_HTML,
                 show_action: show_search_shared_history,
+            };
+        }
+
+        case "reaction": {
+            // get_emoji_details_by_name throws for empty or invalid
+            // emoji names, so fall back to the default banner for those.
+            if (emoji.get_canonical_name(first_term.operand) === undefined) {
+                break;
+            }
+            return {
+                title: "",
+                reaction_emoji: emoji.get_emoji_display_details_by_name(first_term.operand),
             };
         }
     }

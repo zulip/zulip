@@ -308,9 +308,21 @@ export function dispatch_normal_event(event) {
                     blueslip.error("Unexpected event type reaction/" + event.op);
                     break;
             }
+            // These properties stay true while a message still has a
+            // matching reaction, so a "remove" doesn't necessarily clear
+            // them. We pass the event direction rather than the message's
+            // true reaction state because this boolean only gates whether
+            // we fetch an uncached message: an "add" can only newly match
+            // a `has:reaction` or `reaction:` view, and a "remove" can only
+            // newly match a negated one.
             message_events.update_views_filtered_on_message_property(
                 [event.message_id],
                 "has-reaction",
+                event.op === "add",
+            );
+            message_events.update_views_filtered_on_message_property(
+                [event.message_id],
+                "reaction",
                 event.op === "add",
             );
             break;
