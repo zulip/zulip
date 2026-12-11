@@ -2,7 +2,7 @@ import collections
 import logging
 import os
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -41,6 +41,7 @@ from zerver.lib.markdown import version as markdown_version
 from zerver.lib.message import get_last_message_id
 from zerver.lib.migration_status import MigrationStatusJson, parse_migration_status
 from zerver.lib.mime_types import guess_type
+from zerver.lib.narrow_helpers import NarrowTerm
 from zerver.lib.onboarding import (
     OnboardingMessageTypeEnum,
     send_initial_direct_messages_to_user,
@@ -392,6 +393,57 @@ def fix_upload_links(data: ImportedTableData, message_table: TableName) -> None:
                     message["rendered_content"] = message["rendered_content"].replace(
                         old_path, attachment_path
                     )
+
+
+def remap_narrow_terms(
+    terms: Sequence[NarrowTerm],
+    *,
+    user_id_map: Mapping[int, int],
+    channel_id_map: Mapping[int, int],
+    message_id_map: Mapping[int, int],
+) -> list[NarrowTerm] | None:
+    """Maps the IDs in the terms of a narrow link from the exported
+    organization to the imported one. Terms that doesn't contain
+    object IDs are kept as they are.
+
+    Returns None if the link refers to a user or channel that isn't
+    in the import.
+
+    A term with a message that isn't in the import is dropped instead,
+    since the rest of the link still points to the right place.
+    """
+    remapped_terms: list[NarrowTerm] = []
+    for term in terms:
+        operator = term.operator
+        operand = term.operand
+        if operand == "me":
+            # The web app resolves `me` when someone opens the link.
+            pass
+        elif operator in ["dm", "dm-including"]:
+            assert isinstance(operand, list)
+            if any(user_id not in user_id_map for user_id in operand):
+                return None
+            operand = sorted(user_id_map[user_id] for user_id in operand)
+        elif operator in ["sender", "mentions"]:
+            assert isinstance(operand, int)
+            if operand not in user_id_map:
+                return None
+            operand = user_id_map[operand]
+        elif operator == "channel":
+            assert isinstance(operand, int)
+            if operand not in channel_id_map:
+                return None
+            operand = channel_id_map[operand]
+        elif operator in ["near", "id", "with"] and str(operand).isdigit():
+            # Like the web app, `parse_narrow_url` leaves `id` and
+            # `with` operands as strings, but `near` is an int.
+            assert not isinstance(operand, list)
+            message_id = int(operand)
+            if message_id not in message_id_map:
+                continue
+            operand = message_id_map[message_id]
+        remapped_terms.append(NarrowTerm(operator, operand, term.negated))
+    return remapped_terms
 
 
 def fix_stream_permission_group_settings(
