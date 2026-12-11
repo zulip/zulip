@@ -149,7 +149,9 @@ run_test("unread_ops", ({override}) => {
     assert.deepEqual(channel_post_opts, {
         url: "/json/messages/flags",
         data: {messages: "[50]", op: "add", flag: "read"},
+        timeout: channel_post_opts.timeout,
         success: channel_post_opts.success,
+        error: channel_post_opts.error,
     });
 
     // Simulate a successful post (which also clears the queue

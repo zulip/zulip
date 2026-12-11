@@ -27,6 +27,7 @@ import * as recent_view_util from "./recent_view_util.ts";
 import {get_retry_backoff_seconds} from "./retry_backoff.ts";
 import type {MessageDetails} from "./server_event_types.ts";
 import type {NarrowTerm} from "./state_data.ts";
+import * as stream_data from "./stream_data.ts";
 import * as sub_store from "./sub_store.ts";
 import * as unread from "./unread.ts";
 import * as unread_ui from "./unread_ui.ts";
@@ -34,6 +35,14 @@ import * as watchdog from "./watchdog.ts";
 
 let update_read_flag_banner_displayed = false;
 let unsubscribed_ignored_channels: number[] = [];
+
+// Set in initialize, since importing message_events would create an
+// import cycle.
+let update_views_filtered_on_message_property: (
+    message_ids: number[],
+    property_term_type: string,
+    property_value: boolean,
+) => void;
 
 // We might want to use a slightly smaller batch for the first
 // request, because empirically, the first request can be
@@ -55,6 +64,11 @@ const UNREAD_COUNT_STEP_SIZE = 25;
 // a transient server (5xx) or network error before giving up and
 // reporting the failure.
 const MAX_UPDATE_READ_FLAGS_RETRIES = 5;
+
+// A request that never finishes would keep us from sending any more
+// read flag changes. The server gives up on a request within a minute,
+// so one that takes longer than this has hung.
+const UPDATE_READ_FLAGS_FOR_NARROW_TIMEOUT_MS = 90 * 1000;
 
 // Since there's a database index on is:unread, it's a fast
 // search query and thus worth including here as an optimization.),
@@ -102,10 +116,6 @@ const update_flags_for_narrow_response_schema = z.object({
     last_processed_id: z.nullable(z.number()),
     found_oldest: z.boolean(),
     found_newest: z.boolean(),
-    ignored_because_not_subscribed_channels: z.array(z.number()),
-});
-
-const update_flags_for_response_schema = z.object({
     ignored_because_not_subscribed_channels: z.array(z.number()),
 });
 
@@ -180,6 +190,16 @@ function show_read_flag_update_success_banner(
 function bulk_update_read_flags_for_narrow(
     narrow: NarrowTerm[],
     op: "add" | "remove",
+    caller_modal_id?: string,
+): void {
+    message_flags.queue_bulk_read_flag_update(op, (on_finished) => {
+        do_bulk_update_read_flags_for_narrow(narrow, op, {}, caller_modal_id, on_finished);
+    });
+}
+
+function do_bulk_update_read_flags_for_narrow(
+    narrow: NarrowTerm[],
+    op: "add" | "remove",
     {
         // We use an anchor of "oldest", not "first_unread", because
         // "first_unread" will be the oldest non-muted unread message,
@@ -194,8 +214,9 @@ function bulk_update_read_flags_for_narrow(
         messages_read_till_now?: number;
         num_after?: number;
         attempt?: number;
-    } = {},
-    caller_modal_id?: string,
+    },
+    caller_modal_id: string | undefined,
+    on_finished: () => void,
 ): void {
     const terms_with_integer_channel_id = narrow.map((term) => {
         if (term.operator === "channel") {
@@ -222,6 +243,7 @@ function bulk_update_read_flags_for_narrow(
     void channel.post({
         url: "/json/messages/flags/narrow",
         data: request,
+        timeout: UPDATE_READ_FLAGS_FOR_NARROW_TIMEOUT_MS,
         success(raw_data) {
             const data = update_flags_for_narrow_response_schema.parse(raw_data);
             messages_read_till_now += data.updated_count;
@@ -231,7 +253,7 @@ function bulk_update_read_flags_for_narrow(
                 assert(data.last_processed_id !== null);
                 show_read_flag_update_progress_banner(operation, messages_read_till_now);
 
-                bulk_update_read_flags_for_narrow(
+                do_bulk_update_read_flags_for_narrow(
                     narrow,
                     op,
                     {
@@ -240,8 +262,10 @@ function bulk_update_read_flags_for_narrow(
                         num_after: FOLLOWUP_BATCH_SIZE,
                     },
                     caller_modal_id,
+                    on_finished,
                 );
             } else {
+                on_finished();
                 show_read_flag_update_success_banner(operation, messages_read_till_now);
 
                 if (_.isEqual(narrow, all_unread_messages_narrow) && unread.old_unreads_missing) {
@@ -300,6 +324,7 @@ function bulk_update_read_flags_for_narrow(
             const is_transient_error = channel.xhr_error_is_transient(xhr);
             if (xhr.readyState === 0) {
                 // client cancelled the request
+                on_finished();
             } else if (
                 (parsed = z
                     .object({code: z.literal("RATE_LIMIT_HIT"), ["retry-after"]: z.number()})
@@ -310,7 +335,7 @@ function bulk_update_read_flags_for_narrow(
                 // against the transient-error retry budget.
                 const milliseconds_to_wait = 1000 * parsed.data["retry-after"];
                 setTimeout(() => {
-                    bulk_update_read_flags_for_narrow(
+                    do_bulk_update_read_flags_for_narrow(
                         narrow,
                         op,
                         {
@@ -319,12 +344,13 @@ function bulk_update_read_flags_for_narrow(
                             num_after,
                         },
                         caller_modal_id,
+                        on_finished,
                     );
                 }, milliseconds_to_wait);
             } else if (is_transient_error && attempt < MAX_UPDATE_READ_FLAGS_RETRIES) {
                 const delay_secs = get_retry_backoff_seconds(xhr, attempt);
                 setTimeout(() => {
-                    bulk_update_read_flags_for_narrow(
+                    do_bulk_update_read_flags_for_narrow(
                         narrow,
                         op,
                         {
@@ -334,9 +360,11 @@ function bulk_update_read_flags_for_narrow(
                             attempt: attempt + 1,
                         },
                         caller_modal_id,
+                        on_finished,
                     );
                 }, delay_secs * 1000);
             } else {
+                on_finished();
                 const operation = op === "add" ? "read" : "unread";
                 if (is_transient_error) {
                     // The transient failure persisted past our retry budget,
@@ -416,40 +444,43 @@ export function mark_as_unread_from_here(message_id: number): void {
     const likely_offline = watchdog.suspects_user_is_offline();
     const prefer_local_ids = has_found_newest || watchdog.suspects_user_is_offline();
 
-    const locally_available_matching_message_ids = message_lists.current
+    // Locally echoed messages don't have a server ID yet.
+    const locally_available_matching_messages = message_lists.current
         .all_messages()
-        .filter((msg) => msg.id >= message_id && !msg.unread)
-        .map((msg) => msg.id);
-    const locally_available_message_count = locally_available_matching_message_ids.length;
+        .filter((msg) => msg.id >= message_id && !msg.unread && !msg.locally_echoed);
+    const locally_available_message_count = locally_available_matching_messages.length;
     let display_count: string;
 
-    function do_mark_unread(message_ids_to_update: number[] | undefined): void {
+    function do_mark_unread(messages_to_update: Message[] | undefined): void {
         // If we have already fully fetched the current view, we can
         // send the server the set of IDs to update, rather than
         // updating on the basis of the narrow.
         if (
-            message_ids_to_update !== undefined &&
-            (message_ids_to_update.length < 200 || likely_offline)
+            messages_to_update !== undefined &&
+            (messages_to_update.length < 200 || likely_offline)
         ) {
-            do_mark_unread_by_ids(message_ids_to_update);
+            do_mark_unread_by_ids(messages_to_update);
         } else {
             const include_anchor = true;
             const messages_marked_unread_till_now = 0;
             const num_after = INITIAL_BATCH_SIZE - 1;
-            do_mark_unread_by_narrow(
-                message_id,
-                include_anchor,
-                messages_marked_unread_till_now,
-                num_after,
-                narrow,
-            );
+            message_flags.queue_bulk_read_flag_update("remove", (on_finished) => {
+                do_mark_unread_by_narrow(
+                    message_id,
+                    include_anchor,
+                    messages_marked_unread_till_now,
+                    num_after,
+                    narrow,
+                    on_finished,
+                );
+            });
         }
     }
 
     if (!may_contain_multiple_conversations) {
         // Never display a prompt in a conversation view.
         if (prefer_local_ids) {
-            do_mark_unread(locally_available_matching_message_ids);
+            do_mark_unread(locally_available_matching_messages);
         } else {
             do_mark_unread(undefined);
         }
@@ -458,10 +489,10 @@ export function mark_as_unread_from_here(message_id: number): void {
     if (prefer_local_ids) {
         // Since we have the anchor message ID and the newest
         // messages, we know exactly which messages to mark as unread.
-        if (locally_available_matching_message_ids.length < MIN_MARK_AS_UNREAD_COUNT_KNOWN) {
+        if (locally_available_matching_messages.length < MIN_MARK_AS_UNREAD_COUNT_KNOWN) {
             // If the number is sufficiently small, we proceed without
             // a confirmation dialog.
-            do_mark_unread(locally_available_matching_message_ids);
+            do_mark_unread(locally_available_matching_messages);
             return;
         }
 
@@ -507,7 +538,7 @@ export function mark_as_unread_from_here(message_id: number): void {
         is_compact: true,
         on_click() {
             if (prefer_local_ids) {
-                do_mark_unread(locally_available_matching_message_ids);
+                do_mark_unread(locally_available_matching_messages);
             } else {
                 do_mark_unread(undefined);
             }
@@ -521,6 +552,7 @@ function do_mark_unread_by_narrow(
     messages_marked_unread_till_now = 0,
     num_after = INITIAL_BATCH_SIZE - 1,
     narrow: string,
+    on_finished: () => void,
     attempt = 0,
 ): void {
     const opts = {
@@ -535,6 +567,7 @@ function do_mark_unread_by_narrow(
     void channel.post({
         url: "/json/messages/flags/narrow",
         data: opts,
+        timeout: UPDATE_READ_FLAGS_FOR_NARROW_TIMEOUT_MS,
         success(raw_data) {
             const data = update_flags_for_narrow_response_schema.parse(raw_data);
             messages_marked_unread_till_now += data.updated_count;
@@ -554,8 +587,10 @@ function do_mark_unread_by_narrow(
                     messages_marked_unread_till_now,
                     FOLLOWUP_BATCH_SIZE,
                     narrow,
+                    on_finished,
                 );
             } else {
+                on_finished();
                 show_read_flag_update_success_banner("unread", messages_marked_unread_till_now);
                 if (unsubscribed_ignored_channels.length > 0) {
                     handle_skipped_unsubscribed_streams(unsubscribed_ignored_channels);
@@ -572,44 +607,58 @@ function do_mark_unread_by_narrow(
                         messages_marked_unread_till_now,
                         num_after,
                         narrow,
+                        on_finished,
                         next_attempt,
                     );
                 },
                 attempt,
+                on_finished,
             });
         },
     });
 }
 
-function do_mark_unread_by_ids(message_ids_to_update: number[], attempt = 0): void {
-    // TODO: Add support for locally echoing when we're offline.
-    void channel.post({
-        url: "/json/messages/flags",
-        data: {messages: JSON.stringify(message_ids_to_update), op: "remove", flag: "read"},
-        success(raw_data) {
-            show_read_flag_update_success_banner("unread", message_ids_to_update.length);
-
-            const data = update_flags_for_response_schema.parse(raw_data);
-            const ignored_because_not_subscribed_channels =
-                data.ignored_because_not_subscribed_channels;
-            if (ignored_because_not_subscribed_channels.length > 0) {
-                handle_skipped_unsubscribed_streams(ignored_because_not_subscribed_channels);
-            }
-        },
-        error(xhr) {
-            handle_mark_unread_from_here_error(xhr, {
-                retry(next_attempt) {
-                    do_mark_unread_by_ids(message_ids_to_update, next_attempt);
-                },
-                attempt,
-            });
-        },
+function do_mark_unread_by_ids(messages: Message[]): void {
+    // The server doesn't let messages in channels the user isn't
+    // subscribed to be unread.
+    const unsubscribed_channel_ids = new Set<number>();
+    const messages_to_update = messages.filter((message) => {
+        if (message.type === "stream" && !stream_data.is_subscribed(message.stream_id)) {
+            unsubscribed_channel_ids.add(message.stream_id);
+            return false;
+        }
+        return true;
     });
+    handle_skipped_unsubscribed_streams([...unsubscribed_channel_ids]);
+    if (messages_to_update.length === 0) {
+        return;
+    }
+
+    message_flags.send_unread(messages_to_update);
+
+    for (const message of messages_to_update) {
+        message.unread = true;
+    }
+    unread.process_loaded_messages(messages_to_update);
+    const message_ids = messages_to_update.map((message) => message.id);
+    process_newly_unread_messages(message_ids);
+    update_views_filtered_on_message_property(message_ids, "is-unread", true);
+}
+
+export function revert_mark_as_unread(messages: Message[]): void {
+    // The server rejected marking these messages as unread.
+    const message_ids = messages.map((message) => message.id);
+    process_read_messages_event(message_ids);
+    update_views_filtered_on_message_property(message_ids, "is-unread", false);
 }
 
 function handle_mark_unread_from_here_error(
     xhr: JQuery.jqXHR<unknown>,
-    {retry, attempt}: {retry: (attempt: number) => void; attempt: number},
+    {
+        retry,
+        attempt,
+        on_finished,
+    }: {retry: (attempt: number) => void; attempt: number; on_finished: () => void},
 ): void {
     let parsed;
     // Network drop (status 0) and gateway/server errors deserve some
@@ -617,6 +666,7 @@ function handle_mark_unread_from_here_error(
     const is_transient_error = channel.xhr_error_is_transient(xhr);
     if (xhr.readyState === 0) {
         // client cancelled the request
+        on_finished();
     } else if (
         (parsed = z
             .object({code: z.literal("RATE_LIMIT_HIT"), ["retry-after"]: z.number()})
@@ -635,6 +685,7 @@ function handle_mark_unread_from_here_error(
             retry(attempt + 1);
         }, delay_secs * 1000);
     } else if (is_transient_error) {
+        on_finished();
         // The transient failure persisted past our retry budget, so the
         // server is likely having a real problem.
         // TODO: Ideally this would communicate the failure to the user.
@@ -643,6 +694,7 @@ function handle_mark_unread_from_here_error(
             body: xhr.responseText,
         });
     } else {
+        on_finished();
         // Any other error -- a 4xx bad request, or an unexpected/
         // unparsable response -- is a client-side problem that retrying
         // won't fix.
@@ -762,7 +814,10 @@ export function process_unread_messages_event({
         }
     }
 
-    // Update UI for the messages marked as unread.
+    process_newly_unread_messages(message_ids);
+}
+
+function process_newly_unread_messages(message_ids: number[]): void {
     for (const list of message_lists.all_rendered_message_lists()) {
         list.view.show_messages_as_unread(message_ids);
     }
@@ -889,7 +944,7 @@ export function mark_topic_as_unread(stream_id: number, topic: string): void {
 }
 
 export function mark_all_as_read(modal_id?: string): void {
-    bulk_update_read_flags_for_narrow(all_unread_messages_narrow, "add", {}, modal_id);
+    bulk_update_read_flags_for_narrow(all_unread_messages_narrow, "add", modal_id);
 }
 
 export function mark_narrow_as_read(filter: Filter): void {
@@ -906,7 +961,6 @@ export function mark_muted_topic_messages_as_read(modal_id?: string): void {
             {operator: "is", operand: "muted", negated: false},
         ],
         "add",
-        {},
         modal_id,
     );
 }
@@ -919,7 +973,6 @@ export function mark_unfollowed_topic_messages_as_read(modal_id?: string): void 
             {operator: "is", operand: "dm", negated: true},
         ],
         "add",
-        {},
         modal_id,
     );
 }
@@ -932,7 +985,13 @@ export function mark_pm_as_read(user_ids_string: string): void {
     message_flags.mark_as_read(unread_msg_ids);
 }
 
-export function initialize(): void {
+export function initialize({
+    update_views_filtered_on_message_property: update_views,
+}: {
+    update_views_filtered_on_message_property: typeof update_views_filtered_on_message_property;
+}): void {
+    update_views_filtered_on_message_property = update_views;
+
     $(window).on("focus", () => {
         // Update many places on the DOM to reflect unread
         // counts.
