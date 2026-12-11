@@ -4,8 +4,11 @@ const assert = require("node:assert/strict");
 
 const {clock, mock_esm, with_overrides, zrequire} = require("./lib/namespace.cjs");
 const {run_test} = require("./lib/test.cjs");
+const blueslip = require("./lib/zblueslip.cjs");
 
-const channel = mock_esm("../src/channel");
+const channel = mock_esm("../src/channel", {
+    xhr_error_is_transient: (xhr) => xhr.status === 0 || xhr.status >= 500,
+});
 const message_live_update = mock_esm("../src/message_live_update");
 
 mock_esm("../src/starred_messages", {
@@ -19,6 +22,7 @@ mock_esm("../src/left_sidebar_navigation_area", {
 });
 
 const message_flags = zrequire("message_flags");
+const retry_backoff = zrequire("retry_backoff");
 const starred_messages_ui = zrequire("starred_messages_ui");
 const {initialize_user_settings} = zrequire("user_settings");
 
@@ -33,6 +37,15 @@ function capture_read_flag_requests(override) {
         requests,
         sent_requests: () => requests.map((opts) => `${opts.data.op} ${opts.data.messages}`),
     };
+}
+
+function capture_retry_backoff_attempts(override_rewire) {
+    const backoff_attempts = [];
+    override_rewire(retry_backoff, "get_retry_backoff_seconds", (_xhr, attempts) => {
+        backoff_attempts.push(attempts);
+        return 10;
+    });
+    return backoff_attempts;
 }
 
 run_test("starred", ({override}) => {
@@ -346,32 +359,144 @@ run_test("read flag changes are sent in order", ({override}) => {
     assert.equal(requests.length, 3);
 });
 
-run_test("read flag request errors", ({override}) => {
+run_test("read flag request errors", ({override, override_rewire}) => {
     const {requests, sent_requests} = capture_read_flag_requests(override);
+    const backoff_attempts = capture_retry_backoff_attempts(override_rewire);
     const msg_1 = {id: 1};
     const msg_2 = {id: 2};
 
-    // A failed request's changes are sent with the next change.
+    // We retry with backoff while we're offline, or the server is down
+    // or rate-limiting us.
     clock.tick(2000);
     message_flags.send_read([msg_1]);
     requests.at(-1).error({status: 0});
-    clock.runAll();
-    assert.deepEqual(sent_requests(), ["add [1]"]);
-    message_flags.send_read([msg_2]);
-    assert.deepEqual(sent_requests(), ["add [1]", "add [1,2]"]);
+    clock.tick(10000);
+    requests.at(-1).error({status: 502});
+    clock.tick(10000);
+    requests.at(-1).error({status: 429});
+    clock.tick(10000);
+    assert.deepEqual(sent_requests(), ["add [1]", "add [1]", "add [1]", "add [1]"]);
+    assert.deepEqual(backoff_attempts, [0, 1, 2]);
 
     // If the user changes a message again while its request is in
-    // flight, only the newer change is sent after the request fails.
-    message_flags.send_unread([msg_2]);
+    // flight, only the newer change is retried.
+    message_flags.send_unread([msg_1]);
     requests.at(-1).error({status: 0});
-    clock.runAll();
-    assert.deepEqual(sent_requests().slice(2), ["remove [2]"]);
+    clock.tick(9999);
+    assert.equal(requests.length, 4);
+    clock.tick(1);
+    assert.deepEqual(sent_requests().slice(4), ["remove [1]"]);
+
+    // When the user makes another change, we retry right away.
+    requests.at(-1).error({status: 0});
+    message_flags.send_read([msg_2]);
+    clock.tick(1000);
+    assert.deepEqual(sent_requests().slice(4), ["remove [1]", "remove [1]"]);
     requests.at(-1).success();
     clock.runAll();
-    assert.deepEqual(sent_requests().slice(2), ["remove [2]", "add [1]"]);
+    assert.deepEqual(sent_requests().slice(4), ["remove [1]", "remove [1]", "add [2]"]);
     requests.at(-1).success();
+    assert.deepEqual(backoff_attempts, [0, 1, 2, 3, 4]);
+
+    // But when the server is rate-limiting us, we wait as long as it
+    // asked us to.
+    clock.tick(1000);
+    message_flags.send_unread([msg_2]);
+    requests.at(-1).error({status: 429});
+    message_flags.send_unread([msg_1]);
+    clock.tick(9999);
+    assert.equal(requests.length, 8);
+    clock.tick(1);
+    assert.deepEqual(sent_requests().slice(7), ["remove [2]", "remove [2,1]"]);
+    requests.at(-1).success();
+
+    // The backoff starts over after a request succeeds.
+    clock.tick(1000);
+    message_flags.send_read([msg_1]);
+    requests.at(-1).error({status: 0});
+    assert.deepEqual(backoff_attempts, [0, 1, 2, 3, 4, 0, 0]);
+    clock.tick(10000);
+    requests.at(-1).success();
+    clock.runAll();
+    assert.equal(requests.length, 11);
+});
+
+run_test("read flag requests retry when back online", ({override, override_rewire}) => {
+    const {requests, sent_requests} = capture_read_flag_requests(override);
+    const backoff_attempts = capture_retry_backoff_attempts(override_rewire);
+    let on_online;
+    override(window, "addEventListener", (event_name, f) => {
+        assert.equal(event_name, "online");
+        on_online = f;
+    });
+    message_flags.initialize();
+    const msg_1 = {id: 1};
+
+    clock.tick(2000);
+    message_flags.send_read([msg_1]);
+    requests.at(-1).error({status: 0});
+    clock.tick(10000);
+    requests.at(-1).error({status: 0});
+    assert.deepEqual(backoff_attempts, [0, 1]);
+
+    // Coming back online retries right away, and starts the backoff
+    // over, instead of waiting for the retry we had scheduled.
+    clock.tick(1000);
+    on_online();
+    assert.equal(requests.length, 3);
+    requests.at(-1).error({status: 0});
+    assert.deepEqual(backoff_attempts, [0, 1, 0]);
+    clock.tick(9999);
+    assert.equal(requests.length, 3);
+    clock.tick(1);
+    assert.equal(requests.length, 4);
+    requests.at(-1).success();
+    clock.runAll();
+    assert.deepEqual(sent_requests(), ["add [1]", "add [1]", "add [1]", "add [1]"]);
+
+    // There's nothing to send if nothing failed.
+    on_online();
     clock.runAll();
     assert.equal(requests.length, 4);
+});
+
+run_test("read flag changes rejected by the server", ({override, override_rewire}) => {
+    const {requests, sent_requests} = capture_read_flag_requests(override);
+    const backoff_attempts = capture_retry_backoff_attempts(override_rewire);
+    const msg_1 = {id: 1};
+    const msg_2 = {id: 2};
+
+    // Retrying won't help, so we drop the rejected change, and send
+    // the rest.
+    clock.tick(2000);
+    message_flags.send_read([msg_1]);
+    message_flags.send_unread([msg_2]);
+    clock.runAll();
+    assert.deepEqual(sent_requests(), ["add [1]"]);
+    blueslip.expect("error", "Failed to mark messages as read");
+    requests.at(-1).error({status: 400, responseText: "{}"});
+    clock.runAll();
+    assert.deepEqual(sent_requests(), ["add [1]", "remove [2]"]);
+
+    // The backoff starts over after a request is rejected.
+    requests.at(-1).error({status: 0});
+    clock.tick(10000);
+    blueslip.expect("error", "Failed to mark messages as unread");
+    requests.at(-1).error({status: 400, responseText: "{}"});
+    clock.tick(1000);
+    message_flags.send_read([msg_1]);
+    requests.at(-1).error({status: 0});
+    assert.deepEqual(backoff_attempts, [0, 0]);
+    clock.tick(10000);
+    requests.at(-1).success();
+    clock.runAll();
+    assert.deepEqual(sent_requests(), [
+        "add [1]",
+        "remove [2]",
+        "remove [2]",
+        "add [1]",
+        "add [1]",
+    ]);
 });
 
 run_test("collapse_and_uncollapse", ({override}) => {

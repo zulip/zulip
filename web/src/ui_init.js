@@ -73,6 +73,7 @@ import * as markdown_config from "./markdown_config.ts";
 import * as message_actions_popover from "./message_actions_popover.ts";
 import * as message_edit_history from "./message_edit_history.ts";
 import * as message_fetch from "./message_fetch.ts";
+import * as message_flags from "./message_flags.ts";
 import * as message_list_hover from "./message_list_hover.ts";
 import * as message_list_tooltips from "./message_list_tooltips.ts";
 import * as message_lists from "./message_lists.ts";
@@ -720,6 +721,7 @@ export async function initialize_everything(state_data) {
             message_view.narrow_by_topic(message_id, {trigger: "compose_notification"});
         },
     });
+    message_flags.initialize();
     unread_ops.initialize();
     gear_menu.initialize();
     navbar_help_menu.initialize();
