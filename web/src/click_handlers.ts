@@ -19,6 +19,7 @@ import * as emoji_picker from "./emoji_picker.ts";
 import * as flatpickr from "./flatpickr.ts";
 import * as hash_util from "./hash_util.ts";
 import * as hashchange from "./hashchange.ts";
+import * as left_sidebar_navigation_area from "./left_sidebar_navigation_area.ts";
 import * as message_actions_popover from "./message_actions_popover.ts";
 import * as message_edit from "./message_edit.ts";
 import * as message_lists from "./message_lists.ts";
@@ -1135,7 +1136,9 @@ export function initialize(): void {
         const $left_sidebar_scrollbar = $(
             "#left_sidebar_scroll_container .simplebar-content-wrapper",
         );
-        const scroll_position = $left_sidebar_scrollbar.scrollTop();
+        const scroll_position = $left_sidebar_scrollbar.scrollTop()!;
+        const direct_messages_scroll_top =
+            left_sidebar_navigation_area.get_views_collapse_scroll_top();
 
         if (stream_list.is_zoomed_in()) {
             stream_list.zoom_out();
@@ -1145,10 +1148,14 @@ export function initialize(): void {
         // button scrolls to the top of the direct messages
         // section is uncollapsed but out of view; otherwise, we
         // toggle its collapsed state.
-        if (scroll_position === 0 || pm_list.is_private_messages_collapsed()) {
+        if (
+            scroll_position <= direct_messages_scroll_top ||
+            pm_list.is_private_messages_collapsed()
+        ) {
             pm_list.toggle_private_messages_section();
+            left_sidebar_navigation_area.scroll_to_top_if_scrolled_back_into_views(scroll_position);
         }
-        $left_sidebar_scrollbar.scrollTop(0);
+        pm_list.scroll_all_private_into_view();
     });
 
     /* The DIRECT MESSAGES label's click behavior is complicated;

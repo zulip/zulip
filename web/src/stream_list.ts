@@ -48,6 +48,7 @@ import * as ui_util from "./ui_util.ts";
 import * as unread from "./unread.ts";
 import type {FullUnreadCountsData, StreamCountInfo} from "./unread.ts";
 import {user_settings} from "./user_settings.ts";
+import * as util from "./util.ts";
 
 let pending_stream_list_rerender = false;
 let zoomed_in = false;
@@ -630,6 +631,12 @@ function toggle_section_collapse($container: JQuery): void {
     }
 }
 
+function toggle_section_collapse_from_header($container: JQuery): void {
+    const scroll_top = scroll_util.get_left_sidebar_scroll_container().scrollTop()!;
+    toggle_section_collapse($container);
+    left_sidebar_navigation_area.scroll_to_top_if_scrolled_back_into_views(scroll_top);
+}
+
 function get_valid_section_ids(): Set<string> {
     const section_ids = new Set<string>(["pinned-streams", "normal-streams"]);
     for (const folder_id of channel_folders.get_active_folder_ids()) {
@@ -820,8 +827,8 @@ export function zoom_out_topics(): void {
     $("#stream_filters li.narrow-filter").toggleClass("hide", false);
     $("#more-topics-modal").empty();
     zoomed_in_row = undefined;
-    // The left sidebar search and navigation area are visible again,
-    // so the scroll container's max height needs to be recomputed.
+    // The left sidebar search is visible again, so the scroll
+    // container's max height needs to be recomputed.
     resize.resize_stream_filters_container();
 }
 
@@ -1637,13 +1644,7 @@ export function set_event_handlers({
             return;
         }
 
-        const scroll_position = $(
-            "#left_sidebar_scroll_container .simplebar-content-wrapper",
-        ).scrollTop();
-        const pm_list_height = $("#direct-messages-list").height();
-        assert(scroll_position !== undefined);
-        assert(pm_list_height !== undefined);
-        if (scroll_position > pm_list_height) {
+        if (pm_list.is_list_scrolled_out_of_view()) {
             $("#toggle-direct-messages-section-icon").addClass("rotate-icon-right");
             $("#toggle-direct-messages-section-icon").removeClass("rotate-icon-down");
             pm_list.set_temporarily_collapsed(true);
@@ -1654,9 +1655,25 @@ export function set_event_handlers({
         }
     }
 
+    // The scroll position at which the direct messages list is out of
+    // view changes without a scroll event when the views section or the
+    // left sidebar resizes, or the views section starts or stops
+    // collapsing on scroll. Resize observers run in the order they're
+    // created, and left_sidebar_navigation_area creates its observer
+    // first, so it has already updated whether the views section
+    // scrolls away.
+    const views_resize_observer = new ResizeObserver(toggle_pm_header_icon);
+    for (const selector of [
+        "#left_sidebar_scroll_container",
+        "#left-sidebar-navigation-area",
+        "#left-sidebar-navigation-list",
+    ]) {
+        views_resize_observer.observe(util.the($(selector)));
+    }
+
     sidebar_header_sticky_shadow.initialize(
         scroll_util.get_left_sidebar_scroll_container(),
-        "#direct-messages-section-header, .stream-list-subsection-header",
+        "#views-label-container, #direct-messages-section-header, .stream-list-subsection-header",
     );
 
     let mark_scroll_inactive_timeout: ReturnType<typeof setTimeout> | undefined;
@@ -1676,7 +1693,7 @@ export function set_event_handlers({
         ".stream-list-section-container .stream-list-subsection-header",
         function (this: HTMLElement, e: JQuery.ClickEvent) {
             e.stopPropagation();
-            toggle_section_collapse($(this).closest(".stream-list-section-container"));
+            toggle_section_collapse_from_header($(this).closest(".stream-list-section-container"));
         },
     );
 
@@ -1686,7 +1703,9 @@ export function set_event_handlers({
         function (this: HTMLElement, e: JQuery.KeyDownEvent) {
             if (keydown_util.is_enter_event(e)) {
                 e.stopPropagation();
-                toggle_section_collapse($(this).closest(".stream-list-section-container"));
+                toggle_section_collapse_from_header(
+                    $(this).closest(".stream-list-section-container"),
+                );
             }
         },
     );
@@ -1774,10 +1793,12 @@ export let scroll_stream_into_view = function ($stream_li?: JQuery): void {
     // be visible.
     const $stream_header = $stream_li.find(".subscription_block");
     const header_height =
+        left_sidebar_navigation_area.get_sticky_height() +
         $stream_li
             .closest(".stream-list-section-container")
             .children(".stream-list-subsection-header")
-            .outerHeight()! + 2; // + 2px for top border
+            .outerHeight()! +
+        2; // + 2px for top border
     scroll_util.scroll_element_into_container($stream_header, $container, header_height);
     // Note: If the stream is in a collapsed folder, we don't uncollapse
     // the folder. We do uncollapse when the user clicks on the channel,

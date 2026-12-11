@@ -206,6 +206,21 @@ class UserBaseSettings(models.Model):
 
     web_left_sidebar_unreads_count_summary = models.BooleanField(default=True, db_default=True)
 
+    # UI setting controlling whether the Zulip web app's left sidebar
+    # collapses the views section when the left sidebar is scrolled down.
+    WEB_LEFT_SIDEBAR_VIEWS_COLLAPSE_POLICY_ON_SCROLL = 1
+    WEB_LEFT_SIDEBAR_VIEWS_COLLAPSE_POLICY_NEVER = 2
+
+    WEB_LEFT_SIDEBAR_VIEWS_COLLAPSE_POLICY_CHOICES = [
+        WEB_LEFT_SIDEBAR_VIEWS_COLLAPSE_POLICY_ON_SCROLL,
+        WEB_LEFT_SIDEBAR_VIEWS_COLLAPSE_POLICY_NEVER,
+    ]
+
+    web_left_sidebar_views_collapse_policy = models.PositiveSmallIntegerField(
+        default=WEB_LEFT_SIDEBAR_VIEWS_COLLAPSE_POLICY_ON_SCROLL,
+        db_default=WEB_LEFT_SIDEBAR_VIEWS_COLLAPSE_POLICY_ON_SCROLL,
+    )
+
     # Setting to control whether to automatically go to the
     # conversation where message was sent.
     web_navigate_to_sent_message = models.BooleanField(default=True)
@@ -411,6 +426,7 @@ class UserBaseSettings(models.Model):
         web_left_sidebar_show_channel_folders=bool,
         web_left_sidebar_topics_order=int,
         web_left_sidebar_unreads_count_summary=bool,
+        web_left_sidebar_views_collapse_policy=int,
         web_line_height_percent=int,
         web_mark_read_on_scroll_policy=int,
         web_navigate_to_sent_message=bool,

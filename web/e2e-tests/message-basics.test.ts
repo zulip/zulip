@@ -326,6 +326,11 @@ async function test_stream_search_filters_stream_list(page: Page): Promise<void>
     await page.waitForSelector(await get_stream_li(page, "Venice"), {visible: true});
     await page.waitForSelector(await get_stream_li(page, "Verona"), {visible: true});
 
+    // Move through the channel rows with the arrow keys first, which
+    // shouldn't make the search box's selection highlighted.
+    await page.focus((await get_stream_li(page, "Denmark")) + " .subscription_block");
+    await arrow(page, "Down");
+
     // Enter the search box and test highlighted suggestion
     await page.click(".left-sidebar-search-input");
 

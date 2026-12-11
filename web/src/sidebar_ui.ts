@@ -623,6 +623,17 @@ function initiate_topic_search(): void {
 
 class LeftSidebarListCursor extends ListCursor<JQuery> {
     override adjust_scroll($li: JQuery): void {
+        // Focusing the filter moves the cursor to the first row
+        // without highlighting it, which shouldn't scroll the left
+        // sidebar.
+        if (!this.is_highlight_visible) {
+            return;
+        }
+        // Scrolling to a row in the sticky views, which are always in
+        // view, would scroll the left sidebar to its top.
+        if (left_sidebar_navigation_area.is_in_sticky_views($li)) {
+            return;
+        }
         $li[0]!.scrollIntoView({
             block: "center",
         });
@@ -693,15 +704,15 @@ function actually_update_left_sidebar_for_search(): void {
     // Update left sidebar navigation area.
     update_expanded_views_for_search(search_value);
     const $views_label_container = $("#views-label-container");
-    const $views_label_icon = $("#toggle-top-left-navigation-area-icon");
     if (
         !$views_label_container.hasClass("showing-expanded-navigation") &&
         is_left_sidebar_search_active
     ) {
-        left_sidebar_navigation_area.expand_views($views_label_container, $views_label_icon);
+        left_sidebar_navigation_area.expand_views($views_label_container);
     } else if (!is_left_sidebar_search_active) {
         left_sidebar_navigation_area.restore_views_state();
     }
+    left_sidebar_navigation_area.update_collapse_on_scroll();
 
     // Update left sidebar DM list.
     pm_list.update_private_messages();
@@ -858,8 +869,15 @@ function handle_left_sidebar_arrow_navigation(e: JQuery.KeyDownEvent): void {
     e.stopPropagation();
 }
 
-function focus_left_sidebar_filter(e: JQuery.ClickEvent): void {
+function reset_left_sidebar_cursor_for_filter_focus(): void {
+    // An empty filter shows no highlighted row until the arrow keys
+    // are used, even if they were used before it was focused.
+    left_sidebar_cursor.set_is_highlight_visible(ui_util.get_left_sidebar_search_term() !== "");
     left_sidebar_cursor.reset();
+}
+
+function focus_left_sidebar_filter(e: JQuery.ClickEvent): void {
+    reset_left_sidebar_cursor_for_filter_focus();
     e.stopPropagation();
 }
 
@@ -970,5 +988,5 @@ export function initiate_search(): void {
     show_left_sidebar();
     $filter.trigger("focus");
 
-    left_sidebar_cursor.reset();
+    reset_left_sidebar_cursor_for_filter_focus();
 }

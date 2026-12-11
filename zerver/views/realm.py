@@ -811,6 +811,13 @@ def update_realm_user_settings_defaults(
     ]
     | None = None,
     web_left_sidebar_unreads_count_summary: Json[bool] | None = None,
+    web_left_sidebar_views_collapse_policy: Json[
+        Annotated[
+            int,
+            check_int_in_validator(UserProfile.WEB_LEFT_SIDEBAR_VIEWS_COLLAPSE_POLICY_CHOICES),
+        ]
+    ]
+    | None = None,
     web_line_height_percent: Json[int] | None = None,
     web_mark_read_on_scroll_policy: Json[
         Annotated[

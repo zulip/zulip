@@ -267,7 +267,10 @@
     margin-right: var(--left-sidebar-right-margin);
     padding: var(--left-sidebar-direct-messages-bottom-divider-padding) 0;
     position: sticky;
-    top: var(--line-height-sidebar-row-prominent);
+    top: calc(
+        var(--left-sidebar-sticky-views-height) +
+            var(--line-height-sidebar-row-prominent)
+    );
     background: var(--color-background);
     z-index: 3;
 }
@@ -277,6 +280,68 @@
     border-color: var(--color-left-sidebar-direct-messages-bottom-divider);
     border-width: 0.5px;
     margin: 0;
+}
+
+#left_sidebar_scroll_container {
+    /* Set from the height of the sticky views. */
+    --left-sidebar-sticky-views-height: 0px;
+
+    .simplebar-content-wrapper {
+        /* Rows scrolled into view should not end up behind the
+           sticky views. */
+        scroll-padding-top: var(--left-sidebar-sticky-views-height);
+
+        /* The sticky views are always in view, so focusing them
+           shouldn't scroll. */
+        &:has(
+            #left-sidebar-navigation-area:not(.collapse-on-scroll) :focus,
+            #views-label-container :focus
+        ) {
+            scroll-padding-top: 0;
+        }
+    }
+}
+
+#left-sidebar-navigation-area {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background-color: var(--color-background);
+
+    /* Only the views header stays at the top of the scroll container,
+       and the views list scrolls out of view under it. A sticky element
+       can't leave its parent's box, so the header and list are laid out
+       as if they had no parent. */
+    &.collapse-on-scroll {
+        display: contents;
+    }
+
+    /* On short screens, the views section scrolls with the rest of
+       the left sidebar. */
+    &.scrolls-away {
+        position: static;
+    }
+
+    &.collapse-on-scroll #views-label-container {
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        transition: box-shadow 150ms ease-out;
+
+        &.sidebar-header-drop-shadow {
+            box-shadow: var(--box-shadow-sidebar-sticky-header-drop);
+        }
+
+        /* Combine hover border with drop shadow since CSS box-shadow doesn't stack. */
+        &:is(
+                :hover,
+                :has(.left-sidebar-navigation-menu-icon[aria-expanded="true"])
+            ).sidebar-header-drop-shadow {
+            box-shadow:
+                inset 0 0 0 1px var(--color-shadow-sidebar-row-hover),
+                var(--box-shadow-sidebar-sticky-header-drop);
+        }
+    }
 }
 
 #left-sidebar-modal-content #direct-messages-modal,
@@ -314,7 +379,6 @@
     cursor: pointer;
     white-space: nowrap;
     position: sticky;
-    top: 0;
     z-index: 3;
     transition: box-shadow 150ms ease-out;
 
@@ -376,6 +440,7 @@
 }
 
 #direct-messages-section-header {
+    top: var(--left-sidebar-sticky-views-height);
     display: grid;
     align-items: center;
     /* This extends the general pattern of left sidebar rows, but includes a
@@ -422,6 +487,7 @@
 }
 
 #direct-messages-modal-section-header {
+    top: 0;
     display: grid;
     align-items: center;
     /* This is a simplified version of left sidebar rows, and includes a
@@ -501,9 +567,11 @@
     cursor: pointer;
     background-color: var(--color-background);
     position: sticky;
-    /* height of DM header + 1px divider line and its top/bottom padding */
+    /* height of views, DM header, and 1px divider line and its
+       top/bottom padding */
     top: calc(
-        var(--line-height-sidebar-row-prominent) + 1px + 2 *
+        var(--left-sidebar-sticky-views-height) +
+            var(--line-height-sidebar-row-prominent) + 1px + 2 *
             var(--left-sidebar-direct-messages-bottom-divider-padding)
     );
     /* Must be more than .sidebar-topic-check and less than #left-sidebar-search
@@ -1698,9 +1766,11 @@ li.active-sub-filter {
 }
 
 #left-sidebar-navigation-area:has(.selected-home-view.top-left-active-filter)
+    #views-label-container:not(.collapsed-by-scroll)
     .top_left_condensed_unread_marker {
     /* Hide the condensed unread marker when the home view is active,
-       since the home view row already shows the unread count. */
+       since the home view row already shows the unread count, unless
+       that row is scrolled out of view. */
     display: none;
 }
 
@@ -1742,7 +1812,17 @@ li.active-sub-filter {
     /* 28px at 16px/1em */
     grid-template-rows: 1.75em;
     cursor: pointer;
-    border-radius: 4px;
+    /* Hide rows scrolling under the header when it's sticky. */
+    background-color: var(--color-background);
+
+    /* We only set the border radius on the hover/popover/highlighted states,
+       so as to prevent the background on rows scrolling under the header
+       from bleeding through. */
+    &:hover,
+    &:has(.left-sidebar-navigation-menu-icon[aria-expanded="true"]),
+    &.highlighted_row {
+        border-radius: 4px;
+    }
 
     &:not(.remove-pointer-for-spectator):hover,
     &:has(.left-sidebar-navigation-menu-icon[aria-expanded="true"]) {
@@ -1805,13 +1885,35 @@ li.active-sub-filter {
     }
 }
 
-.left-sidebar:not(.zoom-in) #views-label-container.showing-expanded-navigation {
+.left-sidebar:not(.zoom-in)
+    #views-label-container.showing-expanded-navigation:not(
+        .collapsed-by-scroll
+    ) {
     /* When the expanded navigation is visible,
         hide the condensed navigation's controls. */
-    #left-sidebar-navigation-list-condensed,
-    .left-sidebar-navigation-menu-icon {
+    #left-sidebar-navigation-list-condensed {
         display: none;
     }
+
+    /* Like the other section headers' menu icons, hide the menu
+       icon except on hover or focus, or while its menu is open. */
+    &:not(
+            :hover,
+            :focus-within,
+            .highlighted_row,
+            :has(.left-sidebar-navigation-menu-icon[aria-expanded="true"])
+        )
+        .left-sidebar-navigation-menu-icon {
+        display: none;
+
+        @media (hover: none) {
+            display: flex;
+            /* Show dots on touchscreens in a less distracting,
+               lighter shade. */
+            color: var(--color-vdots-hint);
+        }
+    }
+
     /* Give the sidebar title through the end of the markers
         area, if needed. */
     .left-sidebar-title {
@@ -2506,7 +2608,7 @@ li.topic-list-item {
     }
 
     .stream-list-subsection-header {
-        top: 0;
+        top: var(--left-sidebar-sticky-views-height);
     }
 }
 
@@ -2522,8 +2624,9 @@ li.topic-list-item {
     }
 }
 
-/* Show the DM header when zoomed into topics, visible behind
-   the back button area */
+/* Show the views section when zoomed in, and the DM header when
+   zoomed into topics, visible behind the back button area */
+#left-sidebar.zoom-in #left-sidebar-navigation-area,
 #left-sidebar.zoom-in-topics #direct-messages-section-header {
     visibility: visible;
 }

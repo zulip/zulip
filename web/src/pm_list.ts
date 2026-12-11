@@ -6,6 +6,7 @@ import * as blueslip from "./blueslip.ts";
 import type {Filter} from "./filter.ts";
 import {$t} from "./i18n.ts";
 import * as keydown_util from "./keydown_util.ts";
+import * as left_sidebar_navigation_area from "./left_sidebar_navigation_area.ts";
 import {ListCursor} from "./list_cursor.ts";
 import {localstorage} from "./localstorage.ts";
 import * as mouse_drag from "./mouse_drag.ts";
@@ -284,7 +285,8 @@ export function update_dom_with_unread_counts(
 
         if ($scroll_wrapper.length > 0) {
             const scroll_top = $scroll_wrapper.scrollTop() ?? 0;
-            dms_scrolled_up = scroll_top > 0;
+            dms_scrolled_up =
+                scroll_top > left_sidebar_navigation_area.get_views_collapse_scroll_top();
         }
         // If the DMs area is scrolled up at all, we highlight the
         // DM header's count. It is possible for the DMs section to
@@ -331,16 +333,30 @@ function unhighlight_all_private_messages_view(): void {
 
 function scroll_pm_into_view($target_li: JQuery): void {
     const $container = $("#left_sidebar_scroll_container");
-    const pm_header_height = $("#direct-messages-section-header").outerHeight();
+    const sticky_header_height =
+        left_sidebar_navigation_area.get_sticky_height() +
+        ($("#direct-messages-section-header").outerHeight() ?? 0);
     if ($target_li.length > 0) {
-        scroll_util.scroll_element_into_container($target_li, $container, pm_header_height);
+        scroll_util.scroll_element_into_container($target_li, $container, sticky_header_height);
     }
 }
 
-function scroll_all_private_into_view(): void {
+// The direct messages header looks collapsed while the direct messages
+// list is scrolled out of view under it.
+export function is_list_scrolled_out_of_view(): boolean {
+    const $container = $("#left_sidebar_scroll_container");
+    const scroll_top = scroll_util.get_scroll_element($container).scrollTop()!;
+    const list_height = $("#direct-messages-list").height()!;
+    return scroll_top - left_sidebar_navigation_area.get_views_collapse_scroll_top() > list_height;
+}
+
+export function scroll_all_private_into_view(): void {
     const $container = $("#left_sidebar_scroll_container");
     const $scroll_element = scroll_util.get_scroll_element($container);
-    $scroll_element.scrollTop(0);
+    const direct_messages_scroll_top = left_sidebar_navigation_area.get_views_collapse_scroll_top();
+    if ($scroll_element.scrollTop()! > direct_messages_scroll_top) {
+        $scroll_element.scrollTop(direct_messages_scroll_top);
+    }
 }
 
 export function handle_narrow_activated(filter: Filter): void {

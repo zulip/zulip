@@ -1012,6 +1012,7 @@ export function dispatch_normal_event(event) {
                 "web_stream_unreads_count_display_policy",
                 "web_suggest_update_timezone",
                 "web_left_sidebar_unreads_count_summary",
+                "web_left_sidebar_views_collapse_policy",
                 "web_left_sidebar_show_channel_folders",
                 "web_inbox_show_channel_folders",
                 "web_left_sidebar_topics_order",
@@ -1103,6 +1104,9 @@ export function dispatch_normal_event(event) {
                     break;
                 case "web_left_sidebar_unreads_count_summary":
                     stream_list.update_unread_counts_visibility();
+                    break;
+                case "web_left_sidebar_views_collapse_policy":
+                    left_sidebar_navigation_area.update_collapse_on_scroll();
                     break;
                 case "web_left_sidebar_show_channel_folders":
                     stream_list.update_collapsed_state_on_show_channel_folders_change();
