@@ -267,7 +267,10 @@
     margin-right: var(--left-sidebar-right-margin);
     padding: var(--left-sidebar-direct-messages-bottom-divider-padding) 0;
     position: sticky;
-    top: var(--line-height-sidebar-row-prominent);
+    top: calc(
+        var(--left-sidebar-sticky-views-height) +
+            var(--line-height-sidebar-row-prominent)
+    );
     background: var(--color-background);
     z-index: 3;
 }
@@ -277,6 +280,30 @@
     border-color: var(--color-left-sidebar-direct-messages-bottom-divider);
     border-width: 0.5px;
     margin: 0;
+}
+
+#left_sidebar_scroll_container {
+    /* Set from the height of the sticky views. */
+    --left-sidebar-sticky-views-height: 0px;
+
+    .simplebar-content-wrapper {
+        /* Rows scrolled into view should not end up behind the
+           sticky views. */
+        scroll-padding-top: var(--left-sidebar-sticky-views-height);
+
+        /* The sticky views are always in view, so focusing them
+           shouldn't scroll. */
+        &:has(#left-sidebar-navigation-area :focus) {
+            scroll-padding-top: 0;
+        }
+    }
+}
+
+#left-sidebar-navigation-area {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background-color: var(--color-background);
 }
 
 #left-sidebar-modal-content #direct-messages-modal,
@@ -314,7 +341,6 @@
     cursor: pointer;
     white-space: nowrap;
     position: sticky;
-    top: 0;
     z-index: 3;
     transition: box-shadow 150ms ease-out;
 
@@ -376,6 +402,7 @@
 }
 
 #direct-messages-section-header {
+    top: var(--left-sidebar-sticky-views-height);
     display: grid;
     align-items: center;
     /* This extends the general pattern of left sidebar rows, but includes a
@@ -422,6 +449,7 @@
 }
 
 #direct-messages-modal-section-header {
+    top: 0;
     display: grid;
     align-items: center;
     /* This is a simplified version of left sidebar rows, and includes a
@@ -501,9 +529,11 @@
     cursor: pointer;
     background-color: var(--color-background);
     position: sticky;
-    /* height of DM header + 1px divider line and its top/bottom padding */
+    /* height of views, DM header, and 1px divider line and its
+       top/bottom padding */
     top: calc(
-        var(--line-height-sidebar-row-prominent) + 1px + 2 *
+        var(--left-sidebar-sticky-views-height) +
+            var(--line-height-sidebar-row-prominent) + 1px + 2 *
             var(--left-sidebar-direct-messages-bottom-divider-padding)
     );
     /* Must be more than .sidebar-topic-check and less than #left-sidebar-search
@@ -2506,7 +2536,7 @@ li.topic-list-item {
     }
 
     .stream-list-subsection-header {
-        top: 0;
+        top: var(--left-sidebar-sticky-views-height);
     }
 }
 
@@ -2522,8 +2552,9 @@ li.topic-list-item {
     }
 }
 
-/* Show the DM header when zoomed into topics, visible behind
-   the back button area */
+/* Show the views section when zoomed in, and the DM header when
+   zoomed into topics, visible behind the back button area */
+#left-sidebar.zoom-in #left-sidebar-navigation-area,
 #left-sidebar.zoom-in-topics #direct-messages-section-header {
     visibility: visible;
 }
