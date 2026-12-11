@@ -16095,6 +16095,22 @@ paths:
                     **Changes**: New in Zulip 11.0 (feature level 398).
                   type: boolean
                   example: true
+                web_left_sidebar_views_collapse_policy:
+                  description: |
+                    Whether the web/desktop application's left sidebar [collapses its
+                    views section](/help/left-sidebar#configure-whether-the-views-section-collapses-automatically)
+                    when scrolled down.
+
+                    - 1 - When scrolled down
+                    - 2 - Never
+
+                    **Changes**: New in Zulip 14.0 (feature level ZF-26ee9f). Previously, the
+                    Zulip web and desktop apps behaved like the "Never" setting.
+                  type: integer
+                  enum:
+                    - 1
+                    - 2
+                  example: 1
                 enable_stream_desktop_notifications:
                   description: |
                     Enable visual desktop notifications for channel messages.
@@ -16436,6 +16452,8 @@ paths:
               web_left_sidebar_show_channel_folders:
                 contentType: application/json
               web_left_sidebar_unreads_count_summary:
+                contentType: application/json
+              web_left_sidebar_views_collapse_policy:
                 contentType: application/json
               enable_stream_desktop_notifications:
                 contentType: application/json
@@ -20293,6 +20311,18 @@ paths:
                               the unread message count summary.
 
                               **Changes**: New in Zulip 11.0 (feature level 398).
+                          web_left_sidebar_views_collapse_policy:
+                            type: integer
+                            description: |
+                              Whether the web/desktop application's left sidebar [collapses its
+                              views section](/help/left-sidebar#configure-whether-the-views-section-collapses-automatically)
+                              when scrolled down.
+
+                              - 1 - When scrolled down
+                              - 2 - Never
+
+                              **Changes**: New in Zulip 14.0 (feature level ZF-26ee9f). Previously, the
+                              Zulip web and desktop apps behaved like the "Never" setting.
                           timezone:
                             type: string
                             description: |
@@ -22754,6 +22784,18 @@ paths:
                               the unread message count summary.
 
                               **Changes**: New in Zulip 11.0 (feature level 398).
+                          web_left_sidebar_views_collapse_policy:
+                            type: integer
+                            description: |
+                              Whether the web/desktop application's left sidebar [collapses its
+                              views section](/help/left-sidebar#configure-whether-the-views-section-collapses-automatically)
+                              when scrolled down.
+
+                              - 1 - When scrolled down
+                              - 2 - Never
+
+                              **Changes**: New in Zulip 14.0 (feature level ZF-26ee9f). Previously, the
+                              Zulip web and desktop apps behaved like the "Never" setting.
                           enable_stream_desktop_notifications:
                             type: boolean
                             description: |
@@ -24157,6 +24199,22 @@ paths:
                     **Changes**: New in Zulip 11.0 (feature level 398).
                   type: boolean
                   example: true
+                web_left_sidebar_views_collapse_policy:
+                  description: |
+                    Whether the web/desktop application's left sidebar [collapses its
+                    views section](/help/left-sidebar#configure-whether-the-views-section-collapses-automatically)
+                    when scrolled down.
+
+                    - 1 - When scrolled down
+                    - 2 - Never
+
+                    **Changes**: New in Zulip 14.0 (feature level ZF-26ee9f). Previously, the
+                    Zulip web and desktop apps behaved like the "Never" setting.
+                  type: integer
+                  enum:
+                    - 1
+                    - 2
+                  example: 1
                 timezone:
                   description: |
                     The IANA identifier of the user's [profile time zone](/help/change-your-timezone),
@@ -24587,6 +24645,8 @@ paths:
               web_left_sidebar_show_channel_folders:
                 contentType: application/json
               web_left_sidebar_unreads_count_summary:
+                contentType: application/json
+              web_left_sidebar_views_collapse_policy:
                 contentType: application/json
               enable_stream_desktop_notifications:
                 contentType: application/json

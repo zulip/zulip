@@ -1393,6 +1393,13 @@ exports.fixtures = {
         value: false,
     },
 
+    user_settings__web_left_sidebar_views_collapse_policy: {
+        type: "user_settings",
+        op: "update",
+        property: "web_left_sidebar_views_collapse_policy",
+        value: 2,
+    },
+
     user_settings__web_line_height_percent: {
         type: "user_settings",
         op: "update",
