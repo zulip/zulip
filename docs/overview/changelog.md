@@ -15,6 +15,17 @@ _Unreleased_
 
 ## Zulip Server 13.x series
 
+### Zulip Server 13.5
+
+_Released 2026-12-11_
+
+- CVE-2026-111182, CVE-2026-111186, CVE-2026-111189, CVE-2026-120505,
+  CVE-2026-120506: The `orjson` JSON library used by the Zulip server
+  has several security vulnerabilities, including heap buffer
+  overflows, and no fixed `orjson` release is available. Replaced
+  `orjson` with `meteorjson`, a fork of `orjson` by Trail of Bits that
+  includes fixes for them.
+
 ### Zulip Server 13.4
 
 _Released 2026-12-08_
@@ -323,6 +334,17 @@ _Released 2026-11-12_
   integration again following the updated instructions.
 
 ## Zulip Server 12.x series
+
+### Zulip Server 12.7
+
+_Released 2026-12-11_
+
+- CVE-2026-111182, CVE-2026-111186, CVE-2026-111189, CVE-2026-120505,
+  CVE-2026-120506: The `orjson` JSON library used by the Zulip server
+  has several security vulnerabilities, including heap buffer
+  overflows, and no fixed `orjson` release is available. Replaced
+  `orjson` with `meteorjson`, a fork of `orjson` by Trail of Bits that
+  includes fixes for them.
 
 ### Zulip Server 12.6
 
