@@ -2,8 +2,10 @@ import type {DebouncedFunc} from "lodash";
 import _ from "lodash";
 import * as z from "zod/mini";
 
+import * as blueslip from "./blueslip.ts";
 import * as channel from "./channel.ts";
 import type {Message} from "./message_store.ts";
+import {get_retry_backoff_seconds} from "./retry_backoff.ts";
 import * as starred_messages from "./starred_messages.ts";
 
 export function send_flag_update_for_messages(msg_ids: number[], flag: string, op: string): void {
@@ -34,12 +36,16 @@ const READ_FLAG_REQUEST_TIMEOUT_MS = 90 * 1000;
 // each message's changes in the order the user made them.
 const unconfirmed_read_flag_changes = new Map<Message, "add" | "remove">();
 let read_flag_request_in_flight = false;
+let read_flag_request_failures = 0;
+let read_flag_retry_timeout: ReturnType<typeof setTimeout> | undefined;
+let read_flag_rate_limited = false;
 
 let send_read_flag_changes: DebouncedFunc<() => void>;
 
 function send_read_flag_request(): void {
-    if (read_flag_request_in_flight) {
-        // We'll send the rest when this request finishes.
+    if (read_flag_request_in_flight || read_flag_retry_timeout !== undefined) {
+        // We'll send these changes when the request in flight
+        // finishes, or when we retry the one that failed.
         return;
     }
 
@@ -69,9 +75,28 @@ function send_read_flag_request(): void {
             read_flag_request_in_flight = false;
             finish_read_flag_changes(messages, op);
         },
-        error() {
-            // We'll send these changes again with the next change.
+        error(xhr) {
             read_flag_request_in_flight = false;
+            if (channel.xhr_error_is_transient(xhr) || xhr.status === 429) {
+                // We're probably offline, or the server is restarting
+                // or rate-limiting us, so we keep retrying, rather
+                // than losing changes the user already sees.
+                const delay_secs = get_retry_backoff_seconds(xhr, read_flag_request_failures);
+                read_flag_request_failures += 1;
+                read_flag_rate_limited = xhr.status === 429;
+                read_flag_retry_timeout = setTimeout(() => {
+                    read_flag_rate_limited = false;
+                    send_read_flag_changes_unless_rate_limited();
+                }, delay_secs * 1000);
+                return;
+            }
+
+            // Retrying won't fix other errors, like a bad request.
+            finish_read_flag_changes(messages, op);
+            blueslip.error(`Failed to mark messages as ${op === "add" ? "read" : "unread"}`, {
+                status: xhr.status,
+                body: xhr.responseText,
+            });
         },
         complete(xhr) {
             // channel doesn't call our error handler for a 401, which
@@ -86,6 +111,7 @@ function send_read_flag_request(): void {
 }
 
 function finish_read_flag_changes(messages: Message[], op: "add" | "remove"): void {
+    read_flag_request_failures = 0;
     for (const message of messages) {
         // If the user has changed this message again since, we still
         // have to send that newer change.
@@ -100,11 +126,22 @@ function finish_read_flag_changes(messages: Message[], op: "add" | "remove"): vo
 
 send_read_flag_changes = _.throttle(send_read_flag_request, 1000);
 
+function send_read_flag_changes_unless_rate_limited(): void {
+    // We don't wait out the backoff from earlier failures, since the
+    // server may be back by now. But a rate limit tells us how long to
+    // wait.
+    if (!read_flag_rate_limited) {
+        clearTimeout(read_flag_retry_timeout);
+        read_flag_retry_timeout = undefined;
+        send_read_flag_changes();
+    }
+}
+
 function queue_read_flag_changes(messages: Message[], op: "add" | "remove"): void {
     for (const message of messages) {
         unconfirmed_read_flag_changes.set(message, op);
     }
-    send_read_flag_changes();
+    send_read_flag_changes_unless_rate_limited();
 }
 
 export function send_read(messages: Message[]): void {
@@ -113,6 +150,15 @@ export function send_read(messages: Message[]): void {
 
 export function send_unread(messages: Message[]): void {
     queue_read_flag_changes(messages, "remove");
+}
+
+export function initialize(): void {
+    window.addEventListener("online", () => {
+        // Send changes made while offline now, rather than when the
+        // backoff from those failed requests runs out.
+        read_flag_request_failures = 0;
+        send_read_flag_changes_unless_rate_limited();
+    });
 }
 
 export function mark_as_read(message_ids: number[]): void {
