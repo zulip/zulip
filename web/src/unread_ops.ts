@@ -187,7 +187,9 @@ function bulk_update_read_flags_for_narrow(
     op: "add" | "remove",
     caller_modal_id?: string,
 ): void {
-    do_bulk_update_read_flags_for_narrow(narrow, op, {}, caller_modal_id);
+    message_flags.queue_bulk_read_flag_update(op, (on_finished) => {
+        do_bulk_update_read_flags_for_narrow(narrow, op, {}, caller_modal_id, on_finished);
+    });
 }
 
 function do_bulk_update_read_flags_for_narrow(
@@ -208,7 +210,8 @@ function do_bulk_update_read_flags_for_narrow(
         num_after?: number;
         attempt?: number;
     },
-    caller_modal_id?: string,
+    caller_modal_id: string | undefined,
+    on_finished: () => void,
 ): void {
     const terms_with_integer_channel_id = narrow.map((term) => {
         if (term.operator === "channel") {
@@ -235,6 +238,7 @@ function do_bulk_update_read_flags_for_narrow(
     void channel.post({
         url: "/json/messages/flags/narrow",
         data: request,
+        timeout: message_flags.READ_FLAG_REQUEST_TIMEOUT_MS,
         success(raw_data) {
             const data = update_flags_for_narrow_response_schema.parse(raw_data);
             messages_read_till_now += data.updated_count;
@@ -253,8 +257,10 @@ function do_bulk_update_read_flags_for_narrow(
                         num_after: FOLLOWUP_BATCH_SIZE,
                     },
                     caller_modal_id,
+                    on_finished,
                 );
             } else {
+                on_finished();
                 show_read_flag_update_success_banner(operation, messages_read_till_now);
 
                 if (_.isEqual(narrow, all_unread_messages_narrow) && unread.old_unreads_missing) {
@@ -312,7 +318,8 @@ function do_bulk_update_read_flags_for_narrow(
             // retries with exponential backoff.
             const is_transient_error = channel.xhr_error_is_transient(xhr);
             if (xhr.readyState === 0) {
-                // client cancelled the request
+                // The connection failed, or the request timed out or was cancelled.
+                on_finished();
             } else if (
                 (parsed = z
                     .object({code: z.literal("RATE_LIMIT_HIT"), ["retry-after"]: z.number()})
@@ -332,6 +339,7 @@ function do_bulk_update_read_flags_for_narrow(
                             num_after,
                         },
                         caller_modal_id,
+                        on_finished,
                     );
                 }, milliseconds_to_wait);
             } else if (is_transient_error && attempt < MAX_UPDATE_READ_FLAGS_RETRIES) {
@@ -347,9 +355,11 @@ function do_bulk_update_read_flags_for_narrow(
                             attempt: attempt + 1,
                         },
                         caller_modal_id,
+                        on_finished,
                     );
                 }, delay_secs * 1000);
             } else {
+                on_finished();
                 const operation = op === "add" ? "read" : "unread";
                 if (is_transient_error) {
                     // The transient failure persisted past our retry budget,
@@ -372,6 +382,14 @@ function do_bulk_update_read_flags_for_narrow(
                 if (caller_modal_id && modals.is_active(caller_modal_id)) {
                     dialog_widget.hide_dialog_spinner();
                 }
+            }
+        },
+        complete(xhr) {
+            // channel doesn't call our error handler for a 401, which
+            // we get if the user is logged out or changing their
+            // password.
+            if (xhr.status === 401) {
+                on_finished();
             }
         },
     });
@@ -449,13 +467,16 @@ export function mark_as_unread_from_here(message_id: number): void {
             const include_anchor = true;
             const messages_marked_unread_till_now = 0;
             const num_after = INITIAL_BATCH_SIZE - 1;
-            do_mark_unread_by_narrow(
-                message_id,
-                include_anchor,
-                messages_marked_unread_till_now,
-                num_after,
-                narrow,
-            );
+            message_flags.queue_bulk_read_flag_update("remove", (on_finished) => {
+                do_mark_unread_by_narrow(
+                    message_id,
+                    include_anchor,
+                    messages_marked_unread_till_now,
+                    num_after,
+                    narrow,
+                    on_finished,
+                );
+            });
         }
     }
 
@@ -534,6 +555,7 @@ function do_mark_unread_by_narrow(
     messages_marked_unread_till_now = 0,
     num_after = INITIAL_BATCH_SIZE - 1,
     narrow: string,
+    on_finished: () => void,
     attempt = 0,
 ): void {
     const opts = {
@@ -548,6 +570,7 @@ function do_mark_unread_by_narrow(
     void channel.post({
         url: "/json/messages/flags/narrow",
         data: opts,
+        timeout: message_flags.READ_FLAG_REQUEST_TIMEOUT_MS,
         success(raw_data) {
             const data = update_flags_for_narrow_response_schema.parse(raw_data);
             messages_marked_unread_till_now += data.updated_count;
@@ -567,8 +590,10 @@ function do_mark_unread_by_narrow(
                     messages_marked_unread_till_now,
                     FOLLOWUP_BATCH_SIZE,
                     narrow,
+                    on_finished,
                 );
             } else {
+                on_finished();
                 show_read_flag_update_success_banner("unread", messages_marked_unread_till_now);
                 if (unsubscribed_ignored_channels.length > 0) {
                     handle_skipped_unsubscribed_streams(unsubscribed_ignored_channels);
@@ -585,11 +610,21 @@ function do_mark_unread_by_narrow(
                         messages_marked_unread_till_now,
                         num_after,
                         narrow,
+                        on_finished,
                         next_attempt,
                     );
                 },
                 attempt,
+                on_finished,
             });
+        },
+        complete(xhr) {
+            // channel doesn't call our error handler for a 401, which
+            // we get if the user is logged out or changing their
+            // password.
+            if (xhr.status === 401) {
+                on_finished();
+            }
         },
     });
 }
@@ -639,14 +674,19 @@ export function revert_mark_as_unread(messages: Message[]): void {
 
 function handle_mark_unread_from_here_error(
     xhr: JQuery.jqXHR<unknown>,
-    {retry, attempt}: {retry: (attempt: number) => void; attempt: number},
+    {
+        retry,
+        attempt,
+        on_finished,
+    }: {retry: (attempt: number) => void; attempt: number; on_finished: () => void},
 ): void {
     let parsed;
     // Network drop (status 0) and gateway/server errors deserve some
     // retries with exponential backoff.
     const is_transient_error = channel.xhr_error_is_transient(xhr);
     if (xhr.readyState === 0) {
-        // client cancelled the request
+        // The connection failed, or the request timed out or was cancelled.
+        on_finished();
     } else if (
         (parsed = z
             .object({code: z.literal("RATE_LIMIT_HIT"), ["retry-after"]: z.number()})
@@ -665,6 +705,7 @@ function handle_mark_unread_from_here_error(
             retry(attempt + 1);
         }, delay_secs * 1000);
     } else if (is_transient_error) {
+        on_finished();
         // The transient failure persisted past our retry budget, so the
         // server is likely having a real problem.
         // TODO: Ideally this would communicate the failure to the user.
@@ -673,6 +714,7 @@ function handle_mark_unread_from_here_error(
             body: xhr.responseText,
         });
     } else {
+        on_finished();
         // Any other error -- a 4xx bad request, or an unexpected/
         // unparsable response -- is a client-side problem that retrying
         // won't fix.

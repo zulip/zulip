@@ -29,13 +29,25 @@ export function rewire__unread_batch_size(value: typeof _unread_batch_size): voi
 // read flag changes. This has to be longer than the minute it takes
 // the server to give up on a request. Otherwise, the server could
 // apply a request that timed out here after the next one we send.
-const READ_FLAG_REQUEST_TIMEOUT_MS = 90 * 1000;
+export const READ_FLAG_REQUEST_TIMEOUT_MS = 90 * 1000;
 
-// Read flag changes from send_read and send_unread that the server
-// hasn't confirmed yet. We keep only the latest change for each
-// message, and send one request at a time, so that the server applies
-// each message's changes in the order the user made them.
-const unconfirmed_read_flag_changes = new Map<Message, "add" | "remove">();
+type ReadFlagUpdate =
+    // Changes from send_read and send_unread. We keep only the latest
+    // change for each message.
+    | {type: "messages"; changes: Map<Message, "add" | "remove">}
+    // An update to many messages at once, like marking a whole topic
+    // as read, that sends its own requests.
+    | {
+          type: "bulk";
+          op: "add" | "remove";
+          send_update: (on_finished: () => void) => void;
+          started: boolean;
+      };
+
+// Read flag updates that the server hasn't confirmed yet, in the order
+// the user made them. Each update waits for the ones before it, so that
+// the server applies them in that order.
+const read_flag_update_queue: ReadFlagUpdate[] = [];
 let read_flag_request_in_flight = false;
 let read_flag_request_failures = 0;
 let read_flag_retry_timeout: ReturnType<typeof setTimeout> | undefined;
@@ -45,20 +57,21 @@ let on_unread_rejected: (messages: Message[]) => void;
 let send_read_flag_changes: DebouncedFunc<() => void>;
 
 function send_read_flag_request(): void {
-    if (read_flag_request_in_flight || read_flag_retry_timeout !== undefined) {
-        // We'll send these changes when the request in flight
-        // finishes, or when we retry the one that failed.
+    const update = read_flag_update_queue[0];
+    if (
+        update?.type !== "messages" ||
+        read_flag_request_in_flight ||
+        read_flag_retry_timeout !== undefined
+    ) {
+        // We'll send the next changes when the requests in flight
+        // finish, or when we retry the one that failed.
         return;
     }
 
     // Wait for server IDs before sending flags
-    const changes = [...unconfirmed_read_flag_changes].filter(
-        ([message]) => !message.locally_echoed,
-    );
+    const changes = [...update.changes].filter(([message]) => !message.locally_echoed);
     if (changes.length === 0) {
-        if (unconfirmed_read_flag_changes.size > 0) {
-            setTimeout(send_read_flag_changes, 100);
-        }
+        setTimeout(send_read_flag_changes, 100);
         return;
     }
 
@@ -75,7 +88,7 @@ function send_read_flag_request(): void {
         timeout: READ_FLAG_REQUEST_TIMEOUT_MS,
         success() {
             read_flag_request_in_flight = false;
-            finish_read_flag_changes(messages, op);
+            finish_read_flag_changes(update.changes, messages, op);
         },
         error(xhr) {
             read_flag_request_in_flight = false;
@@ -88,17 +101,19 @@ function send_read_flag_request(): void {
                 read_flag_rate_limited = xhr.status === 429;
                 read_flag_retry_timeout = setTimeout(() => {
                     read_flag_rate_limited = false;
-                    send_read_flag_changes_unless_rate_limited();
+                    send_next_read_flag_update_unless_rate_limited();
                 }, delay_secs * 1000);
                 return;
             }
 
             // Retrying won't fix other errors, like a bad request.
-            finish_read_flag_changes(messages, op);
+            finish_read_flag_changes(update.changes, messages, op);
             if (op === "remove") {
                 // Leave alone messages the user has changed again since.
                 on_unread_rejected(
-                    messages.filter((message) => !unconfirmed_read_flag_changes.has(message)),
+                    messages.filter(
+                        (message) => get_latest_read_flag_change(message) === undefined,
+                    ),
                 );
             }
             blueslip.error(`Failed to mark messages as ${op === "add" ? "read" : "unread"}`, {
@@ -118,38 +133,86 @@ function send_read_flag_request(): void {
     });
 }
 
-function finish_read_flag_changes(messages: Message[], op: "add" | "remove"): void {
+function finish_read_flag_changes(
+    changes: Map<Message, "add" | "remove">,
+    messages: Message[],
+    op: "add" | "remove",
+): void {
     read_flag_request_failures = 0;
     for (const message of messages) {
         // If the user has changed this message again since, we still
         // have to send that newer change.
-        if (unconfirmed_read_flag_changes.get(message) === op) {
-            unconfirmed_read_flag_changes.delete(message);
+        if (changes.get(message) === op) {
+            changes.delete(message);
         }
     }
-    if (unconfirmed_read_flag_changes.size > 0) {
+    if (changes.size === 0) {
+        read_flag_update_queue.shift();
+    }
+    send_next_read_flag_update();
+}
+
+function send_next_read_flag_update(): void {
+    const next_update = read_flag_update_queue[0];
+    if (next_update === undefined) {
+        return;
+    }
+    if (next_update.type === "messages") {
         send_read_flag_changes();
+        return;
+    }
+
+    // Bulk updates in a row that make the same change can run at the
+    // same time, since their order doesn't matter.
+    for (const update of read_flag_update_queue) {
+        if (update.type !== "bulk" || update.op !== next_update.op) {
+            return;
+        }
+        if (!update.started) {
+            update.started = true;
+            update.send_update(() => {
+                read_flag_update_queue.splice(read_flag_update_queue.indexOf(update), 1);
+                send_next_read_flag_update();
+            });
+        }
     }
 }
 
 send_read_flag_changes = _.throttle(send_read_flag_request, 1000);
 
-function send_read_flag_changes_unless_rate_limited(): void {
+function send_next_read_flag_update_unless_rate_limited(): void {
     // We don't wait out the backoff from earlier failures, since the
     // server may be back by now. But a rate limit tells us how long to
     // wait.
     if (!read_flag_rate_limited) {
         clearTimeout(read_flag_retry_timeout);
         read_flag_retry_timeout = undefined;
-        send_read_flag_changes();
+        send_next_read_flag_update();
     }
 }
 
 function queue_read_flag_changes(messages: Message[], op: "add" | "remove"): void {
-    for (const message of messages) {
-        unconfirmed_read_flag_changes.set(message, op);
+    if (messages.length === 0) {
+        return;
     }
-    send_read_flag_changes_unless_rate_limited();
+
+    let update = read_flag_update_queue.at(-1);
+    if (update?.type !== "messages") {
+        update = {type: "messages", changes: new Map()};
+        read_flag_update_queue.push(update);
+    }
+    for (const message of messages) {
+        update.changes.set(message, op);
+    }
+    send_next_read_flag_update_unless_rate_limited();
+}
+
+export function queue_bulk_read_flag_update(
+    op: "add" | "remove",
+    send_update: (on_finished: () => void) => void,
+): void {
+    read_flag_update_queue.push({type: "bulk", op, send_update, started: false});
+    send_next_read_flag_update_unless_rate_limited();
 }
 
 export function send_read(messages: Message[]): void {
@@ -158,6 +221,13 @@ export function send_read(messages: Message[]): void {
 
 export function send_unread(messages: Message[]): void {
     queue_read_flag_changes(messages, "remove");
+}
+
+function get_latest_read_flag_change(message: Message): "add" | "remove" | undefined {
+    return read_flag_update_queue
+        .filter((update) => update.type === "messages")
+        .findLast(({changes}) => changes.has(message))
+        ?.changes.get(message);
 }
 
 // Whether the user has changed this message's read flag in a way
@@ -172,7 +242,7 @@ export function has_newer_read_flag_change(message_id: number, op: "add" | "remo
     // always from before it, since otherwise a change from elsewhere,
     // like another client, would have to have reached the server while
     // we waited for our request.
-    const latest_op = unconfirmed_read_flag_changes.get(message);
+    const latest_op = get_latest_read_flag_change(message);
     return latest_op !== undefined && latest_op !== op;
 }
 
@@ -187,12 +257,19 @@ export function initialize({
         // Send changes made while offline now, rather than when the
         // backoff from those failed requests runs out.
         read_flag_request_failures = 0;
-        send_read_flag_changes_unless_rate_limited();
+        send_next_read_flag_update_unless_rate_limited();
     });
 }
 
 export function mark_as_read(message_ids: number[]): void {
-    send_flag_update_for_messages(message_ids, "read", "add");
+    queue_bulk_read_flag_update("add", (on_finished) => {
+        void channel.post({
+            url: "/json/messages/flags",
+            data: {messages: JSON.stringify(message_ids), flag: "read", op: "add"},
+            timeout: READ_FLAG_REQUEST_TIMEOUT_MS,
+            complete: on_finished,
+        });
+    });
 }
 
 export function save_collapsed(message: Message): void {
