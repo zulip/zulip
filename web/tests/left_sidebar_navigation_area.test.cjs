@@ -300,3 +300,20 @@ run_test("expanding views section while filtering", () => {
     left_sidebar_navigation_area.restore_views_state();
     assert.ok($views_label_container.hasClass("showing-expanded-navigation"));
 });
+
+run_test("clearing the filter with the views section collapsed", () => {
+    window.localStorage.clear();
+    const $views_label_container = $("#views-label-container");
+    $views_label_container.addClass("showing-expanded-navigation");
+
+    // Collapsing the views section while filtering, as "Collapse all
+    // sections" does, keeps it collapsed once the filter is cleared.
+    left_sidebar_navigation_area.force_collapse_views();
+    left_sidebar_navigation_area.restore_views_state();
+    assert.ok($views_label_container.hasClass("showing-condensed-navigation"));
+
+    // Clearing the filter again, as typing just a space into it does,
+    // also keeps it collapsed.
+    left_sidebar_navigation_area.restore_views_state();
+    assert.ok($views_label_container.hasClass("showing-condensed-navigation"));
+});
