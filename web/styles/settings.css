@@ -1949,6 +1949,10 @@ label.preferences-radio-choice-label {
     }
 }
 
+#attachments-load-error:has(.banner) {
+    margin-bottom: 20px;
+}
+
 .admin_exports_table {
     margin-bottom: 20px;
 }
