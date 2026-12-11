@@ -53,6 +53,9 @@ const message_events = mock_esm("../src/message_events", {
     update_views_filtered_on_message_property: noop,
     update_current_view_for_topic_visibility: noop,
 });
+const message_flags = mock_esm("../src/message_flags", {
+    has_newer_read_flag_change: () => false,
+});
 const message_lists = mock_esm("../src/message_lists");
 const user_topics_ui = mock_esm("../src/user_topics_ui");
 const muted_users_ui = mock_esm("../src/muted_users_ui");
@@ -1561,6 +1564,43 @@ run_test("update_message (unread)", ({override}) => {
         message_ids: event.messages,
         message_details: event.message_details,
     });
+});
+
+run_test("update_message (read) with newer read flag changes", ({override}) => {
+    let updated_views_message_ids;
+    override(message_events, "update_views_filtered_on_message_property", (message_ids) => {
+        updated_views_message_ids = message_ids;
+    });
+    const read_stub = make_stub();
+    override(unread_ops, "process_read_messages_event", read_stub.f);
+    const unread_stub = make_stub();
+    override(unread_ops, "process_unread_messages_event", unread_stub.f);
+
+    // We skip messages that the user has changed since.
+    const checked_changes = [];
+    override(message_flags, "has_newer_read_flag_change", (message_id, op) => {
+        checked_changes.push(`${op} ${message_id}`);
+        return message_id === 998;
+    });
+    const read_event = {...event_fixtures.update_message_flags__read, messages: [998, 999]};
+    dispatch(read_event);
+    assert_same(read_stub.get_args("message_ids").message_ids, [999]);
+    assert_same(updated_views_message_ids, [999]);
+    const unread_event = {
+        ...event_fixtures.update_message_flags__read_remove,
+        messages: [998, 888],
+    };
+    dispatch(unread_event);
+    assert_same(unread_stub.get_args("args").args.message_ids, [888]);
+    assert_same(updated_views_message_ids, [888]);
+    assert.deepEqual(checked_changes, ["add 998", "add 999", "remove 998", "remove 888"]);
+
+    // If that's all of them, there's nothing to update.
+    override(message_flags, "has_newer_read_flag_change", () => true);
+    updated_views_message_ids = undefined;
+    dispatch(read_event);
+    assert.equal(read_stub.num_calls, 1);
+    assert.equal(updated_views_message_ids, undefined);
 });
 
 run_test("update_message (add star)", () => {

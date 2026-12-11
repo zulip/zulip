@@ -5,6 +5,7 @@ import * as z from "zod/mini";
 import * as blueslip from "./blueslip.ts";
 import * as channel from "./channel.ts";
 import type {Message} from "./message_store.ts";
+import * as message_store from "./message_store.ts";
 import {get_retry_backoff_seconds} from "./retry_backoff.ts";
 import * as starred_messages from "./starred_messages.ts";
 
@@ -150,6 +151,22 @@ export function send_read(messages: Message[]): void {
 
 export function send_unread(messages: Message[]): void {
     queue_read_flag_changes(messages, "remove");
+}
+
+// Whether the user has changed this message's read flag in a way
+// that the server will apply after the change reported by an event
+// with this op.
+export function has_newer_read_flag_change(message_id: number, op: "add" | "remove"): boolean {
+    const message = message_store.get(message_id);
+    if (message === undefined) {
+        return false;
+    }
+    // An event that contradicts the user's latest change is almost
+    // always from before it, since otherwise a change from elsewhere,
+    // like another client, would have to have reached the server while
+    // we waited for our request.
+    const latest_op = unconfirmed_read_flag_changes.get(message);
+    return latest_op !== undefined && latest_op !== op;
 }
 
 export function initialize(): void {
