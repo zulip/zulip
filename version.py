@@ -48,4 +48,4 @@ API_FEATURE_LEVEL = 501
 #   historical commits sharing the same major version, in which case a
 #   minor version bump suffices.
 
-PROVISION_VERSION = (385, 0)  # bumped 2026-10-21 to upgrade Python requirements
+PROVISION_VERSION = (385, 1)  # bumped 2026-12-11 to replace orjson with meteorjson

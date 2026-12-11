@@ -86,8 +86,9 @@ prod = [
   # Tornado used for server->client push system
   "tornado",
 
-  # Fast JSON parser
-  "orjson",
+  # Fast JSON parser: meteorjson is a fork of orjson with security
+  # fixes, and its orjson extra makes `import orjson` load meteorjson.
+  "meteorjson[orjson]",
 
   # Needed for iOS push notifications
   "aioapns",
@@ -351,6 +352,9 @@ dev = [
 
 [tool.uv]
 exclude-newer = "24 hours"
+# orjson is replaced by meteorjson[orjson]; don't let other packages
+# (e.g. mypy[faster-cache]) pull it back in.
+exclude-dependencies = ["orjson"]
 no-binary-package = [
   # https://github.com/xmlsec/python-xmlsec/issues/320
   "lxml",
