@@ -22,6 +22,7 @@ mock_esm("../src/left_sidebar_navigation_area", {
 });
 
 const message_flags = zrequire("message_flags");
+const message_store = zrequire("message_store");
 const retry_backoff = zrequire("retry_backoff");
 const starred_messages_ui = zrequire("starred_messages_ui");
 const {initialize_user_settings} = zrequire("user_settings");
@@ -544,6 +545,48 @@ run_test("read flag changes rejected by the server", ({override, override_rewire
         "add [1]",
         "add [1]",
     ]);
+});
+
+run_test("has_newer_read_flag_change", ({override, override_rewire}) => {
+    const {requests} = capture_read_flag_requests(override);
+    capture_retry_backoff_attempts(override_rewire);
+    const msg_1 = {id: 1};
+    const msg_2 = {id: 2};
+    message_store.set_messages_for_tests([{message: msg_1}, {message: msg_2}]);
+
+    // While a request is in flight, the opposite change for the same
+    // message is older than the one in the request.
+    clock.tick(2000);
+    message_flags.send_read([msg_1]);
+    assert.ok(message_flags.has_newer_read_flag_change(1, "remove"));
+    assert.ok(!message_flags.has_newer_read_flag_change(1, "add"));
+    assert.ok(!message_flags.has_newer_read_flag_change(2, "remove"));
+
+    // Changes we haven't sent yet are even newer.
+    message_flags.send_unread([msg_1, msg_2]);
+    assert.ok(message_flags.has_newer_read_flag_change(1, "add"));
+    assert.ok(!message_flags.has_newer_read_flag_change(1, "remove"));
+    assert.ok(message_flags.has_newer_read_flag_change(2, "add"));
+    assert.ok(!message_flags.has_newer_read_flag_change(3, "add"));
+
+    // That's still the case while we wait to retry a failed request,
+    // but not once the server has confirmed or rejected the change.
+    requests.at(-1).success();
+    clock.tick(1000);
+    requests.at(-1).error({status: 0});
+    assert.ok(message_flags.has_newer_read_flag_change(1, "add"));
+    clock.tick(10000);
+    requests.at(-1).success();
+    assert.ok(!message_flags.has_newer_read_flag_change(1, "add"));
+    assert.ok(!message_flags.has_newer_read_flag_change(2, "add"));
+
+    clock.tick(1000);
+    message_flags.send_read([msg_1]);
+    assert.ok(message_flags.has_newer_read_flag_change(1, "remove"));
+    blueslip.expect("error", "Failed to mark messages as read");
+    requests.at(-1).error({status: 400});
+    assert.ok(!message_flags.has_newer_read_flag_change(1, "remove"));
+    message_store.set_messages_for_tests([]);
 });
 
 run_test("collapse_and_uncollapse", ({override}) => {
