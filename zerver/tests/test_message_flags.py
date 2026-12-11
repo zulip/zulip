@@ -27,7 +27,7 @@ from zerver.lib.message import (
 )
 from zerver.lib.message_cache import MessageDict
 from zerver.lib.test_classes import ZulipTestCase
-from zerver.lib.test_helpers import get_subscription
+from zerver.lib.test_helpers import get_subscription, mock_queue_publish
 from zerver.lib.user_message import DEFAULT_HISTORICAL_FLAGS, create_historical_user_messages
 from zerver.models import (
     Device,
@@ -42,6 +42,7 @@ from zerver.models import (
 from zerver.models.groups import NamedUserGroup
 from zerver.models.realms import get_realm
 from zerver.models.streams import get_stream
+from zerver.worker.queue_processors import get_worker
 
 if TYPE_CHECKING:
     from django.test.client import _MonkeyPatchedWSGIResponse as TestHttpResponse
@@ -2680,6 +2681,35 @@ class MarkUnreadTest(ZulipTestCase):
                     message_id=message_id,
                 ).exists()
             )
+
+    def test_resubscribe_before_deferred_mark_as_read(self) -> None:
+        sender = self.example_user("cordelia")
+        receiver = self.example_user("hamlet")
+        stream_name = "Verona"
+        self.subscribe(sender, stream_name)
+        self.subscribe(receiver, stream_name)
+        message_ids = [self.send_stream_message(sender, stream_name)]
+
+        # Hold back the deferred_work event that unsubscribing queues,
+        # as happens when that queue is busy with a slow job.
+        with (
+            mock_queue_publish("zerver.lib.queue.queue_json_publish_rollback_unsafe") as m,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self.unsubscribe(receiver, stream_name)
+        [deferred_event] = [
+            call.args[1] for call in m.call_args_list if call.args[0] == "deferred_work"
+        ]
+        self.assertEqual(deferred_event["type"], "mark_stream_messages_as_read")
+
+        self.subscribe(receiver, stream_name)
+        message_ids.append(self.send_stream_message(sender, stream_name))
+
+        get_worker("deferred_work").consume(deferred_event)
+
+        for message_id in message_ids:
+            um = UserMessage.objects.get(user_profile=receiver, message_id=message_id)
+            self.assertFalse(um.flags.read)
 
     def test_pm_messages_unread(self) -> None:
         sender = self.example_user("cordelia")
