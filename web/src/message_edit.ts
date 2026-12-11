@@ -126,6 +126,10 @@ export function is_topic_editable(message: Message, edit_limit_seconds_buffer = 
         return false;
     }
 
+    return is_within_topic_move_time_limit(message, edit_limit_seconds_buffer);
+}
+
+function is_within_topic_move_time_limit(message: Message, edit_limit_seconds_buffer = 0): boolean {
     // Organization admins and moderators can edit message topics indefinitely,
     // irrespective of the topic editing deadline, if they are in the
     // can_move_messages_between_topics_group.
@@ -242,6 +246,13 @@ export function is_stream_editable(message: Message, edit_limit_seconds_buffer =
         return false;
     }
 
+    return is_within_stream_move_time_limit(message, edit_limit_seconds_buffer);
+}
+
+function is_within_stream_move_time_limit(
+    message: Message,
+    edit_limit_seconds_buffer = 0,
+): boolean {
     // Organization admins and moderators can edit stream indefinitely,
     // irrespective of the stream editing deadline, if they are in the
     // can_move_messages_between_channels_group.
@@ -259,6 +270,21 @@ export function is_stream_editable(message: Message, edit_limit_seconds_buffer =
             edit_limit_seconds_buffer +
             (message.timestamp - Date.now() / 1000) >
         0
+    );
+}
+
+// Like check_time_limit_for_change_all_propagate_mode on the server,
+// only the time limits for the kinds of move requested apply.
+export function is_within_move_all_time_limits(
+    oldest_message: Message,
+    {is_topic_changed, is_stream_changed}: {is_topic_changed: boolean; is_stream_changed: boolean},
+    edit_limit_seconds_buffer = 0,
+): boolean {
+    return (
+        (!is_topic_changed ||
+            is_within_topic_move_time_limit(oldest_message, edit_limit_seconds_buffer)) &&
+        (!is_stream_changed ||
+            is_within_stream_move_time_limit(oldest_message, edit_limit_seconds_buffer))
     );
 }
 
