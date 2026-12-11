@@ -284,8 +284,7 @@ export function update_dom_with_unread_counts(
         let dms_scrolled_up = false;
 
         if ($scroll_wrapper.length > 0) {
-            const scroll_top = $scroll_wrapper.scrollTop() ?? 0;
-            dms_scrolled_up = scroll_top > 0;
+            dms_scrolled_up = left_sidebar_navigation_area.get_scroll_distance_past_views() > 0;
         }
         // If the DMs area is scrolled up at all, we highlight the
         // DM header's count. It is possible for the DMs section to
@@ -343,16 +342,17 @@ function scroll_pm_into_view($target_li: JQuery): void {
 // The direct messages header looks collapsed while the direct messages
 // list is scrolled out of view under it.
 export function is_list_scrolled_out_of_view(): boolean {
-    const $container = $("#left_sidebar_scroll_container");
-    const scroll_top = scroll_util.get_scroll_element($container).scrollTop()!;
     const list_height = $("#direct-messages-list").height()!;
-    return scroll_top > list_height;
+    return left_sidebar_navigation_area.get_scroll_distance_past_views() > list_height;
 }
 
-function scroll_all_private_into_view(): void {
-    const $container = $("#left_sidebar_scroll_container");
-    const $scroll_element = scroll_util.get_scroll_element($container);
-    $scroll_element.scrollTop(0);
+export function scroll_all_private_into_view(): void {
+    if (left_sidebar_navigation_area.get_scroll_distance_past_views() > 0) {
+        const $container = $("#left_sidebar_scroll_container");
+        scroll_util
+            .get_scroll_element($container)
+            .scrollTop(left_sidebar_navigation_area.get_views_collapse_scroll_top());
+    }
 }
 
 export function handle_narrow_activated(filter: Filter): void {

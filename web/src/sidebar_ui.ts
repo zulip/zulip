@@ -712,6 +712,7 @@ function actually_update_left_sidebar_for_search(): void {
     } else if (!is_left_sidebar_search_active) {
         left_sidebar_navigation_area.restore_views_state();
     }
+    left_sidebar_navigation_area.update_collapse_on_scroll();
 
     // Update left sidebar DM list.
     pm_list.update_private_messages();

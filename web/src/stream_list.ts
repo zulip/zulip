@@ -633,6 +633,15 @@ function toggle_section_collapse($container: JQuery): void {
     }
 }
 
+function handle_section_toggle(
+    toggle_section: ($container: JQuery) => void,
+    elt: HTMLElement,
+): void {
+    const scroll_top = scroll_util.get_left_sidebar_scroll_container().scrollTop()!;
+    toggle_section($(elt).closest(".stream-list-section-container"));
+    left_sidebar_navigation_area.scroll_to_top_if_scrolled_back_into_views(scroll_top);
+}
+
 function get_valid_section_ids(): Set<string> {
     const section_ids = new Set<string>(["pinned-streams", "normal-streams"]);
     for (const folder_id of channel_folders.get_active_folder_ids()) {
@@ -1655,13 +1664,22 @@ export function set_event_handlers({
 
     const update_header_shadows = sidebar_header_sticky_shadow.initialize(
         scroll_util.get_left_sidebar_scroll_container(),
-        "#direct-messages-section-header, .stream-list-subsection-header",
+        "#views-label-container, #direct-messages-section-header, .stream-list-subsection-header",
     );
-    // The headers' sticky tops change without a scroll event when the
-    // views section resizes. Resize observers run in the order they're
-    // created, and left_sidebar_navigation_area creates its observer
-    // first, so it has already updated the sticky tops.
-    new ResizeObserver(update_header_shadows).observe(util.the($("#left-sidebar-navigation-area")));
+
+    // The scroll position at which the direct messages list is out of
+    // view, and the headers' sticky tops, change without a scroll event
+    // when the views section resizes, or starts or stops collapsing on
+    // scroll. Resize observers run in the order they're created, and
+    // left_sidebar_navigation_area creates its observer first, so it
+    // has already updated the sticky tops.
+    const views_resize_observer = new ResizeObserver(() => {
+        toggle_pm_header_icon();
+        update_header_shadows();
+    });
+    for (const selector of ["#left-sidebar-navigation-area", "#left-sidebar-navigation-list"]) {
+        views_resize_observer.observe(util.the($(selector)));
+    }
 
     let mark_scroll_inactive_timeout: ReturnType<typeof setTimeout> | undefined;
     // check for user scrolls on streams list for first time
@@ -1680,7 +1698,7 @@ export function set_event_handlers({
         ".stream-list-section-container .stream-list-subsection-header",
         function (this: HTMLElement, e: JQuery.ClickEvent) {
             e.stopPropagation();
-            toggle_section_collapse($(this).closest(".stream-list-section-container"));
+            handle_section_toggle(toggle_section_collapse, this);
         },
     );
 
@@ -1690,7 +1708,7 @@ export function set_event_handlers({
         function (this: HTMLElement, e: JQuery.KeyDownEvent) {
             if (keydown_util.is_enter_event(e)) {
                 e.stopPropagation();
-                toggle_section_collapse($(this).closest(".stream-list-section-container"));
+                handle_section_toggle(toggle_section_collapse, this);
             }
         },
     );
@@ -1712,7 +1730,7 @@ export function set_event_handlers({
         ".stream-list-toggle-inactive-or-muted-channels",
         function (this: HTMLElement, e: JQuery.ClickEvent) {
             e.stopPropagation();
-            toggle_inactive_or_muted_channels($(this).closest(".stream-list-section-container"));
+            handle_section_toggle(toggle_inactive_or_muted_channels, this);
         },
     );
 
@@ -1722,9 +1740,7 @@ export function set_event_handlers({
         function (this: HTMLElement, e: JQuery.KeyDownEvent) {
             if (keydown_util.is_enter_event(e)) {
                 e.stopPropagation();
-                toggle_inactive_or_muted_channels(
-                    $(this).closest(".stream-list-section-container"),
-                );
+                handle_section_toggle(toggle_inactive_or_muted_channels, this);
             }
         },
     );
