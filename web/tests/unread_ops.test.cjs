@@ -3,13 +3,18 @@
 const assert = require("node:assert/strict");
 
 const {make_stream} = require("./lib/example_stream.cjs");
-const {mock_esm, zrequire} = require("./lib/namespace.cjs");
+const {clock, mock_esm, zrequire} = require("./lib/namespace.cjs");
 const {run_test, noop} = require("./lib/test.cjs");
+const blueslip = require("./lib/zblueslip.cjs");
 const {$} = require("./lib/zjquery.cjs");
 
+const channel = mock_esm("../src/channel", {
+    xhr_error_is_transient: (xhr) => xhr.status === 0 || xhr.status >= 500,
+});
 mock_esm("../src/desktop_notifications", {close_notification: noop});
 const feedback_widget = mock_esm("../src/feedback_widget");
 const message_flags = mock_esm("../src/message_flags", {send_read: noop});
+const popup_banners = mock_esm("../src/popup_banners");
 const unread_ui = mock_esm("../src/unread_ui", {
     hide_unread_banner: noop,
     update_unread_counts: noop,
@@ -283,5 +288,134 @@ run_test("mark_as_unread_from_here", ({override}) => {
     });
 
     message_lists.rendered_message_lists.delete(1);
+    message_lists.set_current(undefined);
+});
+
+function capture_bulk_read_flag_updates(override) {
+    let send_update;
+    const requests = [];
+    const updates = {requests, finished: 0};
+    override(message_flags, "queue_bulk_read_flag_update", (op, callback) => {
+        updates.op = op;
+        send_update = callback;
+    });
+    override(channel, "post", (opts) => {
+        requests.push(opts);
+    });
+    updates.start = () => {
+        send_update(() => {
+            updates.finished += 1;
+        });
+    };
+    return updates;
+}
+
+function narrow_update_response({found_newest}) {
+    return {
+        processed_count: 1,
+        updated_count: 1,
+        first_processed_id: 1,
+        last_processed_id: 1,
+        found_oldest: true,
+        found_newest,
+        ignored_because_not_subscribed_channels: [],
+    };
+}
+
+function fail_until_retries_run_out(requests) {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+        requests.at(-1).error({readyState: 4, status: 502});
+        clock.runAll();
+    }
+    requests.at(-1).error({readyState: 4, status: 502});
+}
+
+run_test("read flag updates for a narrow", ({override}) => {
+    const updates = capture_bulk_read_flag_updates(override);
+    const {requests} = updates;
+    override(popup_banners, "open_update_read_flags_for_narrow_banner", noop);
+
+    // We send nothing until the read flag queue gets to the update,
+    // and the update is done after its last batch.
+    unread_ops.mark_topic_as_read(stream_id, "Lunch");
+    assert.equal(updates.op, "add");
+    assert.equal(requests.length, 0);
+    updates.start();
+    assert.equal(requests.at(-1).timeout, 90 * 1000);
+    requests.at(-1).success(narrow_update_response({found_newest: false}));
+    assert.equal(requests.length, 2);
+    assert.equal(updates.finished, 0);
+    requests.at(-1).success(narrow_update_response({found_newest: true}));
+    assert.equal(updates.finished, 1);
+
+    // It's also done once we stop retrying it, but not before.
+    unread_ops.mark_topic_as_unread(stream_id, "Lunch");
+    assert.equal(updates.op, "remove");
+    updates.start();
+    requests.at(-1).error({readyState: 4, status: 502});
+    clock.runAll();
+    assert.equal(updates.finished, 1);
+    blueslip.expect("error", "Failed to mark messages as unread");
+    requests.at(-1).error({readyState: 4, status: 400});
+    assert.equal(updates.finished, 2);
+
+    unread_ops.mark_topic_as_read(stream_id, "Lunch");
+    updates.start();
+    blueslip.expect("error", "Failed to mark messages as read after retries");
+    fail_until_retries_run_out(requests);
+    assert.equal(updates.finished, 3);
+
+    unread_ops.mark_topic_as_read(stream_id, "Lunch");
+    updates.start();
+    requests.at(-1).error({readyState: 0, status: 0});
+    assert.equal(updates.finished, 4);
+});
+
+run_test("mark_as_unread_from_here for a narrow", ({override}) => {
+    const updates = capture_bulk_read_flag_updates(override);
+    const {requests} = updates;
+    message_lists.set_current({
+        data: {
+            filter: new Filter([
+                {operator: "channel", operand: stream_id.toString()},
+                {operator: "topic", operand: "Lunch"},
+            ]),
+            fetch_status: {has_found_newest: () => false},
+        },
+        prevent_reading: noop,
+        all_messages: () => [],
+    });
+
+    // Without all the messages from here on, we mark them as unread
+    // with a narrow, which is done after its last batch.
+    unread_ops.mark_as_unread_from_here(401);
+    assert.equal(updates.op, "remove");
+    assert.equal(requests.length, 0);
+    updates.start();
+    assert.equal(requests.at(-1).timeout, 90 * 1000);
+    requests.at(-1).error({readyState: 4, status: 502});
+    clock.runAll();
+    assert.equal(updates.finished, 0);
+    requests.at(-1).success(narrow_update_response({found_newest: true}));
+    assert.equal(updates.finished, 1);
+
+    // It's also done once we stop retrying it.
+    unread_ops.mark_as_unread_from_here(401);
+    updates.start();
+    blueslip.expect("error", "Unexpected error marking messages as unread");
+    requests.at(-1).error({readyState: 4, status: 400});
+    assert.equal(updates.finished, 2);
+
+    unread_ops.mark_as_unread_from_here(401);
+    updates.start();
+    blueslip.expect("error", "Unexpected error marking messages as unread after retries");
+    fail_until_retries_run_out(requests);
+    assert.equal(updates.finished, 3);
+
+    unread_ops.mark_as_unread_from_here(401);
+    updates.start();
+    requests.at(-1).error({readyState: 0, status: 0});
+    assert.equal(updates.finished, 4);
+
     message_lists.set_current(undefined);
 });

@@ -296,7 +296,10 @@ run_test("read", ({override}) => {
             op: "add",
             flag: "read",
         },
+        timeout: 10 * 1000,
+        complete: channel_post_opts.complete,
     });
+    channel_post_opts.complete();
 
     clock.reset();
 });
@@ -559,6 +562,101 @@ run_test("has_newer_read_flag_change", ({override}) => {
     requests.at(-1).success();
     assert.ok(!message_flags.has_newer_read_flag_change(1, "add"));
     assert.ok(!message_flags.has_newer_read_flag_change(2, "add"));
+    message_store.set_messages_for_tests([]);
+});
+
+run_test("bulk read flag updates", ({override, override_rewire}) => {
+    const {requests, sent_requests} = capture_read_flag_requests(override);
+    capture_retry_backoff_attempts(override_rewire);
+    const msg_1 = {id: 1};
+    const msg_2 = {id: 2};
+    message_store.set_messages_for_tests([{message: msg_1}, {message: msg_2}]);
+    const started_updates = [];
+    const finish_update = new Map();
+    function queue_bulk_update(name, op = "add") {
+        message_flags.queue_bulk_read_flag_update(op, (on_finished) => {
+            started_updates.push(name);
+            finish_update.set(name, on_finished);
+        });
+    }
+
+    // A bulk update waits for the changes queued before it, including
+    // the request in flight.
+    clock.tick(2000);
+    message_flags.send_read([msg_1]);
+    message_flags.send_unread([msg_2]);
+    queue_bulk_update("A");
+    requests.at(-1).success();
+    clock.tick(1000);
+    assert.deepEqual(sent_requests(), ["add [1]", "remove [2]"]);
+    assert.deepEqual(started_updates, []);
+    requests.at(-1).success();
+    assert.deepEqual(started_updates, ["A"]);
+
+    // Bulk updates with no changes between them run at the same time,
+    // and changes made after one wait until it's done.
+    queue_bulk_update("B");
+    message_flags.send_read([msg_2]);
+    queue_bulk_update("C");
+    message_flags.send_unread([msg_1]);
+    queue_bulk_update("D");
+    assert.deepEqual(started_updates, ["A", "B"]);
+    assert.ok(message_flags.has_newer_read_flag_change(1, "add"));
+    assert.ok(message_flags.has_newer_read_flag_change(2, "remove"));
+    finish_update.get("A")();
+    clock.runAll();
+    assert.equal(requests.length, 2);
+    finish_update.get("B")();
+    clock.runAll();
+    assert.deepEqual(sent_requests().slice(2), ["add [2]"]);
+    assert.deepEqual(started_updates, ["A", "B"]);
+    requests.at(-1).success();
+    assert.deepEqual(started_updates, ["A", "B", "C"]);
+    clock.runAll();
+    assert.equal(requests.length, 3);
+    finish_update.get("C")();
+    clock.runAll();
+    assert.deepEqual(sent_requests().slice(3), ["remove [1]"]);
+    assert.deepEqual(started_updates, ["A", "B", "C"]);
+    requests.at(-1).success();
+    assert.deepEqual(started_updates, ["A", "B", "C", "D"]);
+    finish_update.get("D")();
+
+    // When a request fails, we don't retry changes the user has made
+    // again after a bulk update, since that would undo them.
+    clock.tick(1000);
+    message_flags.send_read([msg_1]);
+    queue_bulk_update("E");
+    message_flags.send_unread([msg_1]);
+    assert.equal(started_updates.length, 4);
+    requests.at(-1).error({status: 0});
+    clock.tick(10000);
+    assert.deepEqual(started_updates, ["A", "B", "C", "D", "E"]);
+    assert.equal(requests.length, 5);
+    finish_update.get("E")();
+    clock.runAll();
+    assert.deepEqual(sent_requests().slice(5), ["remove [1]"]);
+    requests.at(-1).success();
+
+    // Rejected changes don't hold up the bulk updates after them.
+    clock.tick(1000);
+    message_flags.send_read([msg_2]);
+    queue_bulk_update("F");
+    blueslip.expect("error", "Failed to mark messages as read");
+    requests.at(-1).error({status: 400});
+    assert.deepEqual(started_updates.slice(5), ["F"]);
+    finish_update.get("F")();
+
+    // A bulk update waits for the ones in progress if they make the
+    // opposite change.
+    queue_bulk_update("G", "add");
+    queue_bulk_update("H", "remove");
+    queue_bulk_update("I", "remove");
+    assert.deepEqual(started_updates.slice(6), ["G"]);
+    finish_update.get("G")();
+    assert.deepEqual(started_updates.slice(6), ["G", "H", "I"]);
+    finish_update.get("H")();
+    finish_update.get("I")();
     message_store.set_messages_for_tests([]);
 });
 
