@@ -3,8 +3,9 @@ import logging
 import re
 import secrets
 import sys
+from collections.abc import Iterator
 from email.headerregistry import Address, AddressHeader
-from email.message import EmailMessage
+from email.message import EmailMessage, MIMEPart
 from email.utils import parseaddr
 from re import Match
 
@@ -173,16 +174,17 @@ def construct_zulip_body(
     prefer_text: bool = True,
     subject_in_body: bool = False,
 ) -> str:
-    body = extract_body(message, include_quotes, prefer_text)
+    postamble = extract_and_upload_attachments(message, realm, sender)
+    body = extract_body(message, include_quotes, prefer_text, has_attachments=postamble != "")
     # Remove null characters, since Zulip will reject
     body = body.replace("\x00", "")
     if not include_footer:
         body = filter_footer(body)
 
-    if not body.endswith("\n"):
-        body += "\n"
     if not body.rstrip():
         body = "(No email body)"
+    if not body.endswith("\n"):
+        body += "\n"
 
     preamble = ""
     if show_sender:
@@ -193,7 +195,6 @@ def construct_zulip_body(
     if preamble != "":
         preamble += "\n"
 
-    postamble = extract_and_upload_attachments(message, realm, sender)
     if postamble != "":
         postamble = "\n" + postamble
 
@@ -243,8 +244,21 @@ def send_mm_reply_to_stream(
         )
 
 
+def iter_body_candidates(part: MIMEPart) -> Iterator[MIMEPart]:
+    # Only multipart containers are searched, so the text of an
+    # attached email (message/rfc822) is not taken as this email's own
+    # body.
+    if part.get_content_maintype() == "multipart":
+        for subpart in part.iter_parts():
+            yield from iter_body_candidates(subpart)
+    # Parts with a filename are uploaded as attachments by
+    # extract_and_upload_attachments.
+    elif not part.get_filename():
+        yield part
+
+
 def get_message_part_by_type(message: EmailMessage, content_type: str) -> str | None:
-    for part in message.walk():
+    for part in iter_body_candidates(message):
         if part.get_content_type() == content_type:
             content = part.get_payload(decode=True)
             assert isinstance(content, bytes)
@@ -265,12 +279,39 @@ def get_message_part_by_type(message: EmailMessage, content_type: str) -> str | 
     return None
 
 
+def get_attached_email(message: EmailMessage) -> EmailMessage | None:
+    for part in message.walk():
+        if part.get_content_type() == "message/rfc822":
+            attached_email = next(part.iter_parts(), None)
+            if isinstance(attached_email, EmailMessage):
+                return attached_email
+    return None
+
+
 def extract_body(
-    message: EmailMessage, include_quotes: bool = False, prefer_text: bool = True
+    message: EmailMessage,
+    include_quotes: bool = False,
+    prefer_text: bool = True,
+    *,
+    has_attachments: bool,
 ) -> str:
     plaintext_content = extract_plaintext_body(message, include_quotes)
     html_content = extract_html_body(message, include_quotes)
 
+    if not plaintext_content and not html_content:
+        # An email with no body of its own can wrap another email, such
+        # as a forwarded email attached with no message, or a mailing
+        # list post that Mailman wrapped for DMARC.
+        attached_email = get_attached_email(message)
+        if attached_email is not None:
+            return extract_body(
+                attached_email, include_quotes, prefer_text, has_attachments=has_attachments
+            )
+
+    if not plaintext_content and not html_content and has_attachments:
+        # The attachments are still worth posting, with a placeholder
+        # for the body.
+        return ""
     if plaintext_content is None and html_content is None:
         logger.warning("Content types: %s", [part.get_content_type() for part in message.walk()])
         raise ZulipEmailForwardUserError("Unable to find plaintext or HTML message body")
