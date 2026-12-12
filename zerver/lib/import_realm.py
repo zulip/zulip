@@ -73,7 +73,12 @@ from zerver.lib.upload import (
     upload_emoji_image,
 )
 from zerver.lib.upload.s3 import get_bucket
-from zerver.lib.url_decoding import decode_hash_component, decode_id, parse_narrow_url
+from zerver.lib.url_decoding import (
+    decode_channel_id,
+    decode_hash_component,
+    decode_id,
+    parse_narrow_url,
+)
 from zerver.lib.url_encoding import search_terms_to_hash
 from zerver.lib.user_counts import realm_user_count_by_role
 from zerver.lib.user_groups import create_system_user_groups_for_realm
@@ -216,6 +221,10 @@ class LocalLinkContext:
     user_id_map: Mapping[int, int]
     channel_id_map: Mapping[int, int]
     message_id_map: Mapping[int, int]
+    # Maps lowercase channel names to the exported organization's
+    # channel IDs, for legacy links that name a channel instead of
+    # giving its ID.
+    exported_channel_ids_by_name: Mapping[str, int]
 
 
 @dataclass
@@ -458,21 +467,25 @@ def remap_narrow_terms(
 
 
 def get_local_link_context(realm: Realm) -> LocalLinkContext:
+    channel_names = dict(Stream.objects.filter(realm=realm).values_list("id", "name"))
     return LocalLinkContext(
         realm_url=realm.url,
         user_id_map=ID_MAP["user_profile"],
         channel_id_map=ID_MAP["stream"],
         message_id_map=ID_MAP["message"],
+        exported_channel_ids_by_name={
+            channel_names[new_id].lower(): old_id for old_id, new_id in ID_MAP["stream"].items()
+        },
     )
 
 
 def get_link_name_hints(
     terms: list[NarrowTerm], raw_operands: list[str], context: LocalLinkContext
 ) -> tuple[dict[int, str], dict[int, str]]:
-    """Returns the channel and user names that a narrow link gives after
-    IDs, as in "13-Denmark" or "9-Iago", keyed by the imported
-    organization's IDs. `raw_operands` are the link's operands as
-    written, in the order of `terms`.
+    """Returns the channel and user names that a narrow link gives, as in
+    "13-Denmark", "9-Iago" or a legacy link's "Denmark", keyed by the
+    imported organization's IDs. `raw_operands` are the link's operands
+    as written, in the order of `terms`.
     """
     channel_names: dict[int, str] = {}
     user_full_names: dict[int, str] = {}
@@ -482,7 +495,12 @@ def get_link_name_hints(
         if term.operator == "channel":
             assert isinstance(term.operand, int)
             slug = decode_hash_component(raw_operand)
-            _, _, name = slug.partition("-")
+            if decode_channel_id(slug, {}) == term.operand:
+                # A modern slug, as in "13-Denmark".
+                _, _, name = slug.partition("-")
+            else:
+                # A legacy link, which names the channel.
+                name = slug
             if name != "":
                 channel_names[context.channel_id_map[term.operand]] = name
         elif term.operator in ["dm", "dm-including", "sender", "mentions"]:
@@ -506,12 +524,12 @@ def remap_local_link_fragment(fragment: str, context: LocalLinkContext) -> str:
     """Remaps the object IDs in the fragment of a link to a place within
     the exported organization, such as "narrow/channel/13-Denmark".
 
-    Returns the fragment unchanged if it has no object IDs, or if it
-    refers to an object that isn't in the import. A message that isn't
-    in the import is dropped from the link instead, as in
+    Returns the fragment unchanged if it doesn't refer to any objects,
+    or if it refers to an object that isn't in the import. A message
+    that isn't in the import is dropped from the link instead, as in
     `remap_narrow_terms`.
     """
-    terms = parse_narrow_url("#" + fragment)
+    terms = parse_narrow_url("#" + fragment, context.exported_channel_ids_by_name)
     if terms is None:
         return fragment
     remapped_terms = remap_narrow_terms(

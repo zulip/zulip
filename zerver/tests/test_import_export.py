@@ -2135,6 +2135,7 @@ class RealmImportExportTest(ExportFile):
         cordelia = self.example_user("cordelia")
         denmark = get_stream("Denmark", realm)
         private_channel = self.make_stream("Secret plans", invite_only=True)
+        self.make_stream("0-day")
         linked_message_id = self.send_stream_message(hamlet, "Denmark", "Linked message", "links")
         deleted_message_id = self.send_stream_message(hamlet, "Denmark", "Deleted message", "links")
         do_delete_messages(realm, [Message.objects.get(id=deleted_message_id)], acting_user=None)
@@ -2182,6 +2183,11 @@ class RealmImportExportTest(ExportFile):
                 # Messages sent before Zulip 1.8 have absolute links to
                 # the organization's own URL.
                 f"{imported_realm_url}/#narrow/channel/{denmark.id}-Denmark/topic/links/near/{linked_message_id}",
+                f"{realm.url}/#narrow/stream/Denmark/topic/links/near/{linked_message_id}",
+                f"{imported_realm_url}/#narrow/stream/Denmark/topic/links",
+                # Read as a name, since no channel has the ID 0.
+                f"{realm.url}/#narrow/stream/0-day",
+                f"{realm.url}/#narrow/stream/Atlantis",
                 f"#**Denmark>links@{linked_message_id}**",
                 f"#**Denmark>links@{deleted_message_id}**",
                 "#**Denmark>links@99999999999999999999**",
@@ -2231,6 +2237,7 @@ class RealmImportExportTest(ExportFile):
         imported_hamlet = get_user_by_delivery_email(hamlet.delivery_email, imported_realm)
         imported_iago = get_user_by_delivery_email(iago.delivery_email, imported_realm)
         imported_private_channel = get_stream("Secret plans", imported_realm)
+        imported_zero_day_channel = get_stream("0-day", imported_realm)
         imported_group_ids = ",".join(
             str(user_id) for user_id in sorted([imported_hamlet.id, imported_iago.id])
         )
@@ -2282,6 +2289,10 @@ class RealmImportExportTest(ExportFile):
                 f"[{imported_realm.url}/{imported_denmark_link}/topic/wow.21]({imported_realm.url}/{imported_denmark_link}/topic/wow.21)",
                 f"https://zulip.example.org/#narrow/channel/{denmark.id}-Denmark/topic/wow!",
                 f"{imported_realm.url}/{imported_message_link}",
+                f"{imported_realm.url}/{imported_message_link}",
+                f"{imported_realm.url}/{imported_denmark_link}/topic/links",
+                f"{imported_realm.url}/#narrow/channel/{imported_zero_day_channel.id}-0-day",
+                f"{imported_realm.url}/#narrow/stream/Atlantis",
                 f"#**Denmark>links@{imported_linked_message.id}**",
                 "#**Denmark>links**",
                 "#**Denmark>links@99999999999999999999**",
@@ -2340,6 +2351,10 @@ class RealmImportExportTest(ExportFile):
                     (f"https://zulip.example.org/#narrow/channel/{denmark.id}-Denmark/topic/wow",)
                     * 2,
                     (f"{imported_realm.url}/{imported_message_link}",) * 2,
+                    autolink(imported_message_link),
+                    (f"{imported_realm.url}/{imported_denmark_link}/topic/links",) * 2,
+                    autolink(f"#narrow/channel/{imported_zero_day_channel.id}-0-day"),
+                    autolink("#narrow/stream/Atlantis"),
                     (f"/{imported_message_link}", "#Denmark > links @ 💬"),
                     (f"/{imported_denmark_link}/topic/links", "#Denmark > links @ 💬"),
                     (unparsable_message_link, "#Denmark > links @ 💬"),
