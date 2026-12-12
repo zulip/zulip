@@ -1,0 +1,46 @@
+# Hosts upload logs to S3 as JSON lines.  This host gets SQS
+# notifications for the uploads/ prefix.  It reads each file
+# and sends the log lines to Loki.
+[sources.loki_s3]
+  type = "aws_s3"
+  region = "us-east-1"
+  compression = "gzip"
+  framing.method = "newline_delimited"
+  decoding.codec = "json"
+  sqs.delete_message = true
+  sqs.poll_secs = 15
+  # Loki rejects a line which is more than 1 hour older than the
+  # newest line in its stream, so keep the files in order.
+  sqs.client_concurrency = 1
+  sqs.queue_url = "<%= @ship_logs_sqs_url %>"
+
+[transforms.loki_parse]
+  type = "remap"
+  inputs = ["loki_s3"]
+  source = '''
+  .level = "info"
+  # Loki stores these fields with each line, but does not index them
+  .fields = {}
+  # This is the time when the host read the line.  Where possible, we
+  # use the time in the line instead.
+  .timestamp = parse_timestamp(.timestamp, "%+") ?? now()
+  '''
+
+[sinks.loki]
+  type = "loki"
+  inputs = ["loki_parse"]
+  endpoint = "http://127.0.0.1:3100"
+  encoding.codec = "text"
+  out_of_order_action = "accept"
+  # Send one request at a time, so that a retry does not put lines out
+  # of order.
+  request.concurrency = 1
+  # Other pipelines run in this Vector process, so Vector must start
+  # even if Loki is not ready yet.
+  healthcheck.enabled = false
+  # Each label must have only a small number of values.
+  # https://grafana.com/docs/loki/latest/get-started/labels/bp-labels/
+  labels.host = "{{ host }}"
+  labels.service = "{{ service }}"
+  labels.level = "{{ level }}"
+  structured_metadata."*" = "{{ fields }}"
