@@ -537,11 +537,12 @@ def remap_local_link_fragment(fragment: str, context: LocalLinkContext) -> str:
 ORGANIZATION_URL_REGEX = r"https?://[^\s/?\#()<>\[\]|]+/"
 
 
-def is_local_link(url: str) -> bool:
+def is_local_link(url: str, realm_url: str) -> bool:
     # Markdown renders links to the organization's own URL as relative
-    # links. Absolute links, such as links to other organizations, are
-    # left as they are.
-    return url.startswith(("#", "/#"))
+    # links. Messages sent before Zulip 1.8 have absolute links instead,
+    # which can only be told apart from links to other organizations if
+    # the import keeps the organization's URL.
+    return url.startswith(("#", "/#", f"{realm_url}/#"))
 
 
 def fix_local_links(soup: BeautifulSoup, context: LocalLinkContext) -> dict[str, str]:
@@ -551,7 +552,7 @@ def fix_local_links(soup: BeautifulSoup, context: LocalLinkContext) -> dict[str,
     links: dict[str, str] = {}
     for link in soup.find_all("a", href=True):
         url = link["href"]
-        if is_local_link(url):
+        if is_local_link(url, context.realm_url):
             prefix, _, fragment = url.partition("#")
             new_fragment = remap_local_link_fragment(fragment, context)
             link["href"] = f"{prefix}#{new_fragment}"
@@ -600,7 +601,7 @@ def fix_local_links_in_markdown(
     organization's URL, even if its IDs don't change, since the two
     URLs can differ.
     """
-    local_urls = [url for url in links if is_local_link(url)]
+    local_urls = [url for url in links if is_local_link(url, context.realm_url)]
     if not local_urls:
         return content
     # Markdown leaves links to other organizations absolute.
@@ -859,7 +860,7 @@ def fix_message_content_attributes(
             soup = BeautifulSoup(message[rendered_content_key], "html.parser")
 
             links = fix_local_links(soup, local_link_context)
-            if any(is_local_link(url) for url in links):
+            if any(is_local_link(url, local_link_context.realm_url) for url in links):
                 message[rendered_content_key] = str(soup)
             message[content_key] = fix_local_links_in_markdown(
                 message[content_key], links, local_link_context

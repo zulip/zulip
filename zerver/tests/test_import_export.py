@@ -2146,6 +2146,7 @@ class RealmImportExportTest(ExportFile):
             f"https://zulip.example.org/#narrow/channel/{denmark.id}-Denmark.20Archive",
             f"https://zulip.example.org/#narrow/dm/{iago.id},{cordelia.id}",
         ]
+        imported_realm_url = settings.EXTERNAL_URI_SCHEME + Realm.host_for_subdomain("test-zulip")
         content = "\n".join(
             [
                 f"{realm.url}/#narrow/channel/{denmark.id}-Denmark/topic/links/near/{linked_message_id}",
@@ -2178,6 +2179,9 @@ class RealmImportExportTest(ExportFile):
                 f"[{realm.url}/#narrow/channel/{denmark.id}-Denmark/topic/wow!]({realm.url}/#narrow/channel/{denmark.id}-Denmark/topic/wow!)",
                 # Markdown leaves the "!" out of this link, unlike the one above.
                 f"https://zulip.example.org/#narrow/channel/{denmark.id}-Denmark/topic/wow!",
+                # Messages sent before Zulip 1.8 have absolute links to
+                # the organization's own URL.
+                f"{imported_realm_url}/#narrow/channel/{denmark.id}-Denmark/topic/links/near/{linked_message_id}",
                 f"#**Denmark>links@{linked_message_id}**",
                 f"#**Denmark>links@{deleted_message_id}**",
                 "#**Denmark>links@99999999999999999999**",
@@ -2277,6 +2281,7 @@ class RealmImportExportTest(ExportFile):
                 f"[excited bracketed link](<{imported_denmark_link}/topic/wow.21>)",
                 f"[{imported_realm.url}/{imported_denmark_link}/topic/wow.21]({imported_realm.url}/{imported_denmark_link}/topic/wow.21)",
                 f"https://zulip.example.org/#narrow/channel/{denmark.id}-Denmark/topic/wow!",
+                f"{imported_realm.url}/{imported_message_link}",
                 f"#**Denmark>links@{imported_linked_message.id}**",
                 "#**Denmark>links**",
                 "#**Denmark>links@99999999999999999999**",
@@ -2334,6 +2339,7 @@ class RealmImportExportTest(ExportFile):
                     autolink(f"{imported_denmark_link}/topic/wow.21"),
                     (f"https://zulip.example.org/#narrow/channel/{denmark.id}-Denmark/topic/wow",)
                     * 2,
+                    (f"{imported_realm.url}/{imported_message_link}",) * 2,
                     (f"/{imported_message_link}", "#Denmark > links @ 💬"),
                     (f"/{imported_denmark_link}/topic/links", "#Denmark > links @ 💬"),
                     (unparsable_message_link, "#Denmark > links @ 💬"),
