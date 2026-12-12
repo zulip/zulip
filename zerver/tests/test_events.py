@@ -3555,9 +3555,14 @@ class NormalActionsTest(BaseAction):
         assert last_realm_playground is not None
         last_id = last_realm_playground.id
         realm_playground = access_playground_by_id(self.user_profile.realm, last_id)
-        with self.verify_action() as events:
+        stream = get_stream("Denmark", self.user_profile.realm)
+        do_change_default_code_block_language(stream, "Python", acting_user=self.user_profile)
+        with self.verify_action(num_events=2) as events:
             do_remove_realm_playground(self.user_profile.realm, realm_playground, acting_user=None)
-        check_realm_playgrounds("events[0]", events[0])
+        check_stream_update("events[0]", events[0])
+        self.assertEqual(events[0]["property"], "default_code_block_language")
+        self.assertEqual(events[0]["value"], "")
+        check_realm_playgrounds("events[1]", events[1])
 
     def test_create_bot(self) -> None:
         with self.verify_action(num_events=4) as events:

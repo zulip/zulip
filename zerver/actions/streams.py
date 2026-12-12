@@ -53,6 +53,7 @@ from zerver.lib.stream_subscription import (
 )
 from zerver.lib.stream_traffic import get_streams_traffic
 from zerver.lib.streams import (
+    bulk_can_access_stream_metadata_user_ids,
     can_access_stream_metadata_user_ids,
     check_basic_stream_access,
     get_anonymous_group_membership_dict_for_streams,
@@ -1962,25 +1963,44 @@ def do_change_stream_folder(
 def do_change_default_code_block_language(
     stream: Stream, new_default_code_block_language: str, *, acting_user: UserProfile
 ) -> None:
-    old_default_code_block_language = stream.default_code_block_language
-    stream.default_code_block_language = new_default_code_block_language
-    stream.save(update_fields=["default_code_block_language"])
-    RealmAuditLog.objects.create(
-        realm=stream.realm,
-        acting_user=acting_user,
-        modified_stream=stream,
-        event_type=AuditLogEventType.CHANNEL_PROPERTY_CHANGED,
-        event_time=timezone_now(),
-        extra_data={
-            RealmAuditLog.OLD_VALUE: old_default_code_block_language,
-            RealmAuditLog.NEW_VALUE: new_default_code_block_language,
-            "property": "default_code_block_language",
-        },
+    bulk_change_default_code_block_language(
+        stream.realm, [stream], new_default_code_block_language, acting_user=acting_user
     )
-    event = StreamUpdateEvent(
-        property="default_code_block_language",
-        value=new_default_code_block_language,
-        stream_id=stream.id,
-        name=stream.name,
+
+
+@transaction.atomic(savepoint=False)
+def bulk_change_default_code_block_language(
+    realm: Realm, streams: list[Stream], language: str, *, acting_user: UserProfile | None
+) -> None:
+    for stream in streams:
+        assert stream.realm_id == realm.id
+
+    Stream.objects.filter(id__in=[stream.id for stream in streams]).update(
+        default_code_block_language=language
     )
-    send_event_on_commit(stream.realm, event, can_access_stream_metadata_user_ids(stream))
+    event_time = timezone_now()
+    RealmAuditLog.objects.bulk_create(
+        RealmAuditLog(
+            realm=realm,
+            acting_user=acting_user,
+            modified_stream=stream,
+            event_type=AuditLogEventType.CHANNEL_PROPERTY_CHANGED,
+            event_time=event_time,
+            extra_data={
+                RealmAuditLog.OLD_VALUE: stream.default_code_block_language,
+                RealmAuditLog.NEW_VALUE: language,
+                "property": "default_code_block_language",
+            },
+        )
+        for stream in streams
+    )
+    user_ids_by_stream = bulk_can_access_stream_metadata_user_ids(streams)
+    for stream in streams:
+        stream.default_code_block_language = language
+        event = StreamUpdateEvent(
+            property="default_code_block_language",
+            value=language,
+            stream_id=stream.id,
+            name=stream.name,
+        )
+        send_event_on_commit(realm, event, user_ids_by_stream[stream.id])
