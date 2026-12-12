@@ -18,6 +18,7 @@ from zerver.lib.user_message import bulk_insert_all_ums
 from zerver.lib.utils import assert_is_not_none
 from zerver.models import (
     Message,
+    MutedUser,
     Realm,
     RealmAuditLog,
     Recipient,
@@ -221,15 +222,26 @@ def add_missing_messages(user_profile: UserProfile) -> None:
             recipient_id__in=recipient_ids,
             id__gt=user_profile.last_active_message_id,
         )
+        .annotate(
+            sender_muted=Exists(
+                MutedUser.objects.filter(
+                    user_profile=user_profile,
+                    muted_user_id=OuterRef("sender_id"),
+                )
+            )
+        )
         .order_by("id")
-        .values("id", "recipient__type_id")
+        .values("id", "recipient__type_id", "sender_muted")
     )
 
+    muted_message_ids: set[int] = set()
     stream_messages: defaultdict[int, list[MissingMessageDict]] = defaultdict(list)
     for msg in new_stream_msgs:
         stream_messages[msg["recipient__type_id"]].append(
             MissingMessageDict(id=msg["id"], recipient__type_id=msg["recipient__type_id"])
         )
+        if msg["sender_muted"]:
+            muted_message_ids.add(msg["id"])
 
     # Calling this function to filter out stream messages based upon
     # subscription logs and then store all UserMessage objects for bulk insert
@@ -262,7 +274,11 @@ def add_missing_messages(user_profile: UserProfile) -> None:
                 message_ids_to_insert[0:BULK_CREATE_BATCH_SIZE],
                 message_ids_to_insert[BULK_CREATE_BATCH_SIZE:],
             )
-            bulk_insert_all_ums(user_ids=[user_profile.id], message_ids=message_ids, flags=0)
+            unread_ids = [id for id in message_ids if id not in muted_message_ids]
+            read_ids = [id for id in message_ids if id in muted_message_ids]
+            for flags, ids in [(0, unread_ids), (UserMessage.flags.read.mask, read_ids)]:
+                if ids:
+                    bulk_insert_all_ums(user_ids=[user_profile.id], message_ids=ids, flags=flags)
             UserProfile.objects.filter(id=user_profile.id).update(
                 last_active_message_id=message_ids[-1]
             )
