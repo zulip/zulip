@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import orjson
 from attr import dataclass
+from bs4 import BeautifulSoup
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.management.base import CommandError
@@ -23,6 +24,7 @@ from version import ZULIP_VERSION
 from zerver.actions.alert_words import do_add_alert_words
 from zerver.actions.create_user import do_create_user
 from zerver.actions.custom_profile_fields import try_add_realm_custom_profile_field
+from zerver.actions.message_delete import do_delete_messages
 from zerver.actions.muted_users import do_mute_user
 from zerver.actions.navigation_views import do_add_navigation_view
 from zerver.actions.presence import do_update_user_presence
@@ -2119,6 +2121,172 @@ class RealmImportExportTest(ExportFile):
         # The mention metadata in the rendered content should be updated.
         self.assertIn(
             f'data-user-id="{imported_hamlet_id}"', prev_version_of_message["prev_rendered_content"]
+        )
+
+    def test_import_message_local_links(self) -> None:
+        """Each link that a line of `content` renders has an entry, in
+        order, in the list of expected links, which is written after the
+        import since it uses the imported organization's IDs.
+        """
+        realm = get_realm("zulip")
+        hamlet = self.example_user("hamlet")
+        iago = self.example_user("iago")
+        cordelia = self.example_user("cordelia")
+        denmark = get_stream("Denmark", realm)
+        private_channel = self.make_stream("Secret plans", invite_only=True)
+        linked_message_id = self.send_stream_message(hamlet, "Denmark", "Linked message", "links")
+        deleted_message_id = self.send_stream_message(hamlet, "Denmark", "Deleted message", "links")
+        do_delete_messages(realm, [Message.objects.get(id=deleted_message_id)], acting_user=None)
+        # Links to other servers, whose fragments match or extend the
+        # fragments of links in the message.
+        other_server_links = [
+            f"https://chat.example.com/#narrow/channel/{denmark.id}-Denmark",
+            f"https://example.com/zulip/#narrow/channel/{denmark.id}-Denmark",
+            f"https://zulip.example.org/#narrow/channel/{denmark.id}-Denmark.20Archive",
+            f"https://zulip.example.org/#narrow/dm/{iago.id},{cordelia.id}",
+        ]
+        content = "\n".join(
+            [
+                f"{realm.url}/#narrow/channel/{denmark.id}-Denmark/topic/links/near/{linked_message_id}",
+                f"{realm.url}/#narrow/dm/{iago.id}",
+                f"See {realm.url}/#narrow/dm/{iago.id},{hamlet.id}.,;:!?'\"",
+                f"[relative link](#narrow/channel/{denmark.id}-Denmark)",
+                f"[slash link](/#narrow/dm/{iago.id}-Iago)",
+                f"[bracketed link](<#narrow/dm/{iago.id}-I.C3.A1go>)",
+                f"[sender link](#narrow/sender/{iago.id}-Iago)",
+                f"[DMs including link](#narrow/dm-including/{iago.id}-Iago)",
+                f"[mentions link](#narrow/mentions/{iago.id}-Iago)",
+                f"[undecodable name link](#narrow/dm/{iago.id}-I.ago)",
+                f"[](#narrow/dm/{iago.id})",
+                f"[#narrow/dm/{iago.id}](#narrow/dm/{iago.id})",
+                f"[`{realm.url}/#narrow/dm/{iago.id}`]({realm.url}/#narrow/dm/{iago.id})",
+                f"{realm.url}/#narrow/channel/{private_channel.id}",
+                f"{realm.url}/#narrow/channel/{private_channel.id}-Secret.20plans",
+                # The web app ignores the rest of a link after an empty operator.
+                f"{realm.url}/#narrow/channel/{denmark.id}-Denmark//topic/links",
+                f"[topic link](#narrow/channel/{denmark.id}-Denmark/topic/release.20(v2))",
+                f"[excited topic link](#narrow/channel/{denmark.id}-Denmark/topic/wow!)",
+                # Markdown leaves the "!" out of this link, unlike the one above.
+                f"https://zulip.example.org/#narrow/channel/{denmark.id}-Denmark/topic/wow!",
+                f"#**Denmark>links@{linked_message_id}**",
+                f"#**Denmark>links@{deleted_message_id}**",
+                "#**Denmark>links@99999999999999999999**",
+                "#**Denmark**",
+                *other_server_links,
+                f"{realm.url}/#narrow/is/starred",
+                # A link without IDs keeps its legacy form.
+                f"{realm.url}/#narrow/streams/public",
+                f"{realm.url}/#narrow/dm/-1",
+                f"{realm.url}/#inbox",
+            ]
+        )
+        message_id = self.send_stream_message(hamlet, "Denmark", content, "links")
+        # Messages rendered before Zulip 3.0 have the link's URL as its
+        # title.
+        old_message_id = self.send_stream_message(
+            hamlet, "Denmark", f"{realm.url}/#narrow/dm/{iago.id}", "old links"
+        )
+        Message.objects.filter(id=old_message_id).update(
+            rendered_content=f'<p><a href="#narrow/dm/{iago.id}" title="#narrow/dm/{iago.id}">{realm.url}/#narrow/dm/{iago.id}</a></p>'
+        )
+        self.login_user(hamlet)
+        result = self.client_patch(f"/json/messages/{message_id}", {"content": f"{content} edited"})
+        self.assert_json_success(result)
+        check_schedule_message(
+            sender=hamlet,
+            client=get_client("website"),
+            recipient_type_name="stream",
+            message_to=[denmark.id],
+            topic_name="links",
+            message_content=content,
+            deliver_at=timezone_now() + timedelta(days=365),
+            realm=realm,
+        )
+
+        self.export_realm_and_create_auditlog(realm)
+        with self.settings(BILLING_ENABLED=False), self.assertLogs(level="INFO"):
+            do_import_realm(get_output_dir(), "test-zulip")
+        imported_realm = Realm.objects.get(string_id="test-zulip")
+
+        imported_denmark = get_stream("Denmark", imported_realm)
+        imported_hamlet = get_user_by_delivery_email(hamlet.delivery_email, imported_realm)
+        imported_iago = get_user_by_delivery_email(iago.delivery_email, imported_realm)
+        imported_private_channel = get_stream("Secret plans", imported_realm)
+        imported_group_ids = ",".join(
+            str(user_id) for user_id in sorted([imported_hamlet.id, imported_iago.id])
+        )
+        imported_linked_message = Message.objects.get(
+            realm=imported_realm, content="Linked message"
+        )
+        imported_message = Message.objects.filter(
+            realm=imported_realm, **{DB_TOPIC_NAME: "links"}
+        ).latest("id")
+        assert imported_message.edit_history is not None
+        edit_history = orjson.loads(imported_message.edit_history)
+        imported_scheduled_message = ScheduledMessage.objects.get(
+            realm=imported_realm, **{DB_TOPIC_NAME: "links"}
+        )
+
+        imported_denmark_link = f"#narrow/channel/{imported_denmark.id}-Denmark"
+        imported_message_link = (
+            f"{imported_denmark_link}/topic/links/near/{imported_linked_message.id}"
+        )
+        imported_iago_link = f"#narrow/dm/{imported_iago.id}"
+        unparsable_message_link = (
+            f"/#narrow/channel/{denmark.id}-Denmark/topic/links/near/99999999999999999999"
+        )
+
+        def autolink(href: str) -> tuple[str, str]:
+            return (href, f"{imported_realm.url}/{href}")
+
+        for rendered_content in [
+            imported_message.rendered_content,
+            edit_history[0]["prev_rendered_content"],
+            imported_scheduled_message.rendered_content,
+        ]:
+            assert rendered_content is not None
+            soup = BeautifulSoup(rendered_content, "html.parser")
+            self.assertEqual(
+                [(link["href"], link.get_text()) for link in soup.find_all("a")],
+                [
+                    autolink(imported_message_link),
+                    autolink(imported_iago_link),
+                    autolink(f"#narrow/dm/{imported_group_ids}-group"),
+                    (imported_denmark_link, "relative link"),
+                    (f"/{imported_iago_link}-Iago", "slash link"),
+                    (f"{imported_iago_link}-I.C3.A1go", "bracketed link"),
+                    (f"#narrow/sender/{imported_iago.id}-Iago", "sender link"),
+                    (f"#narrow/dm-including/{imported_iago.id}-Iago", "DMs including link"),
+                    (f"#narrow/mentions/{imported_iago.id}-Iago", "mentions link"),
+                    (imported_iago_link, "undecodable name link"),
+                    (imported_iago_link, imported_iago_link),
+                    (imported_iago_link, imported_iago_link),
+                    (imported_iago_link, f"{realm.url}/#narrow/dm/{iago.id}"),
+                    autolink(f"#narrow/channel/{imported_private_channel.id}"),
+                    autolink(f"#narrow/channel/{imported_private_channel.id}-Secret-plans"),
+                    autolink(imported_denmark_link),
+                    (f"{imported_denmark_link}/topic/release.20.28v2.29", "topic link"),
+                    (f"{imported_denmark_link}/topic/wow.21", "excited topic link"),
+                    (f"https://zulip.example.org/#narrow/channel/{denmark.id}-Denmark/topic/wow",)
+                    * 2,
+                    (f"/{imported_message_link}", "#Denmark > links @ 💬"),
+                    (f"/{imported_denmark_link}/topic/links", "#Denmark > links @ 💬"),
+                    (unparsable_message_link, "#Denmark > links @ 💬"),
+                    (f"/{imported_denmark_link}", "#Denmark"),
+                    *((url, url) for url in other_server_links),
+                    autolink("#narrow/is/starred"),
+                    autolink("#narrow/streams/public"),
+                    autolink("#narrow/dm/-1"),
+                    autolink("#inbox"),
+                ],
+            )
+
+        imported_old_message = Message.objects.get(
+            realm=imported_realm, **{DB_TOPIC_NAME: "old links"}
+        )
+        self.assertEqual(
+            imported_old_message.rendered_content,
+            f'<p><a href="{imported_iago_link}" title="{imported_iago_link}">{imported_realm.url}/{imported_iago_link}</a></p>',
         )
 
     def test_import_message_edit_history_without_editor(self) -> None:

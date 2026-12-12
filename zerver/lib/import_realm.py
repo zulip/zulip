@@ -1,6 +1,7 @@
 import collections
 import logging
 import os
+import re
 import shutil
 from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
@@ -72,6 +73,8 @@ from zerver.lib.upload import (
     upload_emoji_image,
 )
 from zerver.lib.upload.s3 import get_bucket
+from zerver.lib.url_decoding import decode_hash_component, decode_id, parse_narrow_url
+from zerver.lib.url_encoding import search_terms_to_hash
 from zerver.lib.user_counts import realm_user_count_by_role
 from zerver.lib.user_groups import create_system_user_groups_for_realm
 from zerver.lib.user_message import UserMessageLite, bulk_insert_ums
@@ -208,10 +211,19 @@ id_map_to_list: dict[str, dict[int, list[int]]] = {
 
 
 @dataclass
+class LocalLinkContext:
+    realm_url: str
+    user_id_map: Mapping[int, int]
+    channel_id_map: Mapping[int, int]
+    message_id_map: Mapping[int, int]
+
+
+@dataclass
 class MessageImportContext:
     realm: Realm
     sender_map: dict[int, Record]
     import_dir: Path
+    local_link_context: LocalLinkContext
 
 
 @dataclass
@@ -445,6 +457,124 @@ def remap_narrow_terms(
     return remapped_terms
 
 
+def get_local_link_context(realm: Realm) -> LocalLinkContext:
+    return LocalLinkContext(
+        realm_url=realm.url,
+        user_id_map=ID_MAP["user_profile"],
+        channel_id_map=ID_MAP["stream"],
+        message_id_map=ID_MAP["message"],
+    )
+
+
+def get_link_name_hints(
+    terms: list[NarrowTerm], raw_operands: list[str], context: LocalLinkContext
+) -> tuple[dict[int, str], dict[int, str]]:
+    """Returns the channel and user names that a narrow link gives after
+    IDs, as in "13-Denmark" or "9-Iago", keyed by the imported
+    organization's IDs. `raw_operands` are the link's operands as
+    written, in the order of `terms`.
+    """
+    channel_names: dict[int, str] = {}
+    user_full_names: dict[int, str] = {}
+    # `parse_narrow_url` ignores the rest of a link after an empty
+    # operator, so there can be more operands than terms.
+    for term, raw_operand in zip(terms, raw_operands, strict=False):
+        if term.operator == "channel":
+            assert isinstance(term.operand, int)
+            slug = decode_hash_component(raw_operand)
+            _, _, name = slug.partition("-")
+            if name != "":
+                channel_names[context.channel_id_map[term.operand]] = name
+        elif term.operator in ["dm", "dm-including", "sender", "mentions"]:
+            # Links to several users say "group" instead of a name.
+            match = re.fullmatch(r"([0-9]+)-(.+)", raw_operand)
+            if match is None:
+                continue
+            user_id = decode_id(match[1])
+            if user_id is not None and user_id in context.user_id_map:
+                try:
+                    name = decode_hash_component(match[2])
+                except ValueError:
+                    # The web app doesn't decode user operands, so the
+                    # names in them can be invalid.
+                    continue
+                user_full_names[context.user_id_map[user_id]] = name
+    return channel_names, user_full_names
+
+
+def remap_local_link_fragment(fragment: str, context: LocalLinkContext) -> str:
+    """Remaps the object IDs in the fragment of a link to a place within
+    the exported organization, such as "narrow/channel/13-Denmark".
+
+    Returns the fragment unchanged if it has no object IDs, or if it
+    refers to an object that isn't in the import. A message that isn't
+    in the import is dropped from the link instead, as in
+    `remap_narrow_terms`.
+    """
+    terms = parse_narrow_url("#" + fragment)
+    if terms is None:
+        return fragment
+    remapped_terms = remap_narrow_terms(
+        terms,
+        user_id_map=context.user_id_map,
+        channel_id_map=context.channel_id_map,
+        message_id_map=context.message_id_map,
+    )
+    if remapped_terms is None or remapped_terms == terms:
+        return fragment
+    # Rebuilt links keep the link's own names, rather than current ones,
+    # so that the import doesn't reveal names, such as a private
+    # channel's, to people who can read the message.
+    channel_names, user_full_names = get_link_name_hints(terms, fragment.split("/")[2::2], context)
+    narrow_url = search_terms_to_hash(
+        remapped_terms, channel_names=channel_names, user_full_names=user_full_names
+    )
+    return narrow_url.removeprefix("#")
+
+
+# The start of an absolute link to an organization, as in
+# "https://chat.example.com/#narrow/dm/9".
+ORGANIZATION_URL_REGEX = r"https?://[^\s/?\#()<>\[\]|]+/"
+
+
+def is_local_link(url: str) -> bool:
+    # Markdown renders links to the organization's own URL as relative
+    # links. Absolute links, such as links to other organizations, are
+    # left as they are.
+    return url.startswith(("#", "/#"))
+
+
+def fix_local_links(soup: BeautifulSoup, context: LocalLinkContext) -> dict[str, str]:
+    """Remaps the object IDs in the links of a message's rendered HTML.
+    Returns the new URL of each link, keyed by its original URL.
+    """
+    links: dict[str, str] = {}
+    for link in soup.find_all("a", href=True):
+        url = link["href"]
+        if is_local_link(url):
+            prefix, _, fragment = url.partition("#")
+            new_fragment = remap_local_link_fragment(fragment, context)
+            link["href"] = f"{prefix}#{new_fragment}"
+            # Messages rendered before Zulip 3.0 have the link's URL as
+            # its title.
+            if link.get("title") == url:
+                link["title"] = link["href"]
+            text = link.string
+            if text is not None and link.find() is None:
+                if text == url:
+                    # As in "[](#narrow/dm/9)", where Markdown uses the
+                    # URL as the link's text.
+                    link.string = link["href"]
+                elif text.endswith(f"#{fragment}") and re.fullmatch(
+                    ORGANIZATION_URL_REGEX, text.removesuffix(f"#{fragment}")
+                ):
+                    # A link written as a bare URL shows that URL as
+                    # plain text.
+                    link.string = f"{context.realm_url}/#{new_fragment}"
+        links[url] = link["href"]
+    return links
+
+
 def fix_stream_permission_group_settings(
     data: ImportedTableData, system_groups_name_dict: dict[str, NamedUserGroup]
 ) -> None:
@@ -620,6 +750,7 @@ def fix_message_content_attributes(
     realm: Realm,
     sender_map: dict[int, Record],
     messages: list[Record],
+    local_link_context: LocalLinkContext,
     content_key: str = "content",
     rendered_content_key: str = "rendered_content",
 ) -> None:
@@ -642,8 +773,12 @@ def fix_message_content_attributes(
             #
             # However, we still need to update the data-user-id and
             # similar values stored on mentions, stream mentions, and
-            # similar syntax in the rendered HTML.
+            # similar syntax in the rendered HTML, and the IDs in links.
             soup = BeautifulSoup(message[rendered_content_key], "html.parser")
+
+            links = fix_local_links(soup, local_link_context)
+            if any(is_local_link(url) for url in links):
+                message[rendered_content_key] = str(soup)
 
             user_mentions = soup.find_all("span", {"class": "user-mention"})
             if len(user_mentions) != 0:
@@ -735,7 +870,10 @@ def fix_message_content_attributes(
 
 
 def fix_message_edit_history(
-    realm: Realm, sender_map: dict[int, Record], messages: list[Record]
+    realm: Realm,
+    sender_map: dict[int, Record],
+    messages: list[Record],
+    local_link_context: LocalLinkContext,
 ) -> None:
     user_id_map = ID_MAP["user_profile"]
     for message in messages:
@@ -755,6 +893,7 @@ def fix_message_edit_history(
             realm,
             sender_map,
             messages=edit_history,
+            local_link_context=local_link_context,
             content_key="prev_content",
             rendered_content_key="prev_rendered_content",
         )
@@ -2220,6 +2359,7 @@ def do_import_realm(
             realm=realm,
             sender_map=sender_map,
             messages=data["zerver_scheduledmessage"],
+            local_link_context=get_local_link_context(realm),
         )
 
         update_model_ids(ScheduledMessage, data, "scheduledmessage")
@@ -2514,21 +2654,29 @@ def _initialize_message_worker(
     import_dir: Path,
 ) -> None:
     ID_MAP.update(id_map)
+    realm = Realm.objects.get(id=realm_id)
     ctx = MessageImportContext(
-        realm=Realm.objects.get(id=realm_id),
+        realm=realm,
         sender_map=sender_map,
         import_dir=import_dir,
+        local_link_context=get_local_link_context(realm),
     )
     message_import_context.set(ctx)
 
 
 def _import_message_file_worker(dump_file_id: int) -> None:
     ctx = message_import_context.get()
-    _process_message_file(dump_file_id, ctx.realm, ctx.sender_map, ctx.import_dir)
+    _process_message_file(
+        dump_file_id, ctx.realm, ctx.sender_map, ctx.import_dir, ctx.local_link_context
+    )
 
 
 def _process_message_file(
-    dump_file_id: int, realm: Realm, sender_map: dict[int, Record], import_dir: Path
+    dump_file_id: int,
+    realm: Realm,
+    sender_map: dict[int, Record],
+    import_dir: Path,
+    local_link_context: LocalLinkContext,
 ) -> None:
     message_filename = os.path.join(import_dir, f"messages-{dump_file_id:06}.json")
 
@@ -2560,9 +2708,15 @@ def _process_message_file(
         realm=realm,
         sender_map=sender_map,
         messages=data["zerver_message"],
+        local_link_context=local_link_context,
     )
 
-    fix_message_edit_history(realm=realm, sender_map=sender_map, messages=data["zerver_message"])
+    fix_message_edit_history(
+        realm=realm,
+        sender_map=sender_map,
+        messages=data["zerver_message"],
+        local_link_context=local_link_context,
+    )
     bulk_import_model(data, Message)
 
     # Due to the structure of these message chunks, we're
