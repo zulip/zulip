@@ -22,6 +22,9 @@ type AjaxRequestHandlerOptions = Omit<JQuery.AjaxSettings, "success"> & {
           ) => void)
         | undefined;
     error?: JQuery.Ajax.ErrorCallback<unknown>;
+    // Set by callers that already retry 429s themselves, so the
+    // global "usage limits" banner would be noise for them.
+    suppress_rate_limit_banner?: boolean;
 };
 
 export type AjaxRequestHandler = typeof call;
@@ -163,7 +166,7 @@ function call_in_span(
                         "retry-after": z.optional(z.nullable(z.number())),
                     })
                     .safeParse(xhr.responseJSON);
-                if (parsed.success) {
+                if (parsed.success && !args.suppress_rate_limit_banner) {
                     rate_limited_handler?.(parsed.data["retry-after"] ?? undefined);
                 }
 

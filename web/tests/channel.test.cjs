@@ -326,9 +326,8 @@ test("rate_limited_429_no_handler", () => {
         },
     });
 });
-
 test("rate_limited_429", () => {
-    function check_429(responseJSON, expected_handler_calls) {
+    function check_429(responseJSON, expected_handler_calls, extra_args = {}) {
         const handler_calls = [];
         let orig_error_called = false;
         channel.set_rate_limited_handler((retry_after_secs) => {
@@ -341,6 +340,7 @@ test("rate_limited_429", () => {
             run_code() {
                 channel.post({
                     url: "/json/endpoint",
+                    ...extra_args,
                     error() {
                         orig_error_called = true;
                     },
@@ -355,7 +355,6 @@ test("rate_limited_429", () => {
             },
         });
     }
-
     // Normal case: handler gets the parsed seconds.
     check_429({code: "RATE_LIMIT_HIT", "retry-after": 28.7}, [28.7]);
 
@@ -366,6 +365,10 @@ test("rate_limited_429", () => {
     // Malformed or unrelated 429 body: handler is not called.
     check_429({msg: "something else"}, []);
     check_429(undefined, []);
+    // Callers that retry 429s themselves opt out of the banner.
+    check_429({code: "RATE_LIMIT_HIT", "retry-after": 5}, [], {
+        suppress_rate_limit_banner: true,
+    });
 });
 
 test("xhr_error_message", () => {

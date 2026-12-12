@@ -239,6 +239,7 @@ function do_bulk_update_read_flags_for_narrow(
         url: "/json/messages/flags/narrow",
         data: request,
         timeout: message_flags.READ_FLAG_REQUEST_TIMEOUT_MS,
+        suppress_rate_limit_banner: true,
         success(raw_data) {
             const data = update_flags_for_narrow_response_schema.parse(raw_data);
             messages_read_till_now += data.updated_count;
@@ -571,6 +572,7 @@ function do_mark_unread_by_narrow(
         url: "/json/messages/flags/narrow",
         data: opts,
         timeout: message_flags.READ_FLAG_REQUEST_TIMEOUT_MS,
+        suppress_rate_limit_banner: true,
         success(raw_data) {
             const data = update_flags_for_narrow_response_schema.parse(raw_data);
             messages_marked_unread_till_now += data.updated_count;
