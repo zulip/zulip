@@ -7,6 +7,7 @@
 
 import binh_chon from "../../images/huong-dan/binh-chon.webp";
 import cam_xuc from "../../images/huong-dan/cam-xuc.webp";
+import co_chu from "../../images/huong-dan/co-chu.webp";
 import composer from "../../images/huong-dan/composer.webp";
 import danh_ba from "../../images/huong-dan/danh-ba.webp";
 import danh_dau_da_doc from "../../images/huong-dan/danh-dau-da-doc.webp";
@@ -32,6 +33,7 @@ import nhom from "../../images/huong-dan/nhom.webp";
 import tab_chu_de from "../../images/huong-dan/tab-chu-de.webp";
 import tat_tieng from "../../images/huong-dan/tat-tieng.webp";
 import the_ho_so from "../../images/huong-dan/the-ho-so.webp";
+import thong_bao from "../../images/huong-dan/thong-bao.webp";
 import tim_kiem from "../../images/huong-dan/tim-kiem.webp";
 import tong_quan from "../../images/huong-dan/tong-quan.webp";
 import trang_thai from "../../images/huong-dan/trang-thai.webp";
@@ -452,17 +454,18 @@ export const groups: Group[] = [
                         type: "text",
                         text: "Chữ trong các tin nhắn tự to lên hay nhỏ đi theo cài đặt của bạn, ngay khi bạn đổi, không cần tải lại trang.",
                     },
+                    {type: "image", src: co_chu, alt: "Phần chỉnh cỡ chữ trong Cài đặt"},
                     {
                         type: "steps",
                         items: [
-                            "Mở trang **Cài đặt** (địa chỉ `/cai-dat`).",
-                            "Vào mục **Tùy chọn hiển thị**.",
-                            "Chỉnh **Cỡ chữ**, **Khoảng cách dòng** và **Độ rộng bố cục** rồi lưu.",
+                            "Bấm **hình bánh răng** cạnh tên bạn ở góc dưới thanh bên trái để mở **Cài đặt**.",
+                            "Chọn mục **Tùy chọn**.",
+                            "Bấm nút **+** hoặc **−** cạnh **Cỡ chữ** và **Khoảng cách dòng**. Thay đổi được lưu ngay.",
                         ],
                     },
                     {
                         type: "tip",
-                        text: "Màn hình lớn mà chữ vẫn nhỏ? Thử tăng **Cỡ chữ**. Muốn Uway Chat tràn hết chiều ngang màn hình thì bật **Bố cục rộng hết cỡ**.",
+                        text: "Màn hình lớn mà Uway Chat chỉ nằm ở giữa? Bật **Sử dụng toàn bộ chiều rộng trên màn hình rộng** trong cùng mục đó.",
                     },
                 ],
             },
@@ -491,8 +494,9 @@ export const groups: Group[] = [
                     },
                     {
                         type: "text",
-                        text: "Mặc định bạn được báo khi có **tin nhắn riêng**, khi có người **@nhắc tên bạn**, và khi có tin trong chủ đề bạn **đang theo dõi**. Muốn nhận thêm hay bớt, đổi trong **Cài đặt**, mục **Thông báo**. Từng nhóm cũng có cài đặt riêng, xem phần **Màu và thông báo riêng của từng nhóm**.",
+                        text: "Mặc định bạn được báo khi có **tin nhắn riêng**, khi có người **@nhắc tên bạn**, và khi có tin trong chủ đề bạn **đang theo dõi**. Muốn nhận thêm hay bớt, bấm **hình bánh răng** cạnh tên bạn ở góc dưới thanh bên trái, rồi chọn mục **Thông báo**. Từng nhóm cũng có cài đặt riêng, xem phần **Màu và thông báo riêng của từng nhóm**.",
                     },
+                    {type: "image", src: thong_bao, alt: "Phần cài đặt thông báo"},
                     {
                         type: "tip",
                         text: "Khi bạn đang mở đúng cuộc trò chuyện có tin mới, Uway Chat không báo nữa vì bạn đã thấy tin rồi. Nhóm hoặc chủ đề đã **tắt tiếng** cũng không báo, trừ khi có người @nhắc tên bạn.",

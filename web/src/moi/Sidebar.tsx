@@ -29,6 +29,7 @@ import {ROLE_GUEST} from "./permissions.ts";
 import * as read_flags from "./read_flags.ts";
 import type {Route} from "./route.ts";
 import {route_hash} from "./route.ts";
+import {settings_url} from "./settings_link.ts";
 import type {State, Subscription, Topic} from "./store.ts";
 import * as store from "./store.ts";
 import {status_emoji, status_text} from "./user_status.ts";
@@ -1020,37 +1021,47 @@ export function Sidebar({route}: {route: Route}) {
                 />
             </nav>
             {me && (
-                <button
-                    type="button"
-                    className="moi-me"
-                    aria-label={t("set_status")}
-                    title={t("set_status")}
-                    onClick={() => {
-                        setSettingStatus(true);
-                    }}
-                >
-                    <Avatar
-                        user_id={me.user_id}
-                        name={me.full_name}
-                        url={me.avatar_url}
-                        presence={store.presence_status(state, me.user_id)}
-                    />
-                    <span className="moi-me-text">
-                        <span className="moi-me-name">{me.full_name}</span>
-                        <small>
-                            {my_emoji !== undefined && (
-                                <Emoji emoji={my_emoji} />
-                            )}{" "}
-                            {my_status !== ""
-                                ? my_status
-                                : t(
-                                      state.presence_enabled
-                                          ? "presence_active"
-                                          : "presence_offline",
-                                  )}
-                        </small>
-                    </span>
-                </button>
+                <div className="moi-me-bar">
+                    <button
+                        type="button"
+                        className="moi-me"
+                        aria-label={t("set_status")}
+                        title={t("set_status")}
+                        onClick={() => {
+                            setSettingStatus(true);
+                        }}
+                    >
+                        <Avatar
+                            user_id={me.user_id}
+                            name={me.full_name}
+                            url={me.avatar_url}
+                            presence={store.presence_status(state, me.user_id)}
+                        />
+                        <span className="moi-me-text">
+                            <span className="moi-me-name">{me.full_name}</span>
+                            <small>
+                                {my_emoji !== undefined && (
+                                    <Emoji emoji={my_emoji} />
+                                )}{" "}
+                                {my_status !== ""
+                                    ? my_status
+                                    : t(
+                                          state.presence_enabled
+                                              ? "presence_active"
+                                              : "presence_offline",
+                                      )}
+                            </small>
+                        </span>
+                    </button>
+                    <a
+                        className="moi-iconbtn moi-me-settings"
+                        href={settings_url("profile")}
+                        aria-label={t("settings")}
+                        title={t("settings")}
+                    >
+                        <Icon name="settings" size={18} />
+                    </a>
+                </div>
             )}
             {setting_status && (
                 <StatusDialog

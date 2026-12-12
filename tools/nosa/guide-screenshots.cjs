@@ -142,7 +142,8 @@ async function main() {
         const channel_hashes = await page.$$eval('.moi-side a[href^="#channel/"]', (links) =>
             links.map((link) => link.getAttribute("href").split("/").slice(0, 2).join("/")),
         );
-        for (const hash of new Set(channel_hashes)) {
+        const unique_hashes = new Set(channel_hashes);
+        for (const hash of unique_hashes) {
             await open(hash.replace("#channel/", "#files/"));
             await page.waitForSelector(".moi-file, .moi-empty");
             if ((await page.$(".moi-file")) !== null) {
@@ -308,6 +309,40 @@ async function main() {
             setTimeout(resolve, 1500);
         });
         await shot("the-ho-so", ".moi-dialog", {margin: 12});
+    }
+
+    // The old web app's settings, which the gear next to the user's name opens.
+    for (const [name, section, selector] of [
+        ["co-chu", "preferences", "#user-preferences .information-density-settings"],
+        [
+            "thong-bao",
+            "notifications",
+            "#user-notification-settings .desktop_notifications.subsection-parent",
+        ],
+    ]) {
+        if (only !== undefined && !only.includes(name)) {
+            continue;
+        }
+        await page.goto(`${base_url}/#settings/${section}`, {waitUntil: "domcontentloaded"});
+        // The dev server may first ask to accept its terms of service.
+        const terms = await page.$('input[name="terms"]');
+        if (terms !== null) {
+            await terms.click();
+            await Promise.all([
+                page.waitForNavigation({waitUntil: "domcontentloaded"}),
+                page.click('button[type="submit"]'),
+            ]);
+            await page.goto(`${base_url}/#settings/${section}`, {waitUntil: "domcontentloaded"});
+        }
+        await page.waitForSelector(selector, {visible: true});
+        await page.$eval(selector, (element) => {
+            element.scrollIntoView({block: "center"});
+        });
+        // Lets the settings overlay finish fading in.
+        await new Promise((resolve) => {
+            setTimeout(resolve, 2000);
+        });
+        await shot(name, selector, {margin: 8});
     }
 
     if (only === undefined || only.includes("trang-thai")) {
