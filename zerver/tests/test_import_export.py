@@ -22,6 +22,7 @@ from typing_extensions import override
 from analytics.models import UserCount
 from version import ZULIP_VERSION
 from zerver.actions.alert_words import do_add_alert_words
+from zerver.actions.channel_folders import check_add_channel_folder
 from zerver.actions.create_user import do_create_user
 from zerver.actions.custom_profile_fields import try_add_realm_custom_profile_field
 from zerver.actions.message_delete import do_delete_messages
@@ -2139,6 +2140,9 @@ class RealmImportExportTest(ExportFile):
         linked_message_id = self.send_stream_message(hamlet, "Denmark", "Linked message", "links")
         deleted_message_id = self.send_stream_message(hamlet, "Denmark", "Deleted message", "links")
         do_delete_messages(realm, [Message.objects.get(id=deleted_message_id)], acting_user=None)
+        channel_folder = check_add_channel_folder(realm, "Frontend", "", acting_user=iago)
+        user_group = NamedUserGroup.objects.get(realm_for_sharding=realm, name="hamletcharacters")
+        other_realm_user = self.lear_user("cordelia")
         # Links to other servers, whose fragments match or extend the
         # fragments of links in the message.
         other_server_links = [
@@ -2202,6 +2206,15 @@ class RealmImportExportTest(ExportFile):
                 # A link without IDs keeps its legacy form.
                 f"{realm.url}/#narrow/streams/public",
                 f"{realm.url}/#narrow/dm/-1",
+                f"{realm.url}/#topics/channel/{denmark.id}-Denmark",
+                f"{realm.url}/#channels/{denmark.id}/Denmark/general",
+                f"{realm.url}/#streams/{denmark.id}/Denmark",
+                f"{realm.url}/#channels/folders/{channel_folder.id}/new",
+                f"{realm.url}/#groups/{user_group.id}/hamletcharacters/general",
+                f"{realm.url}/#user/{iago.id}",
+                f"{realm.url}/#user/{other_realm_user.id}",
+                f"{realm.url}/#channels/all",
+                f"{realm.url}/#channels",
                 f"{realm.url}/#inbox",
             ]
         )
@@ -2248,6 +2261,10 @@ class RealmImportExportTest(ExportFile):
         imported_zero_day_channel = get_stream("0-day", imported_realm)
         imported_group_ids = ",".join(
             str(user_id) for user_id in sorted([imported_hamlet.id, imported_iago.id])
+        )
+        imported_channel_folder = ChannelFolder.objects.get(realm=imported_realm, name="Frontend")
+        imported_user_group = NamedUserGroup.objects.get(
+            realm_for_sharding=imported_realm, name="hamletcharacters"
         )
         imported_linked_message = Message.objects.get(
             realm=imported_realm, content="Linked message"
@@ -2313,6 +2330,15 @@ class RealmImportExportTest(ExportFile):
                 f"{imported_realm.url}/#narrow/is/starred",
                 f"{imported_realm.url}/#narrow/streams/public",
                 f"{imported_realm.url}/#narrow/dm/-1",
+                f"{imported_realm.url}/#topics/channel/{imported_denmark.id}-Denmark",
+                f"{imported_realm.url}/#channels/{imported_denmark.id}/Denmark/general",
+                f"{imported_realm.url}/#streams/{imported_denmark.id}/Denmark",
+                f"{imported_realm.url}/#channels/folders/{imported_channel_folder.id}/new",
+                f"{imported_realm.url}/#groups/{imported_user_group.id}/hamletcharacters/general",
+                f"{imported_realm.url}/#user/{imported_iago.id}",
+                f"{imported_realm.url}/#user/{other_realm_user.id}",
+                f"{imported_realm.url}/#channels/all",
+                f"{imported_realm.url}/#channels",
                 f"{imported_realm.url}/#inbox",
             ]
         )
@@ -2371,6 +2397,15 @@ class RealmImportExportTest(ExportFile):
                     autolink("#narrow/is/starred"),
                     autolink("#narrow/streams/public"),
                     autolink("#narrow/dm/-1"),
+                    autolink(f"#topics/channel/{imported_denmark.id}-Denmark"),
+                    autolink(f"#channels/{imported_denmark.id}/Denmark/general"),
+                    autolink(f"#streams/{imported_denmark.id}/Denmark"),
+                    autolink(f"#channels/folders/{imported_channel_folder.id}/new"),
+                    autolink(f"#groups/{imported_user_group.id}/hamletcharacters/general"),
+                    autolink(f"#user/{imported_iago.id}"),
+                    autolink(f"#user/{other_realm_user.id}"),
+                    autolink("#channels/all"),
+                    autolink("#channels"),
                     autolink("#inbox"),
                 ],
             )

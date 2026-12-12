@@ -221,6 +221,8 @@ class LocalLinkContext:
     user_id_map: Mapping[int, int]
     channel_id_map: Mapping[int, int]
     message_id_map: Mapping[int, int]
+    user_group_id_map: Mapping[int, int]
+    channel_folder_id_map: Mapping[int, int]
     # Maps lowercase channel names to the exported organization's
     # channel IDs, for legacy links that name a channel instead of
     # giving its ID.
@@ -473,10 +475,37 @@ def get_local_link_context(realm: Realm) -> LocalLinkContext:
         user_id_map=ID_MAP["user_profile"],
         channel_id_map=ID_MAP["stream"],
         message_id_map=ID_MAP["message"],
+        user_group_id_map=ID_MAP["usergroup"],
+        channel_folder_id_map=ID_MAP["channelfolder"],
         exported_channel_ids_by_name={
             channel_names[new_id].lower(): old_id for old_id, new_id in ID_MAP["stream"].items()
         },
     )
+
+
+def remap_overlay_link_fragment(fragment: str, context: LocalLinkContext) -> str:
+    """Remaps the object ID in the fragment of a link to an overlay, such
+    as a channel's settings or a user's profile, as in
+    "channels/13/Denmark/general" or "user/9".
+    """
+    parts = fragment.split("/")
+    if parts[0] in ["channels", "streams"] and parts[1:2] == ["folders"]:
+        id_index, id_map = 2, context.channel_folder_id_map
+    elif parts[0] in ["channels", "streams"]:
+        id_index, id_map = 1, context.channel_id_map
+    elif parts[0] == "groups":
+        id_index, id_map = 1, context.user_group_id_map
+    elif parts[0] == "user":
+        id_index, id_map = 1, context.user_id_map
+    else:
+        return fragment
+    if id_index >= len(parts):
+        return fragment
+    object_id = decode_id(parts[id_index])
+    if object_id is None or object_id not in id_map:
+        return fragment
+    parts[id_index] = str(id_map[object_id])
+    return "/".join(parts)
 
 
 def get_link_name_hints(
@@ -529,7 +558,13 @@ def remap_local_link_fragment(fragment: str, context: LocalLinkContext) -> str:
     that isn't in the import is dropped from the link instead, as in
     `remap_narrow_terms`.
     """
-    terms = parse_narrow_url("#" + fragment, context.exported_channel_ids_by_name)
+    view, _, path = fragment.partition("/")
+    if view not in ["narrow", "topics"]:
+        return remap_overlay_link_fragment(fragment, context)
+
+    # A link to a channel's list of topics has the same terms as a
+    # narrow link.
+    terms = parse_narrow_url(f"#narrow/{path}", context.exported_channel_ids_by_name)
     if terms is None:
         return fragment
     remapped_terms = remap_narrow_terms(
@@ -543,11 +578,11 @@ def remap_local_link_fragment(fragment: str, context: LocalLinkContext) -> str:
     # Rebuilt links keep the link's own names, rather than current ones,
     # so that the import doesn't reveal names, such as a private
     # channel's, to people who can read the message.
-    channel_names, user_full_names = get_link_name_hints(terms, fragment.split("/")[2::2], context)
+    channel_names, user_full_names = get_link_name_hints(terms, path.split("/")[1::2], context)
     narrow_url = search_terms_to_hash(
         remapped_terms, channel_names=channel_names, user_full_names=user_full_names
     )
-    return narrow_url.removeprefix("#")
+    return view + narrow_url.removeprefix("#narrow")
 
 
 def remap_channel_mention_fragment(
