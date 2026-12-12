@@ -37,7 +37,7 @@ from zerver.lib.avatar import generate_and_upload_jdenticon_avatar
 from zerver.lib.avatar_hash import user_avatar_base_path_from_ids
 from zerver.lib.bulk_create import bulk_set_stream_recipient_fields
 from zerver.lib.export import Field, Path, Record, TableName, date_fields_for_table
-from zerver.lib.markdown import markdown_convert
+from zerver.lib.markdown import get_compiled_stream_topic_message_link_regex, markdown_convert
 from zerver.lib.markdown import version as markdown_version
 from zerver.lib.message import get_last_message_id
 from zerver.lib.migration_status import MigrationStatusJson, parse_migration_status
@@ -575,6 +575,87 @@ def fix_local_links(soup: BeautifulSoup, context: LocalLinkContext) -> dict[str,
     return links
 
 
+# A link to a place within an organization in Markdown source, either
+# absolute or relative, as in "[text](#narrow/dm/9)". Before Zulip 4.0,
+# links didn't encode parentheses in names, so one level of balanced
+# parentheses is allowed. As in Markdown, a "]" is part of a URL unless
+# it ends a link's text. A "|" always ends a URL, since it usually
+# separates table cells.
+LOCAL_LINK_REGEX = re.compile(
+    rf"""
+    (?: (?P<organization_url> {ORGANIZATION_URL_REGEX} ) | (?<![^\s(<\[]) )
+    (?P<url> /?\# (?: [^\s()<>\[\]|] | \( [^\s()<>\[\]|]* \) | \] (?!\() )* )
+    """,
+    re.VERBOSE,
+)
+
+
+def fix_local_links_in_markdown(
+    content: str, links: Mapping[str, str], context: LocalLinkContext
+) -> str:
+    """Updates the links in a message's Markdown source to match its
+    rendered links, as fixed by `fix_local_links`, and the message IDs
+    in message links written as `#**channel>topic@123**`. A link
+    written with the exported organization's URL gets the imported
+    organization's URL, even if its IDs don't change, since the two
+    URLs can differ.
+    """
+    local_urls = [url for url in links if is_local_link(url)]
+    if not local_urls:
+        return content
+    # Markdown leaves links to other organizations absolute.
+    other_organization_urls = {
+        match[0]
+        for url in links.keys() - local_urls
+        if (match := re.match(rf"{ORGANIZATION_URL_REGEX}(?=\#)", url))
+    }
+
+    def replace_link(match: re.Match[str]) -> str:
+        organization_url = match["organization_url"] or ""
+        if organization_url in other_organization_urls:
+            return match[0]
+        url = match["url"]
+        # Markdown leaves punctuation at the end of a bare URL, as at the
+        # end of a sentence, out of the link. A link's destination, and
+        # its text if that's just the URL, are kept as written.
+        is_link_destination = match.string.endswith(("](", "](<"), 0, match.start())
+        is_link_text = match.string.endswith("[", 0, match.start()) and match.string.startswith(
+            "](", match.end()
+        )
+        if not (is_link_destination or is_link_text):
+            url = url.rstrip(".,;:!?'\"")
+        if organization_url + url in links:
+            # Rendered as written.
+            new_url = links[organization_url + url]
+        elif url in links:
+            # Rendered as a relative link, so written with the exported
+            # organization's URL.
+            new_url = f"{context.realm_url}/{links[url]}"
+        else:
+            return match[0]
+        return new_url + match["url"].removeprefix(url)
+
+    content = LOCAL_LINK_REGEX.sub(replace_link, content)
+
+    def replace_message_link_syntax(match: re.Match[str]) -> str:
+        message_id = decode_id(match["message_id"])
+        if message_id is None or not any(
+            url.endswith(f"/near/{match['message_id']}") for url in local_urls
+        ):
+            # Not rendered as a link, as in a code block. Text in a code
+            # block still changes if the message also links to the same
+            # message.
+            return match[0]
+        syntax_without_id = match[0].removesuffix(f"@{match['message_id']}**")
+        if message_id not in context.message_id_map:
+            # Like `remap_narrow_terms`, drop a message that isn't in
+            # the import from the link.
+            return f"{syntax_without_id}**"
+        return f"{syntax_without_id}@{context.message_id_map[message_id]}**"
+
+    return get_compiled_stream_topic_message_link_regex().sub(replace_message_link_syntax, content)
+
+
 def fix_stream_permission_group_settings(
     data: ImportedTableData, system_groups_name_dict: dict[str, NamedUserGroup]
 ) -> None:
@@ -757,7 +838,8 @@ def fix_message_content_attributes(
     """
     This function sets the rendered_content of the messages we're importing.
     For messages imported from a third-party export, it also corrects the
-    has_link and has_image attributes.
+    has_link and has_image attributes. For messages from a Zulip export,
+    it also updates the object IDs in the links in their Markdown source.
     """
     for message in messages:
         if content_key not in message:
@@ -779,6 +861,9 @@ def fix_message_content_attributes(
             links = fix_local_links(soup, local_link_context)
             if any(is_local_link(url) for url in links):
                 message[rendered_content_key] = str(soup)
+            message[content_key] = fix_local_links_in_markdown(
+                message[content_key], links, local_link_context
+            )
 
             user_mentions = soup.find_all("span", {"class": "user-mention"})
             if len(user_mentions) != 0:

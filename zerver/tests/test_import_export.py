@@ -2124,9 +2124,10 @@ class RealmImportExportTest(ExportFile):
         )
 
     def test_import_message_local_links(self) -> None:
-        """Each link that a line of `content` renders has an entry, in
-        order, in the list of expected links, which is written after the
-        import since it uses the imported organization's IDs.
+        """Each line of `content` has a line in `expected_content`, and each
+        link that it renders has an entry, in order, in the list of
+        expected links. Both are written after the import, since they use
+        the imported organization's IDs.
         """
         realm = get_realm("zulip")
         hamlet = self.example_user("hamlet")
@@ -2150,9 +2151,14 @@ class RealmImportExportTest(ExportFile):
                 f"{realm.url}/#narrow/channel/{denmark.id}-Denmark/topic/links/near/{linked_message_id}",
                 f"{realm.url}/#narrow/dm/{iago.id}",
                 f"See {realm.url}/#narrow/dm/{iago.id},{hamlet.id}.,;:!?'\"",
+                # Starts with the URL of a link in this message, but isn't a link.
+                f"`{realm.url}/#narrow/dm/{iago.id}/near/1`",
+                # Markdown includes the "]" in this link.
+                f"[see {realm.url}/#narrow/channel/{denmark.id}-Denmark]",
                 f"[relative link](#narrow/channel/{denmark.id}-Denmark)",
                 f"[slash link](/#narrow/dm/{iago.id}-Iago)",
                 f"[bracketed link](<#narrow/dm/{iago.id}-I.C3.A1go>)",
+                f"[spaced link]( #narrow/channel/{denmark.id}-Denmark/topic/links)",
                 f"[sender link](#narrow/sender/{iago.id}-Iago)",
                 f"[DMs including link](#narrow/dm-including/{iago.id}-Iago)",
                 f"[mentions link](#narrow/mentions/{iago.id}-Iago)",
@@ -2165,12 +2171,21 @@ class RealmImportExportTest(ExportFile):
                 # The web app ignores the rest of a link after an empty operator.
                 f"{realm.url}/#narrow/channel/{denmark.id}-Denmark//topic/links",
                 f"[topic link](#narrow/channel/{denmark.id}-Denmark/topic/release.20(v2))",
+                # Markdown leaves the "!" out of this link, unlike the ones below.
+                f"{realm.url}/#narrow/channel/{denmark.id}-Denmark/topic/wow!",
                 f"[excited topic link](#narrow/channel/{denmark.id}-Denmark/topic/wow!)",
+                f"[excited bracketed link](<#narrow/channel/{denmark.id}-Denmark/topic/wow!>)",
+                f"[{realm.url}/#narrow/channel/{denmark.id}-Denmark/topic/wow!]({realm.url}/#narrow/channel/{denmark.id}-Denmark/topic/wow!)",
                 # Markdown leaves the "!" out of this link, unlike the one above.
                 f"https://zulip.example.org/#narrow/channel/{denmark.id}-Denmark/topic/wow!",
                 f"#**Denmark>links@{linked_message_id}**",
                 f"#**Denmark>links@{deleted_message_id}**",
                 "#**Denmark>links@99999999999999999999**",
+                "```",
+                "#**Denmark>links@1**",
+                # On a server that the message links to.
+                f"https://zulip.example.org/#narrow/channel/{denmark.id}-Denmark",
+                "```",
                 "#**Denmark**",
                 *other_server_links,
                 f"{realm.url}/#narrow/is/starred",
@@ -2235,6 +2250,51 @@ class RealmImportExportTest(ExportFile):
         unparsable_message_link = (
             f"/#narrow/channel/{denmark.id}-Denmark/topic/links/near/99999999999999999999"
         )
+        expected_content = "\n".join(
+            [
+                f"{imported_realm.url}/{imported_message_link}",
+                f"{imported_realm.url}/{imported_iago_link}",
+                f"See {imported_realm.url}/#narrow/dm/{imported_group_ids}-group.,;:!?'\"",
+                f"`{realm.url}/#narrow/dm/{iago.id}/near/1`",
+                f"[see {imported_realm.url}/{imported_denmark_link}.5D",
+                f"[relative link]({imported_denmark_link})",
+                f"[slash link](/{imported_iago_link}-Iago)",
+                f"[bracketed link](<{imported_iago_link}-I.C3.A1go>)",
+                f"[spaced link]( {imported_denmark_link}/topic/links)",
+                f"[sender link](#narrow/sender/{imported_iago.id}-Iago)",
+                f"[DMs including link](#narrow/dm-including/{imported_iago.id}-Iago)",
+                f"[mentions link](#narrow/mentions/{imported_iago.id}-Iago)",
+                f"[undecodable name link]({imported_iago_link})",
+                f"[]({imported_iago_link})",
+                f"[{imported_iago_link}]({imported_iago_link})",
+                f"[`{realm.url}/#narrow/dm/{iago.id}`]({imported_realm.url}/{imported_iago_link})",
+                f"{imported_realm.url}/#narrow/channel/{imported_private_channel.id}",
+                f"{imported_realm.url}/#narrow/channel/{imported_private_channel.id}-Secret-plans",
+                f"{imported_realm.url}/{imported_denmark_link}",
+                f"[topic link]({imported_denmark_link}/topic/release.20.28v2.29)",
+                f"{imported_realm.url}/{imported_denmark_link}/topic/wow!",
+                f"[excited topic link]({imported_denmark_link}/topic/wow.21)",
+                f"[excited bracketed link](<{imported_denmark_link}/topic/wow.21>)",
+                f"[{imported_realm.url}/{imported_denmark_link}/topic/wow.21]({imported_realm.url}/{imported_denmark_link}/topic/wow.21)",
+                f"https://zulip.example.org/#narrow/channel/{denmark.id}-Denmark/topic/wow!",
+                f"#**Denmark>links@{imported_linked_message.id}**",
+                "#**Denmark>links**",
+                "#**Denmark>links@99999999999999999999**",
+                "```",
+                "#**Denmark>links@1**",
+                f"https://zulip.example.org/#narrow/channel/{denmark.id}-Denmark",
+                "```",
+                "#**Denmark**",
+                *other_server_links,
+                f"{imported_realm.url}/#narrow/is/starred",
+                f"{imported_realm.url}/#narrow/streams/public",
+                f"{imported_realm.url}/#narrow/dm/-1",
+                f"{imported_realm.url}/#inbox",
+            ]
+        )
+        self.assertEqual(imported_message.content, f"{expected_content} edited")
+        self.assertEqual(edit_history[0]["prev_content"], expected_content)
+        self.assertEqual(imported_scheduled_message.content, expected_content)
 
         def autolink(href: str) -> tuple[str, str]:
             return (href, f"{imported_realm.url}/{href}")
@@ -2252,9 +2312,11 @@ class RealmImportExportTest(ExportFile):
                     autolink(imported_message_link),
                     autolink(imported_iago_link),
                     autolink(f"#narrow/dm/{imported_group_ids}-group"),
+                    autolink(f"{imported_denmark_link}.5D"),
                     (imported_denmark_link, "relative link"),
                     (f"/{imported_iago_link}-Iago", "slash link"),
                     (f"{imported_iago_link}-I.C3.A1go", "bracketed link"),
+                    (f"{imported_denmark_link}/topic/links", "spaced link"),
                     (f"#narrow/sender/{imported_iago.id}-Iago", "sender link"),
                     (f"#narrow/dm-including/{imported_iago.id}-Iago", "DMs including link"),
                     (f"#narrow/mentions/{imported_iago.id}-Iago", "mentions link"),
@@ -2266,7 +2328,10 @@ class RealmImportExportTest(ExportFile):
                     autolink(f"#narrow/channel/{imported_private_channel.id}-Secret-plans"),
                     autolink(imported_denmark_link),
                     (f"{imported_denmark_link}/topic/release.20.28v2.29", "topic link"),
+                    autolink(f"{imported_denmark_link}/topic/wow"),
                     (f"{imported_denmark_link}/topic/wow.21", "excited topic link"),
+                    (f"{imported_denmark_link}/topic/wow.21", "excited bracketed link"),
+                    autolink(f"{imported_denmark_link}/topic/wow.21"),
                     (f"https://zulip.example.org/#narrow/channel/{denmark.id}-Denmark/topic/wow",)
                     * 2,
                     (f"/{imported_message_link}", "#Denmark > links @ 💬"),
