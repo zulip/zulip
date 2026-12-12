@@ -81,12 +81,11 @@ URLs to have user-friendly name hints most of the time.
 There is an additional legacy format that was used prior to 2018 that
 clients are required to support:
 
-- `channel-name`: Legacy format of just the channel name, URL-encoded
-  and with spaces replaced with dashes. The legacy format should never
-  take precedence over the modern format, so a link with
-  `2016-election` as the slug must be parsed as the channel with ID
-  2016, even if theoretically it could have been originally intended
-  as referring to a channel named `2016 election`.
+- `channel-name`: Legacy format of just the channel name, encoded like
+  other operands, as in `Verona.20Riverside`. A slug that could be in
+  either format, such as `2016-election`, refers to the channel with
+  ID 2016 if the client knows of a channel with that ID, and otherwise
+  to the channel named `2016-election`.
 
 Clients are not recommended to ever generate this legacy format.
 
