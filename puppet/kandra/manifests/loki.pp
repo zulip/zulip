@@ -74,5 +74,17 @@ class kandra::loki {
       content => template('kandra/supervisor/conf.d/loki.conf.template.erb'),
       notify  => Service[supervisor],
     }
+
+    # Hosts upload their logs to an S3 bucket, which sends a
+    # notification of each new file to this SQS queue.
+    $ship_logs_sqs_url = zulipsecret('secrets', 'ship_logs_sqs_url', '')
+    if $ship_logs_sqs_url != '' {
+      include kandra::vector
+      concat::fragment { 'vector_loki':
+        target  => $kandra::vector::conf,
+        order   => '50',
+        content => template('kandra/vector_loki.toml.template.erb'),
+      }
+    }
   }
 }
