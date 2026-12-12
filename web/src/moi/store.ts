@@ -190,6 +190,8 @@ const register_schema = z.object({
     realm_move_messages_between_streams_limit_seconds: z.nullable(z.number()),
     realm_can_delete_any_message_group: group_setting_schema,
     realm_can_delete_own_message_group: group_setting_schema,
+    realm_create_multiuse_invite_group: group_setting_schema,
+    can_invite_others_to_realm: z.boolean(),
     realm_can_move_messages_between_topics_group: group_setting_schema,
     realm_can_move_messages_between_channels_group: group_setting_schema,
     realm_can_resolve_topics_group: group_setting_schema,
@@ -560,6 +562,8 @@ export type State = {
     video_calls: VideoCalls;
     max_topic_length: number;
     max_reminder_note_length: number;
+    can_invite_others_to_realm: boolean;
+    create_multiuse_invite_group: GroupSettingValue;
     max_message_length: number;
     max_file_upload_size_mib: number;
     language: string;
@@ -1516,6 +1520,8 @@ export async function load(): Promise<State> {
         },
         max_topic_length: data.max_topic_length,
         max_reminder_note_length: data.max_reminder_note_length,
+        can_invite_others_to_realm: data.can_invite_others_to_realm,
+        create_multiuse_invite_group: data.realm_create_multiuse_invite_group,
         max_message_length: data.max_message_length,
         max_file_upload_size_mib: data.max_file_upload_size_mib,
         language: data.user_settings.default_language,

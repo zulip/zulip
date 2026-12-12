@@ -6,12 +6,17 @@ import type {GroupSettingValue, Message, State, Subscription} from "./store.ts";
 import * as store from "./store.ts";
 
 // Values of a user's role in the API.
+const ROLE_OWNER = 100;
 const ROLE_ADMIN = 200;
 const ROLE_MODERATOR = 300;
 export const ROLE_GUEST = 600;
 
 function my_role(state: State): number | undefined {
     return state.users.get(state.user_id)?.role;
+}
+
+export function is_owner(state: State): boolean {
+    return my_role(state) === ROLE_OWNER;
 }
 
 export function is_admin(state: State): boolean {
@@ -179,4 +184,13 @@ export function can_resolve_topics(state: State, subscription: Subscription): bo
         (has_permission(state, state.message_permissions.can_resolve_topics_group) ||
             has_permission(state, subscription.can_resolve_topics_group))
     );
+}
+
+export function can_invite_users(state: State): boolean {
+    return state.can_invite_others_to_realm;
+}
+
+// Guests never get the permission to create invite links.
+export function can_create_multiuse_invite(state: State): boolean {
+    return has_permission(state, state.create_multiuse_invite_group, false);
 }

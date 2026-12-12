@@ -1,8 +1,12 @@
+import {useState} from "react";
+
 import {Avatar} from "./Avatar.tsx";
 import {ChatHeader} from "./ChatHeader.tsx";
 import {Emoji} from "./EmojiPicker.tsx";
+import {InviteDialog} from "./InviteDialog.tsx";
 import {useAppState} from "./hooks.ts";
 import {t} from "./i18n.ts";
+import {can_create_multiuse_invite, can_invite_users} from "./permissions.ts";
 import {route_hash} from "./route.ts";
 import type {PresenceStatus} from "./store.ts";
 import * as store from "./store.ts";
@@ -24,6 +28,7 @@ const status_label = {
 // list: the current user first, then active, idle and offline users.
 export function People() {
     const state = useAppState();
+    const [inviting, setInviting] = useState(false);
     const people = state.users
         .values()
         .filter((user) => !user.is_bot && !state.muted_users.has(user.user_id))
@@ -42,7 +47,30 @@ export function People() {
 
     return (
         <section className="moi-panel">
-            <ChatHeader title={t("people")} />
+            <ChatHeader
+                title={t("people")}
+                actions={
+                    (can_invite_users(state) ||
+                        can_create_multiuse_invite(state)) && (
+                        <button
+                            type="button"
+                            className="moi-widget-button"
+                            onClick={() => {
+                                setInviting(true);
+                            }}
+                        >
+                            {t("invite_people")}
+                        </button>
+                    )
+                }
+            />
+            {inviting && (
+                <InviteDialog
+                    on_close={() => {
+                        setInviting(false);
+                    }}
+                />
+            )}
             <div className="moi-convs">
                 {people.map(({user, status}) => {
                     const emoji = status_emoji(state, user.user_id);

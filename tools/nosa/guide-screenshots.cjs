@@ -273,6 +273,17 @@ async function main() {
         await shot("xoa-chu-de", ".moi-dialog", {margin: 12});
     }
 
+    // Needs a user who may invite, e.g. GUIDE_USER=nhatnguyen@uway.asia.
+    if (only?.includes("moi-nguoi")) {
+        await open("#people");
+        await page.$$eval(".moi-head-actions .moi-widget-button", (buttons) => {
+            buttons[0].click();
+        });
+        await page.waitForSelector(".moi-dialog textarea");
+        await page.type(".moi-dialog textarea", "an.nguyen@uway.asia, binh.tran@uway.asia");
+        await shot("moi-nguoi", ".moi-dialog", {margin: 12});
+    }
+
     if (only === undefined || only.includes("mau-thong-bao-nhom")) {
         await open(channel_hash);
         await page.click('.moi-side [aria-label="Thao tác nhóm"]');

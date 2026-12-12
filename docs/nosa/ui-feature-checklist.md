@@ -105,6 +105,8 @@ Việc chưa rõ thì ghi vào đây, làm các việc rõ trước, rồi quy�
 - **Màu nhóm hiện ở đâu**: mockup chưa vẽ. Đã tô màu dấu `#` của nhóm ở thanh
   bên (như web cũ tô ô màu cạnh tên nhóm). Cần duyệt, hoặc chỉ định chỗ khác
   (avatar đầu khung chat, viền trái...).
+- **Nút "Mời người vào Uway" trên máy tính**: mockup chưa vẽ. Đã đặt ở đầu
+  màn Danh bạ (trên điện thoại sẽ nằm trong menu "+" như thiết kế). Cần duyệt.
 - **Hộp thoại "Xóa tin nhắn?" và "Di chuyển tin nhắn"**: mockup chưa vẽ, đã
   làm theo màu và bo góc của mockup; cần duyệt.
 
@@ -202,7 +204,7 @@ Mỗi khi xong một dòng, trong cùng việc đó:
 - [x] Trạng thái (emoji + lời), ẩn online — `POST /users/me/status`, `PATCH /settings`
 - [x] Thẻ hồ sơ người dùng (kể cả trường tùy chỉnh) — `GET /users/{id}`, `/realm/profile_fields`
 - [x] Avatar chữ cái cho người chưa có ảnh (vẽ phía giao diện)
-- [ ] Mời người dùng, link mời — `/invites`, `/invites/multiuse`
+- [x] Mời người dùng, link mời — `/invites`, `/invites/multiuse`
 - [ ] Cỡ chữ, độ rộng, giãn dòng (không làm chế độ tối)
 - [ ] Khách xem nhóm công khai không cần đăng nhập
 

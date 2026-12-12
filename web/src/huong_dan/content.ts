@@ -26,6 +26,7 @@ import lenh from "../../images/huong-dan/lenh.webp";
 import lich_su_sua from "../../images/huong-dan/lich-su-sua.webp";
 import mau_cau from "../../images/huong-dan/mau-cau.webp";
 import mau_thong_bao_nhom from "../../images/huong-dan/mau-thong-bao-nhom.webp";
+import moi_nguoi from "../../images/huong-dan/moi-nguoi.webp";
 import nhac_lai from "../../images/huong-dan/nhac-lai.webp";
 import nhom from "../../images/huong-dan/nhom.webp";
 import tab_chu_de from "../../images/huong-dan/tab-chu-de.webp";
@@ -411,6 +412,32 @@ export const groups: Group[] = [
                     {
                         type: "text",
                         text: "Trên thẻ có hai nút: **Nhắn tin** mở cuộc trò chuyện riêng với người đó, và **Tắt tiếng người này** để không phải đọc tin của họ nữa (bấm **Bỏ tắt tiếng** để đọc lại).",
+                    },
+                ],
+            },
+            {
+                id: "moi-nguoi",
+                title: "Mời người vào Uway",
+                icon: "mail",
+                summary: "Gửi lời mời qua email, hoặc tạo một link cho nhiều người dùng.",
+                blocks: [
+                    {type: "image", src: moi_nguoi, alt: "Hộp mời người vào Uway"},
+                    {
+                        type: "steps",
+                        items: [
+                            "Bấm vào dòng **đang hoạt động** ngay dưới tên công ty ở đầu thanh bên trái để mở **Danh bạ**.",
+                            "Bấm nút **Mời người vào Uway** (chỉ hiện nếu bạn được phép mời).",
+                            "Gõ email người cần mời, cách nhau bằng dấu phẩy. Chọn vai trò, thời gian lời mời còn hiệu lực, và các nhóm họ sẽ vào.",
+                            "Bấm **Gửi lời mời**.",
+                        ],
+                    },
+                    {
+                        type: "text",
+                        text: "Muốn mời nhiều người cùng lúc mà không biết email, bấm **Tạo link mời** rồi **Tạo link**. Gửi link đó cho mọi người, ai bấm vào cũng đăng ký được cho đến khi link hết hạn.",
+                    },
+                    {
+                        type: "tip",
+                        text: "Bạn chỉ chọn được những vai trò mình được phép mời. Thành viên thường chỉ mời được **Thành viên** hoặc **Khách**.",
                     },
                 ],
             },

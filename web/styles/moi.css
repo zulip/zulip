@@ -2647,3 +2647,21 @@ button.moi-edited {
         border-color: var(--moi-fg);
     }
 }
+
+/* Invite dialog */
+
+.moi-invite-channels {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 160px;
+    padding: 6px 10px;
+    overflow-y: auto;
+    border: 1px solid var(--moi-border);
+    border-radius: 8px;
+    color: var(--moi-fg);
+}
+
+.moi-dialog-form .moi-topic-filters {
+    padding: 0;
+}
