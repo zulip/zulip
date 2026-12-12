@@ -18,6 +18,11 @@ import {apply_display_settings} from "./display_settings.ts";
 import {useFeedback} from "./feedback.ts";
 import {useAppState} from "./hooks.ts";
 import {set_language, t} from "./i18n.ts";
+import {
+    notify_about_message,
+    request_permission_on_first_click,
+    tab_title,
+} from "./notifications.ts";
 import * as presence from "./presence.ts";
 import {useRoute} from "./route.ts";
 import {useKeyboardShortcuts} from "./shortcuts.ts";
@@ -32,6 +37,30 @@ function DisplaySettings() {
     useEffect(() => {
         apply_display_settings(display);
     }, [display]);
+    return null;
+}
+
+// Notifies about new messages, and counts the unread ones in the
+// browser tab's title.
+function Notifications() {
+    const state = useAppState();
+    const title = tab_title(state);
+    useEffect(() => {
+        document.title = title;
+    }, [title]);
+    useEffect(
+        () =>
+            store.on_new_message((message) => {
+                const current = store.get_state();
+                if (current !== undefined) {
+                    notify_about_message(current, message);
+                }
+            }),
+        [],
+    );
+    useEffect(() => {
+        request_permission_on_first_click(store.get_state);
+    }, []);
     return null;
 }
 
@@ -83,6 +112,7 @@ export function App() {
     return (
         <div className={`moi-app${thread_route ? " thread-open" : ""}`}>
             <DisplaySettings />
+            <Notifications />
             <Sidebar route={route} />
             <main className="moi-chat">
                 {route.view === "inbox" && <Inbox />}

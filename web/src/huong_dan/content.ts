@@ -467,6 +467,43 @@ export const groups: Group[] = [
                 ],
             },
             {
+                id: "thong-bao",
+                title: "Thông báo khi có tin mới",
+                icon: "bell",
+                summary:
+                    "Uway Chat báo cho bạn bằng cửa sổ nhỏ, âm thanh và số trên tab trình duyệt.",
+                blocks: [
+                    {
+                        type: "text",
+                        text: "Khi có tin mới đáng chú ý, Uway Chat báo cho bạn theo 3 cách:",
+                    },
+                    {
+                        type: "list",
+                        items: [
+                            "**Cửa sổ thông báo** hiện ở góc màn hình, ghi tên người gửi và nội dung tin. Bấm vào đó để mở đúng cuộc trò chuyện.",
+                            "**Âm thanh** nhẹ khi có tin.",
+                            "**Con số trong ngoặc** ở đầu tên tab, ví dụ **(3) Uway Chat**, cho biết bạn còn bao nhiêu tin chưa đọc, kể cả khi bạn đang xem tab khác.",
+                        ],
+                    },
+                    {
+                        type: "text",
+                        text: "Lần đầu dùng, trình duyệt sẽ hỏi bạn có cho Uway Chat gửi thông báo không. Hãy bấm **Cho phép**. Nếu lỡ bấm chặn, bạn mở lại ở phần cài đặt của trình duyệt (bấm vào hình ổ khóa cạnh địa chỉ trang).",
+                    },
+                    {
+                        type: "text",
+                        text: "Mặc định bạn được báo khi có **tin nhắn riêng**, khi có người **@nhắc tên bạn**, và khi có tin trong chủ đề bạn **đang theo dõi**. Muốn nhận thêm hay bớt, đổi trong **Cài đặt**, mục **Thông báo**. Từng nhóm cũng có cài đặt riêng, xem phần **Màu và thông báo riêng của từng nhóm**.",
+                    },
+                    {
+                        type: "tip",
+                        text: "Khi bạn đang mở đúng cuộc trò chuyện có tin mới, Uway Chat không báo nữa vì bạn đã thấy tin rồi. Nhóm hoặc chủ đề đã **tắt tiếng** cũng không báo, trừ khi có người @nhắc tên bạn.",
+                    },
+                    {
+                        type: "text",
+                        text: "Khi bạn không mở Uway Chat, tin mới vẫn được gửi qua **email** và **thông báo trên điện thoại** như trước.",
+                    },
+                ],
+            },
+            {
                 id: "danh-ba",
                 title: "Danh bạ và ai đang online",
                 icon: "chat",

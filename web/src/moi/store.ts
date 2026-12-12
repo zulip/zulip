@@ -152,6 +152,25 @@ const user_status_schema = z.object({
 
 export type UserStatus = z.infer<typeof user_status_schema>;
 
+// The user's settings for notifications, under their names in the API.
+export const NOTIFICATION_SETTING_NAMES = [
+    "enable_desktop_notifications",
+    "enable_sounds",
+    "enable_stream_desktop_notifications",
+    "enable_stream_audible_notifications",
+    "wildcard_mentions_notify",
+    "enable_followed_topic_desktop_notifications",
+    "enable_followed_topic_audible_notifications",
+    "enable_followed_topic_wildcard_mentions_notify",
+    "pm_content_in_desktop_notifications",
+] as const;
+
+export type NotificationSettings = Record<(typeof NOTIFICATION_SETTING_NAMES)[number], boolean> & {
+    notification_sound: string;
+    // Which unread messages the browser tab's title counts.
+    desktop_icon_count_display: number;
+};
+
 export type DisplaySettings = {
     font_size_px: number;
     line_height_percent: number;
@@ -227,6 +246,17 @@ const register_schema = z.object({
         send_private_typing_notifications: z.boolean(),
         send_stream_typing_notifications: z.boolean(),
         web_animate_image_previews: z.enum(["always", "on_hover", "never"]),
+        enable_desktop_notifications: z.boolean(),
+        enable_sounds: z.boolean(),
+        enable_stream_desktop_notifications: z.boolean(),
+        enable_stream_audible_notifications: z.boolean(),
+        wildcard_mentions_notify: z.boolean(),
+        enable_followed_topic_desktop_notifications: z.boolean(),
+        enable_followed_topic_audible_notifications: z.boolean(),
+        enable_followed_topic_wildcard_mentions_notify: z.boolean(),
+        pm_content_in_desktop_notifications: z.boolean(),
+        notification_sound: z.string(),
+        desktop_icon_count_display: z.number(),
         web_font_size_px: z.number(),
         web_line_height_percent: z.number(),
         fluid_layout_width: z.boolean(),
@@ -573,6 +603,7 @@ export type State = {
     max_reminder_note_length: number;
     // The user's display settings; see `apply_display_settings`.
     display: DisplaySettings;
+    notification_settings: NotificationSettings;
     can_invite_others_to_realm: boolean;
     create_multiuse_invite_group: GroupSettingValue;
     max_message_length: number;
@@ -949,6 +980,32 @@ function handle_event(event: z.infer<typeof event_schema>): void {
                 state.media = {...state.media, animate_image_previews: event.value};
                 notify();
                 break;
+            }
+            for (const name of NOTIFICATION_SETTING_NAMES) {
+                if (event.property === name && typeof event.value === "boolean") {
+                    state.notification_settings = {
+                        ...state.notification_settings,
+                        [name]: event.value,
+                    };
+                    notify();
+                }
+            }
+            if (event.property === "notification_sound" && typeof event.value === "string") {
+                state.notification_settings = {
+                    ...state.notification_settings,
+                    notification_sound: event.value,
+                };
+                notify();
+            }
+            if (
+                event.property === "desktop_icon_count_display" &&
+                typeof event.value === "number"
+            ) {
+                state.notification_settings = {
+                    ...state.notification_settings,
+                    desktop_icon_count_display: event.value,
+                };
+                notify();
             }
             if (typeof event.value === "number") {
                 if (event.property === "web_font_size_px") {
@@ -1545,6 +1602,25 @@ export async function load(): Promise<State> {
         },
         max_topic_length: data.max_topic_length,
         max_reminder_note_length: data.max_reminder_note_length,
+        notification_settings: {
+            enable_desktop_notifications: data.user_settings.enable_desktop_notifications,
+            enable_sounds: data.user_settings.enable_sounds,
+            enable_stream_desktop_notifications:
+                data.user_settings.enable_stream_desktop_notifications,
+            enable_stream_audible_notifications:
+                data.user_settings.enable_stream_audible_notifications,
+            wildcard_mentions_notify: data.user_settings.wildcard_mentions_notify,
+            enable_followed_topic_desktop_notifications:
+                data.user_settings.enable_followed_topic_desktop_notifications,
+            enable_followed_topic_audible_notifications:
+                data.user_settings.enable_followed_topic_audible_notifications,
+            enable_followed_topic_wildcard_mentions_notify:
+                data.user_settings.enable_followed_topic_wildcard_mentions_notify,
+            pm_content_in_desktop_notifications:
+                data.user_settings.pm_content_in_desktop_notifications,
+            notification_sound: data.user_settings.notification_sound,
+            desktop_icon_count_display: data.user_settings.desktop_icon_count_display,
+        },
         display: {
             font_size_px: data.user_settings.web_font_size_px,
             line_height_percent: data.user_settings.web_line_height_percent,

@@ -196,8 +196,8 @@ Mỗi khi xong một dòng, trong cùng việc đó:
 
 ### Thông báo
 
-- [ ] Thông báo trình duyệt, âm thanh, số trên tab
-- [ ] Email, push di động vẫn gửi bình thường [Không đổi]
+- [x] Thông báo trình duyệt, âm thanh, số trên tab
+- [x] Email, push di động vẫn gửi bình thường [Không đổi] (code gửi email và push không bị sửa ngoài việc đổi tên người gửi thành Uway Chat)
 
 ### Khác
 
