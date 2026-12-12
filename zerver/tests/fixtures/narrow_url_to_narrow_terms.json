@@ -173,6 +173,37 @@
         ]
     },
     {
+        "name": "broken_link_invalid_topic_encoding",
+        "near_link": "http://testserver/#narrow/channel/13-Denmark/topic/v1.0",
+        "expected_output": null
+    },
+    {
+        "name": "broken_link_invalid_utf8_topic",
+        "near_link": "http://testserver/#narrow/channel/13-Denmark/topic/.FF",
+        "expected_output": null
+    },
+    {
+        "name": "broken_link_invalid_channel_name_encoding",
+        "near_link": "http://testserver/#narrow/channel/13-v1.0",
+        "expected_output": null
+    },
+    {
+        "name": "broken_link_invalid_operator_encoding",
+        "near_link": "http://testserver/#narrow/channel/13-Denmark/.ZZ/desktop",
+        "expected_output": null
+    },
+    {
+        "name": "dm_link_with_undecodable_name",
+        "near_link": "http://testserver/#narrow/dm/9-I.ago",
+        "expected_output": [
+            {
+                "operator": "dm",
+                "operand": [9],
+                "negated": false
+            }
+        ]
+    },
+    {
         "name": "legacy_channel_slug_unsupported",
         "near_link": "http://testserver/#narrow/channel/test-here",
         "expected_output": null
