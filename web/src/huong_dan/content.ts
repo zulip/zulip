@@ -29,6 +29,7 @@ import nhac_lai from "../../images/huong-dan/nhac-lai.webp";
 import nhom from "../../images/huong-dan/nhom.webp";
 import tab_chu_de from "../../images/huong-dan/tab-chu-de.webp";
 import tat_tieng from "../../images/huong-dan/tat-tieng.webp";
+import the_ho_so from "../../images/huong-dan/the-ho-so.webp";
 import tim_kiem from "../../images/huong-dan/tim-kiem.webp";
 import tong_quan from "../../images/huong-dan/tong-quan.webp";
 import trang_thai from "../../images/huong-dan/trang-thai.webp";
@@ -367,6 +368,27 @@ export const groups: Group[] = [
                 ],
             },
             {
+                id: "the-ho-so",
+                title: "Xem hồ sơ một người",
+                icon: "at",
+                summary:
+                    "Xem tên, vai trò, giờ địa phương của đồng nghiệp, rồi nhắn tin hoặc tắt tiếng.",
+                blocks: [
+                    {type: "image", src: the_ho_so, alt: "Thẻ hồ sơ của một người"},
+                    {
+                        type: "steps",
+                        items: [
+                            "Bấm vào **ảnh** hoặc **tên** người gửi trên một tin nhắn.",
+                            "Thẻ hồ sơ hiện ra: vai trò, trạng thái, email, giờ đang là ở chỗ họ, ngày tham gia và các thông tin công ty đặt thêm.",
+                        ],
+                    },
+                    {
+                        type: "text",
+                        text: "Trên thẻ có hai nút: **Nhắn tin** mở cuộc trò chuyện riêng với người đó, và **Tắt tiếng người này** để không phải đọc tin của họ nữa (bấm **Bỏ tắt tiếng** để đọc lại).",
+                    },
+                ],
+            },
+            {
                 id: "danh-ba",
                 title: "Danh bạ và ai đang online",
                 icon: "chat",
@@ -567,7 +589,7 @@ export const groups: Group[] = [
                     },
                     {
                         type: "tip",
-                        text: "Xem và bỏ tắt tiếng ở Cài đặt cá nhân, mục **Người dùng đã tắt tiếng**. Người bị tắt tiếng không biết bạn đã tắt tiếng họ.",
+                        text: "Để tắt tiếng, bấm vào tên người đó trên tin nhắn rồi chọn **Tắt tiếng người này**. Xem và bỏ tắt tiếng cả danh sách ở Cài đặt cá nhân, mục **Người dùng đã tắt tiếng**. Người bị tắt tiếng không biết bạn đã tắt tiếng họ.",
                     },
                 ],
             },

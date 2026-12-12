@@ -31,6 +31,7 @@ import {parse_search} from "./search.ts";
 import type {Conversation, Message, State} from "./store.ts";
 import * as store from "./store.ts";
 import {MAX_TYPISTS_SHOWN, useTypists} from "./typing.ts";
+import {open_user_card} from "./user_card.ts";
 
 const MESSAGE_COUNT = 100;
 
@@ -713,18 +714,43 @@ export function MessageView({
                                             <Icon name="eye-off" size={16} />
                                         </span>
                                     ) : (
-                                        <Avatar
-                                            user_id={message.sender_id}
-                                            name={message.sender_full_name}
-                                            url={message.avatar_url}
-                                        />
+                                        <button
+                                            type="button"
+                                            className="moi-who-button"
+                                            aria-label={t("view_profile", {
+                                                name: message.sender_full_name,
+                                            })}
+                                            onClick={() => {
+                                                open_user_card(
+                                                    message.sender_id,
+                                                );
+                                            }}
+                                        >
+                                            <Avatar
+                                                user_id={message.sender_id}
+                                                name={message.sender_full_name}
+                                                url={message.avatar_url}
+                                            />
+                                        </button>
                                     ))}
                                 <div className="moi-bubble">
                                     {!is_mine && !continues_group && (
                                         <div className="moi-who">
-                                            {is_hidden
-                                                ? t("muted_user")
-                                                : message.sender_full_name}
+                                            {is_hidden ? (
+                                                t("muted_user")
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    className="moi-who-button"
+                                                    onClick={() => {
+                                                        open_user_card(
+                                                            message.sender_id,
+                                                        );
+                                                    }}
+                                                >
+                                                    {message.sender_full_name}
+                                                </button>
+                                            )}
                                         </div>
                                     )}
                                     {show_conversation && (

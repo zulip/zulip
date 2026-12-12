@@ -197,7 +197,7 @@ Mỗi khi xong một dòng, trong cùng việc đó:
 ### Khác
 
 - [x] Trạng thái (emoji + lời), ẩn online — `POST /users/me/status`, `PATCH /settings`
-- [ ] Thẻ hồ sơ người dùng (kể cả trường tùy chỉnh) — `GET /users/{id}`, `/realm/profile_fields`
+- [x] Thẻ hồ sơ người dùng (kể cả trường tùy chỉnh) — `GET /users/{id}`, `/realm/profile_fields`
 - [x] Avatar chữ cái cho người chưa có ảnh (vẽ phía giao diện)
 - [ ] Mời người dùng, link mời — `/invites`, `/invites/multiuse`
 - [ ] Cỡ chữ, độ rộng, giãn dòng (không làm chế độ tối)

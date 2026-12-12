@@ -273,6 +273,17 @@ async function main() {
         await shot("xoa-chu-de", ".moi-dialog", {margin: 12});
     }
 
+    if (only === undefined || only.includes("the-ho-so")) {
+        await open(channel_hash);
+        await page.click(".moi-who .moi-who-button");
+        await page.waitForSelector(".moi-user-card-fields");
+        // Lets the profile fields load.
+        await new Promise((resolve) => {
+            setTimeout(resolve, 1500);
+        });
+        await shot("the-ho-so", ".moi-dialog", {margin: 12});
+    }
+
     if (only === undefined || only.includes("trang-thai")) {
         await open("#inbox");
         await page.click(".moi-me");

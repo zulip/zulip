@@ -12,6 +12,7 @@ import {Reminders} from "./Reminders.tsx";
 import {ScheduledMessages} from "./ScheduledMessages.tsx";
 import {Sidebar} from "./Sidebar.tsx";
 import {TopicsView} from "./TopicsView.tsx";
+import {UserCard} from "./UserCard.tsx";
 import {topic_name} from "./conversation.ts";
 import {useFeedback} from "./feedback.ts";
 import {set_language, t} from "./i18n.ts";
@@ -19,6 +20,7 @@ import * as presence from "./presence.ts";
 import {useRoute} from "./route.ts";
 import {useKeyboardShortcuts} from "./shortcuts.ts";
 import * as store from "./store.ts";
+import {useOpenUserCard} from "./user_card.ts";
 
 type LoadStatus = "loading" | "ready" | "error";
 
@@ -26,6 +28,7 @@ export function App() {
     const [status, setStatus] = useState<LoadStatus>("loading");
     const route = useRoute();
     const feedback = useFeedback();
+    const open_user_id = useOpenUserCard();
     useKeyboardShortcuts();
 
     useEffect(() => {
@@ -99,6 +102,9 @@ export function App() {
                             route={main_route}
                         />
                     )}
+                {open_user_id !== undefined && (
+                    <UserCard user_id={open_user_id} />
+                )}
                 {feedback !== undefined && (
                     <div className="moi-feedback" role="status">
                         <strong>{feedback.title}</strong> {feedback.text}

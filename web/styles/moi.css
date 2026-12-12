@@ -2565,3 +2565,64 @@ button.moi-edited {
     height: 14px;
     vertical-align: -2px;
 }
+
+/* User card */
+
+.moi-who-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.moi-who .moi-who-button:hover {
+    text-decoration: underline;
+}
+
+.moi-user-card {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.moi-user-card-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    color: var(--moi-muted);
+    font-size: 14px;
+
+    .emoji {
+        width: 14px;
+        height: 14px;
+        vertical-align: -2px;
+    }
+}
+
+.moi-user-card-fields {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 6px 14px;
+    margin: 0 0 16px;
+    font-size: 14px;
+
+    dt {
+        color: var(--moi-muted);
+    }
+
+    dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+    }
+}
+
+.moi-user-card-field {
+    display: contents;
+}
+
+#moi-root a.moi-widget-button {
+    color: var(--moi-surface);
+}
