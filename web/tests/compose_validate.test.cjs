@@ -7,7 +7,7 @@ const {FakeComposeBox} = require("./lib/compose_helpers.cjs");
 const {make_user_group} = require("./lib/example_group.cjs");
 const {make_realm} = require("./lib/example_realm.cjs");
 const {make_stream} = require("./lib/example_stream.cjs");
-const {make_cross_realm_bot, make_user, Role} = require("./lib/example_user.cjs");
+const {make_bot, make_cross_realm_bot, make_user, Role} = require("./lib/example_user.cjs");
 const {$t} = require("./lib/i18n.cjs");
 const {mock_channel_get} = require("./lib/mock_channel.cjs");
 const {mock_esm, zrequire} = require("./lib/namespace.cjs");
@@ -291,11 +291,11 @@ test_ui("validate", ({mock_template, override}) => {
     assert.ok(!compose_validate.validate());
     assert.ok(empty_stream_error_rendered);
 
-    const denmark = {
+    const denmark = make_stream({
         stream_id: 100,
         name: "Denmark",
         topics_policy: "inherit",
-    };
+    });
     stream_data.add_sub_for_tests(denmark);
     compose_state.set_stream_id(denmark.stream_id);
     override(realm, "realm_topics_policy", "disable_empty_topic");
@@ -343,7 +343,7 @@ test_ui("test_stream_wildcard_mention_allowed", ({override}) => {
 
     // First, check for large streams (>15 subscribers) where the wildcard mention
     // policy matters. Set 16 subscribers so is_recipient_large_stream() returns true.
-    const large_stream = {stream_id: 100, name: "Denmark"};
+    const large_stream = make_stream({stream_id: 100, name: "Denmark"});
     stream_data.add_sub_for_tests(large_stream);
     compose_state.set_stream_id(large_stream.stream_id);
     peer_data.set_subscribers(
@@ -391,14 +391,14 @@ test_ui("validate_stream_message", ({override, mock_template}) => {
     override(current_user, "user_id", me.user_id);
     override(realm, "realm_topics_policy", "allow_empty_topic");
 
-    const special_sub = {
+    const special_sub = make_stream({
         stream_id: 101,
         name: "special",
         subscribed: true,
         can_send_message_group: everyone.id,
         topics_policy: "inherit",
         can_create_topic_group: everyone.id,
-    };
+    });
     stream_data.add_sub_for_tests(special_sub);
 
     compose_state.set_stream_id(special_sub.stream_id);
@@ -439,14 +439,14 @@ test_ui("test_stream_posting_permission", ({mock_template, override}) => {
     mock_banners();
 
     override(current_user, "user_id", 30);
-    const sub_stream_102 = {
+    const sub_stream_102 = make_stream({
         stream_id: 102,
         name: "stream102",
         subscribed: true,
         can_send_message_group: admin.id,
         can_create_topic_group: everyone.id,
         can_add_subscribers_group: everyone.id,
-    };
+    });
 
     stream_data.add_sub_for_tests(sub_stream_102);
     compose_state.topic("topic102");
@@ -557,18 +557,17 @@ test_ui("test_check_overflow_text", ({override, override_rewire}) => {
 test_ui("needs_subscribe_warning", async () => {
     const invalid_user_id = 999;
 
-    const test_bot = {
+    const test_bot = make_bot({
         full_name: "Test Bot",
         email: "test-bot@example.com",
         user_id: 135,
-        is_bot: true,
-    };
+    });
     people.add_active_user(test_bot);
 
-    const sub = {
+    const sub = make_stream({
         stream_id: 110,
         name: "stream",
-    };
+    });
 
     stream_data.add_sub_for_tests(sub);
     peer_data.set_subscribers(sub.stream_id, [bob.user_id, me.user_id]);
@@ -598,18 +597,18 @@ test_ui("warn_if_private_stream_is_linked", async ({mock_template}) => {
     mock_banners();
     const $textarea = $("<textarea>").attr("id", "compose-textarea");
     stub_message_row($textarea);
-    const test_sub = {
+    const test_sub = make_stream({
         name: compose_state.stream_name(),
         stream_id: 99,
-    };
+    });
 
     stream_data.add_sub_for_tests(test_sub);
     peer_data.set_subscribers(test_sub.stream_id, [1, 2]);
 
-    const denmark = {
+    const denmark = make_stream({
         stream_id: 100,
         name: "Denmark",
-    };
+    });
     stream_data.add_sub_for_tests(denmark);
 
     peer_data.set_subscribers(denmark.stream_id, [1, 2, 3]);
@@ -643,11 +642,11 @@ test_ui("warn_if_private_stream_is_linked", async ({mock_template}) => {
     // Not everyone is subscribed to secret_stream in denmark, so the
     // warning is rendered.
     compose_state.set_selected_recipient_id(denmark.stream_id);
-    const secret_stream = {
+    const secret_stream = make_stream({
         invite_only: true,
         name: "secret",
         stream_id: 22,
-    };
+    });
     stream_data.add_sub_for_tests(secret_stream);
     peer_data.set_subscribers(secret_stream.stream_id, []);
     banner_rendered = false;
@@ -713,13 +712,13 @@ test_ui("warn_if_mentioning_unsubscribed_user", async ({override, mock_template}
     await compose_validate.warn_if_mentioning_unsubscribed_user(mentioned_details, $textarea);
     assert.ok(!new_banner_rendered);
 
-    const sub = {
+    const sub = make_stream({
         stream_id: 111,
         name: "random",
         can_add_subscribers_group: admin.id,
         can_administer_channel_group: admin.id,
         can_subscribe_group: admin.id,
-    };
+    });
     stream_data.add_sub_for_tests(sub);
     compose_state.set_stream_id(sub.stream_id);
 
@@ -731,11 +730,11 @@ test_ui("warn_if_mentioning_unsubscribed_user", async ({override, mock_template}
     // Test mentioning a user that should get a warning.
     mentioned_details = {
         type: "user",
-        user: {
+        user: make_user({
             email: "foo@bar.com",
             user_id: 34,
             full_name: "Foo Barson",
-        },
+        }),
     };
     people.add_active_user(mentioned_details.user);
 
@@ -896,14 +895,14 @@ test_ui("test warn_if_topic_resolved", ({override, mock_template}) => {
         return "<banner-stub>";
     });
 
-    const sub = {
+    const sub = make_stream({
         stream_id: 111,
         name: "random",
         can_administer_channel_group: nobody.id,
         can_move_messages_out_of_channel_group: nobody.id,
         can_move_messages_within_channel_group: nobody.id,
         can_resolve_topics_group: nobody.id,
-    };
+    });
     stream_data.add_sub_for_tests(sub);
 
     compose_state.set_message_type("stream");
@@ -988,12 +987,12 @@ test_ui("test_warn_if_guest_in_dm_recipient", ({mock_template, override}) => {
     assert.ok(!is_active);
 
     // on modifying the guest recipient, update banner if already shown.
-    const new_guest = {
+    const new_guest = make_user({
         email: "new_guest@example.com",
         user_id: 34,
         full_name: "New Guest",
-        is_guest: true,
-    };
+        role: Role.GUEST,
+    });
     people.add_active_user(new_guest);
 
     initialize_pm_pill(mock_template);
