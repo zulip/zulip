@@ -189,6 +189,7 @@ function get_events({dont_block = false} = {}) {
         url: "/json/events",
         data: get_events_params,
         timeout: event_queue_longpoll_timeout_seconds * 1000,
+        supress_rate_limit_banner: true,
         success(data) {
             watchdog.set_suspect_offline(false);
             try {

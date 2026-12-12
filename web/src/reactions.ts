@@ -123,6 +123,7 @@ function send_reaction_request(
     const args = {
         url: "/json/messages/" + reaction.message_id + "/reactions",
         data: rendering_details,
+        supress_rate_limit_banner: true,
         success() {
             waiting_for_server_request_ids.delete(reaction_request_id);
         },
