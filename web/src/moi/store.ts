@@ -152,6 +152,12 @@ const user_status_schema = z.object({
 
 export type UserStatus = z.infer<typeof user_status_schema>;
 
+export type DisplaySettings = {
+    font_size_px: number;
+    line_height_percent: number;
+    fluid_layout_width: boolean;
+};
+
 const register_schema = z.object({
     queue_id: z.string(),
     last_event_id: z.number(),
@@ -221,6 +227,9 @@ const register_schema = z.object({
         send_private_typing_notifications: z.boolean(),
         send_stream_typing_notifications: z.boolean(),
         web_animate_image_previews: z.enum(["always", "on_hover", "never"]),
+        web_font_size_px: z.number(),
+        web_line_height_percent: z.number(),
+        fluid_layout_width: z.boolean(),
     }),
     realm_users: z.array(user_schema),
     realm_user_groups: z.array(user_group_schema),
@@ -562,6 +571,8 @@ export type State = {
     video_calls: VideoCalls;
     max_topic_length: number;
     max_reminder_note_length: number;
+    // The user's display settings; see `apply_display_settings`.
+    display: DisplaySettings;
     can_invite_others_to_realm: boolean;
     create_multiuse_invite_group: GroupSettingValue;
     max_message_length: number;
@@ -939,10 +950,24 @@ function handle_event(event: z.infer<typeof event_schema>): void {
                 notify();
                 break;
             }
+            if (typeof event.value === "number") {
+                if (event.property === "web_font_size_px") {
+                    state.display = {...state.display, font_size_px: event.value};
+                    notify();
+                } else if (event.property === "web_line_height_percent") {
+                    state.display = {...state.display, line_height_percent: event.value};
+                    notify();
+                }
+                break;
+            }
             if (typeof event.value !== "boolean") {
                 break;
             }
             switch (event.property) {
+                case "fluid_layout_width":
+                    state.display = {...state.display, fluid_layout_width: event.value};
+                    notify();
+                    break;
                 case "enter_sends":
                     state.enter_sends = event.value;
                     notify();
@@ -1520,6 +1545,11 @@ export async function load(): Promise<State> {
         },
         max_topic_length: data.max_topic_length,
         max_reminder_note_length: data.max_reminder_note_length,
+        display: {
+            font_size_px: data.user_settings.web_font_size_px,
+            line_height_percent: data.user_settings.web_line_height_percent,
+            fluid_layout_width: data.user_settings.fluid_layout_width,
+        },
         can_invite_others_to_realm: data.can_invite_others_to_realm,
         create_multiuse_invite_group: data.realm_create_multiuse_invite_group,
         max_message_length: data.max_message_length,

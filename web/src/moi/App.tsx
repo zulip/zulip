@@ -14,7 +14,9 @@ import {Sidebar} from "./Sidebar.tsx";
 import {TopicsView} from "./TopicsView.tsx";
 import {UserCard} from "./UserCard.tsx";
 import {topic_name} from "./conversation.ts";
+import {apply_display_settings} from "./display_settings.ts";
 import {useFeedback} from "./feedback.ts";
+import {useAppState} from "./hooks.ts";
 import {set_language, t} from "./i18n.ts";
 import * as presence from "./presence.ts";
 import {useRoute} from "./route.ts";
@@ -23,6 +25,15 @@ import * as store from "./store.ts";
 import {useOpenUserCard} from "./user_card.ts";
 
 type LoadStatus = "loading" | "ready" | "error";
+
+// Applies the user's display settings whenever they change.
+function DisplaySettings() {
+    const {display} = useAppState();
+    useEffect(() => {
+        apply_display_settings(display);
+    }, [display]);
+    return null;
+}
 
 export function App() {
     const [status, setStatus] = useState<LoadStatus>("loading");
@@ -71,6 +82,7 @@ export function App() {
 
     return (
         <div className={`moi-app${thread_route ? " thread-open" : ""}`}>
+            <DisplaySettings />
             <Sidebar route={route} />
             <main className="moi-chat">
                 {route.view === "inbox" && <Inbox />}

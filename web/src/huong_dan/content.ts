@@ -442,6 +442,31 @@ export const groups: Group[] = [
                 ],
             },
             {
+                id: "co-chu",
+                title: "Chữ to, chữ nhỏ",
+                icon: "format",
+                summary:
+                    "Chỉnh cỡ chữ, độ thoáng giữa các dòng và độ rộng của màn hình cho dễ đọc.",
+                blocks: [
+                    {
+                        type: "text",
+                        text: "Chữ trong các tin nhắn tự to lên hay nhỏ đi theo cài đặt của bạn, ngay khi bạn đổi, không cần tải lại trang.",
+                    },
+                    {
+                        type: "steps",
+                        items: [
+                            "Mở trang **Cài đặt** (địa chỉ `/cai-dat`).",
+                            "Vào mục **Tùy chọn hiển thị**.",
+                            "Chỉnh **Cỡ chữ**, **Khoảng cách dòng** và **Độ rộng bố cục** rồi lưu.",
+                        ],
+                    },
+                    {
+                        type: "tip",
+                        text: "Màn hình lớn mà chữ vẫn nhỏ? Thử tăng **Cỡ chữ**. Muốn Uway Chat tràn hết chiều ngang màn hình thì bật **Bố cục rộng hết cỡ**.",
+                    },
+                ],
+            },
+            {
                 id: "danh-ba",
                 title: "Danh bạ và ai đang online",
                 icon: "chat",

@@ -71,6 +71,8 @@ body {
        inside it instead of growing past it. */
     grid-template-rows: minmax(0, 1fr);
     height: 100vh;
+    max-width: var(--moi-app-max-width, none);
+    margin-inline: auto;
     background-color: var(--moi-surface);
 }
 
@@ -1013,6 +1015,9 @@ body {
 .moi-bubble {
     position: relative;
     min-width: 0;
+    /* The user's font size and line spacing settings scale the text. */
+    font-size: calc(15px * var(--moi-font-scale, 1));
+    line-height: calc(1.5 * var(--moi-line-scale, 1));
     padding: 8px 12px 6px;
     border: 1px solid var(--moi-border);
     border-radius: 14px;

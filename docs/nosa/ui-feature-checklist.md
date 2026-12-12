@@ -205,7 +205,7 @@ Mỗi khi xong một dòng, trong cùng việc đó:
 - [x] Thẻ hồ sơ người dùng (kể cả trường tùy chỉnh) — `GET /users/{id}`, `/realm/profile_fields`
 - [x] Avatar chữ cái cho người chưa có ảnh (vẽ phía giao diện)
 - [x] Mời người dùng, link mời — `/invites`, `/invites/multiuse`
-- [ ] Cỡ chữ, độ rộng, giãn dòng (không làm chế độ tối)
+- [x] Cỡ chữ, độ rộng, giãn dòng (không làm chế độ tối)
 - [ ] Khách xem nhóm công khai không cần đăng nhập
 
 ## 2. Phân quyền
