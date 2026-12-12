@@ -75,6 +75,18 @@ class kandra::loki {
       notify  => Service[supervisor],
     }
 
+    # Nagios runs this over SSH; see check_loki_ingestion in
+    # puppet/kandra/files/nagios4/commands.cfg
+    file { "${zulip::common::nagios_plugins_dir}/kandra_loki":
+      require => Package[$zulip::common::nagios_plugins],
+      recurse => true,
+      purge   => true,
+      owner   => 'root',
+      group   => 'root',
+      mode    => '0755',
+      source  => 'puppet:///modules/kandra/nagios_plugins/kandra_loki',
+    }
+
     # Hosts upload their logs to an S3 bucket, which sends a
     # notification of each new file to this SQS queue.
     $ship_logs_sqs_url = zulipsecret('secrets', 'ship_logs_sqs_url', '')
