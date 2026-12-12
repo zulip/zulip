@@ -99,8 +99,13 @@ def decode_channel_id(slug: str) -> int | None:
 
 
 def decode_hash_component(string: str) -> str:
-    # This matches the web app's implementation of decodeHashComponent.
-    return unquote(string.replace(".", "%"))
+    # This matches the web app's implementation of decodeHashComponent,
+    # including raising an error for invalid percent-encoding, as
+    # JavaScript's decodeURIComponent does.
+    string = string.replace(".", "%")
+    if re.search(r"%(?![0-9A-Fa-f]{2})", string):
+        raise ValueError(f"Invalid percent-encoding: {string}")
+    return unquote(string, errors="strict")
 
 
 def decode_narrow_operand(operator: str, operand: str) -> str | int | list[int]:
@@ -119,6 +124,8 @@ def decode_narrow_operand(operator: str, operand: str) -> str | int | list[int]:
         # The web app shows that the user doesn't exist for these.
         return user_ids[0] if len(user_ids) == 1 else UNKNOWN_USER_ID
 
+    operand = decode_hash_component(operand)
+
     if operator == "channel":
         channel_id = decode_channel_id(operand)
         return "" if channel_id is None else channel_id
@@ -127,9 +134,7 @@ def decode_narrow_operand(operator: str, operand: str) -> str | int | list[int]:
         message_id = decode_id(operand)
         return "" if message_id is None else message_id
 
-    operand = decode_hash_component(operand).strip()
-
-    return operand
+    return operand.strip()
 
 
 def parse_narrow_url(
@@ -156,7 +161,12 @@ def parse_narrow_url(
     terms: list[NarrowTerm] = []
 
     for i in range(1, len(fragment_parts), 2):
-        raw_operator = decode_hash_component(fragment_parts[i])
+        try:
+            raw_operator = decode_hash_component(fragment_parts[i])
+        except ValueError:
+            # Like the web app, reject a URL that isn't validly
+            # percent-encoded.
+            return None
         # Like the web app, ignore the rest of the URL after an empty
         # operator, as in a URL that ends with a slash.
         if raw_operator == "":
@@ -182,7 +192,10 @@ def parse_narrow_url(
         # Other empty string operands are invalid, before or after decoding.
         if raw_operand == "" and operator != "topic":
             return None
-        operand = decode_narrow_operand(operator, raw_operand)
+        try:
+            operand = decode_narrow_operand(operator, raw_operand)
+        except ValueError:
+            return None
         if operand == "" and operator != "topic":
             return None
 
