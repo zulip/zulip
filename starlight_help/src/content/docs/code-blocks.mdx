@@ -219,6 +219,9 @@ languages:
 
 * You can configure multiple playgrounds for a given language; if you do that,
   the user will get to choose which playground to open the code in.
+* If deleting a playground removes a language from the list of
+  [default code block languages](#default-code-block-language), Zulip clears
+  that default for the organization and any channels that used it.
 * The **Language** field is the human-readable Pygments language name for that
   programming language. The language tag for a code block is internally mapped
   to these human-readable Pygments names; e.g., `py3` and `py` are mapped to

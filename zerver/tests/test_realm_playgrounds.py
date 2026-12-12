@@ -1,8 +1,10 @@
 from zerver.actions.realm_playgrounds import check_add_realm_playground
 from zerver.actions.realm_settings import do_set_realm_property
+from zerver.actions.streams import do_change_default_code_block_language
 from zerver.lib.test_classes import ZulipTestCase
-from zerver.models import RealmPlayground
+from zerver.models import Message, RealmPlayground, UserProfile
 from zerver.models.realms import get_realm
+from zerver.models.streams import get_stream
 
 
 class RealmPlaygroundTests(ZulipTestCase):
@@ -140,44 +142,90 @@ class RealmPlaygroundTests(ZulipTestCase):
         resp = self.api_delete(hamlet, "/api/v1/realm/playgrounds/1")
         self.assert_json_error(resp, "Must be an organization administrator")
 
+    def create_playground(self, user: UserProfile, name: str, language: str) -> int:
+        return check_add_realm_playground(
+            user.realm,
+            acting_user=user,
+            name=name,
+            pygments_language=language,
+            url_template="https://example.com/run?code={code}",
+        )
+
     def test_delete_realm_playground(self) -> None:
         iago = self.example_user("iago")
-        realm = get_realm("zulip")
-
-        playground_id = check_add_realm_playground(
-            realm,
-            acting_user=iago,
-            name="Python playground",
-            pygments_language="Python",
-            url_template="https://python.example.com{code}",
-        )
-        self.assertTrue(RealmPlayground.objects.filter(name="Python playground").exists())
+        playground_id = self.create_playground(iago, "Python playground", "Python")
+        self.assertTrue(RealmPlayground.objects.filter(id=playground_id).exists())
 
         result = self.api_delete(iago, f"/api/v1/realm/playgrounds/{playground_id + 1}")
         self.assert_json_error(result, "Invalid playground")
 
         result = self.api_delete(iago, f"/api/v1/realm/playgrounds/{playground_id}")
         self.assert_json_success(result)
-        self.assertFalse(RealmPlayground.objects.filter(name="Python").exists())
+        self.assertFalse(RealmPlayground.objects.filter(id=playground_id).exists())
 
     def test_delete_default_code_block_language_playground(self) -> None:
         iago = self.example_user("iago")
-        realm = get_realm("zulip")
-
-        playground_id = check_add_realm_playground(
-            realm,
-            acting_user=iago,
-            name="Python playground",
-            pygments_language="Python",
-            url_template="https://python.example.com{code}",
-        )
-        self.assertTrue(RealmPlayground.objects.filter(name="Python playground").exists())
-
-        # Set the default code block language to the playground's language
+        realm = iago.realm
+        first_id = self.create_playground(iago, "Python playground", "Python")
+        second_id = self.create_playground(iago, "Another Python playground", "Python")
+        stream = get_stream("Denmark", realm)
         do_set_realm_property(realm, "default_code_block_language", "Python", acting_user=iago)
+        do_change_default_code_block_language(stream, "Python", acting_user=iago)
+
+        result = self.api_delete(iago, f"/api/v1/realm/playgrounds/{first_id}")
+        self.assert_json_success(result)
+        realm.refresh_from_db()
+        stream.refresh_from_db()
         self.assertEqual(realm.default_code_block_language, "Python")
+        self.assertEqual(stream.default_code_block_language, "Python")
+
+        result = self.api_delete(iago, f"/api/v1/realm/playgrounds/{second_id}")
+        self.assert_json_success(result)
+        realm.refresh_from_db()
+        stream.refresh_from_db()
+        self.assertEqual(realm.default_code_block_language, "")
+        self.assertEqual(stream.default_code_block_language, "")
+
+    def test_delete_playground_resets_matching_channel_defaults(self) -> None:
+        iago = self.example_user("iago")
+        realm = iago.realm
+        playground_id = self.create_playground(iago, "Team DSL", "teamdsl")
+        do_set_realm_property(realm, "default_code_block_language", "python", acting_user=iago)
+        denmark = get_stream("Denmark", realm)
+        core_team = get_stream("core team", realm)
+        verona = get_stream("Verona", realm)
+        cordelia = self.lear_user("cordelia")
+        shakespeare = self.make_stream("Shakespeare", realm=cordelia.realm)
+        do_change_default_code_block_language(denmark, "teamdsl", acting_user=iago)
+        do_change_default_code_block_language(core_team, "teamdsl", acting_user=iago)
+        do_change_default_code_block_language(verona, "rust", acting_user=iago)
+        do_change_default_code_block_language(shakespeare, "teamdsl", acting_user=cordelia)
+
+        result = self.api_delete(iago, f"/api/v1/realm/playgrounds/{playground_id}")
+        self.assert_json_success(result)
+        for stream in [denmark, core_team, verona, shakespeare]:
+            stream.refresh_from_db()
+        self.assertEqual(denmark.default_code_block_language, "")
+        self.assertEqual(core_team.default_code_block_language, "")
+        self.assertEqual(verona.default_code_block_language, "rust")
+        self.assertEqual(shakespeare.default_code_block_language, "teamdsl")
+
+        message_id = self.send_stream_message(iago, denmark.name, "```\nprint(42)\n```")
+        message = Message.objects.get(id=message_id)
+        assert message.rendered_content is not None
+        self.assertIn('data-code-language="Python"', message.rendered_content)
+
+    def test_delete_playground_preserves_pygments_alias(self) -> None:
+        iago = self.example_user("iago")
+        realm = iago.realm
+        playground_id = self.create_playground(iago, "Python playground", "py")
+        stream = get_stream("Denmark", realm)
+        do_set_realm_property(realm, "default_code_block_language", "py", acting_user=iago)
+        do_change_default_code_block_language(stream, "py", acting_user=iago)
+
         result = self.api_delete(iago, f"/api/v1/realm/playgrounds/{playground_id}")
         self.assert_json_success(result)
         realm.refresh_from_db()
-        self.assertFalse(RealmPlayground.objects.filter(name="Python").exists())
-        self.assertEqual(realm.default_code_block_language, "")
+        stream.refresh_from_db()
+        self.assertEqual(realm.default_code_block_language, "py")
+        self.assertEqual(stream.default_code_block_language, "py")
