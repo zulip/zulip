@@ -379,12 +379,19 @@ run_test("parse_narrow_server_test_cases", () => {
         if (test_case.expected_output?.some((term) => term.operand === "me")) {
             continue;
         }
+        const channels = test_case.channels ?? {};
+        stream_data.clear_subscriptions();
+        for (const [name, stream_id] of Object.entries(channels)) {
+            stream_data.add_sub_for_tests(make_stream({stream_id, name}));
+        }
         assert.deepEqual(
             parse_narrow_like_server(test_case.near_link.slice(prefix.length)),
             test_case.expected_output,
             test_case.name,
         );
     }
+    stream_data.clear_subscriptions();
+    stream_data.add_sub_for_tests(frontend);
 });
 
 run_test("test_channels_settings_edit_url", () => {

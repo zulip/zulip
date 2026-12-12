@@ -20,7 +20,11 @@ class NarrowURLDecodeTest(ZulipTestCase):
 
         for test_case in tests:
             with self.subTest(name=test_case["name"]):
-                parsed_terms = parse_narrow_url(test_case["near_link"])
+                channel_ids_by_name = {
+                    name.lower(): channel_id
+                    for name, channel_id in test_case.get("channels", {}).items()
+                }
+                parsed_terms = parse_narrow_url(test_case["near_link"], channel_ids_by_name)
                 expected_output = test_case.get("expected_output")
 
                 if expected_output is None:
