@@ -550,6 +550,28 @@ def remap_local_link_fragment(fragment: str, context: LocalLinkContext) -> str:
     return narrow_url.removeprefix("#")
 
 
+def remap_channel_mention_fragment(
+    fragment: str, exported_channel_id: int, name: str, context: LocalLinkContext
+) -> str:
+    """Rebuilds the fragment of a channel mention's link from the
+    mention's channel ID and name, if the link doesn't find the
+    channel. The links of channel mentions sent before Zulip 1.8 name
+    the channel, which doesn't find it if it was renamed since, or if
+    its name has a period, since those links didn't encode it.
+    """
+    if parse_narrow_url("#" + fragment, context.exported_channel_ids_by_name) is not None:
+        return fragment
+    channel_id = context.channel_id_map.get(exported_channel_id)
+    if channel_id is None:
+        return fragment
+    narrow_url = search_terms_to_hash(
+        [NarrowTerm(operator="channel", operand=channel_id, negated=False)],
+        channel_names={channel_id: name},
+        user_full_names={},
+    )
+    return narrow_url.removeprefix("#")
+
+
 # The start of an absolute link to an organization, as in
 # "https://chat.example.com/#narrow/dm/9".
 ORGANIZATION_URL_REGEX = r"https?://[^\s/?\#()<>\[\]|]+/"
@@ -573,6 +595,15 @@ def fix_local_links(soup: BeautifulSoup, context: LocalLinkContext) -> dict[str,
         if is_local_link(url, context.realm_url):
             prefix, _, fragment = url.partition("#")
             new_fragment = remap_local_link_fragment(fragment, context)
+            if new_fragment == fragment and "stream" in link.get_attribute_list("class"):
+                # A channel mention's text is "#" and the channel's name
+                # when it was sent.
+                new_fragment = remap_channel_mention_fragment(
+                    fragment,
+                    int(link["data-stream-id"]),
+                    link.get_text().removeprefix("#"),
+                    context,
+                )
             link["href"] = f"{prefix}#{new_fragment}"
             # Messages rendered before Zulip 3.0 have the link's URL as
             # its title.
@@ -877,6 +908,8 @@ def fix_message_content_attributes(
             # similar syntax in the rendered HTML, and the IDs in links.
             soup = BeautifulSoup(message[rendered_content_key], "html.parser")
 
+            # Fixing links reads the exported channel IDs of channel
+            # mentions, so it comes before their IDs are remapped below.
             links = fix_local_links(soup, local_link_context)
             if any(is_local_link(url, local_link_context.realm_url) for url in links):
                 message[rendered_content_key] = str(soup)

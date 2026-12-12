@@ -2214,6 +2214,14 @@ class RealmImportExportTest(ExportFile):
         Message.objects.filter(id=old_message_id).update(
             rendered_content=f'<p><a href="#narrow/dm/{iago.id}" title="#narrow/dm/{iago.id}">{realm.url}/#narrow/dm/{iago.id}</a></p>'
         )
+        # The links of channel mentions sent before Zulip 1.8 name the
+        # channel.
+        old_mentions_message_id = self.send_stream_message(
+            hamlet, "Denmark", "#**Denmark**", "old mentions"
+        )
+        Message.objects.filter(id=old_mentions_message_id).update(
+            rendered_content=f'<p><a class="stream" data-stream-id="{denmark.id}" href="/#narrow/stream/Danmark">#Danmark</a> <a class="stream" data-stream-id="99999999" href="/#narrow/stream/Atlantis">#Atlantis</a></p>'
+        )
         self.login_user(hamlet)
         result = self.client_patch(f"/json/messages/{message_id}", {"content": f"{content} edited"})
         self.assert_json_success(result)
@@ -2373,6 +2381,13 @@ class RealmImportExportTest(ExportFile):
         self.assertEqual(
             imported_old_message.rendered_content,
             f'<p><a href="{imported_iago_link}" title="{imported_iago_link}">{imported_realm.url}/{imported_iago_link}</a></p>',
+        )
+        imported_old_mentions_message = Message.objects.get(
+            realm=imported_realm, **{DB_TOPIC_NAME: "old mentions"}
+        )
+        self.assertEqual(
+            imported_old_mentions_message.rendered_content,
+            f'<p><a class="stream" data-stream-id="{imported_denmark.id}" href="/#narrow/channel/{imported_denmark.id}-Danmark">#Danmark</a> <a class="stream" data-stream-id="99999999" href="/#narrow/stream/Atlantis">#Atlantis</a></p>',
         )
 
     def test_import_message_edit_history_without_editor(self) -> None:
