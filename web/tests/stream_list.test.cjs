@@ -41,6 +41,7 @@ mock_esm("../src/unread", {
 });
 
 const {Filter} = zrequire("../src/filter");
+const channel_folders = zrequire("channel_folders");
 const left_sidebar_navigation_area = zrequire("left_sidebar_navigation_area");
 const stream_data = zrequire("stream_data");
 const stream_list = zrequire("stream_list");
@@ -53,6 +54,9 @@ mock_esm("../src/settings_data", {
     user_can_create_private_streams: () => true,
     user_has_permission_for_group_setting: () => true,
     should_mask_unread_count: () => false,
+});
+mock_esm("../src/sidebar_header_sticky_shadow", {
+    initialize: noop,
 });
 
 // Start with always filtering out inactive streams.
@@ -665,4 +669,62 @@ test_ui("create_initial_sidebar_rows", ({override, override_rewire, mock_templat
 
     assert.equal(html_dict.get(1000), "<div>stub-html-devel");
     assert.equal(html_dict.get(5000), "<div>stub-html-Denmark");
+});
+
+test_ui("section_toggle_aria_expanded", () => {
+    channel_folders.initialize({channel_folders: []});
+    stream_list.set_event_handlers({show_channel_feed: noop});
+
+    const $container = $.create("#stream-list-normal-streams-container");
+    $container.attr("data-section-id", "normal-streams");
+    const $toggle = $.create("section-toggle");
+    // The template renders the toggle expanded by default.
+    $toggle.attr("aria-expanded", "true");
+    $container.set_find_results(".stream-list-section-toggle", $toggle);
+    $container.set_find_results(".topic-list-item", []);
+    const $header = $.create("section-header");
+    $header.set_closest_results(".stream-list-section-container", [$container[0]]);
+
+    const handler = $("#streams_list").get_on_handler(
+        "click",
+        ".stream-list-section-container .stream-list-subsection-header",
+    );
+
+    // Collapse the section: the toggle's expanded state flips to false.
+    handler.call($header[0], {stopPropagation: noop});
+    assert.ok($container.hasClass("collapsed"));
+    assert.equal($toggle.attr("aria-expanded"), "false");
+
+    // Simulate a fresh render after a page reload: the template renders
+    // the section expanded again, and set_sections_states() restores the
+    // collapsed state saved in localStorage.
+    $container.removeClass("collapsed");
+    $toggle.attr("aria-expanded", "true");
+    stream_list.set_sections_states();
+    assert.ok($container.hasClass("collapsed"));
+    assert.equal($toggle.attr("aria-expanded"), "false");
+
+    // Expand the section again: the toggle's expanded state flips back.
+    handler.call($header[0], {stopPropagation: noop});
+    assert.ok(!$container.hasClass("collapsed"));
+    assert.equal($toggle.attr("aria-expanded"), "true");
+});
+
+test_ui("section_container_template_aria", ({mock_template}) => {
+    mock_template("stream_list_section_container.hbs", true, (_data, html) => {
+        assert.ok(html.includes('aria-label="translated: Toggle CHANNELS section"'));
+        assert.ok(html.includes('aria-expanded="true"'));
+        return html;
+    });
+    stream_list.stream_list_section_container_html(
+        {
+            id: "normal-streams",
+            folder_id: null,
+            section_title: "CHANNELS",
+            default_visible_streams: [],
+            muted_streams: [],
+            inactive_streams: [],
+        },
+        false,
+    );
 });
