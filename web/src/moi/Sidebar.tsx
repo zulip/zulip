@@ -7,6 +7,7 @@ import {
     LeaveChannelDialog,
     leave_channel,
 } from "./ChannelMembership.tsx";
+import {ChannelSettingsDialog} from "./ChannelSettingsDialog.tsx";
 import {DeleteTopicDialog, can_delete_topic} from "./DeleteTopicDialog.tsx";
 import {Emoji} from "./EmojiPicker.tsx";
 import type {IconName} from "./Icon.tsx";
@@ -206,6 +207,7 @@ function ChannelRow({
 }) {
     const state = useAppState();
     const [leaving, setLeaving] = useState(false);
+    const [configuring, setConfiguring] = useState(false);
     const is_open =
         (route.view === "channel" ||
             route.view === "topics" ||
@@ -244,7 +246,12 @@ function ChannelRow({
                             <Icon name="lock" size={16} />
                         </span>
                     ) : (
-                        <span className="moi-hash">#</span>
+                        <span
+                            className="moi-hash"
+                            style={{color: subscription.color}}
+                        >
+                            #
+                        </span>
                     )}
                     <span className="moi-srow-name">{subscription.name}</span>
                     <span className="moi-srow-end">
@@ -284,6 +291,19 @@ function ChannelRow({
                         type="button"
                         role="menuitem"
                         onClick={() => {
+                            setConfiguring(true);
+                        }}
+                    >
+                        <Icon name="bell" />
+                        <span className="moi-srow-name">
+                            {t("channel_settings_menu")}
+                        </span>
+                    </button>
+                    <button
+                        className="moi-srow moi-menu-item"
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
                             if (subscription.invite_only) {
                                 setLeaving(true);
                             } else {
@@ -301,6 +321,14 @@ function ChannelRow({
                     </button>
                 </Menu>
             </div>
+            {configuring && (
+                <ChannelSettingsDialog
+                    subscription={subscription}
+                    on_close={() => {
+                        setConfiguring(false);
+                    }}
+                />
+            )}
             {leaving && (
                 <LeaveChannelDialog
                     stream_id={subscription.stream_id}

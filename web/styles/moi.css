@@ -2626,3 +2626,24 @@ button.moi-edited {
 #moi-root a.moi-widget-button {
     color: var(--moi-surface);
 }
+
+/* Channel settings dialog */
+
+.moi-color-swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.moi-color-swatch {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    cursor: pointer;
+
+    &[aria-pressed="true"] {
+        border-color: var(--moi-fg);
+    }
+}

@@ -48,6 +48,13 @@ const subscription_schema = z.object({
     color: z.string(),
     pin_to_top: z.boolean(),
     is_muted: z.boolean(),
+    // How this channel's notifications differ from the user's
+    // settings; null follows them.
+    desktop_notifications: z.nullable(z.boolean()),
+    audible_notifications: z.nullable(z.boolean()),
+    push_notifications: z.nullable(z.boolean()),
+    email_notifications: z.nullable(z.boolean()),
+    wildcard_mentions_notify: z.nullable(z.boolean()),
     invite_only: z.boolean(),
     is_archived: z.boolean(),
     is_recently_active: z.boolean(),
@@ -1377,6 +1384,11 @@ function handle_subscription_event(
                 update_subscription(state, stream_id, {[property]: value});
             } else if (property === "color" && typeof value === "string") {
                 update_subscription(state, stream_id, {color: value});
+            } else if (
+                notification_properties.some((name) => name === property) &&
+                (typeof value === "boolean" || value === null)
+            ) {
+                update_subscription(state, stream_id, {[property!]: value});
             }
             break;
         }
@@ -1648,10 +1660,18 @@ export async function set_topic_visibility_policy(
 
 // Pins a channel to the top of the sidebar or mutes it; the store
 // follows the server's subscription event.
+export const notification_properties = [
+    "desktop_notifications",
+    "audible_notifications",
+    "push_notifications",
+    "email_notifications",
+    "wildcard_mentions_notify",
+] as const;
+
 export async function set_subscription_property(
     stream_id: number,
-    property: "pin_to_top" | "is_muted",
-    value: boolean,
+    property: "pin_to_top" | "is_muted" | "color" | (typeof notification_properties)[number],
+    value: boolean | string | null,
 ): Promise<void> {
     await api_post("users/me/subscriptions/properties", {
         subscription_data: [{stream_id, property, value}],

@@ -102,6 +102,9 @@ Việc chưa rõ thì ghi vào đây, làm các việc rõ trước, rồi quy�
   có dấu này, chỉ có mục "Xem xác nhận đã đọc" trong menu ⋯ (đã làm). Muốn
   hiện ✓✓ thì phải hỏi server từng tin ai đã đọc, tốn nhiều yêu cầu. Cần
   quyết: bỏ dấu này, hay chỉ hiện ở vài tin mới nhất của mình.
+- **Màu nhóm hiện ở đâu**: mockup chưa vẽ. Đã tô màu dấu `#` của nhóm ở thanh
+  bên (như web cũ tô ô màu cạnh tên nhóm). Cần duyệt, hoặc chỉ định chỗ khác
+  (avatar đầu khung chat, viền trái...).
 - **Hộp thoại "Xóa tin nhắn?" và "Di chuyển tin nhắn"**: mockup chưa vẽ, đã
   làm theo màu và bo góc của mockup; cần duyệt.
 
@@ -185,7 +188,7 @@ Mỗi khi xong một dòng, trong cùng việc đó:
 - [x] Theo dõi / tắt tiếng chủ đề — `POST /user_topics`
 - [x] Tham gia/rời nhóm, duyệt nhóm — `/users/me/subscriptions`, `GET /streams`
 - [x] Ghim nhóm, tắt tiếng nhóm — `POST /users/me/subscriptions/properties`
-- [ ] Màu nhóm, thông báo riêng từng nhóm
+- [x] Màu nhóm, thông báo riêng từng nhóm
 - [x] Xóa chủ đề — `POST /streams/{id}/delete_topic`
 - [x] Tab "File & link" — `GET /messages` (has:attachment, has:link)
 

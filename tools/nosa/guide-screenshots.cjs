@@ -273,6 +273,21 @@ async function main() {
         await shot("xoa-chu-de", ".moi-dialog", {margin: 12});
     }
 
+    if (only === undefined || only.includes("mau-thong-bao-nhom")) {
+        await open(channel_hash);
+        await page.click('.moi-side [aria-label="Thao tác nhóm"]');
+        await page.waitForFunction(() =>
+            [...document.querySelectorAll(".moi-menu-item")].some((item) =>
+                item.textContent.includes("Màu và thông báo của nhóm"),
+            ),
+        );
+        await page.$$eval(".moi-menu-item", (items) => {
+            items.find((item) => item.textContent.includes("Màu và thông báo của nhóm")).click();
+        });
+        await page.waitForSelector(".moi-color-swatches");
+        await shot("mau-thong-bao-nhom", ".moi-dialog", {margin: 12});
+    }
+
     if (only === undefined || only.includes("the-ho-so")) {
         await open(channel_hash);
         await page.click(".moi-who .moi-who-button");

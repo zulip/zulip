@@ -25,6 +25,7 @@ import khung_chu_de from "../../images/huong-dan/khung-chu-de.webp";
 import lenh from "../../images/huong-dan/lenh.webp";
 import lich_su_sua from "../../images/huong-dan/lich-su-sua.webp";
 import mau_cau from "../../images/huong-dan/mau-cau.webp";
+import mau_thong_bao_nhom from "../../images/huong-dan/mau-thong-bao-nhom.webp";
 import nhac_lai from "../../images/huong-dan/nhac-lai.webp";
 import nhom from "../../images/huong-dan/nhom.webp";
 import tab_chu_de from "../../images/huong-dan/tab-chu-de.webp";
@@ -292,6 +293,31 @@ export const groups: Group[] = [
                     {
                         type: "tip",
                         text: "Nhóm riêng tư mà bạn chưa tham gia sẽ không hiện trong danh sách. Tài khoản khách cũng không có nút Duyệt nhóm.",
+                    },
+                ],
+            },
+            {
+                id: "mau-thong-bao-nhom",
+                title: "Màu và thông báo riêng của từng nhóm",
+                icon: "bell",
+                summary: "Đổi màu dấu # của nhóm, và chọn nhóm này có báo cho bạn hay không.",
+                blocks: [
+                    {type: "image", src: mau_thong_bao_nhom, alt: "Hộp cài đặt riêng của một nhóm"},
+                    {
+                        type: "steps",
+                        items: [
+                            "Rê chuột vào tên nhóm ở thanh bên trái, bấm nút **ba chấm**.",
+                            "Chọn **Màu và thông báo của nhóm**.",
+                            "Bấm một **ô màu** để đổi màu dấu **#** của nhóm. Với từng loại thông báo, chọn **Luôn bật**, **Luôn tắt**, hoặc **Theo cài đặt chung của tôi**.",
+                        ],
+                    },
+                    {
+                        type: "text",
+                        text: "Mọi thay đổi được lưu ngay, không cần bấm lưu. Cài đặt riêng của nhóm luôn được ưu tiên hơn cài đặt chung của bạn.",
+                    },
+                    {
+                        type: "tip",
+                        text: "Chỉ muốn nhóm im lặng hẳn thì dùng **Tắt tiếng nhóm** trong cùng menu.",
                     },
                 ],
             },
