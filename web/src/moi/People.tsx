@@ -1,10 +1,12 @@
 import {Avatar} from "./Avatar.tsx";
 import {ChatHeader} from "./ChatHeader.tsx";
+import {Emoji} from "./EmojiPicker.tsx";
 import {useAppState} from "./hooks.ts";
 import {t} from "./i18n.ts";
 import {route_hash} from "./route.ts";
 import type {PresenceStatus} from "./store.ts";
 import * as store from "./store.ts";
+import {status_emoji, status_text} from "./user_status.ts";
 
 const status_order: Record<PresenceStatus, number> = {
     active: 0,
@@ -42,33 +44,38 @@ export function People() {
         <section className="moi-panel">
             <ChatHeader title={t("people")} />
             <div className="moi-convs">
-                {people.map(({user, status}) => (
-                    <a
-                        key={user.user_id}
-                        className="moi-conv"
-                        href={route_hash({
-                            view: "dm",
-                            user_ids: [user.user_id],
-                        })}
-                    >
-                        <Avatar
-                            user_id={user.user_id}
-                            name={user.full_name}
-                            url={user.avatar_url}
-                            size="md"
-                            presence={status}
-                        />
-                        <span className="moi-conv-name">
-                            {user.user_id === state.user_id
-                                ? t("name_you", {name: user.full_name})
-                                : user.full_name}
-                        </span>
-                        <span className="moi-conv-time" />
-                        <span className="moi-conv-preview">
-                            {t(status_label[status])}
-                        </span>
-                    </a>
-                ))}
+                {people.map(({user, status}) => {
+                    const emoji = status_emoji(state, user.user_id);
+                    const text = status_text(state, user.user_id);
+                    return (
+                        <a
+                            key={user.user_id}
+                            className="moi-conv"
+                            href={route_hash({
+                                view: "dm",
+                                user_ids: [user.user_id],
+                            })}
+                        >
+                            <Avatar
+                                user_id={user.user_id}
+                                name={user.full_name}
+                                url={user.avatar_url}
+                                size="md"
+                                presence={status}
+                            />
+                            <span className="moi-conv-name">
+                                {user.user_id === state.user_id
+                                    ? t("name_you", {name: user.full_name})
+                                    : user.full_name}
+                            </span>
+                            <span className="moi-conv-time" />
+                            <span className="moi-conv-preview">
+                                {emoji !== undefined && <Emoji emoji={emoji} />}{" "}
+                                {text === "" ? t(status_label[status]) : text}
+                            </span>
+                        </a>
+                    );
+                })}
             </div>
         </section>
     );

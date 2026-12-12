@@ -273,6 +273,15 @@ async function main() {
         await shot("xoa-chu-de", ".moi-dialog", {margin: 12});
     }
 
+    if (only === undefined || only.includes("trang-thai")) {
+        await open("#inbox");
+        await page.click(".moi-me");
+        await page.waitForSelector(".moi-dialog");
+        await page.click(".moi-status-presets .moi-filter:nth-child(2)");
+        await page.waitForSelector(".moi-status-input .emoji");
+        await shot("trang-thai", ".moi-dialog", {margin: 12});
+    }
+
     // Needs an edited message in the same channel.
     if (only === undefined || only.includes("lich-su-sua")) {
         await open(channel_hash);

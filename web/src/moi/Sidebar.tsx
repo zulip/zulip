@@ -8,10 +8,12 @@ import {
     leave_channel,
 } from "./ChannelMembership.tsx";
 import {DeleteTopicDialog, can_delete_topic} from "./DeleteTopicDialog.tsx";
-import {Icon} from "./Icon.tsx";
+import {Emoji} from "./EmojiPicker.tsx";
 import type {IconName} from "./Icon.tsx";
+import {Icon} from "./Icon.tsx";
 import {Menu} from "./Menu.tsx";
 import {SearchBox} from "./SearchBox.tsx";
+import {StatusDialog} from "./StatusDialog.tsx";
 import {TopicPolicyMenuItems} from "./TopicPolicy.tsx";
 import type {ChannelSection} from "./channel_sections.ts";
 import {
@@ -28,6 +30,7 @@ import type {Route} from "./route.ts";
 import {route_hash} from "./route.ts";
 import type {State, Subscription, Topic} from "./store.ts";
 import * as store from "./store.ts";
+import {status_emoji, status_text} from "./user_status.ts";
 
 // The open channel lists only its newest few topics in the sidebar.
 const SIDEBAR_TOPIC_COUNT = 3;
@@ -897,6 +900,9 @@ export function Sidebar({route}: {route: Route}) {
     const me = state.users.get(state.user_id);
     const [collapsed, toggle_section] = useCollapsedSections();
     const [browsing, setBrowsing] = useState(false);
+    const [setting_status, setSettingStatus] = useState(false);
+    const my_emoji = status_emoji(state, state.user_id);
+    const my_status = status_text(state, state.user_id);
     const active_count = state.users
         .values()
         .filter(
@@ -986,7 +992,15 @@ export function Sidebar({route}: {route: Route}) {
                 />
             </nav>
             {me && (
-                <div className="moi-me">
+                <button
+                    type="button"
+                    className="moi-me"
+                    aria-label={t("set_status")}
+                    title={t("set_status")}
+                    onClick={() => {
+                        setSettingStatus(true);
+                    }}
+                >
                     <Avatar
                         user_id={me.user_id}
                         name={me.full_name}
@@ -996,14 +1010,26 @@ export function Sidebar({route}: {route: Route}) {
                     <span className="moi-me-text">
                         <span className="moi-me-name">{me.full_name}</span>
                         <small>
-                            {t(
-                                state.presence_enabled
-                                    ? "presence_active"
-                                    : "presence_offline",
-                            )}
+                            {my_emoji !== undefined && (
+                                <Emoji emoji={my_emoji} />
+                            )}{" "}
+                            {my_status !== ""
+                                ? my_status
+                                : t(
+                                      state.presence_enabled
+                                          ? "presence_active"
+                                          : "presence_offline",
+                                  )}
                         </small>
                     </span>
-                </div>
+                </button>
+            )}
+            {setting_status && (
+                <StatusDialog
+                    on_close={() => {
+                        setSettingStatus(false);
+                    }}
+                />
             )}
         </aside>
     );

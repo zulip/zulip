@@ -31,6 +31,7 @@ import tab_chu_de from "../../images/huong-dan/tab-chu-de.webp";
 import tat_tieng from "../../images/huong-dan/tat-tieng.webp";
 import tim_kiem from "../../images/huong-dan/tim-kiem.webp";
 import tong_quan from "../../images/huong-dan/tong-quan.webp";
+import trang_thai from "../../images/huong-dan/trang-thai.webp";
 import trich_dan from "../../images/huong-dan/trich-dan.webp";
 import viec_can_lam from "../../images/huong-dan/viec-can-lam.webp";
 import xem_anh from "../../images/huong-dan/xem-anh.webp";
@@ -337,6 +338,31 @@ export const groups: Group[] = [
                     {
                         type: "text",
                         text: "Nhóm đã tắt tiếng không báo, chữ mờ đi và nằm trong mục nhóm tắt tiếng ở cuối danh sách. Nhóm ghim vẫn hiện dù đã tắt tiếng. Riêng chủ đề bạn **theo dõi** vẫn được báo.",
+                    },
+                ],
+            },
+            {
+                id: "trang-thai",
+                title: "Đặt trạng thái của bạn",
+                icon: "smile",
+                summary: "Cho mọi người biết bạn đang bận gì, hoặc ẩn việc bạn đang online.",
+                blocks: [
+                    {type: "image", src: trang_thai, alt: "Hộp đặt trạng thái"},
+                    {
+                        type: "steps",
+                        items: [
+                            "Bấm vào **tên của bạn** ở góc dưới thanh bên trái.",
+                            "Chọn một dòng có sẵn (ví dụ **Đang họp**), hoặc tự gõ vài chữ. Bấm hình mặt cười để chọn biểu tượng.",
+                            "Bấm **Lưu**.",
+                        ],
+                    },
+                    {
+                        type: "text",
+                        text: "Trạng thái hiện cạnh tên bạn ở thanh bên trái và trong **Danh bạ**. Muốn bỏ, bấm **Xóa trạng thái**.",
+                    },
+                    {
+                        type: "tip",
+                        text: "Tick vào **Ẩn trạng thái online** nếu không muốn mọi người thấy bạn đang hoạt động. Khi đó bạn hiện là ngoại tuyến, nhưng vẫn đọc và gửi tin bình thường.",
                     },
                 ],
             },

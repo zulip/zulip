@@ -136,6 +136,15 @@ const reminder_schema = z.object({
 
 export type Reminder = z.infer<typeof reminder_schema>;
 
+const user_status_schema = z.object({
+    status_text: z.optional(z.string()),
+    emoji_name: z.optional(z.string()),
+    emoji_code: z.optional(z.string()),
+    reaction_type: z.optional(z.string()),
+});
+
+export type UserStatus = z.infer<typeof user_status_schema>;
+
 const register_schema = z.object({
     queue_id: z.string(),
     last_event_id: z.number(),
@@ -215,6 +224,7 @@ const register_schema = z.object({
     channel_folders: z.array(channel_folder_schema),
     scheduled_messages: z.array(scheduled_message_schema),
     reminders: z.array(reminder_schema),
+    user_status: z.record(z.string(), user_status_schema),
     saved_snippets: z.array(saved_snippet_schema),
     recent_private_conversations: z.array(
         z.object({max_message_id: z.number(), user_ids: z.array(z.number())}),
@@ -368,6 +378,15 @@ const event_schema = z.discriminatedUnion("type", [
         scheduled_messages: z.optional(z.array(scheduled_message_schema)),
         scheduled_message: z.optional(scheduled_message_schema),
         scheduled_message_id: z.optional(z.number()),
+    }),
+    z.object({
+        type: z.literal("user_status"),
+        id: z.number(),
+        user_id: z.number(),
+        status_text: z.optional(z.string()),
+        emoji_name: z.optional(z.string()),
+        emoji_code: z.optional(z.nullable(z.string())),
+        reaction_type: z.optional(z.nullable(z.string())),
     }),
     z.object({
         type: z.literal("reminders"),
@@ -573,6 +592,8 @@ export type State = {
     recent_dms: Map<string, {user_ids: number[]; max_message_id: number}>;
     scheduled_messages: Map<number, ScheduledMessage>;
     reminders: Map<number, Reminder>;
+    // What users have set as their status; users without one are absent.
+    user_statuses: Map<number, UserStatus>;
     saved_snippets: Map<number, SavedSnippet>;
     typing: TypingSettings;
     message_permissions: MessagePermissions;
@@ -1109,6 +1130,20 @@ function handle_event(event: z.infer<typeof event_schema>): void {
             notify();
             break;
         }
+        case "user_status": {
+            const status = {...state.user_statuses.get(event.user_id)};
+            if (event.status_text !== undefined) {
+                status.status_text = event.status_text;
+            }
+            if (event.emoji_name !== undefined) {
+                status.emoji_name = event.emoji_name;
+                status.emoji_code = event.emoji_code ?? "";
+                status.reaction_type = event.reaction_type ?? "unicode_emoji";
+            }
+            state.user_statuses.set(event.user_id, status);
+            notify();
+            break;
+        }
         case "reminders": {
             const added_reminders = event.reminders ?? [];
             for (const reminder of added_reminders) {
@@ -1397,6 +1432,7 @@ export async function load(): Promise<State> {
                 "presence",
                 "scheduled_messages",
                 "reminders",
+                "user_status",
                 "saved_snippets",
             ],
             event_types: [
@@ -1410,6 +1446,7 @@ export async function load(): Promise<State> {
                 "presence",
                 "scheduled_messages",
                 "reminders",
+                "user_status",
                 "user_settings",
                 "submessage",
                 "saved_snippets",
@@ -1566,6 +1603,9 @@ export async function load(): Promise<State> {
             ]),
         ),
         reminders: new Map(data.reminders.map((reminder) => [reminder.reminder_id, reminder])),
+        user_statuses: new Map(
+            Object.entries(data.user_status).map(([user_id, status]) => [Number(user_id), status]),
+        ),
     };
     void poll_events(data.queue_id, data.last_event_id);
     notify();

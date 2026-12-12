@@ -83,6 +83,7 @@ export const EMOJI_CATEGORIES = [
 ] as const;
 
 const codepoint_to_name: Record<string, string> = emoji_codes.codepoint_to_name;
+const name_to_codepoint: Record<string, string> = emoji_codes.name_to_codepoint;
 const catalog: Record<string, string[]> = emoji_codes.emoji_catalog;
 
 function unicode_emoji(emoji_code: string): EmojiChoice {
@@ -91,6 +92,12 @@ function unicode_emoji(emoji_code: string): EmojiChoice {
         emoji_code,
         reaction_type: "unicode_emoji",
     };
+}
+
+// A unicode emoji by its name, or undefined if there is none.
+export function emoji_by_name(name: string): EmojiChoice | undefined {
+    const code = name_to_codepoint[name];
+    return code === undefined ? undefined : unicode_emoji(code);
 }
 
 export function popular_emoji(): EmojiChoice[] {
