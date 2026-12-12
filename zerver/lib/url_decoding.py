@@ -1,6 +1,7 @@
 # See the Zulip URL spec at https://zulip.com/api/zulip-urls
 
 import re
+from collections.abc import Mapping
 from urllib.parse import unquote, urlsplit
 
 from django.conf import settings
@@ -87,15 +88,17 @@ def decode_user_ids(slug: str) -> list[int]:
     return sorted(user_ids)
 
 
-def decode_channel_id(slug: str) -> int | None:
-    # Matches the web app's `stream_data.slug_to_stream_id`, except
-    # that it can't look up legacy slugs with only a channel name,
-    # such as "stream-name", since that requires knowing which
-    # channels exist.
+def decode_channel_id(slug: str, channel_ids_by_name: Mapping[str, int]) -> int | None:
+    # Matches the web app's `stream_data.slug_to_stream_id`.
     match = re.fullmatch(r"([0-9]+)(?:-.*)?", slug)
-    if match is None:
-        return None
-    return decode_id(match[1])
+    channel_id = None if match is None else decode_id(match[1])
+    # Legacy slugs are just the channel's name, which can look like a
+    # modern slug, as with a channel named "2016-election". The modern
+    # reading wins if a channel has its ID.
+    channel_id_for_name = channel_ids_by_name.get(slug.lower())
+    if channel_id_for_name is not None and channel_id not in channel_ids_by_name.values():
+        return channel_id_for_name
+    return channel_id
 
 
 def decode_hash_component(string: str) -> str:
@@ -108,7 +111,9 @@ def decode_hash_component(string: str) -> str:
     return unquote(string, errors="strict")
 
 
-def decode_narrow_operand(operator: str, operand: str) -> str | int | list[int]:
+def decode_narrow_operand(
+    operator: str, operand: str, channel_ids_by_name: Mapping[str, int]
+) -> str | int | list[int]:
     # Matches the web app's `hash_util.decode_operand`.
     if operand == "me" and operator in ["dm-including", "dm", "sender", "mentions"]:
         # The web app replaces `me` with the current user's ID, except
@@ -127,7 +132,7 @@ def decode_narrow_operand(operator: str, operand: str) -> str | int | list[int]:
     operand = decode_hash_component(operand)
 
     if operator == "channel":
-        channel_id = decode_channel_id(operand)
+        channel_id = decode_channel_id(operand, channel_ids_by_name)
         return "" if channel_id is None else channel_id
 
     if operator in ["near", "with", "id"]:
@@ -138,7 +143,7 @@ def decode_narrow_operand(operator: str, operand: str) -> str | int | list[int]:
 
 
 def parse_narrow_url(
-    narrow_url: str,
+    narrow_url: str, channel_ids_by_name: Mapping[str, int] | None = None
 ) -> list[NarrowTerm] | None:
     """This server implementation is intended to match the algorithm
     for the web app's `parse_narrow` in `hash_util.ts`. It largely
@@ -150,8 +155,16 @@ def parse_narrow_url(
     The test cases in `narrow_url_to_narrow_terms.json` are run against
     both implementations.
 
+    Legacy narrow URLs name a channel without its ID. They're decoded
+    using `channel_ids_by_name`, which maps lowercase channel names to
+    channel IDs. As in the web app, a slug that could be either, such as
+    "2016-election", is read as a name only if no channel has the ID it
+    starts with.
+
     Returns None if the URL isn't a valid narrow URL.
     """
+    if channel_ids_by_name is None:
+        channel_ids_by_name = {}
     try:
         fragment = urlsplit(narrow_url).fragment
     except ValueError:
@@ -195,7 +208,7 @@ def parse_narrow_url(
         if raw_operand == "" and operator != "topic":
             return None
         try:
-            operand = decode_narrow_operand(operator, raw_operand)
+            operand = decode_narrow_operand(operator, raw_operand, channel_ids_by_name)
         except ValueError:
             return None
         if operand == "" and operator != "topic":

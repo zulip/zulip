@@ -204,8 +204,87 @@
         ]
     },
     {
-        "name": "legacy_channel_slug_unsupported",
+        "name": "legacy_channel_link",
+        "near_link": "http://testserver/#narrow/stream/Denmark/topic/desktop",
+        "channels": {
+            "Denmark": 13
+        },
+        "expected_output": [
+            {
+                "operator": "channel",
+                "operand": 13,
+                "negated": false
+            },
+            {
+                "operator": "topic",
+                "operand": "desktop",
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "legacy_channel_link_ignores_case",
+        "near_link": "http://testserver/#narrow/channel/denmark",
+        "channels": {
+            "Denmark": 13
+        },
+        "expected_output": [
+            {
+                "operator": "channel",
+                "operand": 13,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "legacy_channel_link_with_encoded_name",
+        "near_link": "http://testserver/#narrow/stream/Verona.20Riverside",
+        "channels": {
+            "Verona Riverside": 14
+        },
+        "expected_output": [
+            {
+                "operator": "channel",
+                "operand": 14,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "legacy_channel_link_with_modern_looking_name",
+        "near_link": "http://testserver/#narrow/stream/2016-election",
+        "channels": {
+            "2016-election": 15
+        },
+        "expected_output": [
+            {
+                "operator": "channel",
+                "operand": 15,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "channel_link_preferred_over_legacy_name",
+        "near_link": "http://testserver/#narrow/stream/13",
+        "channels": {
+            "Denmark": 13,
+            "13": 16
+        },
+        "expected_output": [
+            {
+                "operator": "channel",
+                "operand": 13,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "legacy_channel_link_with_unknown_name",
         "near_link": "http://testserver/#narrow/channel/test-here",
+        "channels": {
+            "Denmark": 13
+        },
         "expected_output": null
     },
     {
