@@ -12,7 +12,10 @@ type ChatHeaderProps = {
     actions?: ReactNode;
     // The tabs of a channel, or of a direct message conversation, which
     // has only its messages.
-    tabs?: {stream_id: number | undefined; active: "messages" | "topics"};
+    tabs?: {
+        stream_id: number | undefined;
+        active: "messages" | "topics" | "files";
+    };
 };
 
 export function ChatHeader({
@@ -66,6 +69,20 @@ export function ChatHeader({
                         >
                             <Icon name="hash" size={17} />
                             {t("topics_tab")}
+                        </a>
+                    )}
+                    {tabs.stream_id !== undefined && (
+                        <a
+                            className="moi-tab"
+                            role="tab"
+                            aria-selected={tabs.active === "files"}
+                            href={route_hash({
+                                view: "files",
+                                stream_id: tabs.stream_id,
+                            })}
+                        >
+                            <Icon name="clip" size={17} />
+                            {t("files_tab")}
                         </a>
                     )}
                 </div>

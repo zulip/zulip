@@ -2467,3 +2467,52 @@ button.moi-edited {
         object-fit: cover;
     }
 }
+
+/* Files and links tab */
+
+.moi-file {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 9px 10px;
+    border-radius: 12px;
+
+    &:hover {
+        background-color: var(--moi-hover);
+    }
+
+    > .moi-icon {
+        flex: none;
+        color: var(--moi-muted);
+    }
+}
+
+.moi-file-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.moi-file-name {
+    overflow: hidden;
+    color: var(--moi-fg);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &:hover {
+        color: var(--moi-brand);
+    }
+}
+
+.moi-file-meta {
+    color: var(--moi-muted);
+    font-size: 13px;
+}
+
+.moi-file-open {
+    flex: none;
+    color: var(--moi-brand);
+    font-size: 13px;
+}

@@ -12,6 +12,7 @@ import danh_ba from "../../images/huong-dan/danh-ba.webp";
 import danh_dau_da_doc from "../../images/huong-dan/danh-dau-da-doc.webp";
 import dinh_dang from "../../images/huong-dan/dinh-dang.webp";
 import duyet_nhom from "../../images/huong-dan/duyet-nhom.webp";
+import file_va_link from "../../images/huong-dan/file-va-link.webp";
 import gio_toan_cau from "../../images/huong-dan/gio-toan-cau.webp";
 import goi_video from "../../images/huong-dan/goi-video.webp";
 import goi_y from "../../images/huong-dan/goi-y.webp";
@@ -214,6 +215,27 @@ export const groups: Group[] = [
                         text: "Bấm một dòng để mở chủ đề đó ở khung bên phải. Bấm tab **Tin nhắn** để về xem tin của cả nhóm.",
                     },
                     {type: "image", src: khung_chu_de, alt: "Chủ đề mở ở khung bên phải"},
+                ],
+            },
+            {
+                id: "file-va-link",
+                title: "Tìm file và link của nhóm",
+                icon: "clip",
+                summary: "Xem lại mọi file và đường link đã gửi trong một nhóm.",
+                blocks: [
+                    {type: "image", src: file_va_link, alt: "Tab File & link của một nhóm"},
+                    {
+                        type: "steps",
+                        items: [
+                            "Mở nhóm cần tìm.",
+                            "Bấm tab **File & link** ở đầu khung chat.",
+                            "Bấm **File** hoặc **Link** để chỉ xem một loại. Bấm tên để mở, bấm **Xem tin** để quay về tin đã gửi nó.",
+                        ],
+                    },
+                    {
+                        type: "tip",
+                        text: "Danh sách chỉ lấy từ các tin mới nhất của nhóm, tin mới hiện trước.",
+                    },
                 ],
             },
             {

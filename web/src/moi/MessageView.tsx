@@ -36,7 +36,16 @@ const MESSAGE_COUNT = 100;
 
 export type MessageListRoute = Exclude<
     Route,
-    {view: "inbox" | "recent" | "people" | "scheduled" | "reminders" | "topics"}
+    {
+        view:
+            | "inbox"
+            | "recent"
+            | "people"
+            | "scheduled"
+            | "reminders"
+            | "topics"
+            | "files";
+    }
 >;
 
 function api_narrow(route: MessageListRoute, my_user_id: number): object[] {

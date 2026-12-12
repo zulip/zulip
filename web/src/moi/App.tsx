@@ -2,6 +2,7 @@ import {useEffect, useState} from "react";
 
 import * as emojisets from "../emojisets.ts";
 
+import {FilesView} from "./FilesView.tsx";
 import {Inbox} from "./Inbox.tsx";
 import {Lightbox} from "./Lightbox.tsx";
 import {MessageView} from "./MessageView.tsx";
@@ -80,12 +81,19 @@ export function App() {
                         stream_id={route.stream_id}
                     />
                 )}
+                {route.view === "files" && (
+                    <FilesView
+                        key={route.stream_id}
+                        stream_id={route.stream_id}
+                    />
+                )}
                 {main_route.view !== "inbox" &&
                     main_route.view !== "recent" &&
                     main_route.view !== "people" &&
                     main_route.view !== "scheduled" &&
                     main_route.view !== "reminders" &&
-                    main_route.view !== "topics" && (
+                    main_route.view !== "topics" &&
+                    main_route.view !== "files" && (
                         <MessageView
                             key={JSON.stringify(main_route)}
                             route={main_route}

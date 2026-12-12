@@ -136,6 +136,22 @@ async function main() {
     await page.waitForSelector(".moi-convs .moi-conv");
     await shot("tab-chu-de", ".moi-chat", {height: 520});
 
+    // The first channel that has a file or a link.
+    if (only === undefined || only.includes("file-va-link")) {
+        await open("#inbox");
+        const channel_hashes = await page.$$eval('.moi-side a[href^="#channel/"]', (links) =>
+            links.map((link) => link.getAttribute("href").split("/").slice(0, 2).join("/")),
+        );
+        for (const hash of new Set(channel_hashes)) {
+            await open(hash.replace("#channel/", "#files/"));
+            await page.waitForSelector(".moi-file, .moi-empty");
+            if ((await page.$(".moi-file")) !== null) {
+                break;
+            }
+        }
+    }
+    await shot("file-va-link", ".moi-chat", {height: 520});
+
     await open("#inbox");
     await page.evaluate(() =>
         [...document.querySelectorAll(".moi-more")]

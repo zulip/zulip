@@ -18,6 +18,7 @@ export type Route =
     | {view: "starred"}
     | {view: "channel"; stream_id: number; topic?: string}
     | {view: "topics"; stream_id: number}
+    | {view: "files"; stream_id: number}
     | {view: "dm"; user_ids: number[]};
 
 export function route_hash(route: Route): string {
@@ -26,8 +27,8 @@ export function route_hash(route: Route): string {
             ? `#channel/${route.stream_id}`
             : `#channel/${route.stream_id}/${encodeURIComponent(route.topic)}`;
     }
-    if (route.view === "topics") {
-        return `#topics/${route.stream_id}`;
+    if (route.view === "topics" || route.view === "files") {
+        return `#${route.view}/${route.stream_id}`;
     }
     if (route.view === "dm") {
         return `#dm/${route.user_ids.join(",")}`;
@@ -66,6 +67,9 @@ export function parse_hash(hash: string): Route {
     }
     if (view === "topics" && first !== undefined && Number(first) > 0) {
         return {view: "topics", stream_id: Number(first)};
+    }
+    if (view === "files" && first !== undefined && Number(first) > 0) {
+        return {view: "files", stream_id: Number(first)};
     }
     if (view === "dm" && first !== undefined) {
         const user_ids = first.split(",").map(Number);

@@ -204,12 +204,17 @@ function ChannelRow({
     const state = useAppState();
     const [leaving, setLeaving] = useState(false);
     const is_open =
-        (route.view === "channel" || route.view === "topics") &&
+        (route.view === "channel" ||
+            route.view === "topics" ||
+            route.view === "files") &&
         route.stream_id === subscription.stream_id;
     const unread = channel_unread(state, subscription);
     const classes = [
         "moi-srow",
-        is_open && (route.view === "topics" || route.topic === undefined)
+        is_open &&
+        (route.view === "topics" ||
+            route.view === "files" ||
+            route.topic === undefined)
             ? "active"
             : "",
         unread.count > 0 && !unread.faded ? "unread" : "",
@@ -350,7 +355,9 @@ function ChannelSectionList({
             ? [...section.visible, ...section.muted]
             : section.visible;
     const open_stream_id =
-        route.view === "channel" || route.view === "topics"
+        route.view === "channel" ||
+        route.view === "topics" ||
+        route.view === "files"
             ? route.stream_id
             : undefined;
     const is_open = (subscription: Subscription): boolean =>
