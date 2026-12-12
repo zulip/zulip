@@ -76,6 +76,29 @@
         }
       }
     }
+  } else if .service == "postgresql" {
+    # The format is from log_line_prefix in
+    # puppet/zulip/templates/postgresql/zulip.conf.template.erb
+    line, err = parse_regex(message, r'^(?P<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) UTC \[(?P<session>[^\]]*)\]: \[\d+-1\] (?P<severity>[A-Z]+): +(?P<rest>(?s:.*))')
+    if err == null {
+      .timestamp = parse_timestamp(line.ts, "%Y-%m-%d %H:%M:%S%.3f", timezone: "UTC") ?? .timestamp
+      severity = downcase!(line.severity)
+      .level = if severity == "fatal" || severity == "panic" { "critical" } else if severity == "error" || severity == "warning" { severity } else { "info" }
+      .fields.severity = line.severity
+      .fields.session = line.session
+
+      statement, err = parse_regex(line.rest, r'^duration: (?P<duration_ms>[0-9.]+) ms +(?:statement|execute [^:]*): (?P<query>(?s:.*))')
+      if err == null {
+        .fields.duration_ms = statement.duration_ms
+        # Statements which differ only in their constants get the same
+        # query_id.  The host already replaced each string constant.
+        shape = replace!(statement.query, r'\b\d+(?:\.\d+)?\b', "?")
+        shape = replace(shape, r'\(\s*\?(?:\s*,\s*\?)*\s*\)', "(?)")
+        shape = replace(shape, r'\[\s*\?(?:\s*,\s*\?)*\s*\]', "[?]")
+        shape = strip_whitespace(replace(shape, r'\s+', " "))
+        .fields.query_id = slice!(md5(shape), 0, 12)
+      }
+    }
   }
   '''
 
