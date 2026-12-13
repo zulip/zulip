@@ -11,6 +11,7 @@ import {RecentConversations} from "./RecentConversations.tsx";
 import {Reminders} from "./Reminders.tsx";
 import {ScheduledMessages} from "./ScheduledMessages.tsx";
 import {Sidebar} from "./Sidebar.tsx";
+import {TasksView} from "./TasksView.tsx";
 import {TopicsView} from "./TopicsView.tsx";
 import {UserCard} from "./UserCard.tsx";
 import {topic_name} from "./conversation.ts";
@@ -132,13 +133,20 @@ export function App() {
                         stream_id={route.stream_id}
                     />
                 )}
+                {route.view === "tasks" && (
+                    <TasksView
+                        key={route.stream_id}
+                        stream_id={route.stream_id}
+                    />
+                )}
                 {main_route.view !== "inbox" &&
                     main_route.view !== "recent" &&
                     main_route.view !== "people" &&
                     main_route.view !== "scheduled" &&
                     main_route.view !== "reminders" &&
                     main_route.view !== "topics" &&
-                    main_route.view !== "files" && (
+                    main_route.view !== "files" &&
+                    main_route.view !== "tasks" && (
                         <MessageView
                             key={JSON.stringify(main_route)}
                             route={main_route}

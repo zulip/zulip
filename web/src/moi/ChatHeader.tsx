@@ -14,7 +14,7 @@ type ChatHeaderProps = {
     // has only its messages.
     tabs?: {
         stream_id: number | undefined;
-        active: "messages" | "topics" | "files";
+        active: "messages" | "topics" | "tasks" | "files";
     };
 };
 
@@ -69,6 +69,20 @@ export function ChatHeader({
                         >
                             <Icon name="hash" size={17} />
                             {t("topics_tab")}
+                        </a>
+                    )}
+                    {tabs.stream_id !== undefined && (
+                        <a
+                            className="moi-tab"
+                            role="tab"
+                            aria-selected={tabs.active === "tasks"}
+                            href={route_hash({
+                                view: "tasks",
+                                stream_id: tabs.stream_id,
+                            })}
+                        >
+                            <Icon name="list" size={17} />
+                            {t("tasks_tab")}
                         </a>
                     )}
                     {tabs.stream_id !== undefined && (

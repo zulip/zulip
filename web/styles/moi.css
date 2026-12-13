@@ -20,6 +20,10 @@
     --moi-red: hsl(4deg 85% 52%);
     --moi-amber-bg: hsl(45deg 100% 90%);
     --moi-amber-fg: hsl(35deg 80% 28%);
+    --moi-green-bg: hsl(145deg 50% 90%);
+    --moi-green-fg: hsl(145deg 60% 24%);
+    --moi-blue-bg: hsl(212deg 100% 94%);
+    --moi-blue-fg: hsl(212deg 80% 34%);
     --moi-shadow: 0 1px 2px hsl(220deg 40% 20% / 8%);
     --moi-shadow-lg: 0 8px 24px hsl(220deg 40% 20% / 12%);
     --moi-font:
@@ -2499,6 +2503,87 @@ button.moi-edited {
         height: 100%;
         object-fit: cover;
     }
+}
+
+/* Tasks tab */
+
+.moi-tasks {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    padding: 10px 20px 20px;
+    overflow-y: auto;
+}
+
+.moi-task-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    align-items: start;
+    padding: 12px 14px;
+    border: 1px solid var(--moi-border);
+    border-radius: 12px;
+    background-color: var(--moi-surface);
+    box-shadow: var(--moi-shadow);
+
+    &.done .moi-task-title {
+        color: var(--moi-muted);
+        text-decoration: line-through;
+    }
+}
+
+.moi-task-title {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.moi-task-code {
+    margin-right: 4px;
+    color: var(--moi-muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.moi-task-unassigned {
+    color: var(--moi-muted);
+    font-size: 12px;
+}
+
+.moi-task-meta {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    gap: 6px 12px;
+    align-items: center;
+    color: var(--moi-muted);
+    font-size: 12px;
+}
+
+.moi-task-chip {
+    padding: 1px 9px;
+    border-radius: 999px;
+    font-weight: 500;
+
+    &.todo {
+        background-color: var(--moi-amber-bg);
+        color: var(--moi-amber-fg);
+    }
+
+    &.doing {
+        background-color: var(--moi-blue-bg);
+        color: var(--moi-blue-fg);
+    }
+
+    &.done {
+        background-color: var(--moi-green-bg);
+        color: var(--moi-green-fg);
+    }
+}
+
+.moi-task-late {
+    color: var(--moi-red);
 }
 
 /* Files and links tab */

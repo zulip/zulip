@@ -271,7 +271,8 @@ function ChannelRow({
     const is_open =
         (route.view === "channel" ||
             route.view === "topics" ||
-            route.view === "files") &&
+            route.view === "files" ||
+            route.view === "tasks") &&
         route.stream_id === subscription.stream_id;
     const unread = channel_unread(state, subscription);
     const classes = [
@@ -279,6 +280,7 @@ function ChannelRow({
         is_open &&
         (route.view === "topics" ||
             route.view === "files" ||
+            route.view === "tasks" ||
             route.topic === undefined)
             ? "active"
             : "",
@@ -450,7 +452,8 @@ function ChannelSectionList({
     const open_stream_id =
         route.view === "channel" ||
         route.view === "topics" ||
-        route.view === "files"
+        route.view === "files" ||
+        route.view === "tasks"
             ? route.stream_id
             : undefined;
     const is_open = (subscription: Subscription): boolean =>
