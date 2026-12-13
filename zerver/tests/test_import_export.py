@@ -2425,6 +2425,46 @@ class RealmImportExportTest(ExportFile):
             f'<p><a class="stream" data-stream-id="{imported_denmark.id}" href="/#narrow/channel/{imported_denmark.id}-Danmark">#Danmark</a> <a class="stream" data-stream-id="99999999" href="/#narrow/stream/Atlantis">#Atlantis</a></p>',
         )
 
+    def test_import_message_user_mention_ids(self) -> None:
+        realm = get_realm("zulip")
+        hamlet = self.example_user("hamlet")
+        cordelia = self.example_user("cordelia")
+        othello = self.example_user("othello")
+        iago = self.example_user("iago")
+        content = "\n".join(
+            [
+                f"@**{hamlet.full_name}|{hamlet.id}** @_**{hamlet.full_name}|{hamlet.id}**",
+                f"@**|{othello.id}** @**{cordelia.full_name}**",
+                "```",
+                f"@**{hamlet.full_name}|{hamlet.id}** @**{iago.full_name}|{iago.id}**",
+                "```",
+            ]
+        )
+        self.send_stream_message(hamlet, "Denmark", content, "mention IDs")
+
+        self.export_realm_and_create_auditlog(realm)
+        with self.settings(BILLING_ENABLED=False), self.assertLogs(level="INFO"):
+            do_import_realm(get_output_dir(), "test-zulip")
+        imported_realm = Realm.objects.get(string_id="test-zulip")
+
+        imported_hamlet = get_user_by_delivery_email(hamlet.delivery_email, imported_realm)
+        imported_othello = get_user_by_delivery_email(othello.delivery_email, imported_realm)
+        imported_message = Message.objects.get(
+            realm=imported_realm, **{DB_TOPIC_NAME: "mention IDs"}
+        )
+        expected_content = "\n".join(
+            [
+                f"@**{hamlet.full_name}|{imported_hamlet.id}** @_**{hamlet.full_name}|{imported_hamlet.id}**",
+                f"@**|{imported_othello.id}** @**{cordelia.full_name}**",
+                "```",
+                # Hamlet's ID changes since the message mentions him
+                # outside the code block too.
+                f"@**{hamlet.full_name}|{imported_hamlet.id}** @**{iago.full_name}|{iago.id}**",
+                "```",
+            ]
+        )
+        self.assertEqual(imported_message.content, expected_content)
+
     def test_import_message_edit_history_without_editor(self) -> None:
         """Edits from before March 2017 don't record who made them."""
         realm = get_realm("zulip")

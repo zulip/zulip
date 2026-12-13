@@ -39,6 +39,7 @@ from zerver.lib.bulk_create import bulk_set_stream_recipient_fields
 from zerver.lib.export import Field, Path, Record, TableName, date_fields_for_table
 from zerver.lib.markdown import get_compiled_stream_topic_message_link_regex, markdown_convert
 from zerver.lib.markdown import version as markdown_version
+from zerver.lib.mention import MENTIONS_RE
 from zerver.lib.message import get_last_message_id
 from zerver.lib.migration_status import MigrationStatusJson, parse_migration_status
 from zerver.lib.mime_types import guess_type
@@ -741,6 +742,24 @@ def fix_local_links_in_markdown(
     return get_compiled_stream_topic_message_link_regex().sub(replace_message_link_syntax, content)
 
 
+def fix_user_mentions_in_markdown(content: str, user_id_map: Mapping[int, int]) -> str:
+    """Remaps the user IDs of mentions written with an ID, as in
+    "@**King Hamlet|10**", in Markdown source. A mention of a user who
+    isn't in `user_id_map` is left as it is.
+    """
+
+    def replace_mention(match: re.Match[str]) -> str:
+        id_syntax_match = re.fullmatch(r"(.*\|)([0-9]+)", match["match"])
+        if id_syntax_match is None:
+            return match[0]
+        user_id = decode_id(id_syntax_match[2])
+        if user_id is None or user_id not in user_id_map:
+            return match[0]
+        return f"@{match['silent']}**{id_syntax_match[1]}{user_id_map[user_id]}**"
+
+    return MENTIONS_RE.sub(replace_mention, content)
+
+
 def fix_stream_permission_group_settings(
     data: ImportedTableData, system_groups_name_dict: dict[str, NamedUserGroup]
 ) -> None:
@@ -924,7 +943,8 @@ def fix_message_content_attributes(
     This function sets the rendered_content of the messages we're importing.
     For messages imported from a third-party export, it also corrects the
     has_link and has_image attributes. For messages from a Zulip export,
-    it also updates the object IDs in the links in their Markdown source.
+    it also updates the object IDs in the links and mentions in their
+    Markdown source.
     """
     for message in messages:
         if content_key not in message:
@@ -955,6 +975,10 @@ def fix_message_content_attributes(
             user_mentions = soup.find_all("span", {"class": "user-mention"})
             if len(user_mentions) != 0:
                 user_id_map = ID_MAP["user_profile"]
+                # Only the users that the HTML mentions are remapped in
+                # the Markdown, so that text in a code block changes only
+                # if the same user is also mentioned outside it.
+                mentioned_user_id_map: dict[int, int] = {}
                 for mention in user_mentions:
                     if not mention.has_attr("data-user-id"):
                         # Legacy mentions don't have a data-user-id
@@ -967,7 +991,11 @@ def fix_message_content_attributes(
                     old_user_id = int(mention["data-user-id"])
                     if old_user_id in user_id_map:
                         mention["data-user-id"] = str(user_id_map[old_user_id])
+                        mentioned_user_id_map[old_user_id] = user_id_map[old_user_id]
                 message[rendered_content_key] = str(soup)
+                message[content_key] = fix_user_mentions_in_markdown(
+                    message[content_key], mentioned_user_id_map
+                )
 
             stream_mentions = soup.find_all("a", {"class": ["stream", "stream-topic"]})
             if len(stream_mentions) != 0:
