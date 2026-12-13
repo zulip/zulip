@@ -16,7 +16,7 @@
 </li>
 {{/if}}
 {{#if show_subscribers_count}}
-<li role="none" class="popover-menu-list-item text-item italic">
+<li role="none" class="popover-stream-subscriber-count popover-menu-list-item text-item italic hidden-for-spectators">
     {{#tr}}
     {subscribers_count, plural, =0 {No subscribers} =1 {1 subscriber} other {# subscribers}}
     {{/tr}}

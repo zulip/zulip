@@ -2,6 +2,7 @@
     <ul role="menu" class="popover-menu-list" data-stream-id="{{ stream.stream_id }}" data-name="{{ stream.name }}">
         {{> ../stream_info_header . }}
         <li role="separator" class="popover-menu-separator"></li>
+        {{#unless is_triggered_from_message_view_header}}
         {{#if has_unread_messages}}
         <li role="none" class="link-item popover-menu-list-item hidden-for-spectators">
             <a role="menuitem" class="mark_stream_as_read popover-menu-link" tabindex="0">
@@ -17,6 +18,7 @@
             </a>
         </li>
         {{/if}}
+        {{/unless}}
         {{#if show_go_to_channel_feed}}
         <li role="none" class="link-item popover-menu-list-item">
             <a role="menuitem" class="stream-popover-go-to-channel-feed popover-menu-link" tabindex="0">
@@ -49,6 +51,7 @@
         </li>
         {{#unless stream.is_archived}}
         {{#if stream.subscribed}}
+        {{#unless is_triggered_from_message_view_header}}
         <li role="none" class="link-item popover-menu-list-item hidden-for-spectators">
             <a role="menuitem" class="pin_to_top popover-menu-link" tabindex="0">
                 {{#if stream.pin_to_top}}
@@ -60,6 +63,7 @@
                 {{/if}}
             </a>
         </li>
+        {{/unless}}
         <li role="none" class="link-item popover-menu-list-item hidden-for-spectators">
             <a role="menuitem" class="toggle_stream_muted popover-menu-link" tabindex="0">
                 {{#if stream.is_muted}}
