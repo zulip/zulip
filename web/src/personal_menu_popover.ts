@@ -15,23 +15,7 @@ import * as user_status from "./user_status.ts";
 
 export function initialize(): void {
     popover_menus.register_popover_menu("#personal-menu", {
-        theme: "popover-menu",
-        placement: "bottom",
-        offset: popover_menus.NAVBAR_POPOVER_OFFSET,
-        // The strategy: "fixed"; and eventlisteners modifier option
-        // ensure that the personal menu does not modify its position
-        // or disappear when user zooms the page.
-        popperOptions: {
-            strategy: "fixed",
-            modifiers: [
-                {
-                    name: "eventListeners",
-                    options: {
-                        scroll: false,
-                    },
-                },
-            ],
-        },
+        ...popover_menus.navbar_tippy_options,
         onMount(instance) {
             const $popper = $(instance.popper);
             popover_menus.popover_instances.personal_menu = instance;

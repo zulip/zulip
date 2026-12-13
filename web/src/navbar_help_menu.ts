@@ -9,23 +9,7 @@ import {parse_html} from "./ui_util.ts";
 
 export function initialize(): void {
     popover_menus.register_popover_menu("#help-menu", {
-        theme: "popover-menu",
-        placement: "bottom",
-        offset: popover_menus.NAVBAR_POPOVER_OFFSET,
-        // The strategy: "fixed"; and eventlisteners modifier option
-        // ensure that the personal menu does not modify its position
-        // or disappear when user zooms the page.
-        popperOptions: {
-            strategy: "fixed",
-            modifiers: [
-                {
-                    name: "eventListeners",
-                    options: {
-                        scroll: false,
-                    },
-                },
-            ],
-        },
+        ...popover_menus.navbar_tippy_options,
         onMount(instance) {
             popover_menus.popover_instances.help_menu = instance;
         },

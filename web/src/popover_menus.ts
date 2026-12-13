@@ -73,7 +73,7 @@ export const popover_instances: Record<PopoverName, tippy.Instance | null> = {
 // Font size in em for popover derived from popover font size being
 // 15px at base font size of 14px.
 export const POPOVER_FONT_SIZE_IN_EM = 1.0714;
-export const NAVBAR_POPOVER_OFFSET: [number, number] = [0, 7];
+const NAVBAR_POPOVER_OFFSET: [number, number] = [0, 7];
 
 /* Keyboard UI functions */
 export function popover_items_handle_keyboard(key: string, $items?: JQuery): void {
@@ -348,6 +348,26 @@ export const left_sidebar_tippy_options: Partial<tippy.Props> = {
                 name: "flip",
                 options: {
                     fallbackPlacements: ["bottom", "top", "left"],
+                },
+            },
+        ],
+    },
+};
+
+export const navbar_tippy_options: Partial<tippy.Props> = {
+    theme: "popover-menu",
+    placement: "bottom",
+    offset: NAVBAR_POPOVER_OFFSET,
+    // The strategy: "fixed"; and eventlisteners modifier option
+    // ensure that navbar menus do not modify their position
+    // or disappear when user zooms the page.
+    popperOptions: {
+        strategy: "fixed",
+        modifiers: [
+            {
+                name: "eventListeners",
+                options: {
+                    scroll: false,
                 },
             },
         ],
