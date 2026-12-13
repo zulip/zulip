@@ -25,11 +25,17 @@ import {
 import {topic_name} from "./conversation.ts";
 import {count_unread, useAppState, user_names} from "./hooks.ts";
 import {t} from "./i18n.ts";
-import {ROLE_GUEST} from "./permissions.ts";
+import {ROLE_GUEST, is_admin} from "./permissions.ts";
 import * as read_flags from "./read_flags.ts";
 import type {Route} from "./route.ts";
 import {route_hash} from "./route.ts";
-import {settings_url} from "./settings_link.ts";
+import {
+    channels_url,
+    organization_settings_url,
+    settings_url,
+    user_groups_url,
+    users_url,
+} from "./settings_link.ts";
 import type {State, Subscription, Topic} from "./store.ts";
 import * as store from "./store.ts";
 import {status_emoji, status_text} from "./user_status.ts";
@@ -924,6 +930,54 @@ function NavigationViews({
     );
 }
 
+// Links to the settings pages at /cai-dat/; the organization's
+// pages only for administrators, who may change them.
+function SettingsMenu() {
+    const state = useAppState();
+    const links: {href: string; icon: IconName; label: string}[] = [
+        {
+            href: settings_url("profile"),
+            icon: "settings",
+            label: t("personal_settings"),
+        },
+    ];
+    if (state.users.get(state.user_id)?.role !== ROLE_GUEST) {
+        links.push(
+            {href: channels_url(), icon: "hash", label: t("manage_channels")},
+            {
+                href: user_groups_url(),
+                icon: "users",
+                label: t("manage_user_groups"),
+            },
+        );
+    }
+    if (is_admin(state)) {
+        links.push(
+            {href: users_url(), icon: "users", label: t("manage_users")},
+            {
+                href: organization_settings_url(),
+                icon: "settings",
+                label: t("organization_settings"),
+            },
+        );
+    }
+    return (
+        <Menu label={t("settings")} icon="settings" className="moi-me-settings">
+            {links.map((link) => (
+                <a
+                    key={link.href}
+                    className="moi-srow moi-menu-item"
+                    href={link.href}
+                    role="menuitem"
+                >
+                    <Icon name={link.icon} />
+                    <span className="moi-srow-name">{link.label}</span>
+                </a>
+            ))}
+        </Menu>
+    );
+}
+
 export function Sidebar({route}: {route: Route}) {
     const state = useAppState();
     const me = state.users.get(state.user_id);
@@ -1053,14 +1107,7 @@ export function Sidebar({route}: {route: Route}) {
                             </small>
                         </span>
                     </button>
-                    <a
-                        className="moi-iconbtn moi-me-settings"
-                        href={settings_url("profile")}
-                        aria-label={t("settings")}
-                        title={t("settings")}
-                    >
-                        <Icon name="settings" size={18} />
-                    </a>
+                    <SettingsMenu />
                 </div>
             )}
             {setting_status && (

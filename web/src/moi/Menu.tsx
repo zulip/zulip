@@ -2,6 +2,7 @@ import type {ReactNode, RefObject} from "react";
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
 
 import {Icon} from "./Icon.tsx";
+import type {IconName} from "./Icon.tsx";
 
 // Calls `close` when the user clicks outside `ref`'s element or
 // presses Esc while `open`.
@@ -41,10 +42,12 @@ export function useDismiss(
 export function Menu({
     label,
     className,
+    icon = "more",
     children,
 }: {
     label: string;
     className?: string;
+    icon?: IconName;
     children: ReactNode;
 }) {
     const [open, setOpen] = useState(false);
@@ -106,7 +109,7 @@ export function Menu({
                     setOpen(!open);
                 }}
             >
-                <Icon name="more" size={18} />
+                <Icon name={icon} size={18} />
             </button>
             {open && (
                 <div

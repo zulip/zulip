@@ -4,7 +4,7 @@ import {Dialog} from "./Dialog.tsx";
 import {api_error_message} from "./api.ts";
 import {show_feedback} from "./feedback.ts";
 import {t} from "./i18n.ts";
-import {settings_url} from "./settings_link.ts";
+import {channel_url, settings_url} from "./settings_link.ts";
 import * as store from "./store.ts";
 
 // The old web app's channel colors.
@@ -142,6 +142,15 @@ export function ChannelSettingsDialog({
                     href={settings_url("notifications")}
                 >
                     {t("change_general_notifications")}
+                </a>
+                <a
+                    className="moi-dialog-link"
+                    href={channel_url(
+                        subscription.stream_id,
+                        subscription.name,
+                    )}
+                >
+                    {t("edit_channel_in_settings")}
                 </a>
                 {error !== undefined && (
                     <p className="moi-dialog-error" role="alert">
