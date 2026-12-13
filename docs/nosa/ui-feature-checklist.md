@@ -88,16 +88,9 @@ Việc chưa rõ thì ghi vào đây, làm các việc rõ trước, rồi quy�
   [Uway Chat điện thoại](https://claude.ai/artifact/B7dSRK8t7bkePvnNJRwVB2).
   Trước khi chốt, trên điện thoại chưa dùng được trích dẫn, sửa, xóa, dời
   tin, thả cảm xúc (chỉ hiện khi rê chuột).
-- **Nút "Tạo việc từ tin này"** (mục 5, API `POST /viec/api/boards/{id}/tasks`
-  đã có, không cần sửa backend). Cần quyết:
-  - Làm ngay hay chờ tới mục 5 như thứ tự đã chốt.
-  - Tiêu đề việc lấy sẵn từ nội dung tin (cắt ngắn) hay để trống.
-  - Có ghi "Từ tin của …" kèm link tới tin vào mô tả việc không (API tạo việc
-    không nhận mô tả, phải sửa việc ngay sau khi tạo).
-  - Tin nhắn riêng thì chọn bảng việc nào (tin trong nhóm thì dùng bảng của
-    nhóm đó).
-  - Trên máy tính: khung tạo việc dạng hộp thoại giữa màn hình theo các ô
-    của màn "Việc · Tạo việc" (mockup máy tính chưa vẽ).
+- **Nút "Tạo việc từ tin này"**: đã làm trên máy tính (2026-12-13) theo đề xuất: tiêu đề lấy từ nội
+  dung tin (bỏ ảnh, spoiler, code; cắt ở 100 ký tự), mô tả "Từ tin của …" kèm link tới tin, tin riêng thì
+  chọn bảng việc, khung là hộp thoại "Việc mới". Cần duyệt lại nếu muốn khác.
 - **Dấu ✓✓ trên tin của mình** (mockup vẽ ở chân bong bóng): web cũ không
   có dấu này, chỉ có mục "Xem xác nhận đã đọc" trong menu ⋯ (đã làm). Muốn
   hiện ✓✓ thì phải hỏi server từng tin ai đã đọc, tốn nhiều yêu cầu. Cần
@@ -323,8 +316,10 @@ nên không đổi.
 - [x] Tab "Việc": danh sách + lọc (Tất cả / Của tôi / Quá hạn / Đã xong) — `GET /boards/{id}/tasks`
 - [x] Kanban kéo thả (và Shift + phím mũi tên như web Việc cũ; điện thoại: mỗi lần một cột, vuốt ngang hoặc bấm tên cột)
 - [x] Gantt (tính năng mới): thanh từ ngày bắt đầu tới hạn, màu theo trạng thái, việc chỉ có hạn là hình thoi, vạch hôm nay, xem 2 tuần / tháng (điện thoại: 1 tuần); việc chưa có hạn liệt kê riêng; bấm thanh mở chi tiết. Kéo thả đổi ngày: chưa quyết
-- [ ] Nút "Giao việc", "Tạo việc từ tin này" — `POST /boards/{id}/tasks`
-  (đã làm "Giao việc" ở ô soạn tin và "Việc mới" ở tab Việc, chỉ hiện ở nhóm có bảng việc; "Tạo việc từ tin này" chờ quyết, xem "Chờ quyết")
+- [x] Nút "Giao việc", "Tạo việc từ tin này" — `POST /boards/{id}/tasks`
+  ("Giao việc" ở ô soạn tin, "Việc mới" ở tab Việc; "Tạo việc từ tin này" ở thanh thao tác của tin trên máy
+  tính, tự quyết 2026-12-13 theo đề xuất: tiêu đề lấy từ nội dung tin, mô tả ghi "Từ tin của …" kèm link,
+  tin riêng thì chọn bảng; trên điện thoại chờ quyết nhấn giữ vào tin)
 - [x] Mục "Việc của tôi" ở sidebar — `GET /my-tasks`
 - [x] Chi tiết việc (sửa tiêu đề, mô tả, ngày, ưu tiên, lặp lại; cả cột và người phụ trách)
   (mô tả đang là ô chữ thường, chưa xem trước markdown như web Việc cũ)

@@ -42,6 +42,7 @@ import nhom from "../../images/huong-dan/nhom.webp";
 import tab_chu_de from "../../images/huong-dan/tab-chu-de.webp";
 import tab_viec from "../../images/huong-dan/tab-viec.webp";
 import tao_nhom from "../../images/huong-dan/tao-nhom.webp";
+import tao_viec_tu_tin from "../../images/huong-dan/tao-viec-tu-tin.webp";
 import tat_tieng from "../../images/huong-dan/tat-tieng.webp";
 import the_ho_so from "../../images/huong-dan/the-ho-so.webp";
 import them_nguoi from "../../images/huong-dan/them-nguoi.webp";
@@ -328,6 +329,31 @@ export const groups: Group[] = [
                     {
                         type: "tip",
                         text: "Trợ lý sẽ đăng việc vào một chủ đề mới trong nhóm để mọi người trao đổi. Nút chỉ hiện ở nhóm có bảng việc.",
+                    },
+                ],
+            },
+            {
+                id: "tao-viec-tu-tin",
+                title: "Tạo việc từ một tin nhắn",
+                icon: "check",
+                summary: "Biến một tin nhắn thành việc, không phải gõ lại.",
+                blocks: [
+                    {type: "image", src: tao_viec_tu_tin, alt: "Hộp tạo việc từ tin nhắn"},
+                    {
+                        type: "steps",
+                        items: [
+                            "Đưa chuột lên tin nhắn. Thanh nút nhỏ hiện ở góc tin.",
+                            "Bấm nút có dấu ✓ (**Tạo việc từ tin này**).",
+                            "Tên việc được điền sẵn từ nội dung tin. Sửa lại cho gọn nếu cần, chọn người phụ trách, hạn, rồi bấm **Tạo việc**.",
+                        ],
+                    },
+                    {
+                        type: "tip",
+                        text: "Tin trong nhóm thì việc vào bảng việc của nhóm đó. Tin nhắn riêng thì bạn chọn bảng việc ở ô **Bảng việc**.",
+                    },
+                    {
+                        type: "tip",
+                        text: 'Phần mô tả của việc tự ghi "Từ tin của …" kèm link về tin nhắn gốc.',
                     },
                 ],
             },

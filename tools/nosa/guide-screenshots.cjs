@@ -213,6 +213,19 @@ async function main() {
     await page.type(".moi-dialog input[type=text]", "Gửi hóa đơn tháng 12 cho Phúc An");
     await shot("giao-viec", ".moi-dialog", {margin: 12});
     await page.keyboard.press("Escape");
+    // From the last message of the task's channel.
+    if (only === undefined || only.includes("tao-viec-tu-tin")) {
+        await open(task_hash.split("/").slice(0, 2).join("/").replace("#tasks/", "#channel/"));
+        await page.waitForSelector(".moi-row");
+        // A person's message, not one of Trợ lý's.
+        const rows = await page.$$(".moi-row:has(.moi-who):not(:has(.moi-tag))");
+        await rows.at(-1).hover();
+        await page.waitForSelector('.moi-quick [aria-label="Tạo việc từ tin này"]');
+        await page.click('.moi-row:hover .moi-quick [aria-label="Tạo việc từ tin này"]');
+        await page.waitForSelector(".moi-dialog[open]");
+        await shot("tao-viec-tu-tin", ".moi-dialog", {margin: 12});
+        await page.keyboard.press("Escape");
+    }
     await open("#my-tasks");
     await page.waitForSelector(".moi-task-card, .moi-empty");
     await shot("viec-cua-toi", ".moi-chat", {height: 520});
