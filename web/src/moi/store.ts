@@ -1038,6 +1038,11 @@ function handle_event(event: z.infer<typeof event_schema>): void {
             break;
         }
         case "user_settings": {
+            if (event.property === "default_language" && typeof event.value === "string") {
+                state.language = event.value;
+                notify();
+                break;
+            }
             if (
                 event.property === "web_animate_image_previews" &&
                 (event.value === "always" || event.value === "on_hover" || event.value === "never")

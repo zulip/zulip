@@ -1,4 +1,5 @@
-import {useEffect, useState} from "react";
+import type {ReactNode} from "react";
+import {Fragment, useEffect, useState} from "react";
 
 import * as emojisets from "../emojisets.ts";
 
@@ -67,11 +68,19 @@ function Notifications() {
     return null;
 }
 
+// t() reads the language set here, so changing the language in the
+// settings renders the whole app again from scratch.
+function Language({children}: {children: ReactNode}) {
+    const {language} = useAppState();
+    set_language(language);
+    useEffect(() => {
+        document.documentElement.lang = language;
+    }, [language]);
+    return <Fragment key={language}>{children}</Fragment>;
+}
+
 export function App() {
     const [status, setStatus] = useState<LoadStatus>("loading");
-    const route = useRoute();
-    const feedback = useFeedback();
-    const open_user_id = useOpenUserCard();
     useKeyboardShortcuts();
 
     useEffect(() => {
@@ -88,7 +97,6 @@ export function App() {
                 if (state.sidebar_recent_first) {
                     void store.load_channel_activity();
                 }
-                document.documentElement.lang = state.language;
                 document.title = `${state.realm_name} - Uway Chat`;
                 setStatus("ready");
             } catch {
@@ -104,6 +112,18 @@ export function App() {
             </div>
         );
     }
+
+    return (
+        <Language>
+            <LoadedApp />
+        </Language>
+    );
+}
+
+function LoadedApp() {
+    const route = useRoute();
+    const feedback = useFeedback();
+    const open_user_id = useOpenUserCard();
 
     // A topic opens beside its channel's messages, as a thread.
     const thread_route =
