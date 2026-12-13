@@ -109,10 +109,6 @@ Việc chưa rõ thì ghi vào đây, làm các việc rõ trước, rồi quy�
   màn Danh bạ (trên điện thoại sẽ nằm trong menu "+" như thiết kế). Cần duyệt.
 - **Hộp thoại "Xóa tin nhắn?" và "Di chuyển tin nhắn"**: mockup chưa vẽ, đã
   làm theo màu và bo góc của mockup; cần duyệt.
-- **Khách xem nhóm công khai không cần đăng nhập** (mục 1, Khác): server
-  production chưa bật `WEB_PUBLIC_STREAMS_ENABLED` (mặc định tắt), nên web
-  cũ cũng không dùng được. Cần quyết: bỏ mục này, hay bật lên và làm cho
-  `/moi/` mở được khi chưa đăng nhập (chỉ đọc, ẩn ô soạn và nút thao tác).
 
 Cách dùng: mỗi dòng là một việc, tick `[x]` khi xong và đã kiểm tra
 trên giao diện (máy tính và điện thoại). Dòng ghi **[Không đổi]** là
@@ -165,8 +161,7 @@ Mỗi khi xong một dòng, trong cùng việc đó:
 - [x] Bình chọn, danh sách việc trong tin — `POST /messages` + `/json/submessage` (chưa công khai)
 - [x] Gọi video, gọi thoại (Jitsi) — link phía giao diện, `/calls/*`
 - [x] Giờ toàn cầu, mẫu câu lưu sẵn — `/saved_snippets`
-- [ ] GIF: web cũ chỉ hiện nút khi server có khóa GIPHY/Tenor/KLIPY, hiện chưa thấy cấu hình
-  khóa nào; chờ quyết có cần không
+- [x] GIF: bỏ (đã chốt 2026-12-13 là chưa cần; server cũng chưa có khóa GIPHY/Tenor/KLIPY)
 - [x] Trả lời trích dẫn — `GET /messages/{id}`
 - [x] Đang gõ… — `POST /typing`, event typing
 
@@ -210,7 +205,8 @@ Mỗi khi xong một dòng, trong cùng việc đó:
 - [x] Avatar chữ cái cho người chưa có ảnh (vẽ phía giao diện)
 - [x] Mời người dùng, link mời — `/invites`, `/invites/multiuse`
 - [x] Cỡ chữ, độ rộng, giãn dòng (không làm chế độ tối)
-- [ ] Khách xem nhóm công khai không cần đăng nhập
+- [x] Khách xem nhóm công khai không cần đăng nhập: bỏ (đã chốt 2026-12-13); `/moi/` vẫn
+  bắt đăng nhập như trang chính hiện tại
 
 ## 2. Phân quyền
 
