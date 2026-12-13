@@ -1459,6 +1459,11 @@ body {
     font-size: 14px;
 }
 
+.moi-compose-notice.moi-compose-blocked {
+    margin-bottom: 16px;
+    color: var(--moi-muted);
+}
+
 .moi-compose-notice {
     display: flex;
     gap: 10px;

@@ -192,7 +192,7 @@ export const groups: Group[] = [
                     },
                     {
                         type: "tip",
-                        text: "Biểu tượng ổ khóa cạnh tên nhóm nghĩa là nhóm riêng tư, chỉ thành viên mới thấy.",
+                        text: "Biểu tượng ổ khóa cạnh tên nhóm (ở thanh bên, hội thoại gần đây và khung chủ đề) nghĩa là nhóm riêng tư, chỉ thành viên mới thấy.",
                     },
                 ],
             },
@@ -295,7 +295,7 @@ export const groups: Group[] = [
                     },
                     {
                         type: "tip",
-                        text: "Nhóm riêng tư mà bạn chưa tham gia sẽ không hiện trong danh sách. Tài khoản khách cũng không có nút Duyệt nhóm.",
+                        text: "Nhóm riêng tư mà bạn chưa tham gia sẽ không hiện trong danh sách. Nhóm nào không có nút **Tham gia** là nhóm bạn không tự vào được, phải nhờ người quản lý nhóm thêm vào. Tài khoản khách cũng không có nút Duyệt nhóm.",
                     },
                 ],
             },
@@ -797,6 +797,10 @@ export const groups: Group[] = [
                     {
                         type: "tip",
                         text: "Muốn xuống dòng mà không gửi, bấm `Shift` + `Enter`. Bạn có thể đổi cách này trong Cài đặt cá nhân.",
+                    },
+                    {
+                        type: "tip",
+                        text: "Có nhóm chỉ cho một số người gửi tin, ví dụ nhóm thông báo của công ty. Khi đó ô soạn tin được thay bằng dòng **Bạn không có quyền gửi tin trong nhóm này.** Bạn vẫn đọc tin bình thường. Nhóm đã lưu trữ cũng vậy.",
                     },
                     {
                         type: "text",

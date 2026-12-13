@@ -2,7 +2,8 @@
 // app's message_edit.ts, message_delete.ts and settings_data.ts. The
 // server checks again; these only decide which buttons to show.
 
-import type {GroupSettingValue, Message, State, Subscription} from "./store.ts";
+import type {ComposeTarget} from "./Composer.tsx";
+import type {ChannelInfo, GroupSettingValue, Message, State, Subscription} from "./store.ts";
 import * as store from "./store.ts";
 
 // Values of a user's role in the API.
@@ -215,4 +216,95 @@ export function wildcard_mentions(state: State, stream_id: number | undefined): 
         return ["all", "everyone", "channel", "topic"];
     }
     return ["topic"];
+}
+
+// Whether no user can ever be in the setting's group, like the
+// "Nobody" system group.
+function is_setting_group_empty(state: State, setting: GroupSettingValue): boolean {
+    if (typeof setting === "number") {
+        const group = state.user_groups.find(({id}) => id === setting);
+        return (
+            group === undefined ||
+            (group.members.length === 0 &&
+                group.direct_subgroup_ids.every((id) => is_setting_group_empty(state, id)))
+        );
+    }
+    return (
+        setting.direct_members.length === 0 &&
+        setting.direct_subgroups.every((id) => is_setting_group_empty(state, id))
+    );
+}
+
+// A direct message needs the sender or one of the other human
+// recipients to be in the organization's direct_message_permission_group.
+function can_direct_message(state: State, user_ids: number[]): boolean {
+    const setting = state.message_permissions.direct_message_permission_group;
+    if (is_user_in_setting_group(state, setting, state.user_id)) {
+        return true;
+    }
+    const humans = user_ids.filter(
+        (user_id) => user_id !== state.user_id && state.users.get(user_id)?.is_bot !== true,
+    );
+    return (
+        humans.length === 0 ||
+        humans.some((user_id) => is_user_in_setting_group(state, setting, user_id))
+    );
+}
+
+export type ComposeBlockedReason =
+    | "compose_channel_archived"
+    | "compose_no_post_permission"
+    | "compose_dm_disabled"
+    | "compose_dm_not_authorized";
+
+// Why the user can't send messages to `target`, following the old web
+// app's compose_validate.ts; undefined when they can.
+export function compose_blocked_reason(
+    state: State,
+    target: ComposeTarget,
+): ComposeBlockedReason | undefined {
+    if (target.type === "dm") {
+        if (can_direct_message(state, target.user_ids)) {
+            return undefined;
+        }
+        return is_setting_group_empty(
+            state,
+            state.message_permissions.direct_message_permission_group,
+        )
+            ? "compose_dm_disabled"
+            : "compose_dm_not_authorized";
+    }
+    const subscription = state.subscriptions.find(({stream_id}) => stream_id === target.stream_id);
+    if (subscription === undefined) {
+        return undefined;
+    }
+    if (subscription.is_archived) {
+        return "compose_channel_archived";
+    }
+    if (!has_permission(state, subscription.can_send_message_group)) {
+        return "compose_no_post_permission";
+    }
+    return undefined;
+}
+
+// Whether the user may join a channel they aren't subscribed to, as
+// in the old web app's stream_data.can_toggle_subscription. Guests
+// can only be added by others.
+export function can_join_channel(state: State, channel: ChannelInfo): boolean {
+    if (my_role(state) === ROLE_GUEST) {
+        return false;
+    }
+    return (
+        !channel.invite_only ||
+        has_permission(state, channel.can_subscribe_group) ||
+        has_permission(state, channel.can_add_subscribers_group)
+    );
+}
+
+// The icon for a channel: a lock for private channels.
+export function channel_icon(state: State, stream_id: number): "lock" | "hash" {
+    const subscription = state.subscriptions.find(
+        (subscription) => subscription.stream_id === stream_id,
+    );
+    return subscription?.invite_only === true ? "lock" : "hash";
 }

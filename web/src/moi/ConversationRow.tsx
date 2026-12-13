@@ -4,6 +4,7 @@ import {channel_name, conversation_route, topic_name} from "./conversation.ts";
 import {format_date_time} from "./format.ts";
 import {display_names, useAppState} from "./hooks.ts";
 import {t} from "./i18n.ts";
+import {channel_icon} from "./permissions.ts";
 import * as read_flags from "./read_flags.ts";
 import {route_hash} from "./route.ts";
 import type {Conversation, Message} from "./store.ts";
@@ -32,7 +33,10 @@ export function ConversationRow({
         avatar = (
             <span className="moi-av md moi-av-group">
                 {in_channel ? (
-                    <Icon name="hash" size={18} />
+                    <Icon
+                        name={channel_icon(state, conversation.stream_id)}
+                        size={18}
+                    />
                 ) : (
                     initials(channel)
                 )}

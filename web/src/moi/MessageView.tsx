@@ -3,6 +3,7 @@ import {Fragment, useEffect, useLayoutEffect, useRef, useState} from "react";
 import {Avatar, initials} from "./Avatar.tsx";
 import {ChatHeader} from "./ChatHeader.tsx";
 import {Composer} from "./Composer.tsx";
+import type {ComposeTarget} from "./Composer.tsx";
 import {
     EditHistoryDialog,
     can_view_edit_history,
@@ -20,7 +21,11 @@ import {show_feedback} from "./feedback.ts";
 import {day_key, format_day, format_time} from "./format.ts";
 import {display_names, useAppState, user_names} from "./hooks.ts";
 import {t} from "./i18n.ts";
-import {can_resolve_topics} from "./permissions.ts";
+import {
+    can_resolve_topics,
+    channel_icon,
+    compose_blocked_reason,
+} from "./permissions.ts";
 import {media_preview_size_em} from "./postprocess_content.ts";
 import {apply_reaction_event} from "./reactions.ts";
 import * as read_flags from "./read_flags.ts";
@@ -580,12 +585,28 @@ export function MessageView({
         }
     }
 
+    let compose_target: ComposeTarget | undefined;
+    if (route.view === "channel") {
+        compose_target = {
+            type: "channel",
+            stream_id: route.stream_id,
+            ...(route.topic !== undefined && {topic: route.topic}),
+        };
+    } else if (route.view === "dm") {
+        compose_target = {type: "dm", user_ids: route.user_ids};
+    }
+    const compose_blocked =
+        compose_target && compose_blocked_reason(state, compose_target);
+
     return (
         <section className="moi-panel">
             {panel && route.view === "channel" && route.topic !== undefined ? (
                 <>
                     <header className="moi-thread-head">
-                        <Icon name="hash" size={20} />
+                        <Icon
+                            name={channel_icon(state, route.stream_id)}
+                            size={20}
+                        />
                         <div className="moi-head-text">
                             <h2>{topic_name(route.topic)}</h2>
                             <div className="moi-head-sub">
@@ -980,18 +1001,15 @@ export function MessageView({
                     )}
                 </ul>
             )}
-            {route.view === "channel" && (
-                <Composer
-                    target={{
-                        type: "channel",
-                        stream_id: route.stream_id,
-                        ...(route.topic !== undefined && {topic: route.topic}),
-                    }}
-                />
-            )}
-            {route.view === "dm" && (
-                <Composer target={{type: "dm", user_ids: route.user_ids}} />
-            )}
+            {compose_target !== undefined &&
+                (compose_blocked === undefined ? (
+                    <Composer target={compose_target} />
+                ) : (
+                    <div className="moi-compose-notice moi-compose-blocked">
+                        <Icon name="lock" size={16} />
+                        {t(compose_blocked)}
+                    </div>
+                ))}
         </section>
     );
 }

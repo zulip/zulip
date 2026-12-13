@@ -23,8 +23,8 @@ export const group_setting_schema = z.union([
 
 export type GroupSettingValue = z.infer<typeof group_setting_schema>;
 
-// The organization's settings for editing, deleting and moving
-// messages, under their names in the API without the "realm_" prefix.
+// The organization's settings for sending, editing, deleting and
+// moving messages, under their names in the API without the "realm_" prefix.
 const message_permissions_schema = z.object({
     allow_message_editing: z.boolean(),
     message_content_edit_limit_seconds: z.nullable(z.number()),
@@ -37,6 +37,7 @@ const message_permissions_schema = z.object({
     can_move_messages_between_channels_group: group_setting_schema,
     can_resolve_topics_group: group_setting_schema,
     can_mention_many_users_group: group_setting_schema,
+    direct_message_permission_group: group_setting_schema,
     topics_policy: z.string(),
     message_edit_history_visibility_policy: z.enum(["all", "moves", "none"]),
 });
@@ -66,6 +67,8 @@ const subscription_schema = z.object({
     can_move_messages_out_of_channel_group: group_setting_schema,
     can_move_messages_within_channel_group: group_setting_schema,
     can_resolve_topics_group: group_setting_schema,
+    can_send_message_group: group_setting_schema,
+    can_subscribe_group: group_setting_schema,
     topics_policy: z.optional(z.string()),
     subscriber_count: z.number(),
 });
@@ -223,6 +226,7 @@ const register_schema = z.object({
     realm_can_move_messages_between_channels_group: group_setting_schema,
     realm_can_resolve_topics_group: group_setting_schema,
     realm_can_mention_many_users_group: group_setting_schema,
+    realm_direct_message_permission_group: group_setting_schema,
     realm_topics_policy: z.string(),
     realm_message_edit_history_visibility_policy: z.enum(["all", "moves", "none"]),
     max_file_upload_size_mib: z.number(),
@@ -763,6 +767,8 @@ const channel_group_settings = [
     "can_move_messages_out_of_channel_group",
     "can_move_messages_within_channel_group",
     "can_resolve_topics_group",
+    "can_send_message_group",
+    "can_subscribe_group",
 ] as const;
 
 // Values of a topic's visibility_policy in the API.
@@ -1731,6 +1737,7 @@ export async function load(): Promise<State> {
                 data.realm_can_move_messages_between_channels_group,
             can_resolve_topics_group: data.realm_can_resolve_topics_group,
             can_mention_many_users_group: data.realm_can_mention_many_users_group,
+            direct_message_permission_group: data.realm_direct_message_permission_group,
             topics_policy: data.realm_topics_policy,
             message_edit_history_visibility_policy:
                 data.realm_message_edit_history_visibility_policy,
@@ -1817,6 +1824,8 @@ export type ChannelInfo = {
     name: string;
     description: string;
     invite_only: boolean;
+    can_subscribe_group: GroupSettingValue;
+    can_add_subscribers_group: GroupSettingValue;
 };
 
 // Every channel the user can see, subscribed or not.
@@ -1829,6 +1838,8 @@ export async function fetch_all_channels(): Promise<ChannelInfo[]> {
                     name: z.string(),
                     description: z.string(),
                     invite_only: z.boolean(),
+                    can_subscribe_group: group_setting_schema,
+                    can_add_subscribers_group: group_setting_schema,
                 }),
             ),
         })

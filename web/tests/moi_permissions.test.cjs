@@ -255,3 +255,81 @@ run_test("wildcard_mentions", () => {
         all,
     );
 });
+
+run_test("compose_blocked_reason", () => {
+    const channel = {type: "channel", stream_id: 9};
+    assert.equal(
+        permissions.compose_blocked_reason(
+            make_state({subscription: {can_send_message_group: MEMBERS}}),
+            channel,
+        ),
+        undefined,
+    );
+    assert.equal(
+        permissions.compose_blocked_reason(
+            make_state({subscription: {can_send_message_group: ADMINS}}),
+            channel,
+        ),
+        "compose_no_post_permission",
+    );
+    assert.equal(
+        permissions.compose_blocked_reason(
+            make_state({subscription: {is_archived: true}}),
+            channel,
+        ),
+        "compose_channel_archived",
+    );
+    // Channels the user isn't subscribed to are left to the server.
+    assert.equal(
+        permissions.compose_blocked_reason(make_state(), {type: "channel", stream_id: 99}),
+        undefined,
+    );
+
+    const dm = (direct_message_permission_group, user_ids = [OTHER]) =>
+        permissions.compose_blocked_reason(make_state({realm: {direct_message_permission_group}}), {
+            type: "dm",
+            user_ids,
+        });
+    assert.equal(dm(MEMBERS), undefined);
+    assert.equal(dm(NOBODY), "compose_dm_disabled");
+    assert.equal(dm({direct_members: [], direct_subgroups: [NOBODY]}), "compose_dm_disabled");
+    // An admin among the recipients authorizes the conversation.
+    assert.equal(dm({direct_members: [OTHER], direct_subgroups: []}), undefined);
+    const someone_else = {direct_members: [99], direct_subgroups: []};
+    assert.equal(dm(someone_else), "compose_dm_not_authorized");
+    // Messages to oneself and to bots are always allowed.
+    assert.equal(dm(someone_else, [ME]), undefined);
+    assert.equal(dm(someone_else, [MY_BOT]), undefined);
+});
+
+run_test("can_join_channel", () => {
+    const channel = (fields) => ({
+        invite_only: false,
+        can_subscribe_group: NOBODY,
+        can_add_subscribers_group: NOBODY,
+        ...fields,
+    });
+    assert.ok(permissions.can_join_channel(make_state(), channel()));
+    assert.ok(!permissions.can_join_channel(make_state({role: 600}), channel()));
+    assert.ok(!permissions.can_join_channel(make_state(), channel({invite_only: true})));
+    assert.ok(
+        permissions.can_join_channel(
+            make_state(),
+            channel({invite_only: true, can_subscribe_group: MEMBERS}),
+        ),
+    );
+    assert.ok(
+        permissions.can_join_channel(
+            make_state(),
+            channel({invite_only: true, can_add_subscribers_group: MEMBERS}),
+        ),
+    );
+});
+
+run_test("channel_icon", () => {
+    assert.equal(permissions.channel_icon(make_state(), 9), "hash");
+    assert.equal(
+        permissions.channel_icon(make_state({subscription: {invite_only: true}}), 9),
+        "lock",
+    );
+});

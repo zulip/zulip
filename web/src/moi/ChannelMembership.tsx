@@ -6,6 +6,7 @@ import {api_error_message} from "./api.ts";
 import {show_feedback} from "./feedback.ts";
 import {useAppState} from "./hooks.ts";
 import {t} from "./i18n.ts";
+import {can_join_channel} from "./permissions.ts";
 import type {ChannelInfo} from "./store.ts";
 import * as store from "./store.ts";
 
@@ -169,15 +170,17 @@ export function BrowseChannelsDialog({on_close}: {on_close: () => void}) {
                                 {t("leave_channel")}
                             </button>
                         ) : (
-                            <button
-                                type="button"
-                                className="moi-compose-notice-button primary"
-                                onClick={() => {
-                                    void join(channel);
-                                }}
-                            >
-                                {t("join_channel")}
-                            </button>
+                            can_join_channel(state, channel) && (
+                                <button
+                                    type="button"
+                                    className="moi-compose-notice-button primary"
+                                    onClick={() => {
+                                        void join(channel);
+                                    }}
+                                >
+                                    {t("join_channel")}
+                                </button>
+                            )
                         )}
                     </div>
                 ))}
