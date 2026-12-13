@@ -86,7 +86,8 @@ class SnapshotIsolationIntegrationTest(ZulipTransactionTestCase):
         commits and invalidates after our snapshot but before our fill,
         so nothing touches the slot during the fill, yet our database
         read is stale.  The writer's tombstone stops both read paths
-        from filling."""
+        from filling until the snapshot ends, and the fill made then
+        reads the writer's change."""
         with repeatable_read_atomic():
             # PostgreSQL takes the snapshot at the first read, not at BEGIN.
             UserProfile.objects.get(id=self._hamlet.id)
@@ -98,11 +99,8 @@ class SnapshotIsolationIntegrationTest(ZulipTransactionTestCase):
             self.assertEqual(
                 self._bulk_fetch_hamlet()[self._hamlet.id].full_name, self._hamlet.full_name
             )
+            self.assertIs(cache_gets(self._key)[0], _CACHE_TOMBSTONE)
 
-        self.assertIs(cache_gets(self._key)[0], _CACHE_TOMBSTONE)
-
-        # A later reader, whose database read is current, refills it.
-        self.assertEqual(get_user_profile_by_id(self._hamlet.id).full_name, "Updated mid-snapshot")
         cached = cache_get(self._key)
         assert cached is not None
         self.assertEqual(cached[0].full_name, "Updated mid-snapshot")

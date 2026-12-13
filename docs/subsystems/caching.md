@@ -249,8 +249,12 @@ about storing values:
   seconds old. A tombstone lasts 60 seconds, so until then, one left
   after the snapshot was taken would still be there to see.
 
-Anything skipped this way is cached by the next reader that is not
-working from a snapshot, or once the tombstone has expired.
+Once the transaction ends, the request fills the keys it skipped
+because of a tombstone, from a fresh read of the database. Clients
+refetch messages as soon as they learn that they have been moved.
+Those requests overlap, so each of them reads the moved messages from
+the database. Requests that start after the first of them has
+finished find the cache filled.
 
 ### Production deployments and database migrations
 

@@ -1603,28 +1603,81 @@ class SnapshotIsolationTest(ZulipTestCase):
             id_fetcher=get_user_id,
         )
 
-    def test_tombstone_blocks_fill_inside_repeatable_read(self) -> None:
+    def test_tombstone_defers_fill_inside_repeatable_read(self) -> None:
         """A tombstone may postdate the reader's snapshot, so the reader
-        leaves the slot alone -- on both read paths."""
+        leaves the slot alone until its transaction ends, and then
+        fills it from a fresh read -- on both read paths."""
         hamlet = self.example_user("hamlet")
         key = "SnapshotIsolationTest:tombstoned"
+        user_key = user_profile_by_id_cache_key(hamlet.id)
         cache_delete(key)
-        cache_delete(user_profile_by_id_cache_key(hamlet.id))
+        cache_delete(user_key)
         counts_before = get_cache_fill_counts()
-        fetcher = Mock(return_value="fresh")
+        fetcher = Mock(side_effect=["snapshot", "fresh"])
         with repeatable_read_atomic():
-            self.assertEqual(read_through_cache(key, fetcher), "fresh")
+            self.assertEqual(read_through_cache(key, fetcher), "snapshot")
             self.assertEqual(self._bulk_fetch_user(hamlet.id), {hamlet.id: hamlet})
+            self.assertIs(cache_gets(key)[0], _CACHE_TOMBSTONE)
+            self.assertIs(cache_gets(user_key)[0], _CACHE_TOMBSTONE)
+        self.assertEqual(fetcher.call_count, 2)
+        self.assertEqual(cache_get(key), ("fresh",))
+        cached_user = cache_get(user_key)
+        assert cached_user is not None
+        self.assertEqual(cached_user[0], hamlet)
+        counts = get_cache_fill_counts()
+        self.assertEqual(counts["snapshot_stale"] - counts_before["snapshot_stale"], 2)
+        self.assertEqual(counts["won"] - counts_before["won"], 2)
+
+    def test_failed_deferred_fill_is_logged(self) -> None:
+        key = "SnapshotIsolationTest:failing"
+        cache_delete(key)
+        fetcher = Mock(side_effect=["snapshot", ValueError("database is down")])
+        with (
+            self.assertLogs("zerver.lib.snapshot_isolation", level="ERROR") as mock_log,
+            repeatable_read_atomic(),
+        ):
+            self.assertEqual(read_through_cache(key, fetcher), "snapshot")
+        self.assertEqual(
+            mock_log.output[0].splitlines()[0],
+            "ERROR:zerver.lib.snapshot_isolation:Error while filling the cache after a snapshot",
+        )
+        self.assertIs(cache_gets(key)[0], _CACHE_TOMBSTONE)
+
+    def test_no_deferred_fill_when_transaction_raises(self) -> None:
+        key = "SnapshotIsolationTest:raises"
+        cache_delete(key)
+        fetcher = Mock(return_value="snapshot")
+        with self.assertRaises(ValueError), repeatable_read_atomic():
+            read_through_cache(key, fetcher)
+            raise ValueError
         fetcher.assert_called_once()
         self.assertIs(cache_gets(key)[0], _CACHE_TOMBSTONE)
-        self.assertIs(cache_gets(user_profile_by_id_cache_key(hamlet.id))[0], _CACHE_TOMBSTONE)
-        self.assertEqual(
-            get_cache_fill_counts()["snapshot_stale"] - counts_before["snapshot_stale"], 2
-        )
 
-        # A reader outside a snapshot still refills the slot.
-        self.assertEqual(read_through_cache(key, fetcher), "fresh")
-        self.assertEqual(cache_get(key), ("fresh",))
+    def test_no_deferred_fill_when_fetch_raises(self) -> None:
+        """A fetch that fails inside the snapshot is not repeated after
+        it, even if the caller handles the failure and the transaction
+        commits -- on both read paths."""
+        hamlet = self.example_user("hamlet")
+        key = "SnapshotIsolationTest:fetch_raises"
+        cache_delete(key)
+        cache_delete(user_profile_by_id_cache_key(hamlet.id))
+        fetcher = Mock(side_effect=UserProfile.DoesNotExist)
+        query_function = Mock(side_effect=UserProfile.DoesNotExist)
+        with (
+            self.assertNoLogs("zerver.lib.snapshot_isolation", level="ERROR"),
+            repeatable_read_atomic(),
+        ):
+            with self.assertRaises(UserProfile.DoesNotExist):
+                read_through_cache(key, fetcher)
+            with self.assertRaises(UserProfile.DoesNotExist):
+                bulk_cached_fetch(
+                    cache_key_function=user_profile_by_id_cache_key,
+                    query_function=query_function,
+                    object_ids=[hamlet.id],
+                    id_fetcher=get_user_id,
+                )
+        fetcher.assert_called_once()
+        query_function.assert_called_once()
 
     def test_old_repeatable_read_transaction_stops_filling(self) -> None:
         """Once the transaction is older than SNAPSHOT_FILL_MAX_AGE, a
@@ -1643,6 +1696,8 @@ class SnapshotIsolationTest(ZulipTestCase):
             context.started_at -= SNAPSHOT_FILL_MAX_AGE + 1
             self.assertEqual(read_through_cache(old_key, Mock(return_value="old")), "old")
             self.assertEqual(self._bulk_fetch_user(hamlet.id), {hamlet.id: hamlet})
+            self.assertEqual(cache_gets(old_key), (None, None))
+            self.assertEqual(cache_gets(user_profile_by_id_cache_key(hamlet.id)), (None, None))
         self.assertEqual(cache_get(young_key), ("young",))
         self.assertEqual(cache_gets(old_key), (None, None))
         self.assertEqual(cache_gets(user_profile_by_id_cache_key(hamlet.id)), (None, None))

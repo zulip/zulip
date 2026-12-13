@@ -9,15 +9,20 @@ invalidated.
 
 `repeatable_read_atomic` sets a context for the life of the
 transaction.  The cache layer uses it to recognize such a reader, and
-to learn how long ago its transaction started.
+to learn how long ago its transaction started.  Fills that the cache
+layer skips because of a tombstone are queued on the context, and run
+once the transaction has ended, from a fresh read of the database.
 """
 
+import logging
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
 from django.db import connection, transaction
+
+logger = logging.getLogger(__name__)
 
 
 class RepeatableReadContext:
@@ -27,9 +32,14 @@ class RepeatableReadContext:
         # Recorded before the transaction's first statement, so this is
         # never later than the moment PostgreSQL took the snapshot.
         self.started_at = time.monotonic()
+        self.deferred_fills: list[Callable[[], object]] = []
 
     def age(self) -> float:
         return time.monotonic() - self.started_at
+
+    def defer_fill(self, fill: Callable[[], object]) -> None:
+        """Run `fill` once the transaction has ended."""
+        self.deferred_fills.append(fill)
 
 
 _local = threading.local()
@@ -59,3 +69,13 @@ def repeatable_read_atomic() -> Iterator[None]:
             yield
         finally:
             _local.context = previous
+
+    # Outside the snapshot, these read current data, and so may fill
+    # the slots that the snapshot had to leave alone.
+    for fill in context.deferred_fills:
+        try:
+            fill()
+        except Exception:
+            # The request already has the data it needs; a failure to
+            # warm the cache should not fail it.
+            logger.exception("Error while filling the cache after a snapshot")

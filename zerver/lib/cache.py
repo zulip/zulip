@@ -577,7 +577,7 @@ class _CacheTombstone(_CacheMarker):
     slot.
 
     A reader inside repeatable_read_atomic leaves a tombstoned slot
-    alone; see _snapshot_fill_allowed.
+    alone until its snapshot ends; see _snapshot_fill_allowed.
 
     Like the sentinel, the tombstone pickles to a stable singleton.
     Tombstones are written under every deployment's key prefix, so
@@ -630,6 +630,13 @@ def _snapshot_fill_allowed(*, found_tombstone: bool) -> bool:
         perhaps after the snapshot was taken.  Never fill over one.
       * An empty slot shows nothing.  Fill it only while the
         transaction is younger than SNAPSHOT_FILL_MAX_AGE.
+
+    A caller that may not fill over a tombstone defers the fill with
+    _defer_snapshot_fill instead.  No other snapshot reader can fill
+    that slot either, until the tombstone expires.  An empty slot
+    needs no deferred fill, as the next reader with a young enough
+    transaction fills it, and deferring one would make a request that
+    has already run for SNAPSHOT_FILL_MAX_AGE fetch its misses twice.
     """
     context = get_repeatable_read_context()
     if context is None:
@@ -637,6 +644,15 @@ def _snapshot_fill_allowed(*, found_tombstone: bool) -> bool:
     if found_tombstone:
         return False
     return context.age() <= SNAPSHOT_FILL_MAX_AGE
+
+
+def _defer_snapshot_fill(fill: Callable[[], object]) -> None:
+    """Run `fill` once the current repeatable_read_atomic transaction
+    has ended.  Outside the snapshot, its database read is current, and
+    it fills the slot as any other reader would."""
+    context = get_repeatable_read_context()
+    assert context is not None
+    context.defer_fill(fill)
 
 
 def _backend_gets(backend: BaseCache, pre_make_key: str) -> tuple[Any, int | None]:
@@ -1041,7 +1057,19 @@ def read_through_cache(
     if isinstance(val, _CacheTombstone):
         if not _snapshot_fill_allowed(found_tombstone=True):
             _cache_fill_snapshot_stale += 1
-            return fetcher()
+            value = fetcher()
+            # Queued only now, so that a fetch that fails is not
+            # repeated after the transaction.
+            _defer_snapshot_fill(
+                lambda: read_through_cache(
+                    key,
+                    fetcher,
+                    cache_name=cache_name,
+                    timeout=timeout,
+                    pickled_tupled=pickled_tupled,
+                )
+            )
+            return value
         # Claim the slot in place of the tombstone.
         assert cas_id is not None
         expected_cas = cas_id
@@ -1049,6 +1077,7 @@ def read_through_cache(
         _cache_fill_hit += 1
         return val[0] if pickled_tupled else val
     elif not _snapshot_fill_allowed(found_tombstone=False):
+        # Deliberately not deferred; see _snapshot_fill_allowed.
         _cache_fill_snapshot_stale += 1
         return fetcher()
 
@@ -1158,7 +1187,7 @@ def generic_bulk_cached_fetch(
     # own add() below will fail, and we'll return the DB value without caching.
     # Tombstones are misses too, claimed below in place of the tombstone
     # via its cas id -- unless we are reading from a snapshot, in which
-    # case the key is left uncached.
+    # case the fill waits until the snapshot ends.
     cached_objects: dict[str, CacheItemT] = {}
     expected_cas: dict[str, int] = {}
     unfillable: set[str] = set()
@@ -1189,6 +1218,7 @@ def generic_bulk_cached_fetch(
     if needed:
         to_claim = {key: _CACHE_FILL_SENTINEL for _, key in needed if key not in unfillable}
         if to_claim and not _snapshot_fill_allowed(found_tombstone=False):
+            # Deliberately not deferred; see _snapshot_fill_allowed.
             _cache_fill_snapshot_stale += len(to_claim)
             to_claim = {}
         if to_claim:
@@ -1210,6 +1240,23 @@ def generic_bulk_cached_fetch(
         except Exception:
             cache_release_claims(owned_cas_ids)
             raise
+
+        if unfillable:
+            # Queued only now, so that a query that fails is not
+            # repeated after the transaction.
+            unfilled_ids = [oid for oid, key in needed if key in unfillable]
+            _defer_snapshot_fill(
+                lambda: generic_bulk_cached_fetch(
+                    cache_key_function,
+                    query_function,
+                    unfilled_ids,
+                    extractor=extractor,
+                    setter=setter,
+                    id_fetcher=id_fetcher,
+                    cache_transformer=cache_transformer,
+                    pickled_tupled=False,
+                )
+            )
 
         # Give up the claims on ids the query did not return.
         cache_release_claims(
