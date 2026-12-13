@@ -1,6 +1,7 @@
-import {useEffect, useState} from "react";
+import {useEffect, useLayoutEffect, useRef, useState} from "react";
 
 import {Dialog} from "./Dialog.tsx";
+import {channel_name} from "./conversation.ts";
 import {useAppState} from "./hooks.ts";
 import {t} from "./i18n.ts";
 import {PRIORITY_LABELS, task_error_message} from "./task_labels.ts";
@@ -68,20 +69,63 @@ export function useChannelBoard(
     return board;
 }
 
-// "Việc mới": a task on the channel's board, which Trợ lý then posts
-// in a new topic of the channel.
+// The boards new tasks can go on, for "Tạo việc từ tin này" in
+// direct messages; undefined while loading.
+export function useOpenBoards(): Board[] | undefined {
+    const [boards, setBoards] = useState<Board[]>();
+    useEffect(() => {
+        let current = true;
+        void (async () => {
+            try {
+                const all = await tasks.get_boards();
+                if (current) {
+                    setBoards(
+                        all.filter(
+                            (board) =>
+                                !board.archived && board.stream_id !== null,
+                        ),
+                    );
+                }
+            } catch {
+                if (current) {
+                    setBoards([]);
+                }
+            }
+        })();
+        return () => {
+            current = false;
+        };
+    }, []);
+    return boards;
+}
+
+// "Việc mới": a task on a channel's board, which Trợ lý then posts
+// in a new topic of the channel. With several boards, the user picks
+// one; `description` is saved on the task once it is created.
 export function CreateTaskDialog({
-    board,
-    channel,
+    boards,
+    initial_title = "",
+    description,
     on_close,
 }: {
-    board: Board;
-    channel: string;
+    boards: Board[];
+    initial_title?: string;
+    description?: string;
     on_close: () => void;
 }) {
     const state = useAppState();
+    const [board_id, setBoardId] = useState(boards[0]!.id);
+    const board = boards.find((b) => b.id === board_id) ?? boards[0]!;
+    const board_channel = (b: Board): string =>
+        b.stream_id === null ? b.name : channel_name(state, b.stream_id);
+    const channel = board_channel(board);
     const members = useBoardMembers(board.id);
-    const [title, setTitle] = useState("");
+    const [title, setTitle] = useState(initial_title);
+    const title_ref = useRef<HTMLInputElement>(null);
+    // A title taken from a message reads from its start.
+    useLayoutEffect(() => {
+        title_ref.current?.setSelectionRange(0, 0);
+    }, []);
     const [assignee, setAssignee] = useState(String(state.user_id));
     const [priority, setPriority] = useState<Priority>("medium");
     const [start, setStart] = useState("");
@@ -96,13 +140,17 @@ export function CreateTaskDialog({
     async function create(): Promise<void> {
         setSaving(true);
         try {
-            await tasks.create_task(board.id, {
+            const task = await tasks.create_task(board.id, {
                 title: title.trim(),
                 assignee_zulip_id: assignee === "" ? null : Number(assignee),
                 priority,
                 start_at: tasks.from_input_value(start),
                 due_at: tasks.from_input_value(due),
             });
+            // The Việc app takes a description only on existing tasks.
+            if (description !== undefined) {
+                await tasks.update_task(task, {description});
+            }
             on_close();
         } catch (error) {
             setSaving(false);
@@ -122,6 +170,7 @@ export function CreateTaskDialog({
                 <label className="moi-dialog-field">
                     {t("task_title")}
                     <input
+                        ref={title_ref}
                         type="text"
                         required
                         autoFocus
@@ -132,10 +181,28 @@ export function CreateTaskDialog({
                         }}
                     />
                 </label>
-                <div className="moi-dialog-field">
-                    {t("task_board")}
-                    <span className="moi-task-board-name"># {channel}</span>
-                </div>
+                {boards.length === 1 ? (
+                    <div className="moi-dialog-field">
+                        {t("task_board")}
+                        <span className="moi-task-board-name"># {channel}</span>
+                    </div>
+                ) : (
+                    <label className="moi-dialog-field">
+                        {t("task_board")}
+                        <select
+                            value={board.id}
+                            onChange={(event) => {
+                                setBoardId(Number(event.target.value));
+                            }}
+                        >
+                            {boards.map((b) => (
+                                <option key={b.id} value={b.id}>
+                                    # {board_channel(b)}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                )}
                 <label className="moi-dialog-field">
                     {t("task_assignee")}
                     <select

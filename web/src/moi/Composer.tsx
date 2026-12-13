@@ -1322,8 +1322,7 @@ export function Composer({target}: {target: ComposeTarget}) {
                 task_board !== undefined &&
                 stream_id !== undefined && (
                     <CreateTaskDialog
-                        board={task_board}
-                        channel={channel_name(state, stream_id)}
+                        boards={[task_board]}
                         on_close={() => {
                             setCreatingTask(false);
                         }}

@@ -305,8 +305,7 @@ export function TasksView({stream_id}: {stream_id: number}) {
                 )}
             {creating && loaded.kind === "board" && (
                 <CreateTaskDialog
-                    board={loaded.board}
-                    channel={channel}
+                    boards={[loaded.board]}
                     on_close={() => {
                         setCreating(false);
                     }}

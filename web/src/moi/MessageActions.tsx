@@ -1,5 +1,6 @@
 import {useCallback, useRef, useState} from "react";
 
+import {CreateTaskDialog, useOpenBoards} from "./CreateTaskDialog.tsx";
 import {DeleteMessageDialog} from "./DeleteMessageDialog.tsx";
 import {EmojiPicker} from "./EmojiPicker.tsx";
 import {Icon} from "./Icon.tsx";
@@ -21,10 +22,15 @@ import {
     can_move_to_channel,
     can_move_to_topic,
 } from "./permissions.ts";
-import {fetch_raw_content, quote_markdown} from "./quote.ts";
+import {fetch_raw_content, message_url, quote_markdown} from "./quote.ts";
 import {route_hash} from "./route.ts";
 import type {Message} from "./store.ts";
 import * as store from "./store.ts";
+import {
+    message_text,
+    source_description,
+    title_from_text,
+} from "./task_from_message.ts";
 
 // The buttons shown over a message while the pointer is on it, as in
 // the mockup.
@@ -57,6 +63,15 @@ export function MessageActions({
     const [showing_receipts, setShowingReceipts] = useState(false);
     const [reporting, setReporting] = useState(false);
     const [reminding, setReminding] = useState(false);
+    const [creating_task, setCreatingTask] = useState(false);
+    const open_boards = useOpenBoards();
+    // A channel's message goes on that channel's board; a direct
+    // message, on any board the user picks.
+    const task_boards = open_boards?.filter(
+        (board) =>
+            message.stream_id === undefined ||
+            board.stream_id === message.stream_id,
+    );
     // The reaction button's position while the emoji picker is open.
     const [picker_anchor, setPickerAnchor] = useState<DOMRect>();
     const picking = picker_anchor !== undefined;
@@ -142,6 +157,19 @@ export function MessageActions({
                 >
                     <Icon name="reply" size={17} />
                 </button>
+                {task_boards !== undefined && task_boards.length > 0 && (
+                    <button
+                        type="button"
+                        className="moi-iconbtn"
+                        aria-label={t("create_task_from_message")}
+                        title={t("create_task_from_message")}
+                        onClick={() => {
+                            setCreatingTask(true);
+                        }}
+                    >
+                        <Icon name="check" size={17} />
+                    </button>
+                )}
                 {can_edit && (
                     <button
                         type="button"
@@ -324,6 +352,21 @@ export function MessageActions({
                 </Menu>
             </div>
             {/* Outside the bar, which hides when the pointer leaves. */}
+            {creating_task && task_boards !== undefined && (
+                <CreateTaskDialog
+                    boards={task_boards}
+                    initial_title={title_from_text(
+                        message_text(message.content),
+                    )}
+                    description={source_description(
+                        message.sender_full_name,
+                        message_url(state, message),
+                    )}
+                    on_close={() => {
+                        setCreatingTask(false);
+                    }}
+                />
+            )}
             {reminding && (
                 <RemindDialog
                     message_id={message.id}

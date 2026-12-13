@@ -103,6 +103,8 @@ const vi = {
     task_no_recurrence: "Không lặp lại",
     task_recurrence_hint: "Xong việc này thì Trợ lý tạo lần kế tiếp.",
     task_description_placeholder: "Thêm mô tả…",
+    create_task_from_message: "Tạo việc từ tin này",
+    task_from_message_description: "Từ tin của {sender}: {link}",
     saved: "Đã lưu.",
     task_notifications: "Thông báo của Việc",
     task_notifications_intro:
@@ -689,6 +691,8 @@ const en: Record<MessageKey, string> = {
     task_recurrence_hint: "When this task is done, Trợ lý creates the next one.",
     task_description: "Description",
     task_description_placeholder: "Add a description…",
+    create_task_from_message: "Create a task from this message",
+    task_from_message_description: "From a message by {sender}: {link}",
     saved: "Saved.",
     task_notifications: "Task notifications",
     task_notifications_intro:
