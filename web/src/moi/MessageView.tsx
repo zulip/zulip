@@ -46,6 +46,9 @@ export type MessageListRoute = Exclude<
     {
         view:
             | "inbox"
+            | "messages"
+            | "channels"
+            | "me"
             | "recent"
             | "people"
             | "scheduled"

@@ -145,7 +145,7 @@ function channel_unread(
     return {count, faded, masked, mention};
 }
 
-function useCollapsedSections(): [Set<string>, (id: string) => void] {
+export function useCollapsedSections(): [Set<string>, (id: string) => void] {
     const [collapsed, setCollapsed] = useState(load_collapsed_sections);
     function toggle(id: string): void {
         const next = new Set(collapsed);
@@ -261,30 +261,73 @@ function ReadFlagsMenuItem({
     );
 }
 
+function ChannelRowContent({
+    subscription,
+    unread,
+}: {
+    subscription: Subscription;
+    unread: ReturnType<typeof channel_unread>;
+}) {
+    return (
+        <>
+            {subscription.invite_only ? (
+                <span className="moi-hash">
+                    <Icon name="lock" size={16} />
+                </span>
+            ) : (
+                <span className="moi-hash" style={{color: subscription.color}}>
+                    #
+                </span>
+            )}
+            <span className="moi-srow-name">{subscription.name}</span>
+            <span className="moi-srow-end">
+                {unread.mention !== "none" && (
+                    <span
+                        className={`moi-at${unread.mention === "muted" ? " faded" : ""}`}
+                        aria-label={t("has_mentions")}
+                    >
+                        @
+                    </span>
+                )}
+                <span className={unread.faded ? "faded" : undefined}>
+                    <UnreadCount count={unread.count} masked={unread.masked} />
+                </span>
+            </span>
+        </>
+    );
+}
+
+// On the phone's "Nhóm" tab, a channel's row opens its topics below
+// it instead of opening the channel.
+type ChannelExpansion = {
+    stream_id: number | undefined;
+    toggle: (stream_id: number) => void;
+};
+
 function ChannelRow({
     subscription,
     route,
+    expansion,
 }: {
     subscription: Subscription;
     route: Route;
+    expansion: ChannelExpansion | undefined;
 }) {
     const state = useAppState();
     const [leaving, setLeaving] = useState(false);
     const [configuring, setConfiguring] = useState(false);
     const is_open =
-        (route.view === "channel" ||
-            route.view === "topics" ||
-            route.view === "files" ||
-            route.view === "tasks") &&
-        route.stream_id === subscription.stream_id;
+        expansion === undefined
+            ? (route.view === "channel" ||
+                  route.view === "topics" ||
+                  route.view === "files" ||
+                  route.view === "tasks") &&
+              route.stream_id === subscription.stream_id
+            : expansion.stream_id === subscription.stream_id;
     const unread = channel_unread(state, subscription);
     const classes = [
         "moi-srow",
-        is_open &&
-        (route.view === "topics" ||
-            route.view === "files" ||
-            route.view === "tasks" ||
-            route.topic === undefined)
+        is_open && (route.view !== "channel" || route.topic === undefined)
             ? "active"
             : "",
         unread.count > 0 && !unread.faded ? "unread" : "",
@@ -299,43 +342,35 @@ function ChannelRow({
     return (
         <div>
             <div className="moi-row-wrap">
-                <a
-                    className={classes.join(" ").trim()}
-                    href={route_hash({
-                        view: "channel",
-                        stream_id: subscription.stream_id,
-                    })}
-                >
-                    {subscription.invite_only ? (
-                        <span className="moi-hash">
-                            <Icon name="lock" size={16} />
-                        </span>
-                    ) : (
-                        <span
-                            className="moi-hash"
-                            style={{color: subscription.color}}
-                        >
-                            #
-                        </span>
-                    )}
-                    <span className="moi-srow-name">{subscription.name}</span>
-                    <span className="moi-srow-end">
-                        {unread.mention !== "none" && (
-                            <span
-                                className={`moi-at${unread.mention === "muted" ? " faded" : ""}`}
-                                aria-label={t("has_mentions")}
-                            >
-                                @
-                            </span>
-                        )}
-                        <span className={unread.faded ? "faded" : undefined}>
-                            <UnreadCount
-                                count={unread.count}
-                                masked={unread.masked}
-                            />
-                        </span>
-                    </span>
-                </a>
+                {expansion === undefined ? (
+                    <a
+                        className={classes.join(" ").trim()}
+                        href={route_hash({
+                            view: "channel",
+                            stream_id: subscription.stream_id,
+                        })}
+                    >
+                        <ChannelRowContent
+                            subscription={subscription}
+                            unread={unread}
+                        />
+                    </a>
+                ) : (
+                    <button
+                        className={`${classes.join(" ").trim()} moi-srow-expand`}
+                        type="button"
+                        aria-expanded={is_open}
+                        onClick={() => {
+                            expansion.toggle(subscription.stream_id);
+                        }}
+                    >
+                        <Icon name="chevron" size={16} />
+                        <ChannelRowContent
+                            subscription={subscription}
+                            unread={unread}
+                        />
+                    </button>
+                )}
                 <Menu label={t("channel_actions")} className="moi-row-menu">
                     <ReadFlagsMenuItem
                         has_unread={has_unread}
@@ -430,12 +465,14 @@ function hidden_channels_label(section: ChannelSection): string {
 function ChannelSectionList({
     section,
     route,
+    expansion,
     collapsed,
     onToggle,
     action,
 }: {
     section: ChannelSection;
     route: Route;
+    expansion: ChannelExpansion | undefined;
     collapsed: boolean;
     onToggle: () => void;
     action?: ReactNode;
@@ -453,12 +490,14 @@ function ChannelSectionList({
             ? [...section.visible, ...section.muted]
             : section.visible;
     const open_stream_id =
-        route.view === "channel" ||
-        route.view === "topics" ||
-        route.view === "files" ||
-        route.view === "tasks"
-            ? route.stream_id
-            : undefined;
+        expansion !== undefined
+            ? expansion.stream_id
+            : route.view === "channel" ||
+                route.view === "topics" ||
+                route.view === "files" ||
+                route.view === "tasks"
+              ? route.stream_id
+              : undefined;
     const is_open = (subscription: Subscription): boolean =>
         subscription.stream_id === open_stream_id;
     const hidden_unread = hidden.reduce(
@@ -482,6 +521,7 @@ function ChannelSectionList({
                             key={subscription.stream_id}
                             subscription={subscription}
                             route={route}
+                            expansion={expansion}
                         />
                     ))}
             {!collapsed && (
@@ -491,6 +531,7 @@ function ChannelSectionList({
                             key={subscription.stream_id}
                             subscription={subscription}
                             route={route}
+                            expansion={expansion}
                         />
                     ))}
                     {hidden.length > 0 && (
@@ -516,6 +557,7 @@ function ChannelSectionList({
                             key={subscription.stream_id}
                             subscription={subscription}
                             route={route}
+                            expansion={expansion}
                         />
                     ))}
                 </>
@@ -1023,10 +1065,11 @@ export function LogOutMenuItem() {
     );
 }
 
-// Links to the settings pages at /cai-dat/ and the Việc app's
-// settings; the organization's pages and AI settings only for
-// administrators, who may change them.
-function SettingsMenu() {
+// The settings menu's items: links to the settings pages at
+// /cai-dat/ and the Việc app's settings, the organization's pages and
+// AI settings only for administrators, who may change them. The
+// dialogs they open stay open after the menu closes.
+export function useSettingsItems(): {items: ReactNode; dialogs: ReactNode} {
     const state = useAppState();
     const [dialog, setDialog] = useState<
         "task_notifications" | "ai_settings"
@@ -1058,13 +1101,9 @@ function SettingsMenu() {
             },
         );
     }
-    return (
-        <>
-            <Menu
-                label={t("settings")}
-                icon="settings"
-                className="moi-me-settings"
-            >
+    return {
+        items: (
+            <>
                 {links.map((link) => (
                     <a
                         key={link.href}
@@ -1128,18 +1167,110 @@ function SettingsMenu() {
                     </span>
                 </a>
                 <LogOutMenuItem />
+            </>
+        ),
+        dialogs: (
+            <>
+                {dialog === "task_notifications" && (
+                    <TaskNotificationsDialog
+                        on_close={() => {
+                            setDialog(undefined);
+                        }}
+                    />
+                )}
+                {dialog === "ai_settings" && (
+                    <AISettingsDialog
+                        on_close={() => {
+                            setDialog(undefined);
+                        }}
+                    />
+                )}
+            </>
+        ),
+    };
+}
+
+function SettingsMenu() {
+    const {items, dialogs} = useSettingsItems();
+    return (
+        <>
+            <Menu
+                label={t("settings")}
+                icon="settings"
+                className="moi-me-settings"
+            >
+                {items}
             </Menu>
-            {dialog === "task_notifications" && (
-                <TaskNotificationsDialog
-                    on_close={() => {
-                        setDialog(undefined);
+            {dialogs}
+        </>
+    );
+}
+
+// The channels, by section, with the buttons to create and browse
+// channels; in the sidebar, and on the phone's "Nhóm" tab.
+export function ChannelNav({
+    route,
+    collapsed,
+    toggle_section,
+    expansion,
+}: {
+    route: Route;
+    collapsed: Set<string>;
+    toggle_section: (id: string) => void;
+    expansion?: ChannelExpansion;
+}) {
+    const state = useAppState();
+    const me = state.users.get(state.user_id);
+    const [browsing, setBrowsing] = useState(false);
+    return (
+        <>
+            {channel_sections(state).map((section, index, sections) => {
+                // Sections that start collapsed remember being
+                // opened instead of being collapsed.
+                const starts_collapsed = has_only_hidden_channels(section);
+                const state_key = starts_collapsed
+                    ? `open:${section.id}`
+                    : section.id;
+                return (
+                    <ChannelSectionList
+                        key={section.id}
+                        section={section}
+                        route={route}
+                        expansion={expansion}
+                        collapsed={
+                            collapsed.has(state_key) !== starts_collapsed
+                        }
+                        onToggle={() => {
+                            toggle_section(state_key);
+                        }}
+                        // The "Channels" section, or the last one
+                        // when all channels are pinned or in folders.
+                        {...((section.id === "channels" ||
+                            (index === sections.length - 1 &&
+                                sections.every(
+                                    ({id}) => id !== "channels",
+                                ))) && {
+                            action: <CreateChannelButton />,
+                        })}
+                    />
+                );
+            })}
+
+            {me?.role !== ROLE_GUEST && (
+                <button
+                    className="moi-more"
+                    type="button"
+                    onClick={() => {
+                        setBrowsing(true);
                     }}
-                />
+                >
+                    {t("browse_channels")}
+                </button>
             )}
-            {dialog === "ai_settings" && (
-                <AISettingsDialog
+            {browsing && (
+                <BrowseChannelsDialog
                     on_close={() => {
-                        setDialog(undefined);
+                        setBrowsing(false);
                     }}
                 />
             )}
@@ -1147,11 +1278,22 @@ function SettingsMenu() {
     );
 }
 
+// The organization's uploaded icon, or its initial.
+export function RealmLogo() {
+    const state = useAppState();
+    return state.realm_icon_url === undefined ? (
+        <span className="moi-ws-logo">
+            {initials(state.realm_name).charAt(0)}
+        </span>
+    ) : (
+        <img className="moi-ws-logo" src={state.realm_icon_url} alt="" />
+    );
+}
+
 export function Sidebar({route}: {route: Route}) {
     const state = useAppState();
     const me = state.users.get(state.user_id);
     const [collapsed, toggle_section] = useCollapsedSections();
-    const [browsing, setBrowsing] = useState(false);
     const [setting_status, setSettingStatus] = useState(false);
     const my_emoji = status_emoji(state, state.user_id);
     const my_status = status_text(state, state.user_id);
@@ -1167,17 +1309,7 @@ export function Sidebar({route}: {route: Route}) {
     return (
         <aside className="moi-side">
             <div className="moi-ws">
-                {state.realm_icon_url === undefined ? (
-                    <span className="moi-ws-logo">
-                        {initials(state.realm_name).charAt(0)}
-                    </span>
-                ) : (
-                    <img
-                        className="moi-ws-logo"
-                        src={state.realm_icon_url}
-                        alt=""
-                    />
-                )}
+                <RealmLogo />
                 <span className="moi-ws-text">
                     <span className="moi-ws-name">{state.realm_name}</span>
                     <a
@@ -1198,55 +1330,11 @@ export function Sidebar({route}: {route: Route}) {
                     }}
                 />
 
-                {channel_sections(state).map((section, index, sections) => {
-                    // Sections that start collapsed remember being
-                    // opened instead of being collapsed.
-                    const starts_collapsed = has_only_hidden_channels(section);
-                    const state_key = starts_collapsed
-                        ? `open:${section.id}`
-                        : section.id;
-                    return (
-                        <ChannelSectionList
-                            key={section.id}
-                            section={section}
-                            route={route}
-                            collapsed={
-                                collapsed.has(state_key) !== starts_collapsed
-                            }
-                            onToggle={() => {
-                                toggle_section(state_key);
-                            }}
-                            // The "Channels" section, or the last one
-                            // when all channels are pinned or in folders.
-                            {...((section.id === "channels" ||
-                                (index === sections.length - 1 &&
-                                    sections.every(
-                                        ({id}) => id !== "channels",
-                                    ))) && {
-                                action: <CreateChannelButton />,
-                            })}
-                        />
-                    );
-                })}
-
-                {me?.role !== ROLE_GUEST && (
-                    <button
-                        className="moi-more"
-                        type="button"
-                        onClick={() => {
-                            setBrowsing(true);
-                        }}
-                    >
-                        {t("browse_channels")}
-                    </button>
-                )}
-                {browsing && (
-                    <BrowseChannelsDialog
-                        on_close={() => {
-                            setBrowsing(false);
-                        }}
-                    />
-                )}
+                <ChannelNav
+                    route={route}
+                    collapsed={collapsed}
+                    toggle_section={toggle_section}
+                />
 
                 <SectionHeader
                     title={t("direct_messages")}

@@ -3710,3 +3710,190 @@ button.moi-edited {
         flex-wrap: wrap;
     }
 }
+
+/* The phone layout (phone.ts): tabs at the bottom, and a back button
+   on the screens opened from them. */
+
+.moi-tabbar,
+.moi-head-back {
+    display: none;
+}
+
+.moi-phone-top {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 14px 16px 8px;
+
+    & h1 {
+        flex: 1;
+        margin: 0;
+        font-size: 20px;
+        font-weight: 700;
+    }
+
+    .moi-phone-new > .moi-iconbtn {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background-color: var(--moi-brand);
+        color: hsl(0deg 0% 100%);
+    }
+
+    .moi-popover {
+        right: 0;
+        left: auto;
+        width: 250px;
+    }
+}
+
+.moi-phone-filters {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    padding: 0 16px 8px;
+    overflow-x: auto;
+
+    .moi-filter {
+        white-space: nowrap;
+    }
+}
+
+#moi-root .moi-phone-chat {
+    color: inherit;
+    text-decoration: none;
+
+    &.unread .moi-conv-preview {
+        color: var(--moi-fg);
+        font-weight: 600;
+    }
+
+    .moi-count {
+        grid-column: 3;
+        justify-self: end;
+    }
+}
+
+#moi-root .moi-srow-expand {
+    width: 100%;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 16px;
+    text-align: left;
+    cursor: pointer;
+
+    > .moi-icon {
+        transform: rotate(-90deg);
+    }
+
+    &[aria-expanded="true"] > .moi-icon {
+        transform: none;
+    }
+}
+
+.moi-phone-me {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin: 4px 12px 8px;
+    padding: 12px;
+    border: 1px solid var(--moi-border);
+    border-radius: 12px;
+    background-color: var(--moi-surface);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    .moi-me-text {
+        flex: 1;
+    }
+}
+
+.moi-phone-me-action {
+    color: var(--moi-brand);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.moi-phone-list {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 0 8px 12px;
+
+    & form {
+        display: contents;
+    }
+}
+
+@media (width < 760px) {
+    .moi-app {
+        height: 100dvh;
+    }
+
+    .moi-panel {
+        height: 100%;
+        min-height: 0;
+    }
+
+    .moi-app.phone-tab {
+        grid-template-rows: minmax(0, 1fr) auto;
+    }
+
+    .moi-head-back {
+        display: grid;
+        width: 36px;
+        height: 36px;
+        margin-left: -8px;
+        color: var(--moi-brand);
+    }
+
+    .moi-tabbar {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+        border-top: 1px solid var(--moi-border);
+        background-color: var(--moi-surface);
+    }
+
+    #moi-root .moi-tabbar-item {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        align-items: center;
+        color: var(--moi-muted);
+        font-size: 11px;
+        font-weight: 500;
+        text-decoration: none;
+
+        &[aria-current="page"] {
+            color: var(--moi-brand);
+            font-weight: 600;
+        }
+
+        .moi-av {
+            width: 24px;
+            height: 24px;
+        }
+    }
+
+    .moi-tabbar-count {
+        position: absolute;
+        top: -2px;
+        left: 50%;
+        min-width: 16px;
+        margin-left: 6px;
+        padding: 0 4px;
+        border-radius: 8px;
+        background-color: var(--moi-red);
+        color: hsl(0deg 0% 100%);
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 16px;
+        text-align: center;
+    }
+}

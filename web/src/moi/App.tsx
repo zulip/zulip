@@ -9,6 +9,12 @@ import {Lightbox} from "./Lightbox.tsx";
 import {MessageView} from "./MessageView.tsx";
 import {MyTasks} from "./MyTasks.tsx";
 import {People} from "./People.tsx";
+import {
+    PhoneChannels,
+    PhoneConversations,
+    PhoneMe,
+    PhoneTabBar,
+} from "./Phone.tsx";
 import {RecentConversations} from "./RecentConversations.tsx";
 import {Reminders} from "./Reminders.tsx";
 import {ScheduledMessages} from "./ScheduledMessages.tsx";
@@ -27,7 +33,9 @@ import {
     request_permission_on_first_click,
     tab_title,
 } from "./notifications.ts";
+import {go_back, phone_tab, remember_tab, useIsPhone} from "./phone.ts";
 import * as presence from "./presence.ts";
+import type {Route} from "./route.ts";
 import {route_hash, useRoute} from "./route.ts";
 import {useKeyboardShortcuts} from "./shortcuts.ts";
 import * as store from "./store.ts";
@@ -120,8 +128,64 @@ export function App() {
     );
 }
 
+// Installed on a phone's home screen, swiping right from the screen's
+// left edge goes back, like a phone app's back gesture. In the browser,
+// that swipe already goes back through the browser's history.
+const SWIPE_EDGE_PX = 24;
+const SWIPE_DISTANCE_PX = 80;
+
+function useSwipeBack(route: Route, enabled: boolean): void {
+    useEffect(() => {
+        if (
+            !enabled ||
+            !window.matchMedia("(display-mode: standalone)").matches
+        ) {
+            return undefined;
+        }
+        let start: {x: number; y: number} | undefined;
+        function on_start(event: TouchEvent): void {
+            const touch = event.touches[0];
+            start =
+                touch !== undefined && touch.clientX < SWIPE_EDGE_PX
+                    ? {x: touch.clientX, y: touch.clientY}
+                    : undefined;
+        }
+        function on_end(event: TouchEvent): void {
+            const touch = event.changedTouches[0];
+            if (start === undefined || touch === undefined) {
+                return;
+            }
+            const dx = touch.clientX - start.x;
+            const dy = Math.abs(touch.clientY - start.y);
+            start = undefined;
+            if (dx > SWIPE_DISTANCE_PX && dy < dx / 2) {
+                go_back(route);
+            }
+        }
+        document.addEventListener("touchstart", on_start, {passive: true});
+        document.addEventListener("touchend", on_end, {passive: true});
+        return () => {
+            document.removeEventListener("touchstart", on_start);
+            document.removeEventListener("touchend", on_end);
+        };
+    }, [route, enabled]);
+}
+
 function LoadedApp() {
-    const route = useRoute();
+    const is_phone = useIsPhone();
+    const hash_route = useRoute();
+    // Phones open on the "Tin nhắn" tab, computers on the inbox.
+    const route: Route =
+        is_phone && window.location.hash === ""
+            ? {view: "messages"}
+            : hash_route;
+    const tab = is_phone ? phone_tab(route) : undefined;
+    useEffect(() => {
+        if (tab !== undefined) {
+            remember_tab(tab);
+        }
+    }, [tab]);
+    useSwipeBack(route, is_phone && tab === undefined);
     const feedback = useFeedback();
     const open_user_id = useOpenUserCard();
 
@@ -151,12 +215,19 @@ function LoadedApp() {
         thread_route !== undefined || open_task !== undefined;
 
     return (
-        <div className={`moi-app${side_panel_open ? " thread-open" : ""}`}>
+        <div
+            className={`moi-app${side_panel_open ? " thread-open" : ""}${tab === undefined ? "" : " phone-tab"}`}
+        >
             <DisplaySettings />
             <Notifications />
             <Sidebar route={route} />
             <main className="moi-chat">
                 {route.view === "inbox" && <Inbox />}
+                {route.view === "messages" && (
+                    <PhoneConversations route={route} />
+                )}
+                {route.view === "channels" && <PhoneChannels route={route} />}
+                {route.view === "me" && <PhoneMe />}
                 {route.view === "recent" && <RecentConversations />}
                 {route.view === "people" && <People />}
                 {route.view === "scheduled" && <ScheduledMessages />}
@@ -181,6 +252,9 @@ function LoadedApp() {
                     />
                 )}
                 {main_route.view !== "inbox" &&
+                    main_route.view !== "messages" &&
+                    main_route.view !== "channels" &&
+                    main_route.view !== "me" &&
                     main_route.view !== "recent" &&
                     main_route.view !== "people" &&
                     main_route.view !== "scheduled" &&
@@ -224,6 +298,7 @@ function LoadedApp() {
                     />
                 </aside>
             )}
+            {tab !== undefined && <PhoneTabBar route={route} />}
             <Lightbox />
         </div>
     );

@@ -7,6 +7,11 @@ import {useSyncExternalStore} from "react";
 const message_feed_views = ["feed", "mentions", "reactions", "starred"] as const;
 export type Route =
     | {view: "inbox"}
+    // The phone's tabs besides "people" and "my-tasks": every
+    // conversation, the channels, and the user's own settings.
+    | {view: "messages"}
+    | {view: "channels"}
+    | {view: "me"}
     | {view: "recent"}
     | {view: "people"}
     | {view: "scheduled"}
@@ -57,6 +62,9 @@ export function parse_hash(hash: string): Route {
     }
     if (view === "people") {
         return {view: "people"};
+    }
+    if (view === "messages" || view === "channels" || view === "me") {
+        return {view};
     }
     if (view === "scheduled") {
         return {view: "scheduled"};

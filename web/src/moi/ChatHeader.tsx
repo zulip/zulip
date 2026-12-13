@@ -2,7 +2,8 @@ import type {ReactNode} from "react";
 
 import {Icon} from "./Icon.tsx";
 import {t} from "./i18n.ts";
-import {route_hash} from "./route.ts";
+import {go_back, phone_tab} from "./phone.ts";
+import {route_hash, useRoute} from "./route.ts";
 
 type ChatHeaderProps = {
     avatar?: ReactNode;
@@ -25,9 +26,24 @@ export function ChatHeader({
     actions,
     tabs,
 }: ChatHeaderProps) {
+    const route = useRoute();
     return (
         <>
             <header className="moi-head">
+                {phone_tab(route) === undefined && (
+                    // Shown only in the phone layout, where screens
+                    // open one at a time.
+                    <button
+                        type="button"
+                        className="moi-iconbtn moi-head-back"
+                        aria-label={t("back")}
+                        onClick={() => {
+                            go_back(route);
+                        }}
+                    >
+                        <Icon name="back" size={24} />
+                    </button>
+                )}
                 {avatar}
                 <div className="moi-head-text">
                     <h1>{title}</h1>
