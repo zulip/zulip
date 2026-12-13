@@ -7,6 +7,7 @@ import {Steps, TabItem, Tabs} from "@astrojs/starlight/components";
 import FlattenedSteps from "../../components/FlattenedSteps.astro";
 import NavigationSteps from "../../components/NavigationSteps.astro";
 import ChannelActions from "../include/_ChannelActions.mdx";
+import ChannelActionsNavbarTip from "../include/_ChannelActionsNavbarTip.mdx";
 import ChannelSettingsNavbarTip from "../include/_ChannelSettingsNavbarTip.mdx";
 import MuteUnmuteIntro from "../include/_MuteUnmuteIntro.mdx";
 import SelectChannelViewPersonal from "../include/_SelectChannelViewPersonal.mdx";
@@ -29,6 +30,8 @@ topics](/help/mute-a-topic) are hidden by default, just as in unmuted channels.
 
       1. Click **Mute channel** or **Unmute channel**.
     </FlattenedSteps>
+
+    <ChannelActionsNavbarTip />
   </TabItem>
 
   <TabItem label="Via channel settings">
