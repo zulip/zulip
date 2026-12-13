@@ -78,4 +78,5 @@ test("is_full_topic_history_available", ({override}) => {
     };
     assert.equal(topic_list.is_full_topic_history_available(stream_id), true);
     assert.equal(full_topic_history_fetched_and_widget_updated, true);
+    assert.equal(stream_topic_history.has_history_for(stream_id), false);
 });

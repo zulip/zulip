@@ -299,6 +299,7 @@ export function is_full_topic_history_available(
             // If the stream has no message history, we have it all
             // vacuously.  This should be a very rare condition, since
             // stream creation sends a message.
+            stream_topic_history.mark_history_fetched_for(stream_id);
             return true;
         }
 
@@ -330,20 +331,7 @@ export function is_full_topic_history_available(
     }
 
     const sub = sub_store.get(stream_id);
-    const in_cache = sub !== undefined && all_topics_in_cache(sub);
-
-    if (in_cache) {
-        /*
-            If the stream is cached, we can add it to
-            fetched_stream_ids.  Note that for the opposite
-            scenario, we don't delete from
-            fetched_stream_ids, because we may just be
-            waiting for the initial message fetch.
-        */
-        stream_topic_history.mark_history_fetched_for(stream_id);
-    }
-
-    return in_cache;
+    return sub !== undefined && all_topics_in_cache(sub);
 }
 
 export class TopicListWidget {
