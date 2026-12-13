@@ -6,22 +6,20 @@
 // Text may use **bold** and `keys`.
 
 import binh_chon from "../../images/huong-dan/binh-chon.webp";
+import cai_dat_ai from "../../images/huong-dan/cai-dat-ai.webp";
 import cai_dat_to_chuc from "../../images/huong-dan/cai-dat-to-chuc.webp";
 import cai_dat from "../../images/huong-dan/cai-dat.webp";
 import cam_xuc from "../../images/huong-dan/cam-xuc.webp";
+import chi_tiet_viec from "../../images/huong-dan/chi-tiet-viec.webp";
 import co_chu from "../../images/huong-dan/co-chu.webp";
 import composer from "../../images/huong-dan/composer.webp";
 import danh_ba from "../../images/huong-dan/danh-ba.webp";
 import danh_dau_da_doc from "../../images/huong-dan/danh-dau-da-doc.webp";
 import dinh_dang from "../../images/huong-dan/dinh-dang.webp";
 import duyet_nhom from "../../images/huong-dan/duyet-nhom.webp";
-import chi_tiet_viec from "../../images/huong-dan/chi-tiet-viec.webp";
+import file_va_link from "../../images/huong-dan/file-va-link.webp";
 import gantt from "../../images/huong-dan/gantt.webp";
 import giao_viec from "../../images/huong-dan/giao-viec.webp";
-import kanban from "../../images/huong-dan/kanban.webp";
-import viec_cua_toi from "../../images/huong-dan/viec-cua-toi.webp";
-import tab_viec from "../../images/huong-dan/tab-viec.webp";
-import file_va_link from "../../images/huong-dan/file-va-link.webp";
 import gio_toan_cau from "../../images/huong-dan/gio-toan-cau.webp";
 import goi_video from "../../images/huong-dan/goi-video.webp";
 import goi_y from "../../images/huong-dan/goi-y.webp";
@@ -30,9 +28,11 @@ import hen_gio from "../../images/huong-dan/hen-gio.webp";
 import hien_thi from "../../images/huong-dan/hien-thi.webp";
 import hoi_thoai_gan_day from "../../images/huong-dan/hoi-thoai-gan-day.webp";
 import hop_thu from "../../images/huong-dan/hop-thu.webp";
+import kanban from "../../images/huong-dan/kanban.webp";
 import khung_chu_de from "../../images/huong-dan/khung-chu-de.webp";
 import lenh from "../../images/huong-dan/lenh.webp";
 import lich_su_sua from "../../images/huong-dan/lich-su-sua.webp";
+import lich_su_viec from "../../images/huong-dan/lich-su-viec.webp";
 import mau_cau from "../../images/huong-dan/mau-cau.webp";
 import mau_thong_bao_nhom from "../../images/huong-dan/mau-thong-bao-nhom.webp";
 import menu_cai_dat from "../../images/huong-dan/menu-cai-dat.webp";
@@ -40,16 +40,20 @@ import moi_nguoi from "../../images/huong-dan/moi-nguoi.webp";
 import nhac_lai from "../../images/huong-dan/nhac-lai.webp";
 import nhom from "../../images/huong-dan/nhom.webp";
 import tab_chu_de from "../../images/huong-dan/tab-chu-de.webp";
+import tab_viec from "../../images/huong-dan/tab-viec.webp";
 import tao_nhom from "../../images/huong-dan/tao-nhom.webp";
 import tat_tieng from "../../images/huong-dan/tat-tieng.webp";
 import the_ho_so from "../../images/huong-dan/the-ho-so.webp";
 import them_nguoi from "../../images/huong-dan/them-nguoi.webp";
+import thong_bao_viec from "../../images/huong-dan/thong-bao-viec.webp";
 import thong_bao from "../../images/huong-dan/thong-bao.webp";
 import tim_kiem from "../../images/huong-dan/tim-kiem.webp";
 import tong_quan from "../../images/huong-dan/tong-quan.webp";
 import trang_thai from "../../images/huong-dan/trang-thai.webp";
+import trao_doi_viec from "../../images/huong-dan/trao-doi-viec.webp";
 import trich_dan from "../../images/huong-dan/trich-dan.webp";
 import viec_can_lam from "../../images/huong-dan/viec-can-lam.webp";
+import viec_cua_toi from "../../images/huong-dan/viec-cua-toi.webp";
 import xem_anh from "../../images/huong-dan/xem-anh.webp";
 import xoa_chu_de from "../../images/huong-dan/xoa-chu-de.webp";
 import type {IconName} from "../moi/Icon.tsx";
@@ -338,12 +342,129 @@ export const groups: Group[] = [
                         items: [
                             "Bấm vào một việc. Chi tiết việc mở ở khung bên phải (trên điện thoại mở thành màn riêng).",
                             "Bấm vào ô cần đổi và chọn hoặc gõ giá trị mới. Thay đổi được lưu ngay.",
-                            "Bấm **Trao đổi trong chat** để mở chủ đề của việc này.",
+                            "Bấm **Trao đổi trong chat** để mở chủ đề của việc này trong nhóm.",
                         ],
                     },
                     {
                         type: "tip",
                         text: "Nếu người khác vừa sửa cùng việc, bạn sẽ thấy thông báo và bản mới nhất. Hãy sửa lại nếu cần.",
+                    },
+                    {
+                        type: "tip",
+                        text: "Không cần tải lại trang: khi người khác hoặc Trợ lý đổi việc, danh sách và chi tiết tự cập nhật.",
+                    },
+                ],
+            },
+            {
+                id: "hoan-thanh-viec",
+                title: "Hoàn thành hoặc mở lại việc",
+                icon: "check",
+                summary: "Đánh dấu một việc là xong, hoặc mở lại việc đã xong.",
+                blocks: [
+                    {
+                        type: "steps",
+                        items: [
+                            "Bấm vào việc để mở chi tiết.",
+                            "Bấm nút xanh **Hoàn thành**. Việc chuyển sang cột Xong và hiện chữ **Xong**.",
+                            "Muốn làm tiếp việc đã xong, bấm **Mở lại**.",
+                        ],
+                    },
+                    {
+                        type: "tip",
+                        text: "Chỉ người phụ trách, người giao việc và Điều phối viên trở lên mới thấy hai nút này.",
+                    },
+                    {
+                        type: "tip",
+                        text: "Việc có lặp lại: bấm Hoàn thành thì Trợ lý tự tạo lần kế tiếp.",
+                    },
+                ],
+            },
+            {
+                id: "theo-doi-viec",
+                title: "Theo dõi việc, xem lời nhắc và lịch sử",
+                icon: "eye",
+                summary: "Nhận tin khi việc thay đổi, xem khi nào Trợ lý nhắc, ai đã đổi gì.",
+                blocks: [
+                    {
+                        type: "steps",
+                        items: [
+                            "Trong chi tiết việc, ở dòng **Theo dõi**, bấm **Theo dõi** để nhận tin khi việc thay đổi. Bấm **Bỏ theo dõi** để thôi.",
+                            "Chọn **Thêm người…** để cho người khác cùng theo dõi. Bấm dấu × cạnh tên để bỏ một người.",
+                            "Dòng **Nhắc** cho biết khi nào Trợ lý đã nhắc hoặc sẽ nhắc người phụ trách: ngày bắt đầu, sắp đến hạn, quá hạn.",
+                            "Kéo xuống cuối để xem **Lịch sử**: ai đã làm gì với việc, lúc nào.",
+                        ],
+                    },
+                    {type: "image", src: lich_su_viec, alt: "Lịch sử của một việc"},
+                    {
+                        type: "tip",
+                        text: "Người phụ trách luôn được báo, không cần theo dõi.",
+                    },
+                ],
+            },
+            {
+                id: "trao-doi-viec",
+                title: "Trao đổi về một việc",
+                icon: "chat",
+                summary: "Nhắn tin về việc ngay trong khung chi tiết.",
+                blocks: [
+                    {type: "image", src: trao_doi_viec, alt: "Tab Trao đổi trong chi tiết việc"},
+                    {
+                        type: "steps",
+                        items: [
+                            "Mở chi tiết việc, bấm tab **Trao đổi** ở trên cùng.",
+                            "Bạn thấy các tin trong chủ đề của việc. Gõ tin ở ô cuối khung rồi bấm **Gửi**.",
+                            "Bấm **Chi tiết việc** để quay lại các ô của việc.",
+                        ],
+                    },
+                    {
+                        type: "tip",
+                        text: "Tin gửi ở đây cũng hiện trong chủ đề của việc ở nhóm, nên ai cũng đọc được.",
+                    },
+                ],
+            },
+            {
+                id: "thong-bao-viec",
+                title: "Chọn thông báo của Việc",
+                icon: "bell",
+                summary: "Chọn Trợ lý báo cho bạn những việc nào.",
+                blocks: [
+                    {type: "image", src: thong_bao_viec, alt: "Hộp chọn thông báo của Việc"},
+                    {
+                        type: "steps",
+                        items: [
+                            "Bấm hình bánh răng ở góc dưới thanh bên trái, chọn **Thông báo của Việc**.",
+                            "Chọn một trong ba cách. Lựa chọn được lưu ngay.",
+                        ],
+                    },
+                    {
+                        type: "list",
+                        items: [
+                            "**Việc tôi phụ trách hoặc theo dõi**: báo khi đổi hạn, đổi cột, đổi người phụ trách, có bình luận mới.",
+                            "**Chỉ việc tôi phụ trách**: bỏ qua các việc bạn chỉ theo dõi.",
+                            "**Tắt**: chỉ nhận tin khi được giao việc, không nhận nhắc hạn.",
+                        ],
+                    },
+                ],
+            },
+            {
+                id: "cai-dat-ai",
+                title: "Cài đặt AI (quản trị viên)",
+                icon: "settings",
+                summary: "Bật, tắt và chọn nhà cung cấp AI cho cả công ty.",
+                blocks: [
+                    {type: "image", src: cai_dat_ai, alt: "Hộp Cài đặt AI"},
+                    {
+                        type: "steps",
+                        items: [
+                            "Bấm hình bánh răng ở góc dưới thanh bên trái, chọn **Cài đặt AI**. Mục này chỉ có với chủ sở hữu và quản trị viên.",
+                            "Chọn **Tắt**, **Nội bộ** hoặc **Cloud**.",
+                            "Với Nội bộ hoặc Cloud: điền Base URL, tên model và API key mà nhà cung cấp đưa cho bạn.",
+                            "Bấm **Kiểm tra kết nối** để thử, rồi bấm **Lưu**.",
+                        ],
+                    },
+                    {
+                        type: "tip",
+                        text: "Khi AI tắt hoặc bị lỗi, Trợ lý và Việc vẫn chạy bình thường.",
                     },
                 ],
             },

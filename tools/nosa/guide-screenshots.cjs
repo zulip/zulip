@@ -192,7 +192,20 @@ async function main() {
     await choose("Danh sách");
     await open(task_hash);
     await page.waitForSelector(".moi-task-fields");
+    await page.waitForSelector(".moi-task-history li");
     await shot("chi-tiet-viec", ".moi-app", {height: 620});
+    await page.$eval(".moi-task-history", (history) => {
+        history.scrollIntoView();
+    });
+    await shot("lich-su-viec", ".moi-task-history", {margin: 12});
+    await page.evaluate(() =>
+        [...document.querySelectorAll(".moi-task-detail-tabs button")].at(1).click(),
+    );
+    await page.waitForSelector(".moi-task-discussion .moi-compose-input");
+    await page.waitForFunction(
+        () => !document.querySelector(".moi-task-discussion").textContent.includes("Đang tải"),
+    );
+    await shot("trao-doi-viec", ".moi-app", {height: 620});
     await page.goto(`${base_url}/moi/${task_hash.split("/").slice(0, 2).join("/")}`);
     await page.waitForSelector(".moi-new-task");
     await page.click(".moi-new-task");
@@ -203,6 +216,34 @@ async function main() {
     await open("#my-tasks");
     await page.waitForSelector(".moi-task-card, .moi-empty");
     await shot("viec-cua-toi", ".moi-chat", {height: 520});
+
+    // The Việc app's settings, from the gear menu; "Cài đặt AI" is
+    // only there for administrators (GUIDE_USER=tran.minh.quan@uway.asia).
+    async function open_settings_item(label) {
+        await open("#inbox");
+        await page.click(".moi-me-settings > button");
+        await page.waitForSelector(".moi-menu-item");
+        const found = await page.evaluate((label) => {
+            const item = [...document.querySelectorAll(".moi-menu-item")].find(
+                (item) => item.textContent.trim() === label,
+            );
+            item?.click();
+            return item !== undefined;
+        }, label);
+        if (found) {
+            await page.waitForFunction(
+                () => !document.querySelector(".moi-dialog[open]").textContent.includes("Đang tải"),
+            );
+        }
+        return found;
+    }
+    await open_settings_item("Thông báo của Việc");
+    await page.waitForSelector(".moi-dialog[open] .moi-choices");
+    await shot("thong-bao-viec", ".moi-dialog", {margin: 12});
+    if (await open_settings_item("Cài đặt AI")) {
+        await shot("cai-dat-ai", ".moi-dialog", {margin: 12});
+    }
+    await open("#inbox");
 
     await open("#inbox");
     await page.evaluate(() =>

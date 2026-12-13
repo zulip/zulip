@@ -122,7 +122,6 @@ Việc đã biết là chưa làm hoặc chưa kiểm tra xong, ghi lại để 
   menu "+" khi làm thanh tab dưới (mục 6).
 - **Nút tạo tổ, emoji, bot**: React chưa có nút (dùng `/cai-dat`). Nút tạo nhóm đã có, ẩn theo
   quyền tạo nhóm công khai/riêng tư.
-- **Quyền ứng dụng Việc**: làm cùng mục 5.
 - **Chưa xem trên giao diện**: ẩn `@all` trong nhóm hơn 15 người, ẩn tổ
   không được nhắc trong gợi ý, nút "Tham gia" trong Duyệt nhóm. Mới có test
   node, cần dựng nhóm đông người và tài khoản không có quyền để thử.
@@ -259,8 +258,8 @@ cấu hình quyền nằm ở `/cai-dat`.
 - [x] Quyền nhóm người dùng (thêm/bớt, tham gia, rời, quản lý, nhắc tên): nhắc tên áp ở ô gợi ý;
   quản lý tổ nằm ở `/cai-dat`
 - [x] Quyền đặc biệt của server (is_staff, can_forge_sender…) [Không đổi]
-- [ ] Quyền ứng dụng Việc: xem theo quyền xem nhóm nhà; hoàn thành/mở lại chỉ người được giao, người tạo, Điều phối viên trở lên; Cài đặt AI chỉ Chủ sở hữu, Quản trị: ẩn nút tương ứng
-  (React chưa có màn Việc; làm cùng mục 5)
+- [x] Quyền ứng dụng Việc: xem theo quyền xem nhóm nhà; hoàn thành/mở lại chỉ người được giao, người tạo, Điều phối viên trở lên; Cài đặt AI chỉ Chủ sở hữu, Quản trị: ẩn nút tương ứng
+  (quyền xem do server lọc; nút Hoàn thành/Mở lại và mục "Cài đặt AI" ẩn theo quyền)
 
 ## 3. Cài đặt cá nhân
 
@@ -329,12 +328,12 @@ nên không đổi.
 - [x] Mục "Việc của tôi" ở sidebar — `GET /my-tasks`
 - [x] Chi tiết việc (sửa tiêu đề, mô tả, ngày, ưu tiên, lặp lại; cả cột và người phụ trách)
   (mô tả đang là ô chữ thường, chưa xem trước markdown như web Việc cũ)
-- [ ] Tích hoàn thành / mở lại trong tab "Việc" — `/tasks/{id}/complete`, `/reopen`, `/assign`
-- [ ] Người theo dõi, lịch sử, lời nhắc
-- [ ] Bấm thẻ việc mở trao đổi của việc (chủ đề)
-- [ ] Tab "Việc" tự cập nhật — `GET /boards/{id}/events` (SSE)
-- [ ] Cài đặt thông báo việc
-- [ ] Cài đặt AI (chỉ Chủ sở hữu, Quản trị)
+- [x] Tích hoàn thành / mở lại trong tab "Việc" (nút trong chi tiết việc, như web Việc cũ; mockup không vẽ ô tích trên thẻ) — `/tasks/{id}/complete`, `/reopen`, `/assign`
+- [x] Người theo dõi, lịch sử, lời nhắc
+- [x] Bấm thẻ việc mở trao đổi của việc (chủ đề): tab "Trao đổi" trong chi tiết việc, kèm link "Trao đổi trong chat"
+- [x] Tab "Việc" tự cập nhật — `GET /boards/{id}/events` (SSE)
+- [x] Cài đặt thông báo việc (menu bánh răng → "Thông báo của Việc")
+- [x] Cài đặt AI (chỉ Chủ sở hữu, Quản trị)
 - [ ] Hiển thị đẹp tin của Trợ lý: thẻ việc, trả lời lệnh, tóm tắt hằng ngày, nhắc hạn
 - [ ] Trợ lý vẫn chạy: giao việc, `việc của tôi`, `xong`, thả ✅, `trợ giúp`, AI có xác nhận, đồng bộ chủ đề, việc lặp lại, nhắc hạn, tóm tắt 08:00, tin tổng hợp [Không đổi]
 
@@ -351,7 +350,7 @@ nên không đổi.
 - [ ] Sắp nhóm theo tin mới nhất (đọc `NOSA_SIDEBAR_RECENT_FIRST`)
 - [ ] Mục "Tin nhắn riêng" + nút mở danh bạ thay danh sách người ở sidebar
 - [ ] Tab "Việc" của nhóm thay khung "Việc của tôi" bên phải
-- [ ] Link "Cài đặt AI" trong menu
+- [x] Link "Cài đặt AI" trong menu (menu bánh răng, chỉ hiện cho Chủ sở hữu, Quản trị)
 - [ ] Ô soạn luôn mở trong hội thoại; không thừa khoảng trống cuối danh sách tin
 - [ ] Nút "+" và "Aa" gom nút ô soạn tin
 - [ ] Revert commit sửa `zerver/lib/avatar.py`; avatar chữ cái do React vẽ
