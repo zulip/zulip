@@ -2,6 +2,7 @@ import base64
 import hashlib
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
+from unittest.mock import call, patch
 from urllib.parse import parse_qs, urlsplit
 
 import orjson
@@ -9,16 +10,20 @@ import requests
 import responses
 import time_machine
 from django.conf import settings
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import RequestFactory
 from django.utils.timezone import now as timezone_now
 from oauth2_provider.models import AccessToken, Application, Grant, RefreshToken
 from oauth2_provider.oauth2_backends import get_oauthlib_core
 from typing_extensions import override
 
+from zerver.actions.oauth_apps import do_approve_oauth_app, do_withdraw_oauth_app_approval
 from zerver.actions.realm_settings import do_deactivate_realm
 from zerver.actions.users import do_deactivate_user
 from zerver.lib.test_classes import ZulipTestCase
-from zerver.models import OAuthAppApproval
+from zerver.models import OAuthAppApproval, RealmAuditLog
+from zerver.models.realm_audit_logs import AuditLogEventType
 from zerver.models.realms import get_realm
 
 if TYPE_CHECKING:
@@ -526,6 +531,125 @@ class OAuthProviderTest(ZulipTestCase):
         self.assertEqual(result.status_code, 400)
         self.assertEqual(orjson.loads(result.content)["error"], "invalid_grant")
         self.assertEqual(AccessToken.objects.count(), 1)
+
+    def test_approve_app_by_command(self) -> None:
+        realm = get_realm("zulip")
+        call_command("oauth_app_approval", "--realm=zulip", "--op=approve", CLAUDE_CODE_CLIENT_ID)
+        self.assertTrue(
+            OAuthAppApproval.objects.filter(realm=realm, client_id=CLAUDE_CODE_CLIENT_ID).exists()
+        )
+        audit_log = RealmAuditLog.objects.get(
+            realm=realm, event_type=AuditLogEventType.OAUTH_APP_APPROVED
+        )
+        self.assertEqual(audit_log.extra_data, {"client_id": CLAUDE_CODE_CLIENT_ID})
+
+        with patch("builtins.print") as mock_print:
+            call_command("oauth_app_approval", "--realm=zulip")
+        self.assertEqual(
+            mock_print.mock_calls,
+            [
+                call(f"Test app: {self.application.client_id}"),
+                call(f"Claude Code: {CLAUDE_CODE_CLIENT_ID}"),
+            ],
+        )
+        with self.settings(OAUTH_CIMD_CLIENTS={}), patch("builtins.print") as mock_print:
+            call_command("oauth_app_approval", "--realm=zulip")
+        self.assertEqual(mock_print.mock_calls[1], call(f"Unknown app: {CLAUDE_CODE_CLIENT_ID}"))
+
+        with self.assertRaisesRegex(CommandError, "The app is already approved."):
+            call_command(
+                "oauth_app_approval", "--realm=zulip", "--op=approve", CLAUDE_CODE_CLIENT_ID
+            )
+        for client_id in ["unregistered", "https://app.example/oauth/client.json"]:
+            with self.assertRaisesRegex(
+                CommandError, f"No OAuth app has the client ID {client_id}."
+            ):
+                call_command("oauth_app_approval", "--realm=zulip", "--op=approve", client_id)
+        with self.assertRaisesRegex(CommandError, "Specify the app's client ID."):
+            call_command("oauth_app_approval", "--realm=zulip", "--op=approve")
+        with (
+            self.settings(ENABLE_ZULIP_OAUTH=False),
+            self.assertRaisesRegex(CommandError, "OAuth isn't enabled on this server."),
+        ):
+            call_command("oauth_app_approval", "--realm=zulip")
+
+    def test_approval_actions_record_the_acting_user(self) -> None:
+        iago = self.example_user("iago")
+        approval = do_approve_oauth_app(iago.realm, CLAUDE_CODE_CLIENT_ID, acting_user=iago)
+        self.assertEqual(OAuthAppApproval.objects.get(id=approval.id).approved_by, iago)
+        do_withdraw_oauth_app_approval(approval, acting_user=iago)
+        audit_logs = RealmAuditLog.objects.filter(
+            realm=iago.realm,
+            event_type__in=[
+                AuditLogEventType.OAUTH_APP_APPROVED,
+                AuditLogEventType.OAUTH_APP_APPROVAL_WITHDRAWN,
+            ],
+        ).order_by("id")
+        self.assertEqual(
+            [(audit_log.event_type, audit_log.acting_user) for audit_log in audit_logs],
+            [
+                (AuditLogEventType.OAUTH_APP_APPROVED, iago),
+                (AuditLogEventType.OAUTH_APP_APPROVAL_WITHDRAWN, iago),
+            ],
+        )
+
+    def test_withdrawing_approval_disconnects_members(self) -> None:
+        tokens = self.exchange_code()
+        self.get_authorization_code()
+        zulip_realm = get_realm("zulip")
+        # The app's tokens in other organizations, and other apps'
+        # tokens in this one, aren't affected.
+        king = self.lear_user("king")
+        OAuthAppApproval.objects.create(realm=king.realm, client_id=self.application.client_id)
+        other_application = Application.objects.create(
+            name="Other app",
+            client_type=Application.CLIENT_PUBLIC,
+            authorization_grant_type=Application.GRANT_AUTHORIZATION_CODE,
+            redirect_uris=REDIRECT_URI,
+        )
+        expires = timezone_now() + timedelta(hours=1)
+        unaffected_tokens = [
+            AccessToken.objects.create(
+                user=king, application=self.application, token="king-token", expires=expires
+            ),
+            AccessToken.objects.create(
+                user=self.example_user("hamlet"),
+                application=other_application,
+                token="other-app-token",
+                expires=expires,
+            ),
+        ]
+
+        call_command(
+            "oauth_app_approval",
+            "--realm=zulip",
+            "--op=withdraw",
+            self.application.client_id,
+        )
+        self.assertFalse(OAuthAppApproval.objects.filter(realm=zulip_realm).exists())
+        self.assertFalse(Grant.objects.exists())
+        self.assertFalse(RefreshToken.objects.exists())
+        self.assertEqual(set(AccessToken.objects.all()), set(unaffected_tokens))
+        audit_log = RealmAuditLog.objects.get(
+            realm=zulip_realm, event_type=AuditLogEventType.OAUTH_APP_APPROVAL_WITHDRAWN
+        )
+        self.assertEqual(audit_log.extra_data, {"client_id": self.application.client_id})
+
+        with self.assertRaisesRegex(CommandError, "The app isn't approved."):
+            call_command(
+                "oauth_app_approval",
+                "--realm=zulip",
+                "--op=withdraw",
+                self.application.client_id,
+            )
+
+        # Approving the app again doesn't reconnect anyone.
+        call_command(
+            "oauth_app_approval", "--realm=zulip", "--op=approve", self.application.client_id
+        )
+        result = self.refresh(tokens["refresh_token"])
+        self.assertEqual(result.status_code, 400)
+        self.assertEqual(orjson.loads(result.content)["error"], "invalid_grant")
 
     def test_deactivated_user_gets_no_tokens(self) -> None:
         code = self.get_authorization_code()
