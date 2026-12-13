@@ -17,6 +17,7 @@ import * as message_fetch from "./message_fetch.ts";
 import * as message_view from "./message_view.ts";
 import * as message_viewport from "./message_viewport.ts";
 import * as modals from "./modals.ts";
+import * as nosa_settings_only from "./nosa_settings_only.ts";
 import * as overlays from "./overlays.ts";
 import {page_params} from "./page_params.ts";
 import * as people from "./people.ts";
@@ -590,6 +591,10 @@ function hashchanged(
         modals.close_active_if_any();
         do_hashchange_overlay(old_hash);
         browser_history.state.changing_hash = false;
+        return undefined;
+    }
+    if (nosa_settings_only.is_settings_only()) {
+        nosa_settings_only.leave();
         return undefined;
     }
     // We are changing to a "main screen" view.

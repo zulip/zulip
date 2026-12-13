@@ -632,6 +632,9 @@ i18n_urls = [
         "moi/",
         zulip_login_required(TemplateView.as_view(template_name="zerver/moi.html")),
     ),
+    # The old web app, showing only its settings, which the React app
+    # links to.
+    path("cai-dat/", home),
     # The user guide for the React web app, readable without logging
     # in so that it can be sent to people before they join.
     path("huong-dan/", TemplateView.as_view(template_name="zerver/huong_dan.html")),

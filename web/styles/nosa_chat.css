@@ -717,3 +717,85 @@ input.settings_text_input,
     background-color: light-dark(hsl(145deg 50% 90%), hsl(145deg 35% 22%));
     color: light-dark(hsl(145deg 60% 24%), hsl(145deg 50% 80%));
 }
+
+/* At /cai-dat/ (nosa_settings_only.ts), the old web app shows only
+   its overlays (settings, channels, groups), filling the window with
+   the colors of the React app (web/styles/moi.css); the app behind
+   them stays hidden. */
+body.nosa-settings-only {
+    --nosa-settings-bg: hsl(216deg 33% 96%);
+    --nosa-settings-border: hsl(216deg 20% 88%);
+    --nosa-settings-hover: hsl(216deg 30% 94%);
+    --nosa-settings-brand: hsl(212deg 92% 48%);
+    --nosa-settings-brand-subtle: hsl(212deg 100% 95%);
+
+    background-color: var(--nosa-settings-bg);
+
+    #navbar-fixed-container,
+    #navbar_alerts_wrapper,
+    .app,
+    .alert-box {
+        visibility: hidden;
+    }
+
+    .overlay {
+        background-color: var(--nosa-settings-bg);
+        transition: none;
+
+        > .overlay-content {
+            transform: none;
+            transition: none;
+        }
+    }
+
+    .overlay > .overlay-content,
+    .overlay .two-pane-settings-container,
+    #settings_page {
+        width: 100%;
+        max-width: none;
+        height: 100%;
+        max-height: none;
+        margin: 0;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    #settings_page {
+        .sidebar-wrapper .tab-container,
+        .content-wrapper .settings-header {
+            background-color: hsl(0deg 0% 100%);
+            border-bottom-color: var(--nosa-settings-border);
+        }
+
+        .sidebar {
+            padding: 0.5714em; /* 8px at 14px em */
+            box-sizing: border-box;
+            background-color: var(--nosa-settings-bg);
+            border-right-color: var(--nosa-settings-border);
+
+            .sidebar-item {
+                border-bottom: none;
+                border-radius: 0.7143em; /* 10px at 14px em */
+
+                &:hover {
+                    background-color: var(--nosa-settings-hover);
+                }
+
+                &.active {
+                    background-color: var(--nosa-settings-brand-subtle);
+                    color: var(--nosa-settings-brand);
+                    font-weight: 600;
+
+                    .sidebar-item-icon {
+                        color: var(--nosa-settings-brand);
+                    }
+                }
+            }
+        }
+
+        #settings_content {
+            background-color: hsl(0deg 0% 100%);
+        }
+    }
+}
