@@ -257,6 +257,40 @@ export async function get_internal_email_from_name(
     }, name);
 }
 
+// For setting up state that the test doesn't do through the UI, such as
+// changes made from another device.
+export async function call_json_api(
+    page: Page,
+    method: string,
+    path: string,
+    params: Record<string, string>,
+): Promise<void> {
+    await page.evaluate(
+        async (method: string, path: string, params: Record<string, string>) => {
+            const csrf = document.querySelector<HTMLInputElement>(
+                "input[name=csrfmiddlewaretoken]",
+            )?.value;
+            if (!csrf) {
+                throw new Error("Expected csrf token");
+            }
+            const res = await fetch(`/json${path}`, {
+                method,
+                headers: {
+                    "X-CSRFToken": csrf,
+                    "Content-Type": "application/x-www-form-urlencoded",
+                },
+                body: new URLSearchParams(params),
+            });
+            if (!res.ok) {
+                throw new Error(`${method} ${path} failed: ${res.status}`);
+            }
+        },
+        method,
+        path,
+        params,
+    );
+}
+
 export async function log_in(
     page: Page,
     credentials: {username: string; password: string} = test_credentials.default_user,

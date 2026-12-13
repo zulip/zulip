@@ -599,32 +599,17 @@ async function test_copying_me_timestamp_through_later_body(page: Page): Promise
 }
 
 async function schedule_reminder_on_message(page: Page, content: string): Promise<void> {
-    await page.evaluate(async (content: string) => {
+    const message_id = await page.evaluate((content: string) => {
         const node = [...document.querySelectorAll(".message-list .message_content")].find(
             (candidate) => candidate.textContent?.trim() === content,
         );
-        const message_id = node?.closest(".message_row")?.getAttribute("data-message-id");
-        const csrf = document.querySelector<HTMLInputElement>(
-            "input[name=csrfmiddlewaretoken]",
-        )?.value;
-        if (!message_id || !csrf) {
-            throw new Error("Expected message id and csrf token");
-        }
-        const res = await fetch("/json/reminders", {
-            method: "POST",
-            headers: {
-                "X-CSRFToken": csrf,
-                "Content-Type": "application/x-www-form-urlencoded",
-            },
-            body: new URLSearchParams({
-                message_id,
-                scheduled_delivery_timestamp: String(Math.floor(Date.now() / 1000) + 86400),
-            }),
-        });
-        if (!res.ok) {
-            throw new Error(`Failed to schedule reminder: ${res.status}`);
-        }
+        return node?.closest(".message_row")?.getAttribute("data-message-id");
     }, content);
+    assert.ok(message_id, "Expected message id");
+    await common.call_json_api(page, "POST", "/reminders", {
+        message_id,
+        scheduled_delivery_timestamp: String(Math.floor(Date.now() / 1000) + 86400),
+    });
     await page.waitForSelector(".message-list .message-reminder", {visible: true});
 }
 
