@@ -1,3 +1,5 @@
+import re
+
 import orjson
 
 from zerver.lib.narrow_helpers import NarrowTerm
@@ -45,3 +47,14 @@ class NarrowURLDecodeTest(ZulipTestCase):
         )
         self.assertIsNone(parse_narrow_url(f"http://testserver/#narrow/channel/{huge_id}-foo"))
         self.assertIsNone(parse_narrow_url(f"http://testserver/#narrow/near/{huge_id}"))
+
+    def test_zulip_urls_documentation_examples(self) -> None:
+        tests = orjson.loads(self.fixture_data("narrow_url_to_narrow_terms.json"))
+        tested_fragments = {test_case["near_link"].partition("#")[2] for test_case in tests}
+        with open("api_docs/zulip-urls.md") as f:
+            example_fragments = re.findall(
+                r"`https://zulip\.example\.com/#(narrow/[^`]*)`", f.read()
+            )
+        self.assertGreater(len(example_fragments), 0)
+        for fragment in example_fragments:
+            self.assertIn(fragment, tested_fragments)
