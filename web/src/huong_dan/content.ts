@@ -554,7 +554,14 @@ export const groups: Group[] = [
                             "**Cài đặt mặc định người dùng**: tùy chọn sẵn cho người mới vào.",
                             "**Thư mục nhóm** và **Nhóm mặc định**: xếp nhóm vào thư mục, chọn nhóm người mới được thêm vào sẵn.",
                             "**Phương thức xác thực**: cho đăng nhập bằng Google, email… (chỉ chủ sở hữu đổi được).",
+                            "**Người dùng**: xem mọi người, đổi vai trò, vô hiệu hóa hay mở lại tài khoản, xem và hủy lời mời. Menu bánh răng có lối tắt **Người dùng** tới thẳng đây.",
+                            "**Trường hồ sơ tùy chỉnh**: thêm ô như số điện thoại, phòng ban vào hồ sơ của mọi người.",
+                            "**Xuất dữ liệu**: tải về toàn bộ tin nhắn và tệp của công ty để lưu trữ.",
                         ],
+                    },
+                    {
+                        type: "text",
+                        text: "Muốn chia người theo phòng ban để nhắc cả phòng bằng một chữ @? Bấm **hình bánh răng** → **Quản lý tổ**. Ở đó bạn tạo tổ, thêm hay bớt người, và chọn ai được nhắc tên tổ.",
                     },
                     {
                         type: "tip",

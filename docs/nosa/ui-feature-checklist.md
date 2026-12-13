@@ -293,7 +293,8 @@ hiện cho người có quyền. Viết lại bằng React quyết sau.
 
 Đã xem (2026-12-13) các mục đã tick trên máy tính và điện thoại với tài khoản quản trị: mở
 đúng trang ở `/cai-dat/#organization/…`, màu theo React, chữ tiếng Việt (đã dịch nốt các chuỗi
-còn sót). Link "Cài đặt tổ chức" trong menu bánh răng chỉ hiện cho quản trị viên.
+còn sót). Link "Cài đặt tổ chức" và "Người dùng" trong menu bánh răng chỉ hiện cho quản trị viên; "Quản
+lý tổ" hiện cho mọi người trừ khách. Trang Nhóm và Tổ (hai cột) cũng đã đổi sang màu React.
 
 - [x] Hồ sơ tổ chức (tên, mô tả, loại, biểu tượng, logo, ngừng hoạt động)
 - [x] Cài đặt tổ chức (ngôn ngữ, email tổng hợp, lời chào, sửa/xóa/dời tin, chính sách chủ đề, lưu tin, xác nhận đã xem, xem trước ảnh và link, gọi video, kênh thông báo, kênh báo cáo vi phạm)
@@ -305,12 +306,12 @@ còn sót). Link "Cài đặt tổ chức" trong menu bánh răng chỉ hiện c
 - [x] Emoji tùy chỉnh
 - [x] Linkifier
 - [x] Code playground
-- [ ] Trường hồ sơ tùy chỉnh
-- [ ] Người dùng (danh sách, vai trò, sửa, ngừng/kích hoạt, lời mời, bot tổ chức)
-- [ ] Xuất dữ liệu
+- [x] Trường hồ sơ tùy chỉnh
+- [x] Người dùng (danh sách, vai trò, sửa, ngừng/kích hoạt, lời mời, bot tổ chức)
+- [x] Xuất dữ liệu
 - [x] Quản lý nhóm chat: tạo nhóm, thêm người ngay trong giao diện React; sửa, quyền, lưu trữ ở `/cai-dat`
   (nút + cạnh "Nhóm" và nút thêm người ở đầu khung chat, theo mockup; bớt người ở `/cai-dat`)
-- [ ] Quản lý nhóm người dùng (tổ)
+- [x] Quản lý nhóm người dùng (tổ)
 - [ ] Thanh toán, nhập dữ liệu, tạo tổ chức, tên miền phụ [Không đổi]
 
 ## 5. Ứng dụng Việc và Trợ lý
