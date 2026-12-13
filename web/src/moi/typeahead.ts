@@ -121,7 +121,7 @@ function best_matches<T>(items: T[], name: (item: T) => string, query: string): 
 export function get_suggestions(
     state: State,
     completion: Completion,
-    is_dm: boolean,
+    wildcard_names: string[],
     topics: string[],
 ): Suggestion[] {
     const query = completion.query;
@@ -132,9 +132,7 @@ export function get_suggestions(
             const wildcards: Suggestion[] =
                 completion.kind === "silent_mention"
                     ? []
-                    : (is_dm ? ["all", "everyone"] : ["all", "everyone", "channel", "topic"]).map(
-                          (name) => ({type: "wildcard", name}),
-                      );
+                    : wildcard_names.map((name) => ({type: "wildcard", name}));
             const users = state.users
                 .values()
                 .filter((user) => !state.muted_users.has(user.user_id))

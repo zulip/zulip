@@ -36,6 +36,7 @@ const message_permissions_schema = z.object({
     can_move_messages_between_topics_group: group_setting_schema,
     can_move_messages_between_channels_group: group_setting_schema,
     can_resolve_topics_group: group_setting_schema,
+    can_mention_many_users_group: group_setting_schema,
     topics_policy: z.string(),
     message_edit_history_visibility_policy: z.enum(["all", "moves", "none"]),
 });
@@ -66,6 +67,7 @@ const subscription_schema = z.object({
     can_move_messages_within_channel_group: group_setting_schema,
     can_resolve_topics_group: group_setting_schema,
     topics_policy: z.optional(z.string()),
+    subscriber_count: z.number(),
 });
 
 const channel_folder_schema = z.object({
@@ -220,6 +222,7 @@ const register_schema = z.object({
     realm_can_move_messages_between_topics_group: group_setting_schema,
     realm_can_move_messages_between_channels_group: group_setting_schema,
     realm_can_resolve_topics_group: group_setting_schema,
+    realm_can_mention_many_users_group: group_setting_schema,
     realm_topics_policy: z.string(),
     realm_message_edit_history_visibility_policy: z.enum(["all", "moves", "none"]),
     max_file_upload_size_mib: z.number(),
@@ -377,6 +380,8 @@ const event_schema = z.discriminatedUnion("type", [
         stream_id: z.optional(z.number()),
         property: z.optional(z.string()),
         value: z.optional(z.unknown()),
+        stream_ids: z.optional(z.array(z.number())),
+        user_ids: z.optional(z.array(z.number())),
     }),
     z.object({
         type: z.literal("stream"),
@@ -1461,6 +1466,22 @@ function handle_subscription_event(
             );
             break;
         }
+        case "peer_add":
+        case "peer_remove": {
+            const change = (event.user_ids ?? []).length * (event.op === "peer_add" ? 1 : -1);
+            const stream_ids = event.stream_ids ?? [];
+            for (const stream_id of stream_ids) {
+                const subscription = state.subscriptions.find(
+                    (subscription) => subscription.stream_id === stream_id,
+                );
+                if (subscription !== undefined) {
+                    update_subscription(state, stream_id, {
+                        subscriber_count: subscription.subscriber_count + change,
+                    });
+                }
+            }
+            break;
+        }
         case "update": {
             const {stream_id, property, value} = event;
             if (
@@ -1709,6 +1730,7 @@ export async function load(): Promise<State> {
             can_move_messages_between_channels_group:
                 data.realm_can_move_messages_between_channels_group,
             can_resolve_topics_group: data.realm_can_resolve_topics_group,
+            can_mention_many_users_group: data.realm_can_mention_many_users_group,
             topics_policy: data.realm_topics_policy,
             message_edit_history_visibility_policy:
                 data.realm_message_edit_history_visibility_policy,

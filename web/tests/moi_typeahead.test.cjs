@@ -53,9 +53,12 @@ run_test("get_completion", () => {
 
 run_test("get_suggestions", () => {
     const names = (completion, is_dm = false) =>
-        get_suggestions(state, completion, is_dm, ["giao việc", "chung"]).map(
-            (s) => s.name ?? s.topic,
-        );
+        get_suggestions(
+            state,
+            completion,
+            is_dm ? ["all", "everyone"] : ["all", "everyone", "channel", "topic"],
+            ["giao việc", "chung"],
+        ).map((s) => s.name ?? s.topic);
     // Diacritics don't matter, and later words match too.
     assert.deepEqual(names({kind: "mention", query: "ha"}), ["Lê Thu Hà"]);
     assert.deepEqual(names({kind: "mention", query: "ke"}), ["Kế toán"]);

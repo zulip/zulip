@@ -194,3 +194,25 @@ export function can_invite_users(state: State): boolean {
 export function can_create_multiuse_invite(state: State): boolean {
     return has_permission(state, state.create_multiuse_invite_group, false);
 }
+
+// Channels with more subscribers than this need the permission to
+// mention many users for "@all", as in the old web app.
+const WILDCARD_MENTION_THRESHOLD = 15;
+
+// The wildcard mentions to suggest in a message to the channel
+// `stream_id`, or in a direct message when it is undefined.
+export function wildcard_mentions(state: State, stream_id: number | undefined): string[] {
+    if (stream_id === undefined) {
+        return ["all", "everyone"];
+    }
+    const subscription = state.subscriptions.find(
+        (subscription) => subscription.stream_id === stream_id,
+    );
+    if (
+        (subscription?.subscriber_count ?? 0) <= WILDCARD_MENTION_THRESHOLD ||
+        has_permission(state, state.message_permissions.can_mention_many_users_group)
+    ) {
+        return ["all", "everyone", "channel", "topic"];
+    }
+    return ["topic"];
+}

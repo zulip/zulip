@@ -227,3 +227,31 @@ run_test("moving and resolving", () => {
     const nobody = move_state({}, {can_resolve_topics_group: NOBODY});
     assert.ok(!permissions.can_resolve_topics(nobody, nobody.subscriptions[0]));
 });
+
+run_test("wildcard_mentions", () => {
+    const all = ["all", "everyone", "channel", "topic"];
+    const small = {subscriber_count: 15};
+    const large = {subscriber_count: 16};
+    assert.deepEqual(permissions.wildcard_mentions(make_state(), undefined), ["all", "everyone"]);
+    assert.deepEqual(
+        permissions.wildcard_mentions(
+            make_state({realm: {can_mention_many_users_group: ADMINS}, subscription: small}),
+            9,
+        ),
+        all,
+    );
+    assert.deepEqual(
+        permissions.wildcard_mentions(
+            make_state({realm: {can_mention_many_users_group: ADMINS}, subscription: large}),
+            9,
+        ),
+        ["topic"],
+    );
+    assert.deepEqual(
+        permissions.wildcard_mentions(
+            make_state({realm: {can_mention_many_users_group: MEMBERS}, subscription: large}),
+            9,
+        ),
+        all,
+    );
+});

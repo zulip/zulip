@@ -29,6 +29,7 @@ import {format_text, indent_list} from "./format_text.ts";
 import {useAppState, user_names} from "./hooks.ts";
 import {t} from "./i18n.ts";
 import * as lightbox from "./lightbox.ts";
+import {wildcard_mentions} from "./permissions.ts";
 import {postprocess_content} from "./postprocess_content.ts";
 import {
     add_content_controls,
@@ -322,7 +323,10 @@ export function Composer({target}: {target: ComposeTarget}) {
             : get_suggestions(
                   state,
                   completion,
-                  target.type === "dm",
+                  wildcard_mentions(
+                      state,
+                      target.type === "dm" ? undefined : target.stream_id,
+                  ),
                   completion_topics,
               );
 
