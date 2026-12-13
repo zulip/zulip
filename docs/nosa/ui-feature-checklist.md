@@ -343,10 +343,10 @@ nên không đổi.
 - [ ] `/cai-dat`, trang đăng nhập và `/viec` theo cùng ngôn ngữ của người dùng
 - [ ] Ngôn ngữ của tổ chức ưu tiên hơn trình duyệt, đọc từ `/register`
 - [x] Form tạo nhóm mới mặc định chỉ có chat chung (hộp "Tạo nhóm mới" của React chọn sẵn `empty_topic_only` khi người dùng được đổi chính sách chủ đề)
-- [ ] Mục "Việc của tôi" thay hàng "Việc" ở sidebar
+- [x] Mục "Việc của tôi" thay hàng "Việc" ở sidebar (hàng "Việc của tôi" trong phần Chế độ xem)
 - [x] Sắp nhóm theo tin mới nhất (đọc `NOSA_SIDEBAR_RECENT_FIRST`, `/moi/` truyền qua trang vì API không có)
 - [ ] Mục "Tin nhắn riêng" + nút mở danh bạ thay danh sách người ở sidebar
-- [ ] Tab "Việc" của nhóm thay khung "Việc của tôi" bên phải
+- [x] Tab "Việc" của nhóm thay khung "Việc của tôi" bên phải (tab "Việc" ở đầu khung chat, chi tiết việc mở ở khung phải)
 - [x] Link "Cài đặt AI" trong menu (menu bánh răng, chỉ hiện cho Chủ sở hữu, Quản trị)
 - [ ] Ô soạn luôn mở trong hội thoại; không thừa khoảng trống cuối danh sách tin
 - [ ] Nút "+" và "Aa" gom nút ô soạn tin
