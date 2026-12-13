@@ -19,7 +19,9 @@ export type Route =
     | {view: "channel"; stream_id: number; topic?: string}
     | {view: "topics"; stream_id: number}
     | {view: "files"; stream_id: number}
-    | {view: "tasks"; stream_id: number}
+    // task_id opens the task's details beside the channel's tasks.
+    | {view: "tasks"; stream_id: number; task_id?: number}
+    | {view: "my-tasks"; task_id?: number}
     | {view: "dm"; user_ids: number[]};
 
 export function route_hash(route: Route): string {
@@ -28,8 +30,16 @@ export function route_hash(route: Route): string {
             ? `#channel/${route.stream_id}`
             : `#channel/${route.stream_id}/${encodeURIComponent(route.topic)}`;
     }
-    if (route.view === "topics" || route.view === "files" || route.view === "tasks") {
+    if (route.view === "topics" || route.view === "files") {
         return `#${route.view}/${route.stream_id}`;
+    }
+    if (route.view === "tasks") {
+        return route.task_id === undefined
+            ? `#tasks/${route.stream_id}`
+            : `#tasks/${route.stream_id}/${route.task_id}`;
+    }
+    if (route.view === "my-tasks") {
+        return route.task_id === undefined ? "#my-tasks" : `#my-tasks/${route.task_id}`;
     }
     if (route.view === "dm") {
         return `#dm/${route.user_ids.join(",")}`;
@@ -73,7 +83,14 @@ export function parse_hash(hash: string): Route {
         return {view: "files", stream_id: Number(first)};
     }
     if (view === "tasks" && first !== undefined && Number(first) > 0) {
-        return {view: "tasks", stream_id: Number(first)};
+        return second !== undefined && Number(second) > 0
+            ? {view: "tasks", stream_id: Number(first), task_id: Number(second)}
+            : {view: "tasks", stream_id: Number(first)};
+    }
+    if (view === "my-tasks") {
+        return first !== undefined && Number(first) > 0
+            ? {view: "my-tasks", task_id: Number(first)}
+            : {view: "my-tasks"};
     }
     if (view === "dm" && first !== undefined) {
         const user_ids = first.split(",").map(Number);

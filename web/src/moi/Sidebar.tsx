@@ -793,7 +793,8 @@ type NavigationView = {
         | "reactions"
         | "starred"
         | "scheduled"
-        | "reminders";
+        | "reminders"
+        | "my-tasks";
     icon: IconName;
     name: string;
     count: number;
@@ -837,6 +838,15 @@ function navigation_views(state: State): NavigationView[] {
             icon: "at",
             name: t("mentions"),
             count: state.unread_mentions.size,
+            quiet: false,
+            in_condensed: true,
+        },
+        // Tasks live in the Việc app; this lists the user's open ones.
+        {
+            view: "my-tasks",
+            icon: "check",
+            name: t("my_tasks"),
+            count: 0,
             quiet: false,
             in_condensed: true,
         },

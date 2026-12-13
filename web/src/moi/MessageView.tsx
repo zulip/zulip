@@ -52,7 +52,8 @@ export type MessageListRoute = Exclude<
             | "reminders"
             | "topics"
             | "files"
-            | "tasks";
+            | "tasks"
+            | "my-tasks";
     }
 >;
 

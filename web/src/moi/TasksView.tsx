@@ -1,97 +1,39 @@
 import {useEffect, useState} from "react";
 
 import {AddSubscribersButton} from "./AddSubscribersDialog.tsx";
-import {Avatar, initials} from "./Avatar.tsx";
+import {initials} from "./Avatar.tsx";
 import {ChatHeader} from "./ChatHeader.tsx";
+import {CreateTaskDialog} from "./CreateTaskDialog.tsx";
+import {Gantt} from "./Gantt.tsx";
+import {Icon} from "./Icon.tsx";
+import {Kanban} from "./Kanban.tsx";
+import {TaskCard} from "./TaskCard.tsx";
 import {channel_name} from "./conversation.ts";
 import {useAppState} from "./hooks.ts";
 import type {MessageKey} from "./i18n.ts";
 import {t} from "./i18n.ts";
-import type {Column, Recurrence, Task, TaskFilter, TaskStage} from "./tasks.ts";
+import {route_hash} from "./route.ts";
+import {FILTER_LABELS, task_error_message} from "./task_labels.ts";
+import type {Board, Column, Task, TaskFilter} from "./tasks.ts";
 import * as tasks from "./tasks.ts";
-
-const FILTER_LABELS: Record<TaskFilter, MessageKey> = {
-    all: "tasks_filter_all",
-    mine: "tasks_filter_mine",
-    overdue: "tasks_filter_overdue",
-    done: "tasks_filter_done",
-};
-
-const STAGE_LABELS: Record<TaskStage, MessageKey> = {
-    todo: "task_stage_todo",
-    doing: "task_stage_doing",
-    done: "task_stage_done",
-};
-
-const RECURRENCE_LABELS: Record<Recurrence, MessageKey> = {
-    daily: "task_repeats_daily",
-    weekly: "task_repeats_weekly",
-    monthly: "task_repeats_monthly",
-};
 
 type Loaded =
     | {kind: "loading"}
     | {kind: "failed"}
     | {kind: "no_board"}
-    | {kind: "board"; columns: Column[]; tasks: Task[]};
+    | {kind: "board"; board: Board; columns: Column[]; tasks: Task[]};
 
-function TaskCard({
-    task,
-    columns,
-    now,
-}: {
-    task: Task;
-    columns: Column[];
-    now: Date;
-}) {
-    const state = useAppState();
-    const stage = tasks.task_stage(task, columns);
-    const column = columns.find((column) => column.id === task.column_id);
-    const assignee =
-        task.assignee_zulip_id === null
-            ? undefined
-            : state.users.get(task.assignee_zulip_id);
-    const overdue = tasks.is_overdue(task, now);
-    return (
-        <div className={`moi-task-card${stage === "done" ? " done" : ""}`}>
-            <div className="moi-task-title">
-                <span className="moi-task-code">#{task.number}</span>
-                {task.title}
-            </div>
-            {assignee === undefined ? (
-                <span className="moi-task-unassigned">
-                    {t("task_unassigned")}
-                </span>
-            ) : (
-                <span title={assignee.full_name}>
-                    <Avatar
-                        user_id={assignee.user_id}
-                        name={assignee.full_name}
-                        url={assignee.avatar_url}
-                        size="xs"
-                    />
-                </span>
-            )}
-            <div className="moi-task-meta">
-                <span className={`moi-task-chip ${stage}`}>
-                    {column?.name ?? t(STAGE_LABELS[stage])}
-                </span>
-                {task.due_at !== null && (
-                    <span className={overdue ? "moi-task-late" : undefined}>
-                        {overdue
-                            ? t("task_overdue_since", {
-                                  due: tasks.format_due(task.due_at, now),
-                              })
-                            : tasks.format_due(task.due_at, now)}
-                    </span>
-                )}
-                {task.recurrence_rule !== null && (
-                    <span>{t(RECURRENCE_LABELS[task.recurrence_rule])}</span>
-                )}
-            </div>
-        </div>
-    );
-}
+const MODES = ["list", "kanban", "gantt"] as const;
+type Mode = (typeof MODES)[number];
+
+const MODE_LABELS: Record<Mode, MessageKey> = {
+    list: "tasks_mode_list",
+    kanban: "tasks_mode_kanban",
+    gantt: "tasks_mode_gantt",
+};
+
+// Kept while moving between channels, like the Việc app's view.
+let last_mode: Mode = "list";
 
 // The "Việc" tab of a channel: the tasks on the channel's board in
 // the Việc app.
@@ -99,6 +41,9 @@ export function TasksView({stream_id}: {stream_id: number}) {
     const state = useAppState();
     const [loaded, setLoaded] = useState<Loaded>({kind: "loading"});
     const [filter, setFilter] = useState<TaskFilter>("all");
+    const [mode, setMode] = useState<Mode>(last_mode);
+    const [creating, setCreating] = useState(false);
+    const [error, setError] = useState<string>();
     const channel = channel_name(state, stream_id);
     const now = new Date();
 
@@ -113,12 +58,17 @@ export function TasksView({stream_id}: {stream_id: number}) {
                     }
                     return;
                 }
-                const [columns, board_tasks] = await Promise.all([
-                    tasks.get_columns(board.id),
+                const [{columns}, board_tasks] = await Promise.all([
+                    tasks.get_board(board.id),
                     tasks.get_board_tasks(board.id),
                 ]);
                 if (current) {
-                    setLoaded({kind: "board", columns, tasks: board_tasks});
+                    setLoaded({
+                        kind: "board",
+                        board,
+                        columns,
+                        tasks: board_tasks,
+                    });
                 }
             } catch {
                 if (current) {
@@ -126,10 +76,45 @@ export function TasksView({stream_id}: {stream_id: number}) {
                 }
             }
         })();
+        const stop = tasks.on_task_saved((task) => {
+            setLoaded((previous) =>
+                previous.kind === "board" && previous.board.id === task.board_id
+                    ? {...previous, tasks: tasks.place(previous.tasks, task)}
+                    : previous,
+            );
+        });
         return () => {
             current = false;
+            stop();
         };
     }, [stream_id]);
+
+    function on_move(task: Task, column_id: number, index: number): void {
+        if (loaded.kind !== "board") {
+            return;
+        }
+        const before = loaded.tasks;
+        setLoaded({
+            ...loaded,
+            tasks: tasks.move_locally(before, task, column_id, index),
+        });
+        setError(undefined);
+        void (async () => {
+            try {
+                await tasks.move_task(task, column_id, index);
+            } catch (move_error) {
+                setLoaded((previous) =>
+                    previous.kind === "board"
+                        ? {...previous, tasks: before}
+                        : previous,
+                );
+                setError(task_error_message(move_error, "task_move_failed"));
+            }
+        })();
+    }
+
+    const task_href = (task: Task): string =>
+        route_hash({view: "tasks", stream_id, task_id: task.id});
 
     const counts = new Map<TaskFilter, number>();
     if (loaded.kind === "board") {
@@ -144,10 +129,8 @@ export function TasksView({stream_id}: {stream_id: number}) {
     }
     const shown =
         loaded.kind === "board"
-            ? tasks.sort_tasks(
-                  loaded.tasks.filter((task) =>
-                      tasks.matches_filter(task, filter, state.user_id, now),
-                  ),
+            ? loaded.tasks.filter((task) =>
+                  tasks.matches_filter(task, filter, state.user_id, now),
               )
             : undefined;
 
@@ -164,24 +147,62 @@ export function TasksView({stream_id}: {stream_id: number}) {
                 tabs={{stream_id, active: "tasks"}}
             />
             {loaded.kind === "board" && (
-                <div className="moi-topic-filters" role="group">
-                    {tasks.TASK_FILTERS.map((id) => (
+                <div className="moi-tasks-tools">
+                    <div className="moi-topic-filters" role="group">
+                        {tasks.TASK_FILTERS.map((id) => (
+                            <button
+                                key={id}
+                                type="button"
+                                className="moi-filter"
+                                aria-pressed={filter === id}
+                                onClick={() => {
+                                    setFilter(id);
+                                }}
+                            >
+                                {t(FILTER_LABELS[id])}
+                                {id !== "done" && counts.get(id)
+                                    ? ` ${counts.get(id)}`
+                                    : ""}
+                            </button>
+                        ))}
+                    </div>
+                    <div
+                        className="moi-segmented"
+                        role="group"
+                        aria-label={t("tasks_mode")}
+                    >
+                        {MODES.map((id) => (
+                            <button
+                                key={id}
+                                type="button"
+                                aria-pressed={mode === id}
+                                onClick={() => {
+                                    last_mode = id;
+                                    setMode(id);
+                                }}
+                            >
+                                {t(MODE_LABELS[id])}
+                            </button>
+                        ))}
+                    </div>
+                    {!loaded.board.archived && (
                         <button
-                            key={id}
                             type="button"
-                            className="moi-filter"
-                            aria-pressed={filter === id}
+                            className="moi-compose-notice-button primary moi-new-task"
                             onClick={() => {
-                                setFilter(id);
+                                setCreating(true);
                             }}
                         >
-                            {t(FILTER_LABELS[id])}
-                            {id !== "done" && counts.get(id)
-                                ? ` ${counts.get(id)}`
-                                : ""}
+                            <Icon name="plus" size={16} />
+                            {t("task_new")}
                         </button>
-                    ))}
+                    )}
                 </div>
+            )}
+            {error !== undefined && (
+                <p className="moi-compose-error" role="alert">
+                    {error}
+                </p>
             )}
             {loaded.kind === "loading" && (
                 <div className="moi-empty">{t("loading")}</div>
@@ -192,27 +213,68 @@ export function TasksView({stream_id}: {stream_id: number}) {
             {loaded.kind === "no_board" && (
                 <div className="moi-empty">{t("tasks_no_board")}</div>
             )}
-            {shown?.length === 0 && (
-                <div className="moi-empty">
-                    {loaded.kind === "board" && loaded.tasks.length === 0
-                        ? t("tasks_empty")
-                        : t("tasks_none_match")}
-                </div>
-            )}
             {loaded.kind === "board" &&
                 shown !== undefined &&
-                shown.length > 0 && (
-                    <div className="moi-tasks">
-                        {shown.map((task) => (
+                mode === "list" && (
+                    <>
+                        {shown.length === 0 ? (
+                            <div className="moi-empty">
+                                {loaded.tasks.length === 0
+                                    ? t("tasks_empty")
+                                    : t("tasks_none_match")}
+                            </div>
+                        ) : (
+                            <div className="moi-tasks">
+                                {tasks.sort_tasks(shown).map((task) => (
+                                    <TaskCard
+                                        key={task.id}
+                                        task={task}
+                                        columns={loaded.columns}
+                                        now={now}
+                                        href={task_href(task)}
+                                    />
+                                ))}
+                            </div>
+                        )}
+                    </>
+                )}
+            {loaded.kind === "board" &&
+                shown !== undefined &&
+                mode === "kanban" && (
+                    <Kanban
+                        columns={loaded.columns}
+                        shown={shown}
+                        read_only={loaded.board.archived}
+                        on_move={on_move}
+                        card={(task) => (
                             <TaskCard
-                                key={task.id}
                                 task={task}
                                 columns={loaded.columns}
                                 now={now}
+                                href={task_href(task)}
                             />
-                        ))}
-                    </div>
+                        )}
+                    />
                 )}
+            {loaded.kind === "board" &&
+                shown !== undefined &&
+                mode === "gantt" && (
+                    <Gantt
+                        columns={loaded.columns}
+                        shown={shown}
+                        now={now}
+                        task_href={task_href}
+                    />
+                )}
+            {creating && loaded.kind === "board" && (
+                <CreateTaskDialog
+                    board={loaded.board}
+                    channel={channel}
+                    on_close={() => {
+                        setCreating(false);
+                    }}
+                />
+            )}
         </section>
     );
 }

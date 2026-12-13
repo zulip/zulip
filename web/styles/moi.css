@@ -2526,7 +2526,12 @@ button.moi-edited {
     border: 1px solid var(--moi-border);
     border-radius: 12px;
     background-color: var(--moi-surface);
+    color: inherit;
     box-shadow: var(--moi-shadow);
+
+    &:hover {
+        border-color: var(--moi-brand);
+    }
 
     &.done .moi-task-title {
         color: var(--moi-muted);
@@ -2584,6 +2589,617 @@ button.moi-edited {
 
 .moi-task-late {
     color: var(--moi-red);
+}
+
+.moi-task-priority {
+    color: var(--moi-red);
+    font-weight: 600;
+}
+
+.moi-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.moi-tasks-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: center;
+    padding: 12px 20px 4px;
+
+    & .moi-topic-filters {
+        flex: 1 0 auto;
+        padding: 0;
+    }
+}
+
+.moi-new-task {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+}
+
+/* Two or three choices in one pill, like the mockup's view switch. */
+.moi-segmented {
+    display: flex;
+    padding: 3px;
+    border-radius: 9px;
+    background-color: var(--moi-hover);
+
+    & button {
+        padding: 3px 12px;
+        border: 0;
+        border-radius: 7px;
+        background: none;
+        color: var(--moi-muted);
+        font: inherit;
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+
+        &[aria-pressed="true"] {
+            background-color: var(--moi-surface);
+            color: var(--moi-fg);
+            box-shadow: var(--moi-shadow);
+        }
+    }
+}
+
+.moi-link-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--moi-brand);
+    font: inherit;
+    cursor: pointer;
+}
+
+/* Kanban */
+
+.moi-kanban-wrap {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.moi-kanban-tabs {
+    display: none;
+}
+
+.moi-kanban {
+    display: flex;
+    flex: 1;
+    gap: 12px;
+    min-height: 0;
+    padding: 10px 20px 20px;
+    overflow-x: auto;
+}
+
+.moi-kanban-column {
+    display: flex;
+    flex: 0 0 280px;
+    flex-direction: column;
+    min-height: 0;
+    border-radius: 12px;
+    background-color: hsl(214deg 30% 87%);
+}
+
+.moi-kanban-head {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 10px 12px 6px;
+
+    & h3 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+    }
+}
+
+.moi-kanban-count {
+    color: var(--moi-muted);
+    font-size: 13px;
+
+    &.over {
+        color: var(--moi-red);
+        font-weight: 600;
+    }
+}
+
+.moi-kanban-list {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 4px 8px 10px;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.moi-kanban-card {
+    &.dragging {
+        opacity: 0.4;
+    }
+
+    & .moi-task-card {
+        cursor: grab;
+    }
+}
+
+.moi-kanban-drop {
+    height: 3px;
+    margin-bottom: 8px;
+    border-radius: 2px;
+    background-color: var(--moi-brand);
+}
+
+.moi-kanban-empty {
+    padding: 12px;
+    color: var(--moi-muted);
+    font-size: 13px;
+    text-align: center;
+}
+
+/* Gantt */
+
+.moi-gantt-wrap {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.moi-gantt-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 20px;
+    font-size: 13px;
+}
+
+.moi-gantt-step {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--moi-border);
+    border-radius: 8px;
+    background-color: var(--moi-surface);
+    color: var(--moi-fg);
+    font: inherit;
+    cursor: pointer;
+}
+
+.moi-gantt-range {
+    font-weight: 600;
+}
+
+.moi-gantt {
+    display: flex;
+    margin: 0 20px;
+    border: 1px solid var(--moi-border);
+    border-radius: 12px;
+    background-color: var(--moi-surface);
+    overflow: hidden;
+}
+
+.moi-gantt-names {
+    display: flex;
+    flex: 0 0 340px;
+    flex-direction: column;
+    min-width: 0;
+    border-right: 1px solid var(--moi-border);
+}
+
+.moi-gantt-name {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 110px;
+    gap: 8px;
+    align-items: center;
+    height: 44px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--moi-hover);
+    color: inherit;
+    font-size: 14px;
+
+    &:hover {
+        background-color: var(--moi-hover);
+    }
+
+    &.done .moi-gantt-title {
+        color: var(--moi-muted);
+        text-decoration: line-through;
+    }
+
+    & > span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.moi-gantt-head {
+    border-bottom-color: var(--moi-border);
+    color: var(--moi-muted);
+    font-size: 12px;
+    font-weight: 600;
+
+    &:hover {
+        background: none;
+    }
+}
+
+.moi-gantt-assignee {
+    font-size: 13px;
+}
+
+.moi-gantt-chart {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+}
+
+.moi-gantt-row {
+    position: relative;
+    display: grid;
+    align-items: center;
+    height: 44px;
+    border-bottom: 1px solid var(--moi-hover);
+}
+
+.moi-gantt-days {
+    border-bottom-color: var(--moi-border);
+    color: var(--moi-muted);
+    font-size: 11px;
+    line-height: 1.25;
+    text-align: center;
+
+    & b {
+        display: block;
+        color: var(--moi-fg);
+    }
+
+    & .today,
+    & .today b {
+        color: var(--moi-brand);
+    }
+}
+
+.moi-gantt-shade {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background-color: hsl(216deg 30% 97%);
+
+    &.today {
+        background-color: var(--moi-brand-subtle);
+    }
+}
+
+.moi-gantt-now {
+    position: absolute;
+    top: 44px;
+    bottom: 0;
+    z-index: 1;
+    width: 2px;
+    background-color: var(--moi-red);
+}
+
+.moi-gantt-bar {
+    display: flex;
+    align-items: center;
+    height: 24px;
+    padding-left: 8px;
+    overflow: hidden;
+    border-radius: 6px;
+    color: hsl(0deg 0% 100%);
+    font-size: 11px;
+    white-space: nowrap;
+
+    &.cut-start {
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
+    }
+
+    &.cut-end {
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+    }
+}
+
+.moi-gantt-diamond {
+    justify-self: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 2px;
+    transform: rotate(45deg);
+}
+
+.moi-gantt-bar,
+.moi-gantt-diamond {
+    position: relative;
+    z-index: 2;
+
+    &.todo {
+        background-color: hsl(40deg 87% 59%);
+        color: hsl(36deg 81% 17%);
+    }
+
+    &.doing {
+        background-color: hsl(214deg 89% 53%);
+    }
+
+    &.done {
+        background-color: hsl(152deg 55% 40%);
+    }
+
+    &.late {
+        background-color: hsl(4deg 78% 53%);
+    }
+}
+
+.moi-gantt-undated {
+    padding: 12px 20px 20px;
+    color: var(--moi-muted);
+    font-size: 13px;
+
+    & ul {
+        margin: 8px 0 0;
+        padding-left: 18px;
+    }
+
+    & a {
+        color: var(--moi-fg);
+    }
+}
+
+/* Task details, beside the tasks */
+
+.moi-task-detail {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background-color: var(--moi-surface);
+}
+
+.moi-task-back {
+    display: none;
+}
+
+.moi-task-detail-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px 16px;
+    overflow-y: auto;
+}
+
+.moi-task-detail-title {
+    padding: 4px 6px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: var(--moi-fg);
+    font: inherit;
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1.35;
+    resize: none;
+
+    &:hover:not(:disabled),
+    &:focus {
+        border-color: var(--moi-border);
+    }
+}
+
+.moi-task-detail-actions {
+    display: flex;
+    gap: 8px;
+
+    & a {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        color: var(--moi-fg);
+    }
+}
+
+.moi-task-fields {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    margin: 0;
+    border: 1px solid var(--moi-border);
+    border-radius: 12px;
+    font-size: 14px;
+
+    & dt,
+    & dd {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        margin: 0;
+        padding: 6px 12px;
+        border-bottom: 1px solid var(--moi-hover);
+    }
+
+    & dt {
+        color: var(--moi-muted);
+    }
+
+    & dd {
+        flex-wrap: wrap;
+        gap: 4px 8px;
+    }
+
+    & dt:nth-last-child(2),
+    & dd:last-child {
+        border-bottom: 0;
+    }
+
+    & select,
+    & input {
+        min-width: 0;
+        max-width: 100%;
+        padding: 4px 8px;
+        border: 1px solid var(--moi-border);
+        border-radius: 8px;
+        background-color: var(--moi-surface);
+        color: var(--moi-fg);
+        font: inherit;
+    }
+
+    & small {
+        flex-basis: 100%;
+        color: var(--moi-muted);
+        font-size: 12px;
+    }
+
+    & .moi-dialog-error {
+        flex-basis: 100%;
+        margin: 0;
+    }
+}
+
+.moi-task-description {
+    min-height: 100px;
+    resize: vertical;
+}
+
+.moi-task-dates {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+
+    & input {
+        min-width: 0;
+    }
+}
+
+.moi-task-board-name {
+    color: var(--moi-fg);
+    font-size: 15px;
+}
+
+.moi-task-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.moi-task-group-head {
+    margin: 6px 4px 0;
+    color: var(--moi-muted);
+    font-size: 13px;
+    font-weight: 600;
+
+    &.late {
+        color: var(--moi-red);
+    }
+}
+
+#moi-root .moi-compose-assign {
+    margin-left: auto;
+    color: var(--moi-brand);
+    font-weight: 600;
+}
+
+@media (width < 760px) {
+    .moi-tasks-tools {
+        padding: 10px 12px 4px;
+    }
+
+    .moi-kanban-tabs {
+        display: flex;
+        gap: 18px;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--moi-border);
+        background-color: var(--moi-surface);
+
+        & button {
+            margin-bottom: -1px;
+            padding: 8px 0;
+            border: 0;
+            border-bottom: 2px solid transparent;
+            background: none;
+            color: var(--moi-muted);
+            font: inherit;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+
+            &[aria-selected="true"] {
+                border-bottom-color: var(--moi-brand);
+                color: var(--moi-brand);
+                font-weight: 600;
+            }
+        }
+    }
+
+    /* One column per screen; swiping shows the next one. */
+    .moi-kanban {
+        gap: 10px;
+        padding: 12px;
+        scroll-snap-type: x mandatory;
+    }
+
+    .moi-kanban-column {
+        flex-basis: calc(100% - 24px);
+        background: none;
+        scroll-snap-align: start;
+    }
+
+    .moi-kanban-head {
+        display: none;
+    }
+
+    .moi-kanban-list {
+        padding: 0;
+    }
+
+    .moi-gantt-tools {
+        padding: 8px 12px;
+    }
+
+    .moi-gantt {
+        margin: 0 12px;
+    }
+
+    .moi-gantt-names {
+        flex-basis: 130px;
+    }
+
+    .moi-gantt-name {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 0 10px;
+        font-size: 13px;
+    }
+
+    .moi-gantt-assignee {
+        display: none;
+    }
+
+    .moi-thread-head .moi-task-back {
+        display: grid;
+        margin-left: 0;
+    }
+
+    .moi-task-back + .moi-icon,
+    .moi-task-back ~ .moi-iconbtn {
+        display: none;
+    }
+
+    .moi-task-dates {
+        grid-template-columns: 1fr;
+    }
 }
 
 /* Files and links tab */

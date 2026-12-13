@@ -22,6 +22,7 @@ const column_schema = z.object({
     name: z.string(),
     position: z.number(),
     is_done_column: z.boolean(),
+    wip_limit: z.nullable(z.number()),
 });
 
 const board_detail_schema = z.object({
@@ -29,7 +30,10 @@ const board_detail_schema = z.object({
     columns: z.array(column_schema),
 });
 
-const recurrence_schema = z.enum(["daily", "weekly", "monthly"]);
+export const RECURRENCES = ["daily", "weekly", "monthly"] as const;
+const recurrence_schema = z.enum(RECURRENCES);
+export const PRIORITIES = ["urgent", "high", "medium", "low"] as const;
+const priority_schema = z.enum(PRIORITIES);
 
 const task_schema = z.object({
     id: z.number(),
@@ -38,11 +42,18 @@ const task_schema = z.object({
     column_id: z.number(),
     position: z.number(),
     title: z.string(),
+    description: z.string(),
     assignee_zulip_id: z.nullable(z.number()),
+    creator_zulip_id: z.number(),
+    priority: priority_schema,
+    start_at: z.nullable(z.string()),
     due_at: z.nullable(z.string()),
     status: z.string(),
+    home_stream_id: z.number(),
+    topic_name: z.string(),
     done_at: z.nullable(z.string()),
     recurrence_rule: z.nullable(recurrence_schema),
+    version: z.number(),
 });
 
 const task_page_schema = z.object({
@@ -54,14 +65,136 @@ export type Board = z.infer<typeof board_schema>;
 export type Column = z.infer<typeof column_schema>;
 export type Task = z.infer<typeof task_schema>;
 export type Recurrence = z.infer<typeof recurrence_schema>;
+export type Priority = z.infer<typeof priority_schema>;
+export type TaskChanges = Partial<
+    Pick<Task, "title" | "description" | "priority" | "start_at" | "due_at" | "recurrence_rule">
+>;
 
-async function get_json(path: string): Promise<unknown> {
-    const response = await fetch(API_PREFIX + path);
+async function parse_response(response: Response): Promise<unknown> {
     const data: unknown = await response.json();
     if (!response.ok) {
         throw new ApiError(response.status, data);
     }
     return data;
+}
+
+async function get_json(path: string): Promise<unknown> {
+    return parse_response(await fetch(API_PREFIX + path));
+}
+
+// The Việc app checks Zulip's CSRF cookie, which pages cannot read, so
+// it hands the token out at /me.
+let csrf_token_promise: Promise<string> | undefined;
+
+async function get_csrf_token(): Promise<string> {
+    csrf_token_promise ??= (async () =>
+        z.object({csrf_token: z.string()}).parse(await get_json("/me")).csrf_token)();
+    try {
+        return await csrf_token_promise;
+    } catch (error) {
+        csrf_token_promise = undefined;
+        throw error;
+    }
+}
+
+async function send_json(
+    method: "POST" | "PATCH" | "PUT" | "DELETE",
+    path: string,
+    body?: unknown,
+): Promise<unknown> {
+    const headers: Record<string, string> = {"X-CSRFToken": await get_csrf_token()};
+    const init: RequestInit = {method, headers};
+    if (body !== undefined) {
+        headers["Content-Type"] = "application/json";
+        init.body = JSON.stringify(body);
+    }
+    const response = await fetch(API_PREFIX + path, init);
+    return parse_response(response);
+}
+
+// Lets each view showing tasks update when one of them is saved.
+type TaskListener = (task: Task) => void;
+const task_listeners = new Set<TaskListener>();
+
+export function on_task_saved(listener: TaskListener): () => void {
+    task_listeners.add(listener);
+    return () => {
+        task_listeners.delete(listener);
+    };
+}
+
+function saved(data: unknown): Task {
+    const task = task_schema.parse(data);
+    for (const listener of task_listeners) {
+        listener(task);
+    }
+    return task;
+}
+
+export async function get_task(task_id: number): Promise<Task> {
+    return task_schema.parse(await get_json(`/tasks/${task_id}`));
+}
+
+export async function get_my_tasks(): Promise<Task[]> {
+    return z.array(task_schema).parse(await get_json("/my-tasks"));
+}
+
+// The people who can see the board's channel, who can be assigned its tasks.
+export async function get_board_members(board_id: number): Promise<number[]> {
+    return z.array(z.number()).parse(await get_json(`/boards/${board_id}/members`));
+}
+
+export async function create_task(
+    board_id: number,
+    task: {
+        title: string;
+        assignee_zulip_id: number | null;
+        priority: Priority;
+        start_at: string | null;
+        due_at: string | null;
+    },
+): Promise<Task> {
+    return saved(await send_json("POST", `/boards/${board_id}/tasks`, task));
+}
+
+export async function update_task(task: Task, changes: TaskChanges): Promise<Task> {
+    return saved(
+        await send_json("PATCH", `/tasks/${task.id}`, {expected_version: task.version, ...changes}),
+    );
+}
+
+// `index` counts the other tasks in the column.
+export async function move_task(task: Task, column_id: number, index: number): Promise<Task> {
+    return saved(
+        await send_json("POST", `/tasks/${task.id}/move`, {
+            expected_version: task.version,
+            column_id,
+            index,
+        }),
+    );
+}
+
+export async function assign_task(task: Task, assignee_zulip_id: number | null): Promise<Task> {
+    return saved(
+        await send_json("POST", `/tasks/${task.id}/assign`, {
+            expected_version: task.version,
+            assignee_zulip_id,
+        }),
+    );
+}
+
+// The Việc app's error code, like "VERSION_CONFLICT".
+export function error_code(error: unknown): string | undefined {
+    if (
+        error instanceof ApiError &&
+        typeof error.data === "object" &&
+        error.data !== null &&
+        "code" in error.data &&
+        typeof error.data.code === "string"
+    ) {
+        return error.data.code;
+    }
+    return undefined;
 }
 
 // The boards the user may see change only when channels are created
@@ -88,9 +221,12 @@ export async function get_channel_board(stream_id: number): Promise<Board | unde
     return boards.find((board) => board.stream_id === stream_id);
 }
 
-export async function get_columns(board_id: number): Promise<Column[]> {
+export async function get_board(board_id: number): Promise<{board: Board; columns: Column[]}> {
     const detail = board_detail_schema.parse(await get_json(`/boards/${board_id}`));
-    return detail.columns.toSorted((a, b) => a.position - b.position);
+    return {
+        board: detail.board,
+        columns: detail.columns.toSorted((a, b) => a.position - b.position),
+    };
 }
 
 export async function get_board_tasks(board_id: number): Promise<Task[]> {
@@ -196,4 +332,90 @@ export function format_due(iso: string, now: Date): string {
     }
     const time = `${due.hour}:${due.minute}`;
     return time === "00:00" ? day : `${day} ${time}`;
+}
+
+// The board after a move, as the server will store it: the task goes
+// to `index` among the column's other tasks, which are renumbered.
+export function move_locally(tasks: Task[], task: Task, column_id: number, index: number): Task[] {
+    const others = tasks
+        .filter((t) => t.column_id === column_id && t.id !== task.id)
+        .toSorted((a, b) => a.position - b.position || a.id - b.id);
+    others.splice(Math.min(index, others.length), 0, {...task, column_id});
+    const positions = new Map(others.map((t, position) => [t.id, position]));
+    return tasks.map((t) => {
+        const position = positions.get(t.id);
+        return position === undefined ? t : {...t, column_id, position};
+    });
+}
+
+// Puts a saved task where the server says it is.
+export function place(tasks: Task[], task: Task): Task[] {
+    const with_task = tasks.some((t) => t.id === task.id) ? tasks : [...tasks, task];
+    return move_locally(with_task, task, task.column_id, task.position).map((t) =>
+        t.id === task.id ? task : t,
+    );
+}
+
+// The tasks of one column, in their order on the board.
+export function column_tasks(tasks: Task[], column_id: number): Task[] {
+    return tasks
+        .filter((task) => task.column_id === column_id)
+        .toSorted((a, b) => a.position - b.position || a.id - b.id);
+}
+
+// The calendar day in Vietnam, as YYYY-MM-DD.
+export function vn_day(date: Date): string {
+    const parts = vn_parts(date);
+    return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+export function add_days(day: string, days: number): string {
+    const date = new Date(`${day}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+}
+
+// 0 for Monday … 6 for Sunday.
+export function weekday(day: string): number {
+    return (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
+}
+
+export function days_between(from: string, to: string): number {
+    return Math.round(
+        (new Date(`${to}T00:00:00Z`).getTime() - new Date(`${from}T00:00:00Z`).getTime()) /
+            86_400_000,
+    );
+}
+
+export type DueBucket = "overdue" | "today" | "this_week" | "later" | "none";
+export const DUE_BUCKETS: DueBucket[] = ["overdue", "today", "this_week", "later", "none"];
+
+// The groups of "Việc của tôi", as the Việc app has them; weeks end on Sunday.
+export function due_bucket(task: Task, now: Date): DueBucket {
+    if (task.due_at === null) {
+        return "none";
+    }
+    if (is_overdue(task, now)) {
+        return "overdue";
+    }
+    const today = vn_day(now);
+    const due_day = vn_day(new Date(task.due_at));
+    if (due_day === today) {
+        return "today";
+    }
+    return due_day <= add_days(today, 6 - weekday(today)) ? "this_week" : "later";
+}
+
+// An ISO time as the value of an <input type="datetime-local">, in Vietnam time.
+export function to_input_value(iso: string | null): string {
+    if (iso === null) {
+        return "";
+    }
+    const parts = vn_parts(new Date(iso));
+    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+}
+
+// The value of an <input type="datetime-local">, read as Vietnam time.
+export function from_input_value(value: string): string | null {
+    return value === "" ? null : `${value}:00+07:00`;
 }

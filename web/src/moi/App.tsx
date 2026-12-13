@@ -6,11 +6,13 @@ import {FilesView} from "./FilesView.tsx";
 import {Inbox} from "./Inbox.tsx";
 import {Lightbox} from "./Lightbox.tsx";
 import {MessageView} from "./MessageView.tsx";
+import {MyTasks} from "./MyTasks.tsx";
 import {People} from "./People.tsx";
 import {RecentConversations} from "./RecentConversations.tsx";
 import {Reminders} from "./Reminders.tsx";
 import {ScheduledMessages} from "./ScheduledMessages.tsx";
 import {Sidebar} from "./Sidebar.tsx";
+import {TaskDetail} from "./TaskDetail.tsx";
 import {TasksView} from "./TasksView.tsx";
 import {TopicsView} from "./TopicsView.tsx";
 import {UserCard} from "./UserCard.tsx";
@@ -25,7 +27,7 @@ import {
     tab_title,
 } from "./notifications.ts";
 import * as presence from "./presence.ts";
-import {useRoute} from "./route.ts";
+import {route_hash, useRoute} from "./route.ts";
 import {useKeyboardShortcuts} from "./shortcuts.ts";
 import * as store from "./store.ts";
 import {useOpenUserCard} from "./user_card.ts";
@@ -109,9 +111,24 @@ export function App() {
         route.view === "channel" && route.topic !== undefined
             ? {view: "channel" as const, stream_id: route.stream_id}
             : route;
+    // A task's details open beside the tasks, like a thread.
+    const open_task =
+        (route.view === "tasks" || route.view === "my-tasks") &&
+        route.task_id !== undefined
+            ? {
+                  task_id: route.task_id,
+                  close_href: route_hash(
+                      route.view === "tasks"
+                          ? {view: "tasks", stream_id: route.stream_id}
+                          : {view: "my-tasks"},
+                  ),
+              }
+            : undefined;
+    const side_panel_open =
+        thread_route !== undefined || open_task !== undefined;
 
     return (
-        <div className={`moi-app${thread_route ? " thread-open" : ""}`}>
+        <div className={`moi-app${side_panel_open ? " thread-open" : ""}`}>
             <DisplaySettings />
             <Notifications />
             <Sidebar route={route} />
@@ -133,6 +150,7 @@ export function App() {
                         stream_id={route.stream_id}
                     />
                 )}
+                {route.view === "my-tasks" && <MyTasks />}
                 {route.view === "tasks" && (
                     <TasksView
                         key={route.stream_id}
@@ -146,7 +164,8 @@ export function App() {
                     main_route.view !== "reminders" &&
                     main_route.view !== "topics" &&
                     main_route.view !== "files" &&
-                    main_route.view !== "tasks" && (
+                    main_route.view !== "tasks" &&
+                    main_route.view !== "my-tasks" && (
                         <MessageView
                             key={JSON.stringify(main_route)}
                             route={main_route}
@@ -170,6 +189,15 @@ export function App() {
                         key={JSON.stringify(thread_route)}
                         route={thread_route}
                         panel
+                    />
+                </aside>
+            )}
+            {open_task !== undefined && (
+                <aside className="moi-thread" aria-label={t("task_details")}>
+                    <TaskDetail
+                        key={open_task.task_id}
+                        task_id={open_task.task_id}
+                        close_href={open_task.close_href}
                     />
                 </aside>
             )}

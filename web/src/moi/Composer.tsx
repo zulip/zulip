@@ -5,6 +5,7 @@ import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {setFieldText} from "text-field-edit";
 import * as z from "zod/mini";
 
+import {CreateTaskDialog, useChannelBoard} from "./CreateTaskDialog.tsx";
 import {GlobalTimePicker} from "./GlobalTimePicker.tsx";
 import {Icon} from "./Icon.tsx";
 import {SavedSnippets} from "./SavedSnippets.tsx";
@@ -222,6 +223,8 @@ export function Composer({target}: {target: ComposeTarget}) {
     const choose_topic =
         target.type === "channel" && target.topic === undefined;
     const stream_id = target.type === "channel" ? target.stream_id : undefined;
+    const task_board = useChannelBoard(stream_id);
+    const [creating_task, setCreatingTask] = useState(false);
 
     useEffect(() => {
         if (!choose_topic || stream_id === undefined) {
@@ -766,519 +769,566 @@ export function Composer({target}: {target: ComposeTarget}) {
     const scheduled_count = scheduled_messages_for(state, target, topic).length;
 
     return (
-        <form
-            className="moi-composer"
-            onSubmit={(event) => {
-                event.preventDefault();
-                void send();
-            }}
-            onKeyDown={(event) => {
-                if (
-                    event.altKey &&
-                    !event.ctrlKey &&
-                    !event.metaKey &&
-                    event.code === "KeyP"
-                ) {
+        <>
+            <form
+                className="moi-composer"
+                onSubmit={(event) => {
                     event.preventDefault();
-                    toggle_preview();
-                }
-            }}
-        >
-            {choose_topic && (
-                <label className="moi-compose-topic">
-                    <span>{t("topic")}</span>
-                    <input
-                        type="text"
-                        list="moi-compose-topics"
-                        value={topic}
-                        maxLength={state.max_topic_length}
-                        placeholder={topic_name("")}
-                        onChange={(event) => {
-                            setTopic(event.target.value);
-                        }}
-                    />
-                    <datalist id="moi-compose-topics">
-                        {(topics ?? [])
-                            .filter((option) => option.name !== "")
-                            .map((option) => (
-                                <option key={option.name} value={option.name} />
-                            ))}
-                    </datalist>
-                </label>
-            )}
-            {uploads.map((upload) => (
-                <div key={upload.id} className="moi-upload">
+                    void send();
+                }}
+                onKeyDown={(event) => {
+                    if (
+                        event.altKey &&
+                        !event.ctrlKey &&
+                        !event.metaKey &&
+                        event.code === "KeyP"
+                    ) {
+                        event.preventDefault();
+                        toggle_preview();
+                    }
+                }}
+            >
+                {choose_topic && (
+                    <label className="moi-compose-topic">
+                        <span>{t("topic")}</span>
+                        <input
+                            type="text"
+                            list="moi-compose-topics"
+                            value={topic}
+                            maxLength={state.max_topic_length}
+                            placeholder={topic_name("")}
+                            onChange={(event) => {
+                                setTopic(event.target.value);
+                            }}
+                        />
+                        <datalist id="moi-compose-topics">
+                            {(topics ?? [])
+                                .filter((option) => option.name !== "")
+                                .map((option) => (
+                                    <option
+                                        key={option.name}
+                                        value={option.name}
+                                    />
+                                ))}
+                        </datalist>
+                    </label>
+                )}
+                {uploads.map((upload) => (
+                    <div key={upload.id} className="moi-upload">
+                        <div
+                            className="moi-upload-bar"
+                            style={{
+                                transform: `scaleX(${upload.percent / 100})`,
+                            }}
+                        />
+                        <span className="moi-upload-text">
+                            {t("uploading", {filename: upload.name})}
+                        </span>
+                        <button
+                            type="button"
+                            className="moi-upload-cancel"
+                            onClick={() => {
+                                cancel_upload(upload);
+                            }}
+                        >
+                            {t("cancel")}
+                        </button>
+                    </div>
+                ))}
+                {upload_errors.map((item) => (
                     <div
-                        className="moi-upload-bar"
-                        style={{transform: `scaleX(${upload.percent / 100})`}}
+                        key={item.id}
+                        className="moi-upload moi-upload-error"
+                        role="alert"
+                    >
+                        <span className="moi-upload-text">{item.message}</span>
+                        <button
+                            type="button"
+                            className="moi-upload-dismiss"
+                            aria-label={t("dismiss")}
+                            title={t("dismiss")}
+                            onClick={() => {
+                                setUploadErrors((current) =>
+                                    current.filter(({id}) => id !== item.id),
+                                );
+                            }}
+                        >
+                            <Icon name="x" size={16} />
+                        </button>
+                    </div>
+                ))}
+                {scheduled !== undefined && (
+                    <div className="moi-compose-notice" role="status">
+                        <span className="moi-compose-notice-text">
+                            {scheduled.moved_to_earliest &&
+                                `${t("minimum_delay_note", {
+                                    minutes:
+                                        MINIMUM_SCHEDULED_MESSAGE_DELAY_SECONDS /
+                                        60,
+                                })} `}
+                            {t("message_scheduled", {
+                                time: format_full_date_time(
+                                    scheduled.timestamp,
+                                ),
+                            })}{" "}
+                            <a href="#scheduled">{t("view_scheduled")}</a>
+                        </span>
+                        <button
+                            type="button"
+                            className="moi-compose-notice-button"
+                            onClick={() => {
+                                void undo_schedule();
+                            }}
+                        >
+                            {t("undo")}
+                        </button>
+                    </div>
+                )}
+                {unscheduled_timestamp !== undefined && (
+                    <div className="moi-compose-notice warning" role="status">
+                        <span className="moi-compose-notice-text">
+                            {t("message_unscheduled")}
+                        </span>
+                        <button
+                            type="button"
+                            className="moi-compose-notice-button"
+                            disabled={!can_send}
+                            onClick={() => {
+                                void schedule(unscheduled_timestamp);
+                            }}
+                        >
+                            {t("schedule_for", {
+                                time: format_full_date_time(
+                                    unscheduled_timestamp,
+                                ),
+                            })}
+                        </button>
+                    </div>
+                )}
+                {scheduled_count > 0 && scheduled === undefined && (
+                    <div className="moi-compose-notice quiet">
+                        <a href="#scheduled">
+                            {t("scheduled_indicator", {count: scheduled_count})}
+                        </a>
+                    </div>
+                )}
+                {google_confirm !== undefined && (
+                    <div className="moi-compose-notice" role="alertdialog">
+                        <span className="moi-compose-notice-text">
+                            <strong>{t("continue_with_google")}</strong>{" "}
+                            {t("google_meet_internal")}
+                        </span>
+                        <button
+                            type="button"
+                            className="moi-compose-notice-button"
+                            onClick={() => {
+                                setGoogleConfirm(undefined);
+                            }}
+                        >
+                            {t("cancel")}
+                        </button>
+                        <button
+                            type="button"
+                            className="moi-compose-notice-button"
+                            onClick={() => {
+                                setGoogleConfirm(undefined);
+                                open_oauth_window("google_meet");
+                                setCallAfterOAuth({
+                                    provider: "google_meet",
+                                    is_voice_call: google_confirm.is_voice_call,
+                                });
+                            }}
+                        >
+                            {t("continue")}
+                        </button>
+                    </div>
+                )}
+                {topic_blocked !== undefined && content.trim() !== "" && (
+                    <div className="moi-compose-error" role="alert">
+                        {t(topic_blocked)}
+                    </div>
+                )}
+                {error !== undefined && (
+                    <div className="moi-compose-error" role="alert">
+                        {error}
+                    </div>
+                )}
+                <div className="moi-compose-tools">
+                    {uploads_enabled && (
+                        <>
+                            <button
+                                type="button"
+                                className="moi-compose-tool"
+                                aria-label={t("upload_image")}
+                                title={t("upload_image")}
+                                disabled={in_preview}
+                                onClick={() => image_input_ref.current?.click()}
+                            >
+                                <Icon name="image" />
+                                <span>{t("upload_image_short")}</span>
+                            </button>
+                            <button
+                                type="button"
+                                className="moi-compose-tool"
+                                aria-label={t("upload_file")}
+                                title={t("upload_file")}
+                                disabled={in_preview}
+                                onClick={() => file_input_ref.current?.click()}
+                            >
+                                <Icon name="clip" />
+                                <span>{t("upload_file_short")}</span>
+                            </button>
+                            <input
+                                ref={image_input_ref}
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                hidden
+                                onChange={(event) => {
+                                    on_file_input_change(event.currentTarget);
+                                }}
+                            />
+                            <input
+                                ref={file_input_ref}
+                                type="file"
+                                multiple
+                                hidden
+                                onChange={(event) => {
+                                    on_file_input_change(event.currentTarget);
+                                }}
+                            />
+                        </>
+                    )}
+                    {show_video_call_button(state.video_calls) && (
+                        <button
+                            type="button"
+                            className="moi-compose-tool"
+                            aria-label={t("add_video_call")}
+                            title={t("add_video_call")}
+                            disabled={in_preview}
+                            onClick={() => {
+                                start_call(false);
+                            }}
+                        >
+                            <Icon name="video" />
+                        </button>
+                    )}
+                    {show_voice_call_button(state.video_calls) && (
+                        <button
+                            type="button"
+                            className="moi-compose-tool"
+                            aria-label={t("add_voice_call")}
+                            title={t("add_voice_call")}
+                            disabled={in_preview}
+                            onClick={() => {
+                                start_call(true);
+                            }}
+                        >
+                            <Icon name="phone" />
+                        </button>
+                    )}
+                    <GlobalTimePicker
+                        disabled={in_preview}
+                        on_insert={insert_inline_text}
                     />
-                    <span className="moi-upload-text">
-                        {t("uploading", {filename: upload.name})}
-                    </span>
+                    <SavedSnippets
+                        disabled={in_preview}
+                        compose_content={content}
+                        on_insert={insert_inline_text}
+                    />
                     <button
                         type="button"
-                        className="moi-upload-cancel"
+                        className="moi-compose-tool"
+                        aria-label={t("formatting")}
+                        title={t("formatting")}
+                        aria-expanded={formatting_open}
+                        disabled={in_preview}
                         onClick={() => {
-                            cancel_upload(upload);
+                            setFormattingOpen(!formatting_open);
                         }}
                     >
-                        {t("cancel")}
+                        <Icon name="format" />
                     </button>
-                </div>
-            ))}
-            {upload_errors.map((item) => (
-                <div
-                    key={item.id}
-                    className="moi-upload moi-upload-error"
-                    role="alert"
-                >
-                    <span className="moi-upload-text">{item.message}</span>
+                    {formatting_open &&
+                        format_buttons.map(({type, label}) => (
+                            <button
+                                key={type}
+                                type="button"
+                                className="moi-compose-tool"
+                                aria-label={t(label)}
+                                title={t(label)}
+                                disabled={in_preview}
+                                // Keeps the selection in the textarea.
+                                onMouseDown={(event) => {
+                                    event.preventDefault();
+                                }}
+                                onClick={() => {
+                                    apply_format(type);
+                                }}
+                            >
+                                <Icon name={type} />
+                            </button>
+                        ))}
                     <button
                         type="button"
-                        className="moi-upload-dismiss"
-                        aria-label={t("dismiss")}
-                        title={t("dismiss")}
-                        onClick={() => {
-                            setUploadErrors((current) =>
-                                current.filter(({id}) => id !== item.id),
+                        className="moi-compose-tool"
+                        aria-label={
+                            in_preview
+                                ? t("exit_preview_mode")
+                                : t("preview_mode")
+                        }
+                        title={
+                            in_preview
+                                ? t("exit_preview_mode")
+                                : t("preview_mode")
+                        }
+                        onClick={toggle_preview}
+                    >
+                        <Icon name={in_preview ? "edit" : "eye"} />
+                    </button>
+                    {task_board !== undefined && (
+                        <button
+                            type="button"
+                            className="moi-compose-tool moi-compose-assign"
+                            aria-label={t("assign_task")}
+                            title={t("assign_task")}
+                            onClick={() => {
+                                setCreatingTask(true);
+                            }}
+                        >
+                            <Icon name="check" />
+                            <span>{t("assign_task")}</span>
+                        </button>
+                    )}
+                </div>
+                <div className="moi-compose-row">
+                    {suggestions.length > 0 && (
+                        <Typeahead
+                            id="moi-typeahead"
+                            suggestions={suggestions}
+                            selected={selected}
+                            is_dm={target.type === "dm"}
+                            onChoose={choose}
+                        />
+                    )}
+                    {preview !== undefined && (
+                        <div
+                            ref={preview_ref}
+                            className="moi-compose-preview"
+                            tabIndex={-1}
+                            aria-label={t("preview_mode")}
+                            onKeyDown={(event) => {
+                                if (event.key !== "Enter") {
+                                    return;
+                                }
+                                // As in the old web app, the key that would
+                                // send the message sends it; the other one
+                                // goes back to editing.
+                                event.preventDefault();
+                                const modified = is_mac
+                                    ? event.metaKey
+                                    : event.ctrlKey;
+                                if (state.enter_sends !== modified) {
+                                    void send();
+                                } else {
+                                    hide_preview();
+                                }
+                            }}
+                        >
+                            {"html" in preview ? (
+                                <div
+                                    ref={preview_content_ref}
+                                    className="rendered_markdown"
+                                    data-sender={
+                                        state.users.get(state.user_id)
+                                            ?.full_name
+                                    }
+                                    onClick={(event) => {
+                                        if (
+                                            handle_content_click(
+                                                event.nativeEvent,
+                                                lightbox.open_media,
+                                            )
+                                        ) {
+                                            event.stopPropagation();
+                                        }
+                                    }}
+                                    dangerouslySetInnerHTML={{
+                                        __html: postprocess_content(
+                                            preview.html,
+                                            state.media,
+                                        ),
+                                    }}
+                                />
+                            ) : (
+                                <p className="moi-compose-preview-notice">
+                                    {preview.notice}
+                                </p>
+                            )}
+                        </div>
+                    )}
+                    <textarea
+                        ref={textarea_ref}
+                        className="moi-compose-input"
+                        hidden={in_preview}
+                        rows={1}
+                        value={content}
+                        maxLength={state.max_message_length}
+                        placeholder={placeholder}
+                        aria-label={placeholder}
+                        aria-autocomplete="list"
+                        aria-controls={
+                            suggestions.length > 0 ? "moi-typeahead" : undefined
+                        }
+                        aria-activedescendant={
+                            suggestions.length > 0
+                                ? `moi-typeahead-${selected}`
+                                : undefined
+                        }
+                        onChange={(event) => {
+                            setContent(event.target.value);
+                            update_completion(event.target);
+                            typing.update(
+                                state,
+                                event.target.value.trim() === ""
+                                    ? null
+                                    : typing.compose_recipient(target, topic),
                             );
                         }}
-                    >
-                        <Icon name="x" size={16} />
-                    </button>
-                </div>
-            ))}
-            {scheduled !== undefined && (
-                <div className="moi-compose-notice" role="status">
-                    <span className="moi-compose-notice-text">
-                        {scheduled.moved_to_earliest &&
-                            `${t("minimum_delay_note", {
-                                minutes:
-                                    MINIMUM_SCHEDULED_MESSAGE_DELAY_SECONDS /
-                                    60,
-                            })} `}
-                        {t("message_scheduled", {
-                            time: format_full_date_time(scheduled.timestamp),
-                        })}{" "}
-                        <a href="#scheduled">{t("view_scheduled")}</a>
-                    </span>
-                    <button
-                        type="button"
-                        className="moi-compose-notice-button"
-                        onClick={() => {
-                            void undo_schedule();
+                        onSelect={(event) => {
+                            update_completion(event.currentTarget);
                         }}
-                    >
-                        {t("undo")}
-                    </button>
-                </div>
-            )}
-            {unscheduled_timestamp !== undefined && (
-                <div className="moi-compose-notice warning" role="status">
-                    <span className="moi-compose-notice-text">
-                        {t("message_unscheduled")}
-                    </span>
-                    <button
-                        type="button"
-                        className="moi-compose-notice-button"
-                        disabled={!can_send}
-                        onClick={() => {
-                            void schedule(unscheduled_timestamp);
+                        onBlur={() => {
+                            setCompletion(undefined);
                         }}
-                    >
-                        {t("schedule_for", {
-                            time: format_full_date_time(unscheduled_timestamp),
-                        })}
-                    </button>
-                </div>
-            )}
-            {scheduled_count > 0 && scheduled === undefined && (
-                <div className="moi-compose-notice quiet">
-                    <a href="#scheduled">
-                        {t("scheduled_indicator", {count: scheduled_count})}
-                    </a>
-                </div>
-            )}
-            {google_confirm !== undefined && (
-                <div className="moi-compose-notice" role="alertdialog">
-                    <span className="moi-compose-notice-text">
-                        <strong>{t("continue_with_google")}</strong>{" "}
-                        {t("google_meet_internal")}
-                    </span>
-                    <button
-                        type="button"
-                        className="moi-compose-notice-button"
-                        onClick={() => {
-                            setGoogleConfirm(undefined);
-                        }}
-                    >
-                        {t("cancel")}
-                    </button>
-                    <button
-                        type="button"
-                        className="moi-compose-notice-button"
-                        onClick={() => {
-                            setGoogleConfirm(undefined);
-                            open_oauth_window("google_meet");
-                            setCallAfterOAuth({
-                                provider: "google_meet",
-                                is_voice_call: google_confirm.is_voice_call,
-                            });
-                        }}
-                    >
-                        {t("continue")}
-                    </button>
-                </div>
-            )}
-            {topic_blocked !== undefined && content.trim() !== "" && (
-                <div className="moi-compose-error" role="alert">
-                    {t(topic_blocked)}
-                </div>
-            )}
-            {error !== undefined && (
-                <div className="moi-compose-error" role="alert">
-                    {error}
-                </div>
-            )}
-            <div className="moi-compose-tools">
-                {uploads_enabled && (
-                    <>
-                        <button
-                            type="button"
-                            className="moi-compose-tool"
-                            aria-label={t("upload_image")}
-                            title={t("upload_image")}
-                            disabled={in_preview}
-                            onClick={() => image_input_ref.current?.click()}
-                        >
-                            <Icon name="image" />
-                            <span>{t("upload_image_short")}</span>
-                        </button>
-                        <button
-                            type="button"
-                            className="moi-compose-tool"
-                            aria-label={t("upload_file")}
-                            title={t("upload_file")}
-                            disabled={in_preview}
-                            onClick={() => file_input_ref.current?.click()}
-                        >
-                            <Icon name="clip" />
-                            <span>{t("upload_file_short")}</span>
-                        </button>
-                        <input
-                            ref={image_input_ref}
-                            type="file"
-                            accept="image/*"
-                            multiple
-                            hidden
-                            onChange={(event) => {
-                                on_file_input_change(event.currentTarget);
-                            }}
-                        />
-                        <input
-                            ref={file_input_ref}
-                            type="file"
-                            multiple
-                            hidden
-                            onChange={(event) => {
-                                on_file_input_change(event.currentTarget);
-                            }}
-                        />
-                    </>
-                )}
-                {show_video_call_button(state.video_calls) && (
-                    <button
-                        type="button"
-                        className="moi-compose-tool"
-                        aria-label={t("add_video_call")}
-                        title={t("add_video_call")}
-                        disabled={in_preview}
-                        onClick={() => {
-                            start_call(false);
-                        }}
-                    >
-                        <Icon name="video" />
-                    </button>
-                )}
-                {show_voice_call_button(state.video_calls) && (
-                    <button
-                        type="button"
-                        className="moi-compose-tool"
-                        aria-label={t("add_voice_call")}
-                        title={t("add_voice_call")}
-                        disabled={in_preview}
-                        onClick={() => {
-                            start_call(true);
-                        }}
-                    >
-                        <Icon name="phone" />
-                    </button>
-                )}
-                <GlobalTimePicker
-                    disabled={in_preview}
-                    on_insert={insert_inline_text}
-                />
-                <SavedSnippets
-                    disabled={in_preview}
-                    compose_content={content}
-                    on_insert={insert_inline_text}
-                />
-                <button
-                    type="button"
-                    className="moi-compose-tool"
-                    aria-label={t("formatting")}
-                    title={t("formatting")}
-                    aria-expanded={formatting_open}
-                    disabled={in_preview}
-                    onClick={() => {
-                        setFormattingOpen(!formatting_open);
-                    }}
-                >
-                    <Icon name="format" />
-                </button>
-                {formatting_open &&
-                    format_buttons.map(({type, label}) => (
-                        <button
-                            key={type}
-                            type="button"
-                            className="moi-compose-tool"
-                            aria-label={t(label)}
-                            title={t(label)}
-                            disabled={in_preview}
-                            // Keeps the selection in the textarea.
-                            onMouseDown={(event) => {
+                        onPaste={(event) => {
+                            const files = [...event.clipboardData.items]
+                                .map((item) => item.getAsFile())
+                                .filter((file) => file !== null);
+                            if (files.length > 0) {
+                                // Stops the browser from pasting the file's name.
                                 event.preventDefault();
-                            }}
-                            onClick={() => {
-                                apply_format(type);
-                            }}
-                        >
-                            <Icon name={type} />
-                        </button>
-                    ))}
-                <button
-                    type="button"
-                    className="moi-compose-tool"
-                    aria-label={
-                        in_preview ? t("exit_preview_mode") : t("preview_mode")
-                    }
-                    title={
-                        in_preview ? t("exit_preview_mode") : t("preview_mode")
-                    }
-                    onClick={toggle_preview}
-                >
-                    <Icon name={in_preview ? "edit" : "eye"} />
-                </button>
-            </div>
-            <div className="moi-compose-row">
-                {suggestions.length > 0 && (
-                    <Typeahead
-                        id="moi-typeahead"
-                        suggestions={suggestions}
-                        selected={selected}
-                        is_dm={target.type === "dm"}
-                        onChoose={choose}
-                    />
-                )}
-                {preview !== undefined && (
-                    <div
-                        ref={preview_ref}
-                        className="moi-compose-preview"
-                        tabIndex={-1}
-                        aria-label={t("preview_mode")}
-                        onKeyDown={(event) => {
-                            if (event.key !== "Enter") {
-                                return;
+                                upload_files(files);
                             }
-                            // As in the old web app, the key that would
-                            // send the message sends it; the other one
-                            // goes back to editing.
-                            event.preventDefault();
+                        }}
+                        onKeyDown={(event) => {
+                            if (
+                                suggestions.length > 0 &&
+                                !event.nativeEvent.isComposing
+                            ) {
+                                if (
+                                    event.key === "ArrowDown" ||
+                                    event.key === "ArrowUp"
+                                ) {
+                                    event.preventDefault();
+                                    const step =
+                                        event.key === "ArrowDown" ? 1 : -1;
+                                    setSelected(
+                                        (selected + step + suggestions.length) %
+                                            suggestions.length,
+                                    );
+                                    return;
+                                }
+                                if (
+                                    event.key === "Enter" ||
+                                    event.key === "Tab"
+                                ) {
+                                    event.preventDefault();
+                                    choose(suggestions[selected]!);
+                                    return;
+                                }
+                                if (event.key === "Escape") {
+                                    event.preventDefault();
+                                    setCompletion(undefined);
+                                    return;
+                                }
+                            }
                             const modified = is_mac
                                 ? event.metaKey
                                 : event.ctrlKey;
-                            if (state.enter_sends !== modified) {
-                                void send();
-                            } else {
-                                hide_preview();
+                            const format_type = shortcut_format_type(event);
+                            if (modified && format_type !== undefined) {
+                                event.preventDefault();
+                                apply_format(format_type);
+                                return;
                             }
-                        }}
-                    >
-                        {"html" in preview ? (
-                            <div
-                                ref={preview_content_ref}
-                                className="rendered_markdown"
-                                data-sender={
-                                    state.users.get(state.user_id)?.full_name
-                                }
-                                onClick={(event) => {
-                                    if (
-                                        handle_content_click(
-                                            event.nativeEvent,
-                                            lightbox.open_media,
-                                        )
-                                    ) {
-                                        event.stopPropagation();
-                                    }
-                                }}
-                                dangerouslySetInnerHTML={{
-                                    __html: postprocess_content(
-                                        preview.html,
-                                        state.media,
-                                    ),
-                                }}
-                            />
-                        ) : (
-                            <p className="moi-compose-preview-notice">
-                                {preview.notice}
-                            </p>
-                        )}
-                    </div>
-                )}
-                <textarea
-                    ref={textarea_ref}
-                    className="moi-compose-input"
-                    hidden={in_preview}
-                    rows={1}
-                    value={content}
-                    maxLength={state.max_message_length}
-                    placeholder={placeholder}
-                    aria-label={placeholder}
-                    aria-autocomplete="list"
-                    aria-controls={
-                        suggestions.length > 0 ? "moi-typeahead" : undefined
-                    }
-                    aria-activedescendant={
-                        suggestions.length > 0
-                            ? `moi-typeahead-${selected}`
-                            : undefined
-                    }
-                    onChange={(event) => {
-                        setContent(event.target.value);
-                        update_completion(event.target);
-                        typing.update(
-                            state,
-                            event.target.value.trim() === ""
-                                ? null
-                                : typing.compose_recipient(target, topic),
-                        );
-                    }}
-                    onSelect={(event) => {
-                        update_completion(event.currentTarget);
-                    }}
-                    onBlur={() => {
-                        setCompletion(undefined);
-                    }}
-                    onPaste={(event) => {
-                        const files = [...event.clipboardData.items]
-                            .map((item) => item.getAsFile())
-                            .filter((file) => file !== null);
-                        if (files.length > 0) {
-                            // Stops the browser from pasting the file's name.
-                            event.preventDefault();
-                            upload_files(files);
-                        }
-                    }}
-                    onKeyDown={(event) => {
-                        if (
-                            suggestions.length > 0 &&
-                            !event.nativeEvent.isComposing
-                        ) {
                             if (
-                                event.key === "ArrowDown" ||
-                                event.key === "ArrowUp"
+                                modified &&
+                                !event.shiftKey &&
+                                (event.key === "[" || event.key === "]")
+                            ) {
+                                const textarea = event.currentTarget;
+                                const change = indent_list(
+                                    {
+                                        text: textarea.value,
+                                        start: textarea.selectionStart,
+                                        end: textarea.selectionEnd,
+                                    },
+                                    event.key === "]",
+                                );
+                                if (change !== undefined) {
+                                    event.preventDefault();
+                                    apply_text_change(change);
+                                }
+                                return;
+                            }
+                            if (
+                                event.key !== "Enter" ||
+                                event.nativeEvent.isComposing
+                            ) {
+                                return;
+                            }
+                            // As in the old web app: with the "Enter sends"
+                            // setting, Shift+Enter and Ctrl+Enter (Cmd+Enter)
+                            // add a new line; otherwise Ctrl+Enter sends.
+                            if (state.enter_sends && modified) {
+                                event.preventDefault();
+                                const textarea = event.currentTarget;
+                                textarea.setRangeText(
+                                    "\n",
+                                    textarea.selectionStart,
+                                    textarea.selectionEnd,
+                                    "end",
+                                );
+                                setContent(textarea.value);
+                            } else if (
+                                state.enter_sends ? !event.shiftKey : modified
                             ) {
                                 event.preventDefault();
-                                const step = event.key === "ArrowDown" ? 1 : -1;
-                                setSelected(
-                                    (selected + step + suggestions.length) %
-                                        suggestions.length,
-                                );
-                                return;
+                                void send();
                             }
-                            if (event.key === "Enter" || event.key === "Tab") {
-                                event.preventDefault();
-                                choose(suggestions[selected]!);
-                                return;
-                            }
-                            if (event.key === "Escape") {
-                                event.preventDefault();
-                                setCompletion(undefined);
-                                return;
-                            }
-                        }
-                        const modified = is_mac ? event.metaKey : event.ctrlKey;
-                        const format_type = shortcut_format_type(event);
-                        if (modified && format_type !== undefined) {
-                            event.preventDefault();
-                            apply_format(format_type);
-                            return;
-                        }
-                        if (
-                            modified &&
-                            !event.shiftKey &&
-                            (event.key === "[" || event.key === "]")
-                        ) {
-                            const textarea = event.currentTarget;
-                            const change = indent_list(
-                                {
-                                    text: textarea.value,
-                                    start: textarea.selectionStart,
-                                    end: textarea.selectionEnd,
-                                },
-                                event.key === "]",
-                            );
-                            if (change !== undefined) {
-                                event.preventDefault();
-                                apply_text_change(change);
-                            }
-                            return;
-                        }
-                        if (
-                            event.key !== "Enter" ||
-                            event.nativeEvent.isComposing
-                        ) {
-                            return;
-                        }
-                        // As in the old web app: with the "Enter sends"
-                        // setting, Shift+Enter and Ctrl+Enter (Cmd+Enter)
-                        // add a new line; otherwise Ctrl+Enter sends.
-                        if (state.enter_sends && modified) {
-                            event.preventDefault();
-                            const textarea = event.currentTarget;
-                            textarea.setRangeText(
-                                "\n",
-                                textarea.selectionStart,
-                                textarea.selectionEnd,
-                                "end",
-                            );
-                            setContent(textarea.value);
-                        } else if (
-                            state.enter_sends ? !event.shiftKey : modified
-                        ) {
-                            event.preventDefault();
-                            void send();
-                        }
-                    }}
-                />
-                <div className="moi-send-group">
-                    <button
-                        className="moi-send"
-                        type="submit"
-                        disabled={!can_send}
-                    >
-                        <Icon name="send" size={17} />
-                        {t("send")}
-                    </button>
-                    <SendMenu
-                        can_schedule={can_send}
-                        unscheduled_timestamp={unscheduled_timestamp}
-                        on_schedule={(timestamp) => {
-                            void schedule(timestamp);
                         }}
                     />
+                    <div className="moi-send-group">
+                        <button
+                            className="moi-send"
+                            type="submit"
+                            disabled={!can_send}
+                        >
+                            <Icon name="send" size={17} />
+                            {t("send")}
+                        </button>
+                        <SendMenu
+                            can_schedule={can_send}
+                            unscheduled_timestamp={unscheduled_timestamp}
+                            on_schedule={(timestamp) => {
+                                void schedule(timestamp);
+                            }}
+                        />
+                    </div>
                 </div>
-            </div>
-        </form>
+            </form>
+            {creating_task &&
+                task_board !== undefined &&
+                stream_id !== undefined && (
+                    <CreateTaskDialog
+                        board={task_board}
+                        channel={channel_name(state, stream_id)}
+                        on_close={() => {
+                            setCreatingTask(false);
+                        }}
+                    />
+                )}
+        </>
     );
 }

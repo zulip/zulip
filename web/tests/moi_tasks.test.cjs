@@ -5,7 +5,21 @@ const assert = require("node:assert/strict");
 const {zrequire} = require("./lib/namespace.cjs");
 const {run_test} = require("./lib/test.cjs");
 
-const {format_due, is_overdue, matches_filter, sort_tasks, task_stage} = zrequire("moi/tasks");
+const {
+    add_days,
+    days_between,
+    due_bucket,
+    format_due,
+    from_input_value,
+    is_overdue,
+    matches_filter,
+    move_locally,
+    place,
+    sort_tasks,
+    task_stage,
+    to_input_value,
+    weekday,
+} = zrequire("moi/tasks");
 
 const me = 1;
 const other = 2;
@@ -91,4 +105,61 @@ run_test("format_due", () => {
     // Midnight in Vietnam.
     assert.equal(format_due("2026-12-10T17:00:00Z", now), "11/12");
     assert.equal(format_due("2027-01-05T10:00:00Z", now), "05/01/2027 17:00");
+});
+
+run_test("move_locally", () => {
+    const a = make_task({number: 1, column_id: 10, position: 0});
+    const b = make_task({number: 2, column_id: 10, position: 1});
+    const c = make_task({number: 3, column_id: 11, position: 0});
+    const positions = (list) => list.map((task) => [task.number, task.column_id, task.position]);
+    // To the front of the other column.
+    assert.deepEqual(positions(move_locally([a, b, c], b, 11, 0)), [
+        [1, 10, 0],
+        [2, 11, 0],
+        [3, 11, 1],
+    ]);
+    // Past the end stays at the end, as the server does.
+    assert.deepEqual(positions(move_locally([a, b, c], a, 10, 1e9)), [
+        [1, 10, 1],
+        [2, 10, 0],
+        [3, 11, 0],
+    ]);
+});
+
+run_test("place", () => {
+    const a = make_task({number: 1, column_id: 10, position: 0});
+    const saved = make_task({number: 2, column_id: 10, position: 0, title: "Mới"});
+    const placed = place([a], saved);
+    assert.deepEqual(
+        placed.map((task) => [task.number, task.position, task.title]),
+        [
+            [1, 1, "Việc"],
+            [2, 0, "Mới"],
+        ],
+    );
+});
+
+run_test("due_bucket", () => {
+    // `now` is Sunday 13 December 2026, the last day of its week.
+    const bucket = (due_at, status = "active") =>
+        due_bucket(make_task({number: 1, due_at, status}), now);
+    assert.equal(bucket(null), "none");
+    assert.equal(bucket("2026-12-13T01:00:00Z"), "overdue");
+    assert.equal(bucket("2026-12-13T01:00:00Z", "done"), "today");
+    assert.equal(bucket("2026-12-13T10:00:00Z"), "today");
+    assert.equal(bucket("2026-12-14T10:00:00Z"), "later");
+});
+
+run_test("input values", () => {
+    assert.equal(to_input_value("2026-12-10T10:00:00Z"), "2026-12-10T17:00");
+    assert.equal(to_input_value(null), "");
+    assert.equal(from_input_value("2026-12-10T17:00"), "2026-12-10T17:00:00+07:00");
+    assert.equal(from_input_value(""), null);
+});
+
+run_test("days", () => {
+    assert.equal(add_days("2026-12-28", 7), "2027-01-04");
+    assert.equal(weekday("2026-12-14"), 0);
+    assert.equal(weekday("2026-12-13"), 6);
+    assert.equal(days_between("2026-12-07", "2026-12-13"), 6);
 });
