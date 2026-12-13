@@ -798,4 +798,46 @@ body.nosa-settings-only {
             background-color: hsl(0deg 0% 100%);
         }
     }
+
+    /* The channels and groups overlays: the list in the sidebar's
+       colors on the left, the selected item on white on the right. */
+    .two-pane-settings-container {
+        --color-stream-group-row-checked-icon: var(--nosa-settings-brand);
+        --color-stream-group-row-checked-icon-hover: hsl(212deg 92% 40%);
+
+        background-color: hsl(0deg 0% 100%);
+
+        .two-pane-settings-header {
+            background-color: hsl(0deg 0% 100%);
+            border-bottom-color: var(--nosa-settings-border);
+        }
+
+        .left {
+            background-color: var(--nosa-settings-bg);
+            border-right-color: var(--nosa-settings-border);
+        }
+
+        .stream-row,
+        .group-row {
+            border-bottom-color: var(--nosa-settings-border);
+
+            &:hover {
+                background-color: var(--nosa-settings-hover);
+            }
+
+            &.active {
+                background-color: var(--nosa-settings-brand-subtle);
+            }
+        }
+
+        .animated-purple-button {
+            background-color: var(--nosa-settings-brand);
+            border-radius: 0.5714em; /* 8px at 14px em */
+
+            &:hover,
+            &:focus {
+                background-color: hsl(212deg 92% 40%);
+            }
+        }
+    }
 }
