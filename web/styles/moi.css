@@ -220,6 +220,7 @@ body {
     background-color: var(--moi-brand);
     color: hsl(0deg 0% 100%);
     font-size: 14px;
+    object-fit: cover;
 }
 
 .moi-search {
@@ -643,6 +644,11 @@ body {
     &:hover {
         background-color: var(--moi-hover);
     }
+}
+
+.moi-menu-sep {
+    margin: 4px 0;
+    border-top: 1px solid var(--moi-border);
 }
 
 .moi-sub.more {

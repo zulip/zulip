@@ -20,6 +20,7 @@ import {SearchBox} from "./SearchBox.tsx";
 import {StatusDialog} from "./StatusDialog.tsx";
 import {TaskNotificationsDialog} from "./TaskNotificationsDialog.tsx";
 import {TopicPolicyMenuItems} from "./TopicPolicy.tsx";
+import {get_csrf_token} from "./api.ts";
 import type {ChannelSection} from "./channel_sections.ts";
 import {
     COLLAPSED_SECTIONS_KEY,
@@ -1001,6 +1002,27 @@ function NavigationViews({
     );
 }
 
+// Logging out needs a POST with the CSRF token, as in the old web app.
+export function LogOutMenuItem() {
+    return (
+        <form action="/accounts/logout/" method="post">
+            <input
+                type="hidden"
+                name="csrfmiddlewaretoken"
+                value={get_csrf_token()}
+            />
+            <button
+                className="moi-srow moi-menu-item"
+                type="submit"
+                role="menuitem"
+            >
+                <Icon name="back" />
+                <span className="moi-srow-name">{t("log_out")}</span>
+            </button>
+        </form>
+    );
+}
+
 // Links to the settings pages at /cai-dat/ and the Việc app's
 // settings; the organization's pages and AI settings only for
 // administrators, who may change them.
@@ -1082,6 +1104,30 @@ function SettingsMenu() {
                         </span>
                     </button>
                 )}
+                <div className="moi-menu-sep" role="separator" />
+                <a
+                    className="moi-srow moi-menu-item"
+                    href="/huong-dan"
+                    target="_blank"
+                    rel="noopener"
+                    role="menuitem"
+                >
+                    <Icon name="list" />
+                    <span className="moi-srow-name">{t("user_guide")}</span>
+                </a>
+                <a
+                    className="moi-srow moi-menu-item"
+                    href="https://uway.asia"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    role="menuitem"
+                >
+                    <Icon name="external" />
+                    <span className="moi-srow-name">
+                        {t("about_uway_chat")}
+                    </span>
+                </a>
+                <LogOutMenuItem />
             </Menu>
             {dialog === "task_notifications" && (
                 <TaskNotificationsDialog
@@ -1121,9 +1167,17 @@ export function Sidebar({route}: {route: Route}) {
     return (
         <aside className="moi-side">
             <div className="moi-ws">
-                <span className="moi-ws-logo">
-                    {initials(state.realm_name).charAt(0)}
-                </span>
+                {state.realm_icon_url === undefined ? (
+                    <span className="moi-ws-logo">
+                        {initials(state.realm_name).charAt(0)}
+                    </span>
+                ) : (
+                    <img
+                        className="moi-ws-logo"
+                        src={state.realm_icon_url}
+                        alt=""
+                    />
+                )}
                 <span className="moi-ws-text">
                     <span className="moi-ws-name">{state.realm_name}</span>
                     <a

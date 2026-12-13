@@ -1,6 +1,6 @@
 type ParamValue = string | number | boolean | object;
 
-function get_csrf_token(): string {
+export function get_csrf_token(): string {
     const input = document.querySelector<HTMLInputElement>('input[name="csrfmiddlewaretoken"]');
     return input?.value ?? "";
 }

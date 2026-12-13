@@ -195,6 +195,8 @@ const register_schema = z.object({
     last_event_id: z.number(),
     user_id: z.number(),
     realm_name: z.string(),
+    realm_icon_url: z.string(),
+    realm_icon_source: z.string(),
     realm_video_chat_provider: z.number(),
     realm_available_video_chat_providers: z.record(
         z.string(),
@@ -623,6 +625,8 @@ function thumbnail_names(
 export type State = {
     user_id: number;
     realm_name: string;
+    // The organization's uploaded icon, if it has one.
+    realm_icon_url: string | undefined;
     video_calls: VideoCalls;
     max_topic_length: number;
     max_reminder_note_length: number;
@@ -1162,9 +1166,23 @@ function handle_event(event: z.infer<typeof event_schema>): void {
                 notify();
             }
             if (event.op === "update_dict") {
+                if (
+                    event.property === "icon" &&
+                    typeof event.data?.["icon_url"] === "string" &&
+                    typeof event.data["icon_source"] === "string"
+                ) {
+                    state.realm_icon_url =
+                        event.data["icon_source"] === "U" ? event.data["icon_url"] : undefined;
+                    notify();
+                }
                 break;
             }
             if (event.op !== "update") {
+                break;
+            }
+            if (event.property === "name" && typeof event.value === "string") {
+                state.realm_name = event.value;
+                notify();
                 break;
             }
             if (event.property === "media_preview_size" && typeof event.value === "number") {
@@ -1687,6 +1705,7 @@ export async function load(): Promise<State> {
         channel_latest_message_ids,
         user_id: data.user_id,
         realm_name: data.realm_name,
+        realm_icon_url: data.realm_icon_source === "U" ? data.realm_icon_url : undefined,
         video_calls: {
             provider: data.realm_video_chat_provider,
             provider_ids: new Map(
