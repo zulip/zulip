@@ -74,6 +74,10 @@ supported formats:
   that the string have anything to do with the channel name;
   functionally, it just an optional hint.
 
+For example, `https://zulip.example.com/#narrow/channel/42` and
+`https://zulip.example.com/#narrow/channel/42-design` are links to the
+same channel.
+
 These two formats allow Zulip URLs to stably refer to a specific
 channel, even though channels can be renamed, while still allowing the
 URLs to have user-friendly name hints most of the time.
@@ -82,10 +86,12 @@ There is an additional legacy format that was used prior to 2018 that
 clients are required to support:
 
 - `channel-name`: Legacy format of just the channel name, encoded like
-  other operands, as in `Verona.20Riverside`. A slug that could be in
-  either format, such as `2016-election`, refers to the channel with
-  ID 2016 if the client knows of a channel with that ID, and otherwise
-  to the channel named `2016-election`.
+  other operands, as in
+  `https://zulip.example.com/#narrow/stream/Verona.20Riverside`. A
+  slug that could be in either format, as in
+  `https://zulip.example.com/#narrow/stream/2016-election`, refers to
+  the channel with ID 2016 if the client knows of a channel with that
+  ID, and otherwise to the channel named `2016-election`.
 
 Clients are not recommended to ever generate this legacy format.
 
