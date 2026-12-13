@@ -835,3 +835,39 @@ body.nosa-settings-only {
         }
     }
 }
+
+/* At /cai-dat/ on phones, the settings fit the screen's width instead
+   of scrolling sideways; only the notification table, which needs
+   its width, scrolls within itself. */
+@media (width < 760px) {
+    body.nosa-settings-only #settings_page {
+        .settings_select,
+        .settings_text_input,
+        .settings_url_input,
+        .settings-textarea,
+        .pill-container,
+        .dropdown-widget-button,
+        .dropdown_widget_with_label_wrapper,
+        .inline-block,
+        .emojiset_choices {
+            box-sizing: border-box;
+            max-width: 100%;
+        }
+
+        .emojiset_choices {
+            width: auto;
+        }
+
+        /* Leaves room for the edit button beside the email. */
+        #email_field_container {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .notification-table {
+            display: block;
+            max-width: 100%;
+            overflow-x: auto;
+        }
+    }
+}
