@@ -8,6 +8,7 @@ import FlattenedSteps from "../../components/FlattenedSteps.astro";
 import NavigationSteps from "../../components/NavigationSteps.astro";
 import ZulipTip from "../../components/ZulipTip.astro";
 import ChannelActions from "../include/_ChannelActions.mdx";
+import ChannelActionsNavbarTip from "../include/_ChannelActionsNavbarTip.mdx";
 import SelectChannelViewPersonal from "../include/_SelectChannelViewPersonal.mdx";
 
 import ResetIcon from "~icons/zulip-icon/reset";
@@ -37,6 +38,8 @@ channels](/help/mute-a-channel), channel notification settings apply only to
       1. Under **Notification settings**, toggle your preferred
          notifications settings for the channel.
     </FlattenedSteps>
+
+    <ChannelActionsNavbarTip />
   </TabItem>
 
   <TabItem label="Via personal settings">

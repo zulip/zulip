@@ -6,13 +6,12 @@ import {TabItem, Tabs} from "@astrojs/starlight/components";
 
 import FlattenedSteps from "../../components/FlattenedSteps.astro";
 import NavigationSteps from "../../components/NavigationSteps.astro";
-import ChannelSettingsNavbarTip from "../include/_ChannelSettingsNavbarTip.mdx";
 import GoToChannel from "../include/_GoToChannel.mdx";
 
 When viewing a [topic](/help/introduction-to-topics) or a [channel
 feed](/help/channel-feed), you can find the name and description of the current
-channel directly in your message view. You can find its subscriber count in the
-channel settings.
+channel directly in your message view. You can see its subscriber count by
+clicking on the channel name in the navigation bar.
 
 ## View channel name
 
@@ -43,15 +42,22 @@ channel settings.
 ## View channel subscriber count
 
 <Tabs>
-  <TabItem label="Desktop/Web">
+  <TabItem label="Via navigation bar">
+    <FlattenedSteps>
+      <GoToChannel />
+
+      1. Click on the channel name in the navigation bar at the top of the app.
+      1. The channel's subscriber count appears below its name in the menu.
+    </FlattenedSteps>
+  </TabItem>
+
+  <TabItem label="Via channel settings">
     <FlattenedSteps>
       <NavigationSteps target="relative/channel/all" />
 
       1. The channel's subscriber count appears to the right of its name in the list
          of channels.
     </FlattenedSteps>
-
-    <ChannelSettingsNavbarTip />
   </TabItem>
 </Tabs>
 
