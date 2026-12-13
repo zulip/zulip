@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 
 const {JSDOM} = require("jsdom");
 
-const {mock_esm, set_global, zrequire} = require("./lib/namespace.cjs");
+const {clock, mock_cjs, mock_esm, set_global, zrequire} = require("./lib/namespace.cjs");
 const {run_test} = require("./lib/test.cjs");
 const blueslip = require("./lib/zblueslip.cjs");
 const {$} = require("./lib/zjquery.cjs");
@@ -17,11 +17,101 @@ set_global("HTMLAnchorElement", window.HTMLAnchorElement);
 const message_store = mock_esm("../src/message_store");
 const rows = mock_esm("../src/rows");
 const people = mock_esm("../src/people");
+mock_esm("../src/overlays", {
+    open_overlay() {},
+});
+mock_esm("../src/popovers", {
+    hide_all() {},
+});
+mock_cjs("panzoom", () => ({
+    on() {},
+}));
 
 const lightbox = zrequire("lightbox");
 
 // Counter to generate unique zjquery selector names.
 let test_counter = 0;
+
+async function open_youtube_preview_and_blur_window({
+    mouse_enters_player,
+    iframe_is_active = true,
+}) {
+    const $window = $.create("window-stub");
+    set_global("window", {
+        location: {
+            href: "http://zulip.zulipdev.com/",
+            origin: "http://zulip.zulipdev.com",
+        },
+        to_$() {
+            return $window;
+        },
+    });
+
+    const document_stub = {
+        activeElement: undefined,
+        addEventListener() {},
+    };
+    set_global("document", document_stub);
+
+    $.set_results(
+        ".focused-message-list .message-media-inline-image img, .focused-message-list .message-media-preview-image img, .focused-message-list .message_inline_video:not(.video-format-unsupported) video",
+        [],
+    );
+    $.set_results(".image-list .image.selected", []);
+    lightbox.initialize();
+
+    const {$img, $parent, media} = make_image({
+        img_src: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+        parent_href: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    });
+    $img.set_closest_results(".youtube-video", $img);
+    $parent.attr("data-id", "dQw4w9WgXcQ");
+    lightbox.build_open_media_function()([media]);
+
+    const $iframe = $("<iframe>");
+    document_stub.activeElement = iframe_is_active ? $iframe[0] : {};
+    if (mouse_enters_player) {
+        $iframe.trigger("mouseenter");
+    }
+
+    $window.trigger("blur");
+    await clock.tickAsync(0);
+
+    return $("#lightbox_overlay").is_focused();
+}
+
+run_test("YouTube preview restores focus after mouse use", async () => {
+    try {
+        assert.equal(await open_youtube_preview_and_blur_window({mouse_enters_player: true}), true);
+    } finally {
+        lightbox.clear_for_testing();
+    }
+});
+
+run_test("YouTube preview keeps focus when the player is reached with Tab", async () => {
+    try {
+        assert.equal(
+            await open_youtube_preview_and_blur_window({mouse_enters_player: false}),
+            false,
+        );
+    } finally {
+        lightbox.clear_for_testing();
+    }
+});
+
+run_test("YouTube preview does not restore focus when another element is active", async () => {
+    try {
+        assert.equal(
+            await open_youtube_preview_and_blur_window({
+                mouse_enters_player: true,
+                iframe_is_active: false,
+            }),
+            false,
+        );
+    } finally {
+        lightbox.clear_for_testing();
+    }
+});
 
 function make_media_element($mock_jq, src) {
     // parse_media_data expects an HTMLImageElement, but for testing

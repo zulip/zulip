@@ -35,6 +35,8 @@ let is_open = false;
 let open_image: ($media: JQuery<HTMLImageElement>) => void;
 let open_video: ($media: JQuery<HTMLMediaElement>) => void;
 let overlay_restore_callback: (() => void) | undefined;
+let mouse_over_youtube_iframe = false;
+let youtube_iframe: HTMLIFrameElement | undefined;
 
 // The asset map is a map of all retrieved images and YouTube videos that are memoized instead of
 // being looked up multiple times. It is keyed by the message id with each value being the
@@ -211,6 +213,8 @@ export function clear_for_testing(): void {
     is_open = false;
     asset_map.clear();
     overlay_restore_callback = undefined;
+    mouse_over_youtube_iframe = false;
+    youtube_iframe = undefined;
 }
 
 export function invalidate_asset_map_of_message(message_id: number): void {
@@ -287,6 +291,8 @@ export function render_lightbox_media_list(): void {
 }
 
 function display_image(payload: Media): void {
+    mouse_over_youtube_iframe = false;
+    youtube_iframe = undefined;
     $(".image-preview, .media-actions, .lightbox-zoom-reset").show();
 
     const $img_container = $("#lightbox_overlay .image-preview > .zoom-element");
@@ -307,6 +313,8 @@ function display_image(payload: Media): void {
 }
 
 function display_video(payload: Media): void {
+    mouse_over_youtube_iframe = false;
+    youtube_iframe = undefined;
     if (payload.type === "inline-video") {
         $(".video-player").show();
         const $video = $("<video>");
@@ -319,7 +327,16 @@ function display_video(payload: Media): void {
 
     $(".player-container").show();
 
-    const $iframe = $("<iframe>");
+    const $iframe = $<HTMLIFrameElement>("<iframe>");
+    if (payload.type === "youtube-video") {
+        youtube_iframe = util.the($iframe);
+        $iframe.on("mouseenter", () => {
+            mouse_over_youtube_iframe = true;
+        });
+        $iframe.on("mouseleave", () => {
+            mouse_over_youtube_iframe = false;
+        });
+    }
     $iframe.attr(
         "sandbox",
         "allow-forms allow-modals allow-orientation-lock allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts",
@@ -650,6 +667,8 @@ function update_arrow_visibility(): void {
 function remove_video_players(): void {
     // Remove video players from the DOM. Used when closing lightbox
     // so that videos doesn't keep playing in the background.
+    mouse_over_youtube_iframe = false;
+    youtube_iframe = undefined;
     $(".player-container iframe").remove();
     $("#lightbox_overlay .video-player").html("");
 }
@@ -684,6 +703,14 @@ export function initialize(): void {
     // Renders the DOM for the lightbox.
     const rendered_lightbox_overlay = render_lightbox_overlay();
     $("body").append($(rendered_lightbox_overlay));
+
+    $(window).on("blur", () => {
+        setTimeout(() => {
+            if (is_open && mouse_over_youtube_iframe && document.activeElement === youtube_iframe) {
+                $("#lightbox_overlay").trigger("focus");
+            }
+        }, 0);
+    });
 
     // Bind the pan/zoom control the newly created element.
     const pan_zoom_control = new PanZoomControl(
