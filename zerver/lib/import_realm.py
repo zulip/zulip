@@ -694,7 +694,11 @@ def fix_message_edit_history(
 
         edit_history = orjson.loads(edit_history_json)
         for edit_history_message_dict in edit_history:
-            edit_history_message_dict["user_id"] = user_id_map[edit_history_message_dict["user_id"]]
+            # Edits from before March 2017 don't record who made them.
+            if edit_history_message_dict["user_id"] is not None:
+                edit_history_message_dict["user_id"] = user_id_map[
+                    edit_history_message_dict["user_id"]
+                ]
 
         fix_message_content_attributes(
             realm,
