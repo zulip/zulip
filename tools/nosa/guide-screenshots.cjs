@@ -159,7 +159,8 @@ async function main() {
         const channel_hashes = await page.$$eval('.moi-side a[href^="#channel/"]', (links) =>
             links.map((link) => link.getAttribute("href").split("/").slice(0, 2).join("/")),
         );
-        for (const hash of new Set(channel_hashes)) {
+        const unique_task_hashes = new Set(channel_hashes);
+        for (const hash of unique_task_hashes) {
             await open(hash.replace("#channel/", "#tasks/"));
             await page.waitForSelector(".moi-task-card, .moi-empty");
             if ((await page.$(".moi-task-card")) !== null) {
@@ -185,7 +186,9 @@ async function main() {
     await choose("Gantt");
     await page.waitForSelector(".moi-gantt-chart");
     await shot("gantt", ".moi-chat", {height: 560});
-    const task_hash = await page.$eval(".moi-gantt-name[href]", (link) => link.getAttribute("href"));
+    const task_hash = await page.$eval(".moi-gantt-name[href]", (link) =>
+        link.getAttribute("href"),
+    );
     await choose("Danh sách");
     await open(task_hash);
     await page.waitForSelector(".moi-task-fields");
