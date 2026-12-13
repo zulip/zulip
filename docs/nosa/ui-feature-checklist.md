@@ -107,6 +107,8 @@ Việc chưa rõ thì ghi vào đây, làm các việc rõ trước, rồi quy�
   (avatar đầu khung chat, viền trái...).
 - **Nút "Mời người vào Uway" trên máy tính**: mockup chưa vẽ. Đã đặt ở đầu
   màn Danh bạ (trên điện thoại sẽ nằm trong menu "+" như thiết kế). Cần duyệt.
+- **Ô "Giao diện" (sáng/tối/tự động) trong `/cai-dat/` mục Tùy chọn**: đã chốt chỉ làm giao diện
+  sáng, React không đổi theo ô này. Cần quyết: ẩn ô này, hay để nguyên.
 - **Hộp thoại "Xóa tin nhắn?" và "Di chuyển tin nhắn"**: mockup chưa vẽ, đã
   làm theo màu và bo góc của mockup; cần duyệt.
 
@@ -128,6 +130,10 @@ Việc đã biết là chưa làm hoặc chưa kiểm tra xong, ghi lại để 
   thử, xóa khi không cần.
 - **Commit `0f567f23d2`** gộp 3 việc (khóa ô soạn, ổ khóa, nút Tham gia);
   tách ra nếu cần đúng quy tắc mỗi commit một việc.
+
+- **`/cai-dat/` trên điện thoại**: vài mục (ví dụ bộ emoji trong Tùy chọn) rộng hơn màn hình
+  390px, phải cuộn ngang. Web cũ ở `/` cũng vậy; cần sửa CSS khi làm mục 6 (giao diện điện thoại).
+- **Chưa chạy xong `tsc`** cho các commit `/cai-dat/` (bị treo trong VM), cần chạy lại.
 
 Cách dùng: mỗi dòng là một việc, tick `[x]` khi xong và đã kiểm tra
 trên giao diện (máy tính và điện thoại). Dòng ghi **[Không đổi]** là
@@ -260,18 +266,23 @@ Dùng trang cài đặt cũ ở `/cai-dat`, chỉnh style cho giống giao diệ
 React; giao diện React có link mở đúng trang và áp các tùy chọn khi
 hiển thị. Viết lại bằng React quyết sau.
 
-- [ ] Hồ sơ (tên, avatar, trường tùy chỉnh, trạng thái, múi giờ), kèm đặt trạng thái nhanh
-- [ ] Tài khoản và riêng tư (email, mật khẩu, API key, xóa tài khoản, thông báo đang gõ, xác nhận đã xem, hiện online, ai thấy email, xuất dữ liệu)
-- [ ] Tùy chọn hiển thị (ngôn ngữ, giờ 24h, tương phản cao, độ rộng, cỡ chữ, giãn dòng)
-- [ ] Tùy chọn điều hướng (màn hình mặc định, Esc, đánh dấu đã đọc khi cuộn, Enter để gửi, đồng bộ bản nháp, đi tới tin vừa gửi)
-- [ ] Tùy chọn sidebar (ẩn nhóm ít hoạt động, cách đếm chưa đọc, thứ tự chủ đề, thư mục nhóm, kiểu danh sách người)
-- [ ] Emoji (bộ emoji, đổi mặt cười, hiện tên người thả cảm xúc)
-- [ ] Thông báo (nhóm, chủ đề theo dõi, tin riêng, nhắc tên, email tổng hợp, tự theo dõi chủ đề, ghi đè từng nhóm, gửi thử push)
-- [ ] Bot của tôi
-- [ ] Từ khóa cảnh báo
-- [ ] File đã tải lên
-- [ ] Chủ đề đã tắt tiếng / theo dõi
-- [ ] Người dùng đã tắt tiếng
+Đã làm (2026-12-13): `/cai-dat/` mở cài đặt của web cũ chiếm cả cửa sổ, màu theo
+React, đóng (× hoặc Esc) thì về `/moi/`; nút bánh răng ở thanh bên mở menu tới các trang
+này. Đã xem từng mục trên máy tính; trên điện thoại vài mục bị tràn ngang (lỗi sẵn có của
+web cũ ở khổ hẹp, xem "Còn để lại").
+
+- [x] Hồ sơ (tên, avatar, trường tùy chỉnh, trạng thái, múi giờ), kèm đặt trạng thái nhanh
+- [x] Tài khoản và riêng tư (email, mật khẩu, API key, xóa tài khoản, thông báo đang gõ, xác nhận đã xem, hiện online, ai thấy email, xuất dữ liệu)
+- [x] Tùy chọn hiển thị (ngôn ngữ, giờ 24h, tương phản cao, độ rộng, cỡ chữ, giãn dòng)
+- [x] Tùy chọn điều hướng (màn hình mặc định, Esc, đánh dấu đã đọc khi cuộn, Enter để gửi, đồng bộ bản nháp, đi tới tin vừa gửi)
+- [x] Tùy chọn sidebar (ẩn nhóm ít hoạt động, cách đếm chưa đọc, thứ tự chủ đề, thư mục nhóm, kiểu danh sách người)
+- [x] Emoji (bộ emoji, đổi mặt cười, hiện tên người thả cảm xúc)
+- [x] Thông báo (nhóm, chủ đề theo dõi, tin riêng, nhắc tên, email tổng hợp, tự theo dõi chủ đề, ghi đè từng nhóm, gửi thử push)
+- [x] Bot của tôi
+- [x] Từ khóa cảnh báo
+- [x] File đã tải lên
+- [x] Chủ đề đã tắt tiếng / theo dõi
+- [x] Người dùng đã tắt tiếng
 
 ## 4. Cài đặt tổ chức và quản trị
 

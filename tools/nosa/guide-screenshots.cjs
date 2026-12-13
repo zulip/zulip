@@ -311,8 +311,18 @@ async function main() {
         await shot("the-ho-so", ".moi-dialog", {margin: 12});
     }
 
-    // The old web app's settings, which the gear next to the user's name opens.
+    if (only === undefined || only.includes("menu-cai-dat")) {
+        await open("#inbox");
+        await page.click(".moi-me-settings button");
+        await page.waitForSelector(".moi-me-settings [role=menu]");
+        await shot("menu-cai-dat", ".moi-side", {bottom: 330});
+        await page.keyboard.press("Escape");
+    }
+
+    // The old web app's settings at /cai-dat/, which the gear next to
+    // the user's name links to.
     for (const [name, section, selector] of [
+        ["cai-dat", "profile", "#settings_page"],
         ["co-chu", "preferences", "#user-preferences .information-density-settings"],
         [
             "thong-bao",
@@ -323,7 +333,9 @@ async function main() {
         if (only !== undefined && !only.includes(name)) {
             continue;
         }
-        await page.goto(`${base_url}/#settings/${section}`, {waitUntil: "domcontentloaded"});
+        await page.goto(`${base_url}/cai-dat/#settings/${section}`, {
+            waitUntil: "domcontentloaded",
+        });
         // The dev server may first ask to accept its terms of service.
         const terms = await page.$('input[name="terms"]');
         if (terms !== null) {
@@ -332,7 +344,9 @@ async function main() {
                 page.waitForNavigation({waitUntil: "domcontentloaded"}),
                 page.click('button[type="submit"]'),
             ]);
-            await page.goto(`${base_url}/#settings/${section}`, {waitUntil: "domcontentloaded"});
+            await page.goto(`${base_url}/cai-dat/#settings/${section}`, {
+                waitUntil: "domcontentloaded",
+            });
         }
         await page.waitForSelector(selector, {visible: true});
         await page.$eval(selector, (element) => {

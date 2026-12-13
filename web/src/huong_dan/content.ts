@@ -7,6 +7,7 @@
 
 import binh_chon from "../../images/huong-dan/binh-chon.webp";
 import cam_xuc from "../../images/huong-dan/cam-xuc.webp";
+import cai_dat from "../../images/huong-dan/cai-dat.webp";
 import co_chu from "../../images/huong-dan/co-chu.webp";
 import composer from "../../images/huong-dan/composer.webp";
 import danh_ba from "../../images/huong-dan/danh-ba.webp";
@@ -26,6 +27,7 @@ import khung_chu_de from "../../images/huong-dan/khung-chu-de.webp";
 import lenh from "../../images/huong-dan/lenh.webp";
 import lich_su_sua from "../../images/huong-dan/lich-su-sua.webp";
 import mau_cau from "../../images/huong-dan/mau-cau.webp";
+import menu_cai_dat from "../../images/huong-dan/menu-cai-dat.webp";
 import mau_thong_bao_nhom from "../../images/huong-dan/mau-thong-bao-nhom.webp";
 import moi_nguoi from "../../images/huong-dan/moi-nguoi.webp";
 import nhac_lai from "../../images/huong-dan/nhac-lai.webp";
@@ -444,6 +446,42 @@ export const groups: Group[] = [
                 ],
             },
             {
+                id: "cai-dat",
+                title: "Cài đặt cá nhân",
+                icon: "settings",
+                summary:
+                    "Đổi tên, ảnh, mật khẩu, ngôn ngữ, thông báo và các tùy chọn khác của bạn.",
+                blocks: [
+                    {
+                        type: "steps",
+                        items: [
+                            "Bấm **hình bánh răng** cạnh tên bạn ở góc dưới thanh bên trái.",
+                            "Chọn **Cài đặt cá nhân**. Quản trị viên còn thấy thêm **Người dùng** và **Cài đặt tổ chức**.",
+                        ],
+                    },
+                    {type: "image", src: menu_cai_dat, alt: "Menu mở từ hình bánh răng"},
+                    {
+                        type: "text",
+                        text: "Trang cài đặt mở ra, bên trái là các mục. Bấm một mục để xem bên phải:",
+                    },
+                    {type: "image", src: cai_dat, alt: "Trang Cài đặt cá nhân"},
+                    {
+                        type: "list",
+                        items: [
+                            "**Hồ sơ**: tên, ảnh đại diện, múi giờ và các thông tin khác về bạn.",
+                            "**Bảo mật và tài khoản**: email, mật khẩu, ai được thấy email của bạn, có cho người khác thấy bạn đang gõ hay đã đọc tin không.",
+                            "**Tùy chọn**: ngôn ngữ, giờ 24 tiếng, cỡ chữ, bộ emoji, phím Enter để gửi.",
+                            "**Thông báo**: khi nào bạn được báo, báo bằng tiếng, trên điện thoại hay qua email.",
+                            "**Bot**, **Từ cảnh báo**, **Tệp đã tải lên**, **Chủ đề**, **Người dùng bị tắt tiếng**: quản lý các thứ bạn đã tạo hoặc đã chọn.",
+                        ],
+                    },
+                    {
+                        type: "tip",
+                        text: "Mọi thay đổi được lưu ngay. Xong thì bấm dấu **×** ở góc trên bên phải (hoặc phím `Esc`) để quay về màn hình chat.",
+                    },
+                ],
+            },
+            {
                 id: "co-chu",
                 title: "Chữ to, chữ nhỏ",
                 icon: "format",
@@ -458,7 +496,7 @@ export const groups: Group[] = [
                     {
                         type: "steps",
                         items: [
-                            "Bấm **hình bánh răng** cạnh tên bạn ở góc dưới thanh bên trái để mở **Cài đặt**.",
+                            "Bấm **hình bánh răng** cạnh tên bạn ở góc dưới thanh bên trái, chọn **Cài đặt cá nhân**.",
                             "Chọn mục **Tùy chọn**.",
                             "Bấm nút **+** hoặc **−** cạnh **Cỡ chữ** và **Khoảng cách dòng**. Thay đổi được lưu ngay.",
                         ],
@@ -494,7 +532,7 @@ export const groups: Group[] = [
                     },
                     {
                         type: "text",
-                        text: "Mặc định bạn được báo khi có **tin nhắn riêng**, khi có người **@nhắc tên bạn**, và khi có tin trong chủ đề bạn **đang theo dõi**. Muốn nhận thêm hay bớt, bấm **hình bánh răng** cạnh tên bạn ở góc dưới thanh bên trái, rồi chọn mục **Thông báo**. Từng nhóm cũng có cài đặt riêng, xem phần **Màu và thông báo riêng của từng nhóm**.",
+                        text: "Mặc định bạn được báo khi có **tin nhắn riêng**, khi có người **@nhắc tên bạn**, và khi có tin trong chủ đề bạn **đang theo dõi**. Muốn nhận thêm hay bớt, bấm **hình bánh răng** cạnh tên bạn ở góc dưới thanh bên trái, chọn **Cài đặt cá nhân**, rồi chọn mục **Thông báo**. Từng nhóm cũng có cài đặt riêng, xem phần **Màu và thông báo riêng của từng nhóm**.",
                     },
                     {type: "image", src: thong_bao, alt: "Phần cài đặt thông báo"},
                     {
