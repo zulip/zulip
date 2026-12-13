@@ -1146,6 +1146,10 @@ CompressedItemT = TypeVar("CompressedItemT")
 # * cache_transformer: Function mapping an object from database =>
 #   value for cache (in case the values that we're caching are some
 #   function of the objects, not the objects themselves)
+#
+# With fill_only, only the keys that this call claims are queried, and
+# the result omits every other key that missed.  This is for a caller
+# that wants the cache filled, not the values.
 def generic_bulk_cached_fetch(
     cache_key_function: Callable[[ObjKT], str],
     query_function: Callable[[list[ObjKT]], Iterable[ItemT]],
@@ -1156,6 +1160,7 @@ def generic_bulk_cached_fetch(
     id_fetcher: Callable[[ItemT], ObjKT],
     cache_transformer: Callable[[ItemT], CacheItemT],
     pickled_tupled: bool = True,
+    fill_only: bool = False,
 ) -> dict[ObjKT, CacheItemT]:
     if len(object_ids) == 0:
         # Nothing to fetch.
@@ -1171,6 +1176,7 @@ def generic_bulk_cached_fetch(
             id_fetcher=id_fetcher,
             cache_transformer=cache_transformer,
             pickled_tupled=False,
+            fill_only=fill_only,
         )
 
     global _cache_fill_hit, _cache_fill_won, _cache_fill_race_detected
@@ -1230,8 +1236,9 @@ def generic_bulk_cached_fetch(
         # Collect values for pipelined cas writes.  Keys we don't own are still
         # returned to the caller but never cached.
         items_to_cas: dict[str, tuple[CompressedItemT, int]] = {}
+        query_ids = [oid for oid, key in needed if not fill_only or key in owned_cas_ids]
         try:
-            for obj in query_function([oid for oid, _ in needed]):
+            for obj in query_function(query_ids) if query_ids else []:
                 key = cache_keys[id_fetcher(obj)]
                 item = cache_transformer(obj)
                 cached_objects[key] = item
@@ -1255,6 +1262,7 @@ def generic_bulk_cached_fetch(
                     id_fetcher=id_fetcher,
                     cache_transformer=cache_transformer,
                     pickled_tupled=False,
+                    fill_only=True,
                 )
             )
 

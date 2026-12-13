@@ -1628,6 +1628,33 @@ class SnapshotIsolationTest(ZulipTestCase):
         self.assertEqual(counts["snapshot_stale"] - counts_before["snapshot_stale"], 2)
         self.assertEqual(counts["won"] - counts_before["won"], 2)
 
+    def test_deferred_bulk_fill_skips_keys_being_filled(self) -> None:
+        """A deferred fill only wants the cache filled, so it does not
+        query for a key that another reader is already filling."""
+        hamlet = self.example_user("hamlet")
+        user_key = user_profile_by_id_cache_key(hamlet.id)
+        cache_delete(user_key)
+        query_function = Mock(side_effect=lambda ids: list(UserProfile.objects.filter(id__in=ids)))
+        with repeatable_read_atomic():
+            bulk_cached_fetch(
+                cache_key_function=user_profile_by_id_cache_key,
+                query_function=query_function,
+                object_ids=[hamlet.id],
+                id_fetcher=get_user_id,
+            )
+            query_function.assert_called_once_with([hamlet.id])
+            tombstone_cas = cache_gets(user_key)[1]
+            assert tombstone_cas is not None
+            claimed, _ = cache_add(
+                user_key,
+                _CACHE_FILL_SENTINEL,
+                CACHE_FILL_SENTINEL_TIMEOUT,
+                expected_cas=tombstone_cas,
+            )
+            self.assertTrue(claimed)
+        query_function.assert_called_once()
+        self.assertIs(cache_gets(user_key)[0], _CACHE_FILL_SENTINEL)
+
     def test_failed_deferred_fill_is_logged(self) -> None:
         key = "SnapshotIsolationTest:failing"
         cache_delete(key)
