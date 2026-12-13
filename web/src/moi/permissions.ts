@@ -122,12 +122,14 @@ export function can_delete(state: State, message: Message): boolean {
     return within_limit(message, permissions.message_content_delete_limit_seconds);
 }
 
+function channel_topics_policy(state: State, subscription: Subscription): string {
+    return subscription.topics_policy === undefined || subscription.topics_policy === "inherit"
+        ? state.message_permissions.topics_policy
+        : subscription.topics_policy;
+}
+
 function is_empty_topic_only_channel(state: State, subscription: Subscription): boolean {
-    const policy =
-        subscription.topics_policy === undefined || subscription.topics_policy === "inherit"
-            ? state.message_permissions.topics_policy
-            : subscription.topics_policy;
-    return policy === "empty_topic_only";
+    return channel_topics_policy(state, subscription) === "empty_topic_only";
 }
 
 function can_administer_channel(state: State, subscription: Subscription): boolean {
@@ -307,4 +309,38 @@ export function channel_icon(state: State, stream_id: number): "lock" | "hash" {
         (subscription) => subscription.stream_id === stream_id,
     );
     return subscription?.invite_only === true ? "lock" : "hash";
+}
+
+export type TopicBlockedReason = "compose_topic_required" | "compose_no_new_topic";
+
+// Why the user can't send to `topic` in the channel `stream_id`,
+// following the old web app's compose_validate.ts; undefined when
+// they can. `known_topics` is the channel's topic history, or
+// undefined while it is loading.
+export function topic_blocked_reason(
+    state: State,
+    stream_id: number,
+    topic: string,
+    known_topics: string[] | undefined,
+): TopicBlockedReason | undefined {
+    const subscription = state.subscriptions.find(
+        (subscription) => subscription.stream_id === stream_id,
+    );
+    if (subscription === undefined) {
+        return undefined;
+    }
+    const can_create_topic = has_permission(state, subscription.can_create_topic_group);
+    const is_known_topic =
+        known_topics?.some((name) => name.toLowerCase() === topic.trim().toLowerCase()) ?? true;
+    if (
+        topic.trim() === "" &&
+        (channel_topics_policy(state, subscription) === "disable_empty_topic" ||
+            (!can_create_topic && !is_known_topic))
+    ) {
+        return "compose_topic_required";
+    }
+    if (!can_create_topic && !is_known_topic) {
+        return "compose_no_new_topic";
+    }
+    return undefined;
 }

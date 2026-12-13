@@ -29,7 +29,7 @@ import {format_text, indent_list} from "./format_text.ts";
 import {useAppState, user_names} from "./hooks.ts";
 import {t} from "./i18n.ts";
 import * as lightbox from "./lightbox.ts";
-import {wildcard_mentions} from "./permissions.ts";
+import {topic_blocked_reason, wildcard_mentions} from "./permissions.ts";
 import {postprocess_content} from "./postprocess_content.ts";
 import {
     add_content_controls,
@@ -153,7 +153,8 @@ export function Composer({target}: {target: ComposeTarget}) {
     const [google_confirm, setGoogleConfirm] = useState<{
         is_voice_call: boolean;
     }>();
-    const [topics, setTopics] = useState<store.Topic[]>([]);
+    // Undefined while loading, or when loading failed.
+    const [topics, setTopics] = useState<store.Topic[]>();
     const [error, setError] = useState<string>();
     const [sending, setSending] = useState(false);
     const textarea_ref = useRef<HTMLTextAreaElement>(null);
@@ -228,9 +229,9 @@ export function Composer({target}: {target: ComposeTarget}) {
         }
         void (async () => {
             try {
-                setTopics(await store.fetch_topics(stream_id));
+                setTopics(await store.fetch_topics(stream_id, true));
             } catch {
-                setTopics([]);
+                setTopics(undefined);
             }
         })();
     }, [choose_topic, stream_id]);
@@ -668,8 +669,23 @@ export function Composer({target}: {target: ComposeTarget}) {
         }
     }
 
+    const topic_blocked =
+        choose_topic && stream_id !== undefined
+            ? topic_blocked_reason(
+                  state,
+                  stream_id,
+                  topic,
+                  topics?.map(({name}) => name),
+              )
+            : undefined;
+    const can_send =
+        !sending &&
+        uploads.length === 0 &&
+        content.trim() !== "" &&
+        topic_blocked === undefined;
+
     async function send(): Promise<void> {
-        if (content.trim() === "" || sending || uploads.length > 0) {
+        if (!can_send) {
             return;
         }
         setSending(true);
@@ -704,8 +720,6 @@ export function Composer({target}: {target: ComposeTarget}) {
             textarea_ref.current?.focus();
         }
     }
-
-    const can_send = !sending && uploads.length === 0 && content.trim() !== "";
 
     async function schedule(timestamp: number): Promise<void> {
         if (!can_send) {
@@ -784,9 +798,11 @@ export function Composer({target}: {target: ComposeTarget}) {
                         }}
                     />
                     <datalist id="moi-compose-topics">
-                        {topics.map((option) => (
-                            <option key={option.name} value={option.name} />
-                        ))}
+                        {(topics ?? [])
+                            .filter((option) => option.name !== "")
+                            .map((option) => (
+                                <option key={option.name} value={option.name} />
+                            ))}
                     </datalist>
                 </label>
             )}
@@ -912,6 +928,11 @@ export function Composer({target}: {target: ComposeTarget}) {
                     >
                         {t("continue")}
                     </button>
+                </div>
+            )}
+            {topic_blocked !== undefined && content.trim() !== "" && (
+                <div className="moi-compose-error" role="alert">
+                    {t(topic_blocked)}
                 </div>
             )}
             {error !== undefined && (

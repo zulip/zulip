@@ -114,9 +114,6 @@ Việc chưa rõ thì ghi vào đây, làm các việc rõ trước, rồi quy�
 
 Việc đã biết là chưa làm hoặc chưa kiểm tra xong, ghi lại để không sót:
 
-- **Chặn trước khi tạo chủ đề mới không có quyền** (`can_create_topic_group`):
-  React chưa chặn, server báo lỗi dưới ô soạn khi gửi. Web cũ báo trước
-  khi gửi.
 - **Nút thêm/bớt người vào nhóm chat** (`can_add_subscribers_group`,
   `can_remove_subscribers_group`): React chưa có nút, làm cùng mục 4.
 - **Nút tạo nhóm, tổ, emoji, bot**: React chưa có nút, kiểm quyền khi làm
@@ -243,11 +240,13 @@ cấu hình quyền nằm ở `/cai-dat`.
   (thêm người vào nhóm chưa có nút trong React, sẽ áp khi làm mục 4)
 - [x] Quyền tạo mới (emoji, bot, nhóm người dùng, nhóm công khai/riêng tư/web công khai): áp ở nút
   (React chưa có nút tạo nào, các nút này nằm ở `/cai-dat` và đã kiểm quyền ở đó; áp khi làm nút tạo nhóm ở mục 4)
-- [ ] Quyền tin nhắn và chủ đề (xóa, dời, giải quyết, chính sách chủ đề, tóm tắt): áp ở nút
+- [x] Quyền tin nhắn và chủ đề (xóa, dời, giải quyết, chính sách chủ đề, tóm tắt): áp ở nút
+  (xóa chủ đề chỉ Quản trị như web cũ; ô soạn báo trước khi nhóm bắt buộc có chủ đề hoặc không
+  được tạo chủ đề mới; tóm tắt chủ đề bằng AI: React chưa có nút, web cũ chỉ hiện khi server bật AI)
 - [x] Giới hạn thời gian sửa/xóa/dời, khóa đổi tên/email/avatar: ẩn nút khi hết hạn (hết hạn sửa thì
   nút Sửa thành Xem nguồn; đổi tên/email/avatar chỉ có ở `/cai-dat`, đã khóa ở đó)
 - [x] Quyền từng nhóm chat (gửi tin, tạo chủ đề, tham gia, thêm/bớt người, quản trị, xóa, dời, giải quyết): áp ở nút, khóa ô soạn tin khi không được gửi
-  (tạo chủ đề mới khi không có quyền: server báo lỗi ngay dưới ô soạn, như web cũ)
+  (tạo chủ đề mới khi không có quyền: ô soạn báo trước và tắt nút Gửi, như web cũ)
 - [x] Kiểu riêng tư nhóm chat: biểu tượng ổ khóa
 - [x] Quyền nhóm người dùng (thêm/bớt, tham gia, rời, quản lý, nhắc tên): nhắc tên áp ở ô gợi ý;
   quản lý tổ nằm ở `/cai-dat`

@@ -803,6 +803,10 @@ export const groups: Group[] = [
                         text: "Có nhóm chỉ cho một số người gửi tin, ví dụ nhóm thông báo của công ty. Khi đó ô soạn tin được thay bằng dòng **Bạn không có quyền gửi tin trong nhóm này.** Bạn vẫn đọc tin bình thường. Nhóm đã lưu trữ cũng vậy.",
                     },
                     {
+                        type: "tip",
+                        text: "Có nhóm bắt buộc phải ghi chủ đề, hoặc chỉ cho một số người mở chủ đề mới. Khi đó, nếu bạn để trống ô **Chủ đề** hoặc gõ một chủ đề chưa có, dòng chữ đỏ dưới ô sẽ báo lý do và nút **Gửi** bị mờ. Hãy chọn một chủ đề có sẵn trong danh sách hiện ra khi bấm vào ô Chủ đề.",
+                    },
+                    {
                         type: "text",
                         text: "Khi ai đó đang gõ tin trong chủ đề hoặc cuộc nhắn riêng bạn đang mở, dòng chữ nhỏ **… đang gõ…** hiện ngay trên ô soạn tin. Người khác cũng thấy như vậy khi bạn đang gõ.",
                     },

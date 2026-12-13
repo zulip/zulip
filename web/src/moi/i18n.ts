@@ -128,6 +128,9 @@ const vi = {
     compose_channel_archived: "Nhóm này đã được lưu trữ, không gửi tin được nữa.",
     compose_no_post_permission: "Bạn không có quyền gửi tin trong nhóm này.",
     compose_dm_disabled: "Tổ chức đã tắt tin nhắn riêng.",
+    compose_topic_required: "Nhóm này bắt buộc phải có chủ đề, hãy nhập chủ đề.",
+    compose_no_new_topic:
+        "Bạn không được tạo chủ đề mới trong nhóm này. Hãy chọn một chủ đề có sẵn.",
     compose_dm_not_authorized: "Cuộc trò chuyện này không có ai được phép nhắn tin riêng.",
     notify_recipients: "Thông báo cho người nhận",
     notify_topic: "Thông báo cho người tham gia cuộc trò chuyện này",
@@ -507,6 +510,9 @@ const en: Record<MessageKey, string> = {
     compose_channel_archived: "This channel is archived, so no new messages can be sent.",
     compose_no_post_permission: "You do not have permission to post in this channel.",
     compose_dm_disabled: "Direct messages are disabled in this organization.",
+    compose_topic_required: "Topics are required in this channel.",
+    compose_no_new_topic:
+        "You are not allowed to start new topics in this channel. Choose an existing topic.",
     compose_dm_not_authorized: "This conversation does not include any users who can authorize it.",
     notify_recipients: "Notify recipients",
     notify_topic: "Notify participants in this conversation",

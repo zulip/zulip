@@ -62,6 +62,7 @@ const subscription_schema = z.object({
     is_recently_active: z.boolean(),
     folder_id: z.nullable(z.number()),
     can_administer_channel_group: group_setting_schema,
+    can_create_topic_group: group_setting_schema,
     can_delete_any_message_group: group_setting_schema,
     can_delete_own_message_group: group_setting_schema,
     can_move_messages_out_of_channel_group: group_setting_schema,
@@ -767,6 +768,7 @@ export function message_conversation(message: Message, my_user_id: number): Conv
 // object; changes come as stream events.
 const channel_group_settings = [
     "can_administer_channel_group",
+    "can_create_topic_group",
     "can_delete_any_message_group",
     "can_delete_own_message_group",
     "can_move_messages_out_of_channel_group",
@@ -1866,9 +1868,14 @@ export async function leave_channel(name: string): Promise<void> {
 
 export type Topic = {name: string; max_id: number};
 
-export async function fetch_topics(stream_id: number): Promise<Topic[]> {
+// Without `allow_empty_topic_name`, the server names the empty topic
+// ("general chat") with the organization's display name for it.
+export async function fetch_topics(
+    stream_id: number,
+    allow_empty_topic_name = false,
+): Promise<Topic[]> {
     const data = z
         .object({topics: z.array(z.object({name: z.string(), max_id: z.number()}))})
-        .parse(await api_get(`users/me/${stream_id}/topics`));
+        .parse(await api_get(`users/me/${stream_id}/topics`, {allow_empty_topic_name}));
     return data.topics;
 }

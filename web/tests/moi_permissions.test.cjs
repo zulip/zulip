@@ -302,6 +302,43 @@ run_test("compose_blocked_reason", () => {
     assert.equal(dm(someone_else, [MY_BOT]), undefined);
 });
 
+run_test("topic_blocked_reason", () => {
+    const blocked = (subscription, topic, known_topics = ["Plans"], realm = {}) =>
+        permissions.topic_blocked_reason(
+            make_state({
+                realm: {topics_policy: "allow_empty_topic", ...realm},
+                subscription: {can_create_topic_group: MEMBERS, ...subscription},
+            }),
+            9,
+            topic,
+            known_topics,
+        );
+    assert.equal(blocked({}, "New"), undefined);
+    assert.equal(blocked({}, ""), undefined);
+    assert.equal(blocked({topics_policy: "disable_empty_topic"}, " "), "compose_topic_required");
+    assert.equal(
+        blocked({}, "", ["Plans"], {topics_policy: "disable_empty_topic"}),
+        "compose_topic_required",
+    );
+
+    const no_create = {can_create_topic_group: NOBODY};
+    assert.equal(blocked(no_create, "plans "), undefined);
+    assert.equal(blocked(no_create, "New"), "compose_no_new_topic");
+    assert.equal(blocked(no_create, ""), "compose_topic_required");
+    assert.equal(blocked(no_create, "", ["Plans", ""]), undefined);
+    // While the topic history loads, the server decides.
+    assert.equal(
+        permissions.topic_blocked_reason(
+            make_state({subscription: no_create}),
+            9,
+            "New",
+            undefined,
+        ),
+        undefined,
+    );
+    assert.equal(permissions.topic_blocked_reason(make_state(), 99, "New", []), undefined);
+});
+
 run_test("can_join_channel", () => {
     const channel = (fields) => ({
         invite_only: false,
