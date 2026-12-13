@@ -116,10 +116,12 @@ Việc chưa rõ thì ghi vào đây, làm các việc rõ trước, rồi quy�
 
 Việc đã biết là chưa làm hoặc chưa kiểm tra xong, ghi lại để không sót:
 
-- **Nút thêm/bớt người vào nhóm chat** (`can_add_subscribers_group`,
-  `can_remove_subscribers_group`): React chưa có nút, làm cùng mục 4.
-- **Nút tạo nhóm, tổ, emoji, bot**: React chưa có nút, kiểm quyền khi làm
-  mục 4.
+- **Nút bớt người khỏi nhóm chat** (`can_remove_subscribers_group`): React chưa có, bớt người làm ở
+  `/cai-dat` (Quản lý nhóm). Nút thêm người đã có.
+- **Tạo nhóm trên điện thoại**: thanh bên ẩn trên điện thoại nên chưa có chỗ bấm; sẽ nằm trong
+  menu "+" khi làm thanh tab dưới (mục 6).
+- **Nút tạo tổ, emoji, bot**: React chưa có nút (dùng `/cai-dat`). Nút tạo nhóm đã có, ẩn theo
+  quyền tạo nhóm công khai/riêng tư.
 - **Quyền ứng dụng Việc**: làm cùng mục 5.
 - **Chưa xem trên giao diện**: ẩn `@all` trong nhóm hơn 15 người, ẩn tổ
   không được nhắc trong gợi ý, nút "Tham gia" trong Duyệt nhóm. Mới có test
@@ -302,7 +304,8 @@ hiện cho người có quyền. Viết lại bằng React quyết sau.
 - [ ] Trường hồ sơ tùy chỉnh
 - [ ] Người dùng (danh sách, vai trò, sửa, ngừng/kích hoạt, lời mời, bot tổ chức)
 - [ ] Xuất dữ liệu
-- [ ] Quản lý nhóm chat: tạo nhóm, thêm người ngay trong giao diện React; sửa, quyền, lưu trữ ở `/cai-dat`
+- [x] Quản lý nhóm chat: tạo nhóm, thêm người ngay trong giao diện React; sửa, quyền, lưu trữ ở `/cai-dat`
+  (nút + cạnh "Nhóm" và nút thêm người ở đầu khung chat, theo mockup; bớt người ở `/cai-dat`)
 - [ ] Quản lý nhóm người dùng (tổ)
 - [ ] Thanh toán, nhập dữ liệu, tạo tổ chức, tên miền phụ [Không đổi]
 

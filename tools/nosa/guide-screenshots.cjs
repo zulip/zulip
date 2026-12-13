@@ -164,6 +164,24 @@ async function main() {
     // The dialog is modal; the next screenshots need the page free.
     await open("#inbox");
 
+    if (only === undefined || only.includes("tao-nhom")) {
+        await page.click(".moi-section-add");
+        await page.waitForSelector(".moi-choices");
+        await page.type("dialog.moi-dialog input", "Marketing");
+        await shot("tao-nhom", "dialog.moi-dialog", {margin: 24});
+        await open("#inbox");
+    }
+
+    if (only === undefined || only.includes("them-nguoi")) {
+        await open(channel_hash);
+        await page.click(".moi-head-actions .moi-iconbtn:last-child");
+        await page.waitForSelector(".moi-picker-input");
+        await page.type(".moi-picker-input", "t");
+        await page.waitForSelector(".moi-picker-option");
+        await shot("them-nguoi", "dialog.moi-dialog", {margin: 24});
+        await open("#inbox");
+    }
+
     const channel_row = `.moi-side .moi-row-wrap:has(a[href="${channel_hash}"])`;
     await page.hover(channel_row);
     await page.click(`${channel_row} .moi-row-menu button`);

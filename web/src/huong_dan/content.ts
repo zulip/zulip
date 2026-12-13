@@ -33,7 +33,9 @@ import moi_nguoi from "../../images/huong-dan/moi-nguoi.webp";
 import nhac_lai from "../../images/huong-dan/nhac-lai.webp";
 import nhom from "../../images/huong-dan/nhom.webp";
 import tab_chu_de from "../../images/huong-dan/tab-chu-de.webp";
+import tao_nhom from "../../images/huong-dan/tao-nhom.webp";
 import tat_tieng from "../../images/huong-dan/tat-tieng.webp";
+import them_nguoi from "../../images/huong-dan/them-nguoi.webp";
 import the_ho_so from "../../images/huong-dan/the-ho-so.webp";
 import thong_bao from "../../images/huong-dan/thong-bao.webp";
 import tim_kiem from "../../images/huong-dan/tim-kiem.webp";
@@ -269,6 +271,50 @@ export const groups: Group[] = [
                     {
                         type: "tip",
                         text: "Chủ đề đã tắt tiếng vẫn xem được trong tab **Chủ đề** của nhóm. Danh sách đầy đủ ở Cài đặt cá nhân, mục **Chủ đề đã tắt tiếng**.",
+                    },
+                ],
+            },
+            {
+                id: "tao-nhom",
+                title: "Tạo nhóm mới",
+                icon: "plus",
+                summary: "Mở một nhóm mới cho dự án hay phòng ban, và chọn người vào luôn.",
+                blocks: [
+                    {
+                        type: "steps",
+                        items: [
+                            "Bấm dấu **+** cạnh chữ **Nhóm** ở thanh bên trái.",
+                            "Gõ **Tên nhóm**. Muốn thì ghi thêm **Mô tả** để mọi người biết nhóm dùng làm gì.",
+                            "Chọn **Công khai** (ai trong công ty cũng tìm thấy và tự vào được) hoặc **Riêng tư** (chỉ thành viên mới thấy).",
+                            "Ở ô **Thành viên**, gõ tên người, tên tổ hoặc tên một nhóm khác rồi bấm vào gợi ý để thêm. Chọn một tổ hay một nhóm là thêm tất cả người trong đó.",
+                            "Bấm **Tạo nhóm**. Nhóm mới mở ra ngay.",
+                        ],
+                    },
+                    {type: "image", src: tao_nhom, alt: "Hộp thoại Tạo nhóm mới"},
+                    {
+                        type: "tip",
+                        text: "Không thấy dấu **+**? Tổ chức của bạn chỉ cho một số người tạo nhóm. Hãy nhờ quản trị viên.",
+                    },
+                ],
+            },
+            {
+                id: "them-nguoi",
+                title: "Thêm người vào nhóm",
+                icon: "users",
+                summary: "Mời đồng nghiệp vào một nhóm đang có.",
+                blocks: [
+                    {
+                        type: "steps",
+                        items: [
+                            "Mở nhóm, bấm **hình người có dấu +** ở góc trên bên phải khung chat.",
+                            "Gõ tên người, tổ hoặc nhóm khác rồi bấm vào gợi ý. Người đã ở trong nhóm hiện mờ với chữ **Đã ở trong nhóm**.",
+                            "Bấm **Thêm … người**. Người được thêm nhận một tin báo.",
+                        ],
+                    },
+                    {type: "image", src: them_nguoi, alt: "Hộp thoại Thêm người vào nhóm"},
+                    {
+                        type: "tip",
+                        text: "Không thấy nút này nghĩa là bạn không được thêm người vào nhóm đó. Muốn bớt người khỏi nhóm, vào Cài đặt, **Quản lý nhóm**.",
                     },
                 ],
             },
