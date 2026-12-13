@@ -96,20 +96,7 @@ function render(instance: tippy.Instance): void {
 
 export function initialize(): void {
     popover_menus.register_popover_menu("#gear-menu", {
-        theme: "popover-menu",
-        placement: "bottom",
-        offset: popover_menus.NAVBAR_POPOVER_OFFSET,
-        popperOptions: {
-            strategy: "fixed",
-            modifiers: [
-                {
-                    name: "eventListeners",
-                    options: {
-                        scroll: false,
-                    },
-                },
-            ],
-        },
+        ...popover_menus.navbar_tippy_options,
         onMount(instance) {
             const $popper = $(instance.popper);
             popover_menus.popover_instances.gear_menu = instance;
