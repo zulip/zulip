@@ -440,7 +440,7 @@ def avatar_by_email(
     except UserProfile.DoesNotExist:
         # If there is no such user, treat it as a new gravatar
         avatar_version = 1
-        url = get_gravatar_url(email, "", avatar_version, realm.id, medium)
+        url = get_gravatar_url(email, avatar_version, realm.id, medium)
 
     if request.META["QUERY_STRING"]:
         url = append_url_query_string(url, request.META["QUERY_STRING"])

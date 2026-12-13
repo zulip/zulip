@@ -33,7 +33,7 @@ type TestNotificationMessage = {
 
 function small_avatar_url_for_test_notification(message: TestNotificationMessage): string {
     // this is a heavily simplified version of people.small_avatar_url
-    return people.gravatar_url_for_email(message.sender_email, message.sender_full_name);
+    return people.gravatar_url_for_email(message.sender_email);
 }
 
 function get_notification_content(message: Message | TestNotificationMessage): string {

@@ -403,9 +403,7 @@ class PermissionTest(ZulipTestCase):
         self.assertEqual(hamlet["email"], f"user{user.id}@zulip.testserver")
         self.assertEqual(
             hamlet["avatar_url"],
-            get_gravatar_url(
-                user.delivery_email, user.full_name, user.avatar_version, get_realm("zulip").id
-            ),
+            get_gravatar_url(user.delivery_email, user.avatar_version, get_realm("zulip").id),
         )
 
         # client_gravatar is still turned off for admins.  In theory,
@@ -421,9 +419,7 @@ class PermissionTest(ZulipTestCase):
         self.assertEqual(hamlet["email"], f"user{user.id}@zulip.testserver")
         self.assertEqual(
             hamlet["avatar_url"],
-            get_gravatar_url(
-                user.delivery_email, user.full_name, user.avatar_version, get_realm("zulip").id
-            ),
+            get_gravatar_url(user.delivery_email, user.avatar_version, get_realm("zulip").id),
         )
         self.assertEqual(hamlet["delivery_email"], self.example_email("hamlet"))
 
@@ -1855,7 +1851,6 @@ class UserProfileTest(ZulipTestCase):
                 user_id=user.id,
                 realm_id=user.realm_id,
                 email=user.delivery_email,
-                full_name=user.full_name,
                 avatar_source=user.avatar_source,
                 avatar_version=1,
                 medium=False,

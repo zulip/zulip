@@ -643,7 +643,6 @@ class MessageDict:
             user_id=sender_id,
             realm_id=sender_realm_id,
             email=sender_delivery_email,
-            full_name=obj["sender_full_name"],
             avatar_source=sender_avatar_source,
             avatar_version=sender_avatar_version,
             medium=False,

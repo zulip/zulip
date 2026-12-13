@@ -1201,7 +1201,6 @@ class AvatarTest(UploadSerializeMixin, ZulipTestCase):
                 user_id=17,
                 realm_id=5,
                 email="foo@example.com",
-                full_name="",
                 avatar_source=UserProfile.AVATAR_FROM_USER,
                 avatar_version=2,
                 medium=True,
@@ -1218,7 +1217,6 @@ class AvatarTest(UploadSerializeMixin, ZulipTestCase):
                 user_id=18,
                 realm_id=4,
                 email="bar@example.com",
-                full_name="",
                 avatar_source=UserProfile.AVATAR_FROM_JDENTICON,
                 avatar_version=2,
                 medium=True,
@@ -1234,7 +1232,6 @@ class AvatarTest(UploadSerializeMixin, ZulipTestCase):
             user_id=9999,
             realm_id=9999,
             email="foo@example.com",
-            full_name="Foo Bar",
             avatar_source=UserProfile.AVATAR_FROM_GRAVATAR,
             avatar_version=2,
             medium=True,
@@ -1243,14 +1240,13 @@ class AvatarTest(UploadSerializeMixin, ZulipTestCase):
 
         self.assertEqual(
             url,
-            "https://secure.gravatar.com/avatar/b48def645758b95537d4424c84d1a9ff?d=initials&initials=FB&s=500&version=2",
+            "https://secure.gravatar.com/avatar/b48def645758b95537d4424c84d1a9ff?d=identicon&s=500&version=2",
         )
 
         url = get_avatar_field(
             user_id=9999,
             realm_id=9999,
             email="foo@example.com",
-            full_name="",
             avatar_source=UserProfile.AVATAR_FROM_GRAVATAR,
             avatar_version=2,
             medium=True,
@@ -1567,7 +1563,7 @@ class AvatarTest(UploadSerializeMixin, ZulipTestCase):
 
         response = self.client_get("/avatar/nonexistent_user@zulip.com", {"foo": "bar"})
         redirect_url = response["Location"]
-        actual_url = "https://secure.gravatar.com/avatar/444258b521f152129eb0c162996e572d?d=initials&initials=N&version=1&foo=bar"
+        actual_url = "https://secure.gravatar.com/avatar/444258b521f152129eb0c162996e572d?d=identicon&version=1&foo=bar"
         self.assertEqual(redirect_url, actual_url)
 
     def test_valid_avatars(self) -> None:

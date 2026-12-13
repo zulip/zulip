@@ -1,7 +1,7 @@
 import logging
 import os
 import subprocess
-from urllib.parse import quote, urljoin
+from urllib.parse import urljoin
 
 from django.conf import settings
 from django.contrib.staticfiles.storage import staticfiles_storage
@@ -32,7 +32,6 @@ def avatar_url(
         user_id=user_profile.id,
         realm_id=user_profile.realm_id,
         email=user_profile.delivery_email,
-        full_name=user_profile.full_name,
         avatar_source=user_profile.avatar_source,
         avatar_version=user_profile.avatar_version,
         medium=medium,
@@ -74,7 +73,6 @@ def get_avatar_field(
     user_id: int,
     realm_id: int,
     email: str,
-    full_name: str,
     avatar_source: str,
     avatar_version: int,
     medium: bool,
@@ -124,34 +122,18 @@ def get_avatar_field(
 
     return get_gravatar_url(
         email=email,
-        full_name=full_name,
         avatar_version=avatar_version,
         realm_id=realm_id,
         medium=medium,
     )
 
 
-def gravatar_initials(full_name: str, email: str) -> str:
-    """The letters Gravatar draws for a user without a Gravatar image:
-    the first letters of the first and last words of the name, as in
-    "NN" for "Nguyễn Nhật", or of the email address if there is no
-    name."""
-    words = full_name.split()
-    if not words:
-        return email[:1].upper()
-    if len(words) == 1:
-        return words[0][:1].upper()
-    return (words[0][:1] + words[-1][:1]).upper()
-
-
-def get_gravatar_url(
-    email: str, full_name: str, avatar_version: int, realm_id: int, medium: bool = False
-) -> str:
-    url = _get_unversioned_gravatar_url(email, full_name, medium, realm_id)
+def get_gravatar_url(email: str, avatar_version: int, realm_id: int, medium: bool = False) -> str:
+    url = _get_unversioned_gravatar_url(email, medium, realm_id)
     return append_url_query_string(url, f"version={avatar_version:d}")
 
 
-def _get_unversioned_gravatar_url(email: str, full_name: str, medium: bool, realm_id: int) -> str:
+def _get_unversioned_gravatar_url(email: str, medium: bool, realm_id: int) -> str:
     use_gravatar = settings.ENABLE_GRAVATAR
     if realm_id in settings.GRAVATAR_REALM_OVERRIDE:
         use_gravatar = settings.GRAVATAR_REALM_OVERRIDE[realm_id]
@@ -159,10 +141,7 @@ def _get_unversioned_gravatar_url(email: str, full_name: str, medium: bool, real
     if use_gravatar:
         gravitar_query_suffix = f"&s={MEDIUM_AVATAR_SIZE}" if medium else ""
         hash_key = gravatar_hash(email)
-        # Users without a Gravatar image get their initials on a
-        # colored square; only the initials, not the name, are sent.
-        initials = quote(gravatar_initials(full_name, email))
-        return f"https://secure.gravatar.com/avatar/{hash_key}?d=initials&initials={initials}{gravitar_query_suffix}"
+        return f"https://secure.gravatar.com/avatar/{hash_key}?d=identicon{gravitar_query_suffix}"
     elif settings.DEFAULT_AVATAR_URI is not None:
         return settings.DEFAULT_AVATAR_URI
     else:
