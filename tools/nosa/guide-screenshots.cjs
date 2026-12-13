@@ -217,6 +217,21 @@ async function main() {
     await page.waitForSelector(".moi-task-card, .moi-empty");
     await shot("viec-cua-toi", ".moi-chat", {height: 520});
 
+    // A task card in Trợ lý's message.
+    if (only === undefined || only.includes("tin-tro-ly")) {
+        // Not open(): the combined feed has image previews still loading.
+        await page.goto(`${base_url}/moi/#feed`, {waitUntil: "domcontentloaded"});
+        await page.reload({waitUntil: "domcontentloaded"});
+        await page.waitForSelector(".moi-bot-task");
+        await page.$eval(".moi-bot-task", (card) => {
+            card.scrollIntoView({block: "center"});
+        });
+        await page.$eval(".moi-bot-task", (card) => {
+            card.closest(".moi-bubble").id = "guide-bot-message";
+        });
+        await shot("tin-tro-ly", "#guide-bot-message", {margin: 12});
+    }
+
     // The Việc app's settings, from the gear menu; "Cài đặt AI" is
     // only there for administrators (GUIDE_USER=tran.minh.quan@uway.asia).
     async function open_settings_item(label) {

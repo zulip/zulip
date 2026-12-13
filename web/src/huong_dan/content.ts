@@ -48,6 +48,7 @@ import them_nguoi from "../../images/huong-dan/them-nguoi.webp";
 import thong_bao_viec from "../../images/huong-dan/thong-bao-viec.webp";
 import thong_bao from "../../images/huong-dan/thong-bao.webp";
 import tim_kiem from "../../images/huong-dan/tim-kiem.webp";
+import tin_tro_ly from "../../images/huong-dan/tin-tro-ly.webp";
 import tong_quan from "../../images/huong-dan/tong-quan.webp";
 import trang_thai from "../../images/huong-dan/trang-thai.webp";
 import trao_doi_viec from "../../images/huong-dan/trao-doi-viec.webp";
@@ -419,6 +420,26 @@ export const groups: Group[] = [
                     {
                         type: "tip",
                         text: "Tin gửi ở đây cũng hiện trong chủ đề của việc ở nhóm, nên ai cũng đọc được.",
+                    },
+                ],
+            },
+            {
+                id: "tin-tro-ly",
+                title: "Tin của Trợ lý",
+                icon: "chat",
+                summary: "Thẻ việc Trợ lý đăng khi có việc mới.",
+                blocks: [
+                    {type: "image", src: tin_tro_ly, alt: "Tin của Trợ lý với thẻ việc"},
+                    {
+                        type: "text",
+                        text: "Tin của Trợ lý có chữ **BOT** cạnh tên. Khi có việc mới, Trợ lý đăng một thẻ việc có khung: tên việc, người phụ trách, người giao, hạn và ưu tiên.",
+                    },
+                    {
+                        type: "steps",
+                        items: [
+                            "Bấm vào thẻ việc để mở chi tiết việc.",
+                            "Thả ✅ vào tin, hoặc gõ `xong` trong chủ đề, để báo việc đã xong.",
+                        ],
                     },
                 ],
             },

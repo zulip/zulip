@@ -334,7 +334,8 @@ nên không đổi.
 - [x] Tab "Việc" tự cập nhật — `GET /boards/{id}/events` (SSE)
 - [x] Cài đặt thông báo việc (menu bánh răng → "Thông báo của Việc")
 - [x] Cài đặt AI (chỉ Chủ sở hữu, Quản trị)
-- [ ] Hiển thị đẹp tin của Trợ lý: thẻ việc, trả lời lệnh, tóm tắt hằng ngày, nhắc hạn
+- [x] Hiển thị đẹp tin của Trợ lý: thẻ việc, trả lời lệnh, tóm tắt hằng ngày, nhắc hạn
+  (thẻ việc có khung như mockup, bấm mở chi tiết việc; nhãn BOT cạnh tên; các tin khác là markdown thường)
 - [ ] Trợ lý vẫn chạy: giao việc, `việc của tôi`, `xong`, thả ✅, `trợ giúp`, AI có xác nhận, đồng bộ chủ đề, việc lặp lại, nhắc hạn, tóm tắt 08:00, tin tổng hợp [Không đổi]
 
 ## 6. Tính năng riêng của fork
