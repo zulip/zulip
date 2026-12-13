@@ -291,16 +291,20 @@ web cũ ở khổ hẹp, xem "Còn để lại").
 Dùng trang cài đặt cũ ở `/cai-dat`, chỉnh style như mục 3; link chỉ
 hiện cho người có quyền. Viết lại bằng React quyết sau.
 
-- [ ] Hồ sơ tổ chức (tên, mô tả, loại, biểu tượng, logo, ngừng hoạt động)
-- [ ] Cài đặt tổ chức (ngôn ngữ, email tổng hợp, lời chào, sửa/xóa/dời tin, chính sách chủ đề, lưu tin, xác nhận đã xem, xem trước ảnh và link, gọi video, kênh thông báo, kênh báo cáo vi phạm)
-- [ ] Quyền tổ chức (bắt buộc lời mời, tên miền email, thời gian chờ, khóa đổi tên/email/avatar, `can_*_group`)
-- [ ] Mặc định cho người dùng mới
-- [ ] Cách đăng nhập
-- [ ] Nhóm mặc định
-- [ ] Thư mục nhóm 
-- [ ] Emoji tùy chỉnh
-- [ ] Linkifier
-- [ ] Code playground
+Đã xem (2026-12-13) các mục đã tick trên máy tính và điện thoại với tài khoản quản trị: mở
+đúng trang ở `/cai-dat/#organization/…`, màu theo React, chữ tiếng Việt (đã dịch nốt các chuỗi
+còn sót). Link "Cài đặt tổ chức" trong menu bánh răng chỉ hiện cho quản trị viên.
+
+- [x] Hồ sơ tổ chức (tên, mô tả, loại, biểu tượng, logo, ngừng hoạt động)
+- [x] Cài đặt tổ chức (ngôn ngữ, email tổng hợp, lời chào, sửa/xóa/dời tin, chính sách chủ đề, lưu tin, xác nhận đã xem, xem trước ảnh và link, gọi video, kênh thông báo, kênh báo cáo vi phạm)
+- [x] Quyền tổ chức (bắt buộc lời mời, tên miền email, thời gian chờ, khóa đổi tên/email/avatar, `can_*_group`)
+- [x] Mặc định cho người dùng mới
+- [x] Cách đăng nhập
+- [x] Nhóm mặc định
+- [x] Thư mục nhóm 
+- [x] Emoji tùy chỉnh
+- [x] Linkifier
+- [x] Code playground
 - [ ] Trường hồ sơ tùy chỉnh
 - [ ] Người dùng (danh sách, vai trò, sửa, ngừng/kích hoạt, lời mời, bot tổ chức)
 - [ ] Xuất dữ liệu

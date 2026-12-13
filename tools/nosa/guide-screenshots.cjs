@@ -340,18 +340,23 @@ async function main() {
     // The old web app's settings at /cai-dat/, which the gear next to
     // the user's name links to.
     for (const [name, section, selector] of [
-        ["cai-dat", "profile", "#settings_page"],
-        ["co-chu", "preferences", "#user-preferences .information-density-settings"],
+        ["cai-dat", "settings/profile", "#settings_page"],
+        ["co-chu", "settings/preferences", "#user-preferences .information-density-settings"],
         [
             "thong-bao",
-            "notifications",
+            "settings/notifications",
             "#user-notification-settings .desktop_notifications.subsection-parent",
         ],
+        ["cai-dat-to-chuc", "organization/organization-permissions", "#settings_page"],
     ]) {
         if (only !== undefined && !only.includes(name)) {
             continue;
         }
-        await page.goto(`${base_url}/cai-dat/#settings/${section}`, {
+        // Needs an administrator, e.g. GUIDE_USER=nhatnguyen@uway.asia.
+        if (name === "cai-dat-to-chuc" && only === undefined) {
+            continue;
+        }
+        await page.goto(`${base_url}/cai-dat/#${section}`, {
             waitUntil: "domcontentloaded",
         });
         // The dev server may first ask to accept its terms of service.
@@ -362,7 +367,7 @@ async function main() {
                 page.waitForNavigation({waitUntil: "domcontentloaded"}),
                 page.click('button[type="submit"]'),
             ]);
-            await page.goto(`${base_url}/cai-dat/#settings/${section}`, {
+            await page.goto(`${base_url}/cai-dat/#${section}`, {
                 waitUntil: "domcontentloaded",
             });
         }

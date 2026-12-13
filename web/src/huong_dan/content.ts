@@ -6,8 +6,9 @@
 // Text may use **bold** and `keys`.
 
 import binh_chon from "../../images/huong-dan/binh-chon.webp";
-import cam_xuc from "../../images/huong-dan/cam-xuc.webp";
+import cai_dat_to_chuc from "../../images/huong-dan/cai-dat-to-chuc.webp";
 import cai_dat from "../../images/huong-dan/cai-dat.webp";
+import cam_xuc from "../../images/huong-dan/cam-xuc.webp";
 import co_chu from "../../images/huong-dan/co-chu.webp";
 import composer from "../../images/huong-dan/composer.webp";
 import danh_ba from "../../images/huong-dan/danh-ba.webp";
@@ -27,16 +28,16 @@ import khung_chu_de from "../../images/huong-dan/khung-chu-de.webp";
 import lenh from "../../images/huong-dan/lenh.webp";
 import lich_su_sua from "../../images/huong-dan/lich-su-sua.webp";
 import mau_cau from "../../images/huong-dan/mau-cau.webp";
-import menu_cai_dat from "../../images/huong-dan/menu-cai-dat.webp";
 import mau_thong_bao_nhom from "../../images/huong-dan/mau-thong-bao-nhom.webp";
+import menu_cai_dat from "../../images/huong-dan/menu-cai-dat.webp";
 import moi_nguoi from "../../images/huong-dan/moi-nguoi.webp";
 import nhac_lai from "../../images/huong-dan/nhac-lai.webp";
 import nhom from "../../images/huong-dan/nhom.webp";
 import tab_chu_de from "../../images/huong-dan/tab-chu-de.webp";
 import tao_nhom from "../../images/huong-dan/tao-nhom.webp";
 import tat_tieng from "../../images/huong-dan/tat-tieng.webp";
-import them_nguoi from "../../images/huong-dan/them-nguoi.webp";
 import the_ho_so from "../../images/huong-dan/the-ho-so.webp";
+import them_nguoi from "../../images/huong-dan/them-nguoi.webp";
 import thong_bao from "../../images/huong-dan/thong-bao.webp";
 import tim_kiem from "../../images/huong-dan/tim-kiem.webp";
 import tong_quan from "../../images/huong-dan/tong-quan.webp";
@@ -524,6 +525,40 @@ export const groups: Group[] = [
                     {
                         type: "tip",
                         text: "Mọi thay đổi được lưu ngay. Xong thì bấm dấu **×** ở góc trên bên phải (hoặc phím `Esc`) để quay về màn hình chat.",
+                    },
+                ],
+            },
+            {
+                id: "cai-dat-to-chuc",
+                title: "Cài đặt tổ chức",
+                icon: "settings",
+                summary:
+                    "Dành cho quản trị viên: tên và logo công ty, ai được làm gì, emoji riêng, cách đăng nhập.",
+                blocks: [
+                    {
+                        type: "steps",
+                        items: [
+                            "Bấm **hình bánh răng** cạnh tên bạn ở góc dưới thanh bên trái.",
+                            "Chọn **Cài đặt tổ chức**. Mục này chỉ hiện với quản trị viên và chủ sở hữu.",
+                        ],
+                    },
+                    {type: "image", src: cai_dat_to_chuc, alt: "Trang Quyền của tổ chức"},
+                    {
+                        type: "list",
+                        items: [
+                            "**Hồ sơ tổ chức**: tên, mô tả, biểu tượng và logo của công ty.",
+                            "**Cài đặt tổ chức**: ngôn ngữ, lời chào người mới, ai được sửa hay xóa tin và trong bao lâu, gọi video, xem trước ảnh và link.",
+                            "**Quyền của tổ chức**: ai được mời người, tạo nhóm, thêm người vào nhóm, đổi tên hay ảnh của mình.",
+                            "**Emoji tùy chỉnh**: thêm emoji riêng của công ty.",
+                            "**Bộ tạo liên kết** và **Sân chơi mã**: tự biến chữ như mã phiếu thành link, mở đoạn code ra trang chạy thử.",
+                            "**Cài đặt mặc định người dùng**: tùy chọn sẵn cho người mới vào.",
+                            "**Thư mục nhóm** và **Nhóm mặc định**: xếp nhóm vào thư mục, chọn nhóm người mới được thêm vào sẵn.",
+                            "**Phương thức xác thực**: cho đăng nhập bằng Google, email… (chỉ chủ sở hữu đổi được).",
+                        ],
+                    },
+                    {
+                        type: "tip",
+                        text: "Ô nào mờ đi là bạn không có quyền đổi. Đổi xong một phần thì bấm **Lưu thay đổi** hiện ra ngay dưới phần đó.",
                     },
                 ],
             },
