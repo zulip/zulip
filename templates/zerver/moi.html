@@ -1,4 +1,21 @@
-{% extends "zerver/base.html" %} {% set entrypoint = "moi" %} {% block content
-%} {{ csrf_input }}
-<div id="moi-root" data-sidebar-recent-first="{{ sidebar_recent_first|tojson }}"></div>
+{% extends "zerver/base.html" %} {% set entrypoint = "moi" %} {% block
+meta_viewport %}
+<meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+/>
+{% endblock %} {% block customhead %}
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Uway Chat" />
+<meta name="theme-color" content="#ffffff" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link
+    href="{{ static('images/logo/apple-touch-icon-precomposed.png') }}"
+    rel="apple-touch-icon-precomposed"
+/>
+{% endblock %} {% block content %} {{ csrf_input }}
+<div
+    id="moi-root"
+    data-sidebar-recent-first="{{ sidebar_recent_first|tojson }}"
+></div>
 {% endblock %}
