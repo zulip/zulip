@@ -336,7 +336,8 @@ nên không đổi.
 - [x] Cài đặt AI (chỉ Chủ sở hữu, Quản trị)
 - [x] Hiển thị đẹp tin của Trợ lý: thẻ việc, trả lời lệnh, tóm tắt hằng ngày, nhắc hạn
   (thẻ việc có khung như mockup, bấm mở chi tiết việc; nhãn BOT cạnh tên; các tin khác là markdown thường)
-- [ ] Trợ lý vẫn chạy: giao việc, `việc của tôi`, `xong`, thả ✅, `trợ giúp`, AI có xác nhận, đồng bộ chủ đề, việc lặp lại, nhắc hạn, tóm tắt 08:00, tin tổng hợp [Không đổi]
+- [x] Trợ lý vẫn chạy: giao việc, `việc của tôi`, `xong`, thả ✅, `trợ giúp`, AI có xác nhận, đồng bộ chủ đề, việc lặp lại, nhắc hạn, tóm tắt 08:00, tin tổng hợp [Không đổi]
+  (2026-12-13: code `nosa_agent` không đổi so với nhánh gốc; 283 test Python và 17 test giao diện của Trợ lý đều qua)
 
 ## 6. Tính năng riêng của fork
 
