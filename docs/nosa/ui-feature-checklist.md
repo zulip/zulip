@@ -214,20 +214,24 @@ Server luôn kiểm tra quyền; giao diện mới ẩn hoặc làm mờ nút ng
 không có quyền, dựa trên dữ liệu trong `/register`, còn màn hình
 cấu hình quyền nằm ở `/cai-dat`.
 
-- [ ] Vai trò (Chủ sở hữu, Quản trị, Điều phối viên, Thành viên, Khách): ẩn nút theo vai trò (đổi vai trò ở `/cai-dat`)
+- [x] Vai trò (Chủ sở hữu, Quản trị, Điều phối viên, Thành viên, Khách): ẩn nút theo vai trò (đổi vai trò ở `/cai-dat`);
+  đổi vai trò thì nút đổi theo ngay, không cần tải lại
 - [x] Nhóm hệ thống (role:owners … nobody): đọc
 - [x] Quyền thành viên và nhắn tin (xem mọi người, thêm người vào nhóm, mời, link mời, nhắc @all, tin riêng): áp ở nút
   (thêm người vào nhóm chưa có nút trong React, sẽ áp khi làm mục 4)
 - [x] Quyền tạo mới (emoji, bot, nhóm người dùng, nhóm công khai/riêng tư/web công khai): áp ở nút
   (React chưa có nút tạo nào, các nút này nằm ở `/cai-dat` và đã kiểm quyền ở đó; áp khi làm nút tạo nhóm ở mục 4)
 - [ ] Quyền tin nhắn và chủ đề (xóa, dời, giải quyết, chính sách chủ đề, tóm tắt): áp ở nút
-- [ ] Giới hạn thời gian sửa/xóa/dời, khóa đổi tên/email/avatar: ẩn nút khi hết hạn
+- [x] Giới hạn thời gian sửa/xóa/dời, khóa đổi tên/email/avatar: ẩn nút khi hết hạn (hết hạn sửa thì
+  nút Sửa thành Xem nguồn; đổi tên/email/avatar chỉ có ở `/cai-dat`, đã khóa ở đó)
 - [x] Quyền từng nhóm chat (gửi tin, tạo chủ đề, tham gia, thêm/bớt người, quản trị, xóa, dời, giải quyết): áp ở nút, khóa ô soạn tin khi không được gửi
   (tạo chủ đề mới khi không có quyền: server báo lỗi ngay dưới ô soạn, như web cũ)
 - [x] Kiểu riêng tư nhóm chat: biểu tượng ổ khóa
-- [ ] Quyền nhóm người dùng (thêm/bớt, tham gia, rời, quản lý, nhắc tên)
-- [ ] Quyền đặc biệt của server (is_staff, can_forge_sender…) [Không đổi]
+- [x] Quyền nhóm người dùng (thêm/bớt, tham gia, rời, quản lý, nhắc tên): nhắc tên áp ở ô gợi ý;
+  quản lý tổ nằm ở `/cai-dat`
+- [x] Quyền đặc biệt của server (is_staff, can_forge_sender…) [Không đổi]
 - [ ] Quyền ứng dụng Việc: xem theo quyền xem nhóm nhà; hoàn thành/mở lại chỉ người được giao, người tạo, Điều phối viên trở lên; Cài đặt AI chỉ Chủ sở hữu, Quản trị: ẩn nút tương ứng
+  (React chưa có màn Việc; làm cùng mục 5)
 
 ## 3. Cài đặt cá nhân
 

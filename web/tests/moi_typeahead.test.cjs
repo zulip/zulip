@@ -13,11 +13,37 @@ const users = [
     {user_id: 3, email: "tam2@example.com", full_name: "Bùi Thanh Tâm", avatar_url: null},
 ];
 const state = {
+    user_id: 1,
     users: new Map(users.map((user) => [user.user_id, user])),
     muted_users: new Set(),
     user_groups: [
-        {id: 1, name: "Kế toán", description: "Tổ kế toán", is_system_group: false},
-        {id: 2, name: "role:members", description: "", is_system_group: true},
+        {
+            id: 1,
+            name: "Kế toán",
+            description: "Tổ kế toán",
+            is_system_group: false,
+            members: [],
+            direct_subgroup_ids: [],
+            can_mention_group: 2,
+        },
+        {
+            id: 2,
+            name: "role:members",
+            description: "",
+            is_system_group: true,
+            members: [1],
+            direct_subgroup_ids: [],
+            can_mention_group: 3,
+        },
+        {
+            id: 3,
+            name: "Ban giám đốc",
+            description: "",
+            is_system_group: false,
+            members: [],
+            direct_subgroup_ids: [],
+            can_mention_group: 3,
+        },
     ],
     subscriptions: [
         {stream_id: 10, name: "Kinh doanh", is_archived: false},
@@ -62,6 +88,8 @@ run_test("get_suggestions", () => {
     // Diacritics don't matter, and later words match too.
     assert.deepEqual(names({kind: "mention", query: "ha"}), ["Lê Thu Hà"]);
     assert.deepEqual(names({kind: "mention", query: "ke"}), ["Kế toán"]);
+    // Groups whose can_mention_group excludes the user aren't offered.
+    assert.deepEqual(names({kind: "mention", query: "giam"}), []);
     assert.deepEqual(names({kind: "mention", query: "a"}), ["all"]);
     // Names starting with the query come first.
     assert.deepEqual(names({kind: "mention", query: "to"}, true), ["Kế toán"]);

@@ -88,6 +88,7 @@ const user_group_schema = z.object({
     deactivated: z.optional(z.boolean()),
     members: z.array(z.number()),
     direct_subgroup_ids: z.array(z.number()),
+    can_mention_group: group_setting_schema,
 });
 
 const realm_emoji_schema = z.object({
@@ -527,7 +528,11 @@ const event_schema = z.discriminatedUnion("type", [
         user_ids: z.optional(z.array(z.number())),
         direct_subgroup_ids: z.optional(z.array(z.number())),
         data: z.optional(
-            z.object({name: z.optional(z.string()), deactivated: z.optional(z.boolean())}),
+            z.object({
+                name: z.optional(z.string()),
+                deactivated: z.optional(z.boolean()),
+                can_mention_group: z.optional(group_setting_schema),
+            }),
         ),
     }),
     z.object({
@@ -1367,6 +1372,9 @@ function handle_user_group_event(
                     ...(event.data?.name !== undefined && {name: event.data.name}),
                     ...(event.data?.deactivated !== undefined && {
                         deactivated: event.data.deactivated,
+                    }),
+                    ...(event.data?.can_mention_group !== undefined && {
+                        can_mention_group: event.data.can_mention_group,
                     }),
                 };
             case "add_members":

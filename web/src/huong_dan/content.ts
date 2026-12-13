@@ -955,6 +955,10 @@ export const groups: Group[] = [
                         type: "tip",
                         text: "`@all` hoặc `@nhóm` nhắc tất cả thành viên. Chỉ dùng khi thật cần, để không làm phiền mọi người.",
                     },
+                    {
+                        type: "tip",
+                        text: "Không thấy `@all` hoặc tên một tổ trong gợi ý? Tổ chức chỉ cho một số người nhắc cả nhóm đông người (hơn 15 người) hoặc nhắc tổ đó. Bạn vẫn nhắc được từng người.",
+                    },
                 ],
             },
             {

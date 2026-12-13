@@ -6,6 +6,7 @@
 import emoji_codes from "../../../static/generated/emoji/emoji_codes.json";
 
 import {t} from "./i18n.ts";
+import {is_user_in_setting_group} from "./permissions.ts";
 import type {State} from "./store.ts";
 
 const emoji_names: string[] = emoji_codes.names;
@@ -145,7 +146,12 @@ export function get_suggestions(
                 }))
                 .toArray();
             const groups: Suggestion[] = state.user_groups
-                .filter((group) => !group.is_system_group && group.deactivated !== true)
+                .filter(
+                    (group) =>
+                        !group.is_system_group &&
+                        group.deactivated !== true &&
+                        is_user_in_setting_group(state, group.can_mention_group, state.user_id),
+                )
                 .map((group) => ({
                     type: "group",
                     name: group.name,
