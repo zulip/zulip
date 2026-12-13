@@ -37,6 +37,7 @@ import * as message_live_update from "./message_live_update.ts";
 import * as message_reminder from "./message_reminder.ts";
 import * as message_store from "./message_store.ts";
 import * as message_view from "./message_view.ts";
+import * as message_view_header from "./message_view_header.ts";
 import * as muted_users_ui from "./muted_users_ui.ts";
 import * as narrow_title from "./narrow_title.ts";
 import * as navbar_alerts from "./navbar_alerts.ts";
@@ -793,6 +794,7 @@ export function dispatch_normal_event(event) {
                 case "delete":
                     for (const stream_id of event.stream_ids) {
                         stream_data.delete_sub(stream_id);
+                        message_view_header.maybe_rerender_title_area_for_stream(stream_id);
                         stream_settings_ui.remove_stream(stream_id);
                         if (stream_id === compose_state.selected_recipient_id) {
                             compose_state.set_selected_recipient_id("");
