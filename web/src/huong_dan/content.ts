@@ -211,6 +211,10 @@ export const groups: Group[] = [
                         type: "tip",
                         text: "Biểu tượng ổ khóa cạnh tên nhóm (ở thanh bên, hội thoại gần đây và khung chủ đề) nghĩa là nhóm riêng tư, chỉ thành viên mới thấy.",
                     },
+                    {
+                        type: "tip",
+                        text: "Nhóm có tin nhắn mới nhất luôn nằm trên cùng, nên nhóm đang bàn sôi nổi dễ thấy ngay. Nhóm bạn ghim lên đầu thì nằm riêng ở mục **Nhóm đã ghim**.",
+                    },
                 ],
             },
             {
@@ -596,6 +600,10 @@ export const groups: Group[] = [
                         ],
                     },
                     {type: "image", src: tao_nhom, alt: "Hộp thoại Tạo nhóm mới"},
+                    {
+                        type: "tip",
+                        text: "Nhóm mới chỉ có một cuộc trò chuyện chung, giống nhóm chat thông thường. Muốn nhóm có nhiều chủ đề, vào **Quản lý nhóm** trong menu bánh răng để đổi.",
+                    },
                     {
                         type: "tip",
                         text: "Không thấy dấu **+**? Tổ chức của bạn chỉ cho một số người tạo nhóm. Hãy nhờ quản trị viên.",

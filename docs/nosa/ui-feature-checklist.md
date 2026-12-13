@@ -342,9 +342,9 @@ nên không đổi.
 - [ ] Đổi ngôn ngữ trong cài đặt cá nhân thì React đổi theo ngay
 - [ ] `/cai-dat`, trang đăng nhập và `/viec` theo cùng ngôn ngữ của người dùng
 - [ ] Ngôn ngữ của tổ chức ưu tiên hơn trình duyệt, đọc từ `/register`
-- [ ] Form tạo nhóm mới mặc định chỉ có chat chung
+- [x] Form tạo nhóm mới mặc định chỉ có chat chung (hộp "Tạo nhóm mới" của React chọn sẵn `empty_topic_only` khi người dùng được đổi chính sách chủ đề)
 - [ ] Mục "Việc của tôi" thay hàng "Việc" ở sidebar
-- [ ] Sắp nhóm theo tin mới nhất (đọc `NOSA_SIDEBAR_RECENT_FIRST`)
+- [x] Sắp nhóm theo tin mới nhất (đọc `NOSA_SIDEBAR_RECENT_FIRST`, `/moi/` truyền qua trang vì API không có)
 - [ ] Mục "Tin nhắn riêng" + nút mở danh bạ thay danh sách người ở sidebar
 - [ ] Tab "Việc" của nhóm thay khung "Việc của tôi" bên phải
 - [x] Link "Cài đặt AI" trong menu (menu bánh răng, chỉ hiện cho Chủ sở hữu, Quản trị)
