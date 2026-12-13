@@ -320,8 +320,8 @@ Viết lại toàn bộ `/viec` bằng React (làm sau phần chat), giữ y lu�
 logic và quyền; dùng API `/viec/api` sẵn có. Trợ lý chạy phía server
 nên không đổi.
 
-- [ ] Tab "Việc" tìm bảng theo nhóm — `GET /boards`
-- [ ] Tab "Việc": danh sách + lọc (Tất cả / Của tôi / Quá hạn / Đã xong) — `GET /boards/{id}/tasks`
+- [x] Tab "Việc" tìm bảng theo nhóm — `GET /boards`
+- [x] Tab "Việc": danh sách + lọc (Tất cả / Của tôi / Quá hạn / Đã xong) — `GET /boards/{id}/tasks`
 - [ ] Kanban kéo thả
 - [ ] Gantt (tính năng mới): thanh từ ngày bắt đầu tới hạn, màu theo trạng thái, việc chỉ có hạn là hình thoi, vạch hôm nay, xem 2 tuần / tháng (điện thoại: 1 tuần); việc chưa có hạn liệt kê riêng; bấm thanh mở chi tiết. Kéo thả đổi ngày: chưa quyết
 - [ ] Nút "Giao việc", "Tạo việc từ tin này" — `POST /boards/{id}/tasks`

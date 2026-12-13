@@ -153,6 +153,22 @@ async function main() {
     }
     await shot("file-va-link", ".moi-chat", {height: 520});
 
+    // The first channel that has a task board with tasks.
+    if (only === undefined || only.includes("tab-viec")) {
+        await open("#inbox");
+        const channel_hashes = await page.$$eval('.moi-side a[href^="#channel/"]', (links) =>
+            links.map((link) => link.getAttribute("href").split("/").slice(0, 2).join("/")),
+        );
+        for (const hash of new Set(channel_hashes)) {
+            await open(hash.replace("#channel/", "#tasks/"));
+            await page.waitForSelector(".moi-task-card, .moi-empty");
+            if ((await page.$(".moi-task-card")) !== null) {
+                break;
+            }
+        }
+    }
+    await shot("tab-viec", ".moi-chat", {height: 520});
+
     await open("#inbox");
     await page.evaluate(() =>
         [...document.querySelectorAll(".moi-more")]

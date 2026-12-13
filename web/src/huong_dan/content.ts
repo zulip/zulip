@@ -15,6 +15,7 @@ import danh_ba from "../../images/huong-dan/danh-ba.webp";
 import danh_dau_da_doc from "../../images/huong-dan/danh-dau-da-doc.webp";
 import dinh_dang from "../../images/huong-dan/dinh-dang.webp";
 import duyet_nhom from "../../images/huong-dan/duyet-nhom.webp";
+import tab_viec from "../../images/huong-dan/tab-viec.webp";
 import file_va_link from "../../images/huong-dan/file-va-link.webp";
 import gio_toan_cau from "../../images/huong-dan/gio-toan-cau.webp";
 import goi_video from "../../images/huong-dan/goi-video.webp";
@@ -226,6 +227,27 @@ export const groups: Group[] = [
                         text: "Bấm một dòng để mở chủ đề đó ở khung bên phải. Bấm tab **Tin nhắn** để về xem tin của cả nhóm.",
                     },
                     {type: "image", src: khung_chu_de, alt: "Chủ đề mở ở khung bên phải"},
+                ],
+            },
+            {
+                id: "tab-viec",
+                title: "Xem việc của nhóm",
+                icon: "list",
+                summary: "Xem các việc đã giao trong nhóm, ai làm và khi nào phải xong.",
+                blocks: [
+                    {type: "image", src: tab_viec, alt: "Tab Việc của một nhóm"},
+                    {
+                        type: "steps",
+                        items: [
+                            "Mở nhóm cần xem.",
+                            "Bấm tab **Việc** ở đầu khung chat.",
+                            "Bấm **Của tôi** để xem việc giao cho bạn, **Quá hạn** để xem việc đã trễ hạn, **Đã xong** để xem việc đã làm xong.",
+                        ],
+                    },
+                    {
+                        type: "tip",
+                        text: "Mỗi việc có số thứ tự, người làm và hạn. Hạn hiện chữ đỏ là việc đã trễ.",
+                    },
                 ],
             },
             {
