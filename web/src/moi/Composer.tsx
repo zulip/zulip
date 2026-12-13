@@ -165,7 +165,11 @@ export function Composer({target}: {target: ComposeTarget}) {
     // What to select after a suggestion is chosen: the command's
     // placeholder, or nothing, with the cursor after the suggestion.
     const next_selection = useRef<[number, number] | undefined>(undefined);
-    const [formatting_open, setFormattingOpen] = useState(false);
+    // The formatting button shows the formatting buttons, and "+" the
+    // less used tools; one at a time, so that the toolbar fits.
+    const [open_tools, setOpenTools] = useState<"formatting" | "more">();
+    const formatting_open = open_tools === "formatting";
+    const more_tools_open = open_tools === "more";
     // Set while in preview mode.
     const [preview, setPreview] = useState<Preview>();
     const preview_content_ref = useRef<HTMLDivElement>(null);
@@ -999,43 +1003,6 @@ export function Composer({target}: {target: ComposeTarget}) {
                             />
                         </>
                     )}
-                    {show_video_call_button(state.video_calls) && (
-                        <button
-                            type="button"
-                            className="moi-compose-tool"
-                            aria-label={t("add_video_call")}
-                            title={t("add_video_call")}
-                            disabled={in_preview}
-                            onClick={() => {
-                                start_call(false);
-                            }}
-                        >
-                            <Icon name="video" />
-                        </button>
-                    )}
-                    {show_voice_call_button(state.video_calls) && (
-                        <button
-                            type="button"
-                            className="moi-compose-tool"
-                            aria-label={t("add_voice_call")}
-                            title={t("add_voice_call")}
-                            disabled={in_preview}
-                            onClick={() => {
-                                start_call(true);
-                            }}
-                        >
-                            <Icon name="phone" />
-                        </button>
-                    )}
-                    <GlobalTimePicker
-                        disabled={in_preview}
-                        on_insert={insert_inline_text}
-                    />
-                    <SavedSnippets
-                        disabled={in_preview}
-                        compose_content={content}
-                        on_insert={insert_inline_text}
-                    />
                     <button
                         type="button"
                         className="moi-compose-tool"
@@ -1044,7 +1011,9 @@ export function Composer({target}: {target: ComposeTarget}) {
                         aria-expanded={formatting_open}
                         disabled={in_preview}
                         onClick={() => {
-                            setFormattingOpen(!formatting_open);
+                            setOpenTools(
+                                formatting_open ? undefined : "formatting",
+                            );
                         }}
                     >
                         <Icon name="format" />
@@ -1069,6 +1038,60 @@ export function Composer({target}: {target: ComposeTarget}) {
                                 <Icon name={type} />
                             </button>
                         ))}
+                    <button
+                        type="button"
+                        className="moi-compose-tool"
+                        aria-label={t("more_compose_tools")}
+                        title={t("more_compose_tools")}
+                        aria-expanded={more_tools_open}
+                        disabled={in_preview}
+                        onClick={() => {
+                            setOpenTools(more_tools_open ? undefined : "more");
+                        }}
+                    >
+                        <Icon name="plus" />
+                    </button>
+                    {more_tools_open && (
+                        <>
+                            {show_video_call_button(state.video_calls) && (
+                                <button
+                                    type="button"
+                                    className="moi-compose-tool"
+                                    aria-label={t("add_video_call")}
+                                    title={t("add_video_call")}
+                                    disabled={in_preview}
+                                    onClick={() => {
+                                        start_call(false);
+                                    }}
+                                >
+                                    <Icon name="video" />
+                                </button>
+                            )}
+                            {show_voice_call_button(state.video_calls) && (
+                                <button
+                                    type="button"
+                                    className="moi-compose-tool"
+                                    aria-label={t("add_voice_call")}
+                                    title={t("add_voice_call")}
+                                    disabled={in_preview}
+                                    onClick={() => {
+                                        start_call(true);
+                                    }}
+                                >
+                                    <Icon name="phone" />
+                                </button>
+                            )}
+                            <GlobalTimePicker
+                                disabled={in_preview}
+                                on_insert={insert_inline_text}
+                            />
+                            <SavedSnippets
+                                disabled={in_preview}
+                                compose_content={content}
+                                on_insert={insert_inline_text}
+                            />
+                        </>
+                    )}
                     <button
                         type="button"
                         className="moi-compose-tool"

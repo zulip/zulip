@@ -364,7 +364,7 @@ async function main() {
     await shot("lenh", ".moi-chat", {bottom: 360});
 
     await open(channel_hash);
-    await page.click('.moi-compose-tool[aria-expanded="false"]');
+    await page.click('.moi-compose-tool[aria-label="Định dạng"]');
     await page.type(".moi-compose-input", "**Chốt** báo giá trước _thứ Sáu_");
     await shot("dinh-dang", ".moi-chat", {bottom: 300});
 
@@ -586,11 +586,13 @@ async function main() {
 
     await open(channel_hash);
     await page.type(".moi-compose-input", "Cả nhà vào họp nhanh 15 phút nhé:");
+    await page.click('.moi-compose-tool[aria-label="Thêm công cụ"]');
     await page.click('.moi-compose-tool[aria-label="Thêm cuộc gọi video"]');
     await shot("goi-video", ".moi-chat", {bottom: 300});
 
     await open(channel_hash);
     await page.type(".moi-compose-input", "Họp với đối tác Nhật lúc ");
+    await page.click('.moi-compose-tool[aria-label="Thêm công cụ"]');
     await page.click('.moi-compose-tool[aria-label="Thêm giờ toàn cầu"]');
     await page.waitForSelector(".moi-compose-menu .moi-popover");
     await shot("gio-toan-cau", ".moi-chat", {bottom: 300});
@@ -600,6 +602,7 @@ async function main() {
         ".moi-compose-input",
         "Chào anh/chị, cảm ơn anh/chị đã liên hệ Uway. Bên em sẽ phản hồi trong 30 phút.",
     );
+    await page.click('.moi-compose-tool[aria-label="Thêm công cụ"]');
     await page.click('.moi-compose-tool[aria-label="Mẫu câu"]');
     await page.click(".moi-snippets .moi-menu-item");
     await page.type(".moi-snippet-form input", "Lời chào khách");

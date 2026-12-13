@@ -1566,7 +1566,7 @@ export const groups: Group[] = [
                         type: "steps",
                         items: [
                             "Mở nhóm, chủ đề hoặc người bạn muốn gọi.",
-                            "Bấm nút **máy quay** để gọi video, hoặc nút **điện thoại** để gọi thoại (chỉ có tiếng). Hai nút nằm trên ô soạn tin.",
+                            "Bấm nút **+** trên ô soạn tin, rồi bấm nút **máy quay** để gọi video, hoặc nút **điện thoại** để gọi thoại (chỉ có tiếng).",
                             "Ô soạn tin hiện dòng **Tham gia cuộc gọi video.** (hoặc **thoại**). Bạn có thể gõ thêm lời nhắn, rồi bấm **Gửi**.",
                             "Bấm vào link trong tin vừa gửi để vào cuộc gọi. Người khác cũng bấm vào link đó để vào cùng.",
                         ],
@@ -1591,7 +1591,7 @@ export const groups: Group[] = [
                     {
                         type: "steps",
                         items: [
-                            "Bấm nút **đồng hồ** trên ô soạn tin.",
+                            "Bấm nút **+** trên ô soạn tin, rồi bấm nút **đồng hồ**.",
                             "Chọn ngày và giờ, rồi bấm **Xác nhận**.",
                             "Ô soạn tin hiện một đoạn mã như `<time:2026-12-11T15:00:00+07:00>`. Đừng sửa đoạn này. Gõ tiếp tin nhắn rồi bấm **Gửi**.",
                         ],
@@ -1621,13 +1621,13 @@ export const groups: Group[] = [
                         type: "steps",
                         items: [
                             "Gõ câu đó vào ô soạn tin (hoặc để trống và gõ sau).",
-                            "Bấm nút **Mẫu câu** (hình khung chat có dòng chữ) trên ô soạn tin, rồi bấm **Tạo mẫu câu mới**.",
+                            "Bấm nút **+** trên ô soạn tin, rồi bấm nút **Mẫu câu** (hình khung chat có dòng chữ) và bấm **Tạo mẫu câu mới**.",
                             "Đặt **Tiêu đề** cho dễ tìm, kiểm tra **Nội dung**, rồi bấm **Lưu**.",
                         ],
                     },
                     {
                         type: "text",
-                        text: "Lần sau, bấm nút **Mẫu câu** rồi bấm vào mẫu cần dùng: nội dung được chèn vào ô soạn tin. Có nhiều mẫu thì gõ vài chữ vào ô **Lọc** để tìm.",
+                        text: "Lần sau, bấm **+** rồi nút **Mẫu câu**, bấm vào mẫu cần dùng: nội dung được chèn vào ô soạn tin. Có nhiều mẫu thì gõ vài chữ vào ô **Lọc** để tìm.",
                     },
                     {
                         type: "tip",
