@@ -56,6 +56,12 @@
         }
     }
 
+    .message-header-channel-button {
+        &:focus:not(:focus-visible) {
+            outline: none;
+        }
+    }
+
     .message-header-navbar-title {
         font-weight: 600;
         /* 16px at 14px em */
