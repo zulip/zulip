@@ -246,6 +246,67 @@ export async function get_reminders(task_id: number): Promise<Reminder[]> {
     return z.array(reminder_schema).parse(await get_json(`/tasks/${task_id}/reminders`));
 }
 
+// Which task changes Trợ lý sums up for the user in direct messages.
+export const NOTIFICATION_LEVELS = ["all", "assigned", "none"] as const;
+const notification_settings_schema = z.object({
+    notification_level: z.enum(NOTIFICATION_LEVELS),
+});
+export type NotificationLevel = (typeof NOTIFICATION_LEVELS)[number];
+
+export async function get_notification_level(): Promise<NotificationLevel> {
+    return notification_settings_schema.parse(await get_json("/settings")).notification_level;
+}
+
+export async function set_notification_level(level: NotificationLevel): Promise<void> {
+    await send_json("PUT", "/settings", {notification_level: level});
+}
+
+export const AI_MODES = ["off", "local", "cloud"] as const;
+export const AI_PROVIDERS = ["openai", "anthropic"] as const;
+export type AIMode = (typeof AI_MODES)[number];
+export type AIProvider = (typeof AI_PROVIDERS)[number];
+
+const ai_settings_schema = z.object({
+    mode: z.enum(AI_MODES),
+    provider: z.enum(AI_PROVIDERS),
+    model: z.string(),
+    // Only for those who can edit.
+    base_url: z.nullable(z.string()),
+    api_key_hint: z.nullable(z.string()),
+    cloud_consent: z.boolean(),
+    can_edit: z.boolean(),
+    can_save_api_key: z.boolean(),
+});
+
+export type AISettings = z.infer<typeof ai_settings_schema>;
+
+export type AISettingsChanges = {
+    mode: AIMode;
+    provider: AIProvider;
+    base_url: string;
+    model: string;
+    // null keeps the saved key; "" removes it.
+    api_key: string | null;
+    cloud_consent: boolean;
+};
+
+export async function get_ai_settings(): Promise<AISettings> {
+    return ai_settings_schema.parse(await get_json("/settings/ai"));
+}
+
+export async function put_ai_settings(changes: AISettingsChanges): Promise<AISettings> {
+    return ai_settings_schema.parse(await send_json("PUT", "/settings/ai", changes));
+}
+
+// Asks the provider a short question with these settings, before saving them.
+export async function test_ai_settings(
+    changes: AISettingsChanges,
+): Promise<{ok: boolean; msg: string}> {
+    return z
+        .object({ok: z.boolean(), msg: z.string()})
+        .parse(await send_json("POST", "/settings/ai/test", changes));
+}
+
 // Calls `on_change` with the id of each task on the board that someone
 // changes, the bot and other tabs included, until the returned
 // function is called.  The browser reconnects by itself.

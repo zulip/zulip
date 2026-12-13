@@ -1,6 +1,7 @@
 import type {ReactNode} from "react";
 import {useEffect, useState} from "react";
 
+import {AISettingsDialog} from "./AISettingsDialog.tsx";
 import {Avatar, initials} from "./Avatar.tsx";
 import {
     BrowseChannelsDialog,
@@ -17,6 +18,7 @@ import {Icon} from "./Icon.tsx";
 import {Menu} from "./Menu.tsx";
 import {SearchBox} from "./SearchBox.tsx";
 import {StatusDialog} from "./StatusDialog.tsx";
+import {TaskNotificationsDialog} from "./TaskNotificationsDialog.tsx";
 import {TopicPolicyMenuItems} from "./TopicPolicy.tsx";
 import type {ChannelSection} from "./channel_sections.ts";
 import {
@@ -999,10 +1001,14 @@ function NavigationViews({
     );
 }
 
-// Links to the settings pages at /cai-dat/; the organization's
-// pages only for administrators, who may change them.
+// Links to the settings pages at /cai-dat/ and the Việc app's
+// settings; the organization's pages and AI settings only for
+// administrators, who may change them.
 function SettingsMenu() {
     const state = useAppState();
+    const [dialog, setDialog] = useState<
+        "task_notifications" | "ai_settings"
+    >();
     const links: {href: string; icon: IconName; label: string}[] = [
         {
             href: settings_url("profile"),
@@ -1031,19 +1037,67 @@ function SettingsMenu() {
         );
     }
     return (
-        <Menu label={t("settings")} icon="settings" className="moi-me-settings">
-            {links.map((link) => (
-                <a
-                    key={link.href}
+        <>
+            <Menu
+                label={t("settings")}
+                icon="settings"
+                className="moi-me-settings"
+            >
+                {links.map((link) => (
+                    <a
+                        key={link.href}
+                        className="moi-srow moi-menu-item"
+                        href={link.href}
+                        role="menuitem"
+                    >
+                        <Icon name={link.icon} />
+                        <span className="moi-srow-name">{link.label}</span>
+                    </a>
+                ))}
+                <button
                     className="moi-srow moi-menu-item"
-                    href={link.href}
+                    type="button"
                     role="menuitem"
+                    onClick={() => {
+                        setDialog("task_notifications");
+                    }}
                 >
-                    <Icon name={link.icon} />
-                    <span className="moi-srow-name">{link.label}</span>
-                </a>
-            ))}
-        </Menu>
+                    <Icon name="bell" />
+                    <span className="moi-srow-name">
+                        {t("task_notifications")}
+                    </span>
+                </button>
+                {is_admin(state) && (
+                    <button
+                        className="moi-srow moi-menu-item"
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                            setDialog("ai_settings");
+                        }}
+                    >
+                        <Icon name="settings" />
+                        <span className="moi-srow-name">
+                            {t("ai_settings")}
+                        </span>
+                    </button>
+                )}
+            </Menu>
+            {dialog === "task_notifications" && (
+                <TaskNotificationsDialog
+                    on_close={() => {
+                        setDialog(undefined);
+                    }}
+                />
+            )}
+            {dialog === "ai_settings" && (
+                <AISettingsDialog
+                    on_close={() => {
+                        setDialog(undefined);
+                    }}
+                />
+            )}
+        </>
     );
 }
 
