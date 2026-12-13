@@ -838,6 +838,10 @@ export const groups: Group[] = [
                         type: "tip",
                         text: "Mọi thay đổi được lưu ngay. Xong thì bấm dấu **×** ở góc trên bên phải (hoặc phím `Esc`) để quay về màn hình chat.",
                     },
+                    {
+                        type: "tip",
+                        text: "Đổi **Ngôn ngữ** trong mục **Tùy chọn** (tiếng Việt hoặc tiếng Anh) thì màn hình chat đổi theo ngay, kể cả ở các tab khác đang mở.",
+                    },
                 ],
             },
             {

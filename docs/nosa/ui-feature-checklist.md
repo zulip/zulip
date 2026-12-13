@@ -102,6 +102,8 @@ Việc chưa rõ thì ghi vào đây, làm các việc rõ trước, rồi quy�
   màn Danh bạ (trên điện thoại sẽ nằm trong menu "+" như thiết kế). Cần duyệt.
 - **Ô "Giao diện" (sáng/tối/tự động) trong `/cai-dat/` mục Tùy chọn**: đã chốt chỉ làm giao diện
   sáng, React không đổi theo ô này. Cần quyết: ẩn ô này, hay để nguyên.
+- **Trang `/viec` cũ chỉ có tiếng Việt**: tab Việc của React đã có cả hai ngôn ngữ. Cần quyết: bỏ
+  `/viec` cũ khi đổi sang React (đề xuất), hay dịch nó sang tiếng Anh.
 - **Hộp thoại "Xóa tin nhắn?" và "Di chuyển tin nhắn"**: mockup chưa vẽ, đã
   làm theo màu và bo góc của mockup; cần duyệt.
 
@@ -337,11 +339,15 @@ nên không đổi.
 ## 6. Tính năng riêng của fork
 
 - [ ] Thương hiệu Uway Chat (logo, tiêu đề trang, link uway.asia)
-- [ ] Đa ngôn ngữ trong React: tiếng Việt và tiếng Anh, mặc định tiếng Việt; không còn chuỗi viết cứng trong code
-- [ ] Chuỗi tiếng Việt đúng thuật ngữ (Nhóm, Tổ, Chủ đề), chuỗi tiếng Anh tương ứng
-- [ ] Đổi ngôn ngữ trong cài đặt cá nhân thì React đổi theo ngay
-- [ ] `/cai-dat`, trang đăng nhập và `/viec` theo cùng ngôn ngữ của người dùng
-- [ ] Ngôn ngữ của tổ chức ưu tiên hơn trình duyệt, đọc từ `/register`
+- [x] Đa ngôn ngữ trong React: tiếng Việt và tiếng Anh, mặc định tiếng Việt; không còn chuỗi viết cứng trong code
+  (mọi chuỗi qua `t()` trong `web/src/moi/i18n.ts`; bản tiếng Anh thiếu khóa nào thì `tsc` báo lỗi)
+- [x] Chuỗi tiếng Việt đúng thuật ngữ (Nhóm, Tổ, Chủ đề), chuỗi tiếng Anh tương ứng (channel, user group, topic)
+- [x] Đổi ngôn ngữ trong cài đặt cá nhân thì React đổi theo ngay (vẽ lại cả app, hộp thoại đang mở sẽ đóng)
+- [x] `/cai-dat`, trang đăng nhập và `/viec` theo cùng ngôn ngữ của người dùng
+  (`/cai-dat` và đăng nhập do server dịch; tab Việc của React theo ngôn ngữ; trang `/viec` cũ
+  chỉ có tiếng Việt, xem "Chờ quyết")
+- [x] Ngôn ngữ của tổ chức ưu tiên hơn trình duyệt, đọc từ `/register` (React không đọc ngôn ngữ
+  trình duyệt; trang chưa đăng nhập dùng ngôn ngữ tổ chức nhờ `LocaleMiddleware` của fork)
 - [x] Form tạo nhóm mới mặc định chỉ có chat chung (hộp "Tạo nhóm mới" của React chọn sẵn `empty_topic_only` khi người dùng được đổi chính sách chủ đề)
 - [x] Mục "Việc của tôi" thay hàng "Việc" ở sidebar (hàng "Việc của tôi" trong phần Chế độ xem)
 - [x] Sắp nhóm theo tin mới nhất (đọc `NOSA_SIDEBAR_RECENT_FIRST`, `/moi/` truyền qua trang vì API không có)
