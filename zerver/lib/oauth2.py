@@ -2,18 +2,37 @@ import requests
 import urllib3
 from django.conf import settings
 from oauth2_provider.cimd import CIMDError, SafeMetadataFetcher, is_cimd_client_id
-from oauth2_provider.models import Application
+from oauth2_provider.models import AccessToken, Application, Grant, RefreshToken
 from oauth2_provider.oauth2_validators import OAuth2Validator
 from oauth2_provider.settings import oauth2_settings
 from oauthlib.common import Request
 from typing_extensions import override
 
 from zerver.lib.outgoing_http import OutgoingSession
-from zerver.models import OAuthAppApproval, UserProfile
+from zerver.models import OAuthAppApproval, Realm, UserProfile
 
 
 def is_oauth_app_approved(realm_id: int, client_id: str) -> bool:
     return OAuthAppApproval.objects.filter(realm_id=realm_id, client_id=client_id).exists()
+
+
+# Returns None for client IDs that aren't on the CIMD allowlist or
+# registered.
+def get_oauth_app_name(client_id: str) -> str | None:
+    if is_cimd_client_id(client_id):
+        return settings.OAUTH_CIMD_CLIENTS.get(client_id)
+    application = Application.objects.filter(client_id=client_id).first()
+    if application is None:
+        return None
+    return application.name
+
+
+def revoke_oauth_app_tokens(realm: Realm, client_id: str) -> None:
+    # Refresh tokens are deleted rather than marked revoked, since
+    # that only serves to detect reuse within a sign-in, and these
+    # sign-ins are gone entirely.
+    for model in [Grant, AccessToken, RefreshToken]:
+        model.objects.filter(user__realm=realm, application__client_id=client_id).delete()
 
 
 class ZulipCIMDMetadataFetcher(SafeMetadataFetcher):

@@ -136,6 +136,9 @@ class AuditLogEventType(IntEnum):
 
     INVITATION_REVOKED = 1001
 
+    OAUTH_APP_APPROVED = 1101
+    OAUTH_APP_APPROVAL_WITHDRAWN = 1102
+
     # The following values are only for remote server/realm logs.
     # Values should be exactly 10000 greater than the corresponding
     # value used for the same purpose in realm audit logs (e.g.,
