@@ -3,6 +3,7 @@
 const assert = require("node:assert/strict");
 
 const message_link_test_cases = require("../../zerver/tests/fixtures/message_link_test_cases.json");
+const narrow_url_test_cases = require("../../zerver/tests/fixtures/narrow_url_to_narrow_terms.json");
 
 const {make_stream} = require("./lib/example_stream.cjs");
 const {make_user} = require("./lib/example_user.cjs");
@@ -18,6 +19,7 @@ const stream_data = zrequire("stream_data");
 const people = zrequire("people");
 const spectators = zrequire("spectators");
 const {set_current_user} = zrequire("state_data");
+const util = zrequire("util");
 
 const hamlet = make_user({
     user_id: 15,
@@ -335,6 +337,53 @@ run_test("parse_narrow_user_slug", () => {
         assert.equal(parsed_operand(operator, "15,16-group"), UNKNOWN_USER_ID);
         // The current user is dropped from a list, leaving the invalid member.
         assert.equal(parsed_operand(operator, `${me.user_id},invalid`), UNKNOWN_USER_ID);
+    }
+});
+
+run_test("parse_narrow_server_test_cases", () => {
+    // The server's `parse_narrow_url` returns channel and message IDs as
+    // numbers. It rejects a URL with an invalid one, which the web app
+    // keeps for the view to handle.
+    function parse_narrow_like_server(fragment) {
+        let terms;
+        try {
+            terms = hash_util.parse_narrow(fragment.split("/"));
+        } catch {
+            return null;
+        }
+        if (terms === undefined) {
+            return null;
+        }
+        const server_terms = [];
+        for (const term of terms) {
+            if (["channel", "near", "with", "id"].includes(term.operator)) {
+                const id = Number(term.operand);
+                if (!util.is_numeric_string(term.operand) || !Number.isSafeInteger(id)) {
+                    return null;
+                }
+                server_terms.push({...term, operand: id});
+            } else {
+                server_terms.push(term);
+            }
+        }
+        return server_terms;
+    }
+
+    for (const test_case of narrow_url_test_cases) {
+        // The other test cases are about finding the fragment in a URL.
+        const prefix = "http://testserver/#";
+        if (!test_case.near_link.startsWith(`${prefix}narrow`)) {
+            continue;
+        }
+        // The server leaves `me` for its caller to resolve to a user.
+        if (test_case.expected_output?.some((term) => term.operand === "me")) {
+            continue;
+        }
+        assert.deepEqual(
+            parse_narrow_like_server(test_case.near_link.slice(prefix.length)),
+            test_case.expected_output,
+            test_case.name,
+        );
     }
 });
 

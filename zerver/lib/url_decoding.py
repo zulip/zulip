@@ -147,6 +147,8 @@ def parse_narrow_url(
 
     The key difference from the web app implementation is that this
     does not validate the referenced objects (users and channels).
+    The test cases in `narrow_url_to_narrow_terms.json` are run against
+    both implementations.
 
     Returns None if the URL isn't a valid narrow URL.
     """

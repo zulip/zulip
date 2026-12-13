@@ -223,6 +223,8 @@ export function search_public_streams_notice_url(terms: NarrowCanonicalTerm[]): 
 export function parse_narrow(hash: string[]): NarrowCanonicalTerm[] | undefined {
     // There's a Python copy of this function in `zerver/lib/url_decoding.py`
     // called `parse_narrow_url`, the two should be kept roughly in sync.
+    // The test cases in `narrow_url_to_narrow_terms.json` are run against
+    // both.
 
     // This will throw an exception when passed an invalid hash
     // at the decodeHashComponent call, handle appropriately.
