@@ -109,6 +109,10 @@ Việc chưa rõ thì ghi vào đây, làm các việc rõ trước, rồi quy�
   màn Danh bạ (trên điện thoại sẽ nằm trong menu "+" như thiết kế). Cần duyệt.
 - **Hộp thoại "Xóa tin nhắn?" và "Di chuyển tin nhắn"**: mockup chưa vẽ, đã
   làm theo màu và bo góc của mockup; cần duyệt.
+- **Khách xem nhóm công khai không cần đăng nhập** (mục 1, Khác): server
+  production chưa bật `WEB_PUBLIC_STREAMS_ENABLED` (mặc định tắt), nên web
+  cũ cũng không dùng được. Cần quyết: bỏ mục này, hay bật lên và làm cho
+  `/moi/` mở được khi chưa đăng nhập (chỉ đọc, ẩn ô soạn và nút thao tác).
 
 Cách dùng: mỗi dòng là một việc, tick `[x]` khi xong và đã kiểm tra
 trên giao diện (máy tính và điện thoại). Dòng ghi **[Không đổi]** là
