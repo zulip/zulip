@@ -19,6 +19,9 @@ mock_esm("../src/inbox_ui", {
     complete_rerender: noop,
 });
 const message_events = mock_esm("../src/message_events");
+const message_view_header = mock_esm("../src/message_view_header", {
+    maybe_rerender_title_area_for_stream: noop,
+});
 const overlays = mock_esm("../src/overlays");
 const recent_view_ui = mock_esm("../src/recent_view_ui", {
     complete_rerender: noop,
@@ -250,6 +253,12 @@ test("stream delete (normal)", ({override, override_rewire}) => {
         removed_stream_ids.push(stream_id);
     });
 
+    const rerendered_title_stream_ids = [];
+    override(message_view_header, "maybe_rerender_title_area_for_stream", (stream_id) => {
+        assert.equal(sub_store.get(stream_id), undefined);
+        rerendered_title_stream_ids.push(stream_id);
+    });
+
     override(stream_list, "update_subscribe_to_more_streams_link", noop);
 
     // Recent view is redrawn before each channel's reads are processed,
@@ -266,6 +275,7 @@ test("stream delete (normal)", ({override, override_rewire}) => {
     dispatch(event);
 
     assert.deepEqual(removed_stream_ids, [event.stream_ids[0], event.stream_ids[1]]);
+    assert.deepEqual(rerendered_title_stream_ids, event.stream_ids);
     assert.deepEqual(recent_view_calls, [
         "complete_rerender",
         "process_read_messages_event",
