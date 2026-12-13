@@ -15,6 +15,11 @@ import danh_ba from "../../images/huong-dan/danh-ba.webp";
 import danh_dau_da_doc from "../../images/huong-dan/danh-dau-da-doc.webp";
 import dinh_dang from "../../images/huong-dan/dinh-dang.webp";
 import duyet_nhom from "../../images/huong-dan/duyet-nhom.webp";
+import chi_tiet_viec from "../../images/huong-dan/chi-tiet-viec.webp";
+import gantt from "../../images/huong-dan/gantt.webp";
+import giao_viec from "../../images/huong-dan/giao-viec.webp";
+import kanban from "../../images/huong-dan/kanban.webp";
+import viec_cua_toi from "../../images/huong-dan/viec-cua-toi.webp";
 import tab_viec from "../../images/huong-dan/tab-viec.webp";
 import file_va_link from "../../images/huong-dan/file-va-link.webp";
 import gio_toan_cau from "../../images/huong-dan/gio-toan-cau.webp";
@@ -247,6 +252,115 @@ export const groups: Group[] = [
                     {
                         type: "tip",
                         text: "Mỗi việc có số thứ tự, người làm và hạn. Hạn hiện chữ đỏ là việc đã trễ.",
+                    },
+                ],
+            },
+            {
+                id: "kanban",
+                title: "Xem việc dạng bảng cột (Kanban)",
+                icon: "list",
+                summary: "Thấy ngay việc nào cần làm, việc nào đang làm, việc nào xong.",
+                blocks: [
+                    {type: "image", src: kanban, alt: "Bảng Kanban của một nhóm"},
+                    {
+                        type: "steps",
+                        items: [
+                            "Mở tab **Việc** của nhóm.",
+                            "Bấm **Kanban** ở góc phải.",
+                            "Kéo một việc sang cột khác để đổi trạng thái, hoặc kéo lên xuống để đổi thứ tự.",
+                        ],
+                    },
+                    {
+                        type: "tip",
+                        text: "Trên điện thoại mỗi lần hiện một cột. Vuốt ngang hoặc bấm tên cột ở trên để xem cột khác.",
+                    },
+                    {
+                        type: "tip",
+                        text: "Không dùng chuột: bấm phím Tab tới việc cần chuyển, giữ Shift và bấm phím mũi tên.",
+                    },
+                ],
+            },
+            {
+                id: "gantt",
+                title: "Xem việc theo lịch (Gantt)",
+                icon: "calendar",
+                summary: "Xem việc trải theo ngày: bắt đầu khi nào, hạn khi nào.",
+                blocks: [
+                    {type: "image", src: gantt, alt: "Việc của nhóm theo lịch"},
+                    {
+                        type: "steps",
+                        items: [
+                            "Mở tab **Việc** của nhóm.",
+                            "Bấm **Gantt** ở góc phải.",
+                            "Bấm **‹** hoặc **›** để xem tuần trước, tuần sau. Bấm **Hôm nay** để quay về. Bấm **2 tuần** hoặc **Tháng** để xem ngắn hay dài.",
+                        ],
+                    },
+                    {
+                        type: "text",
+                        text: "Mỗi việc là một thanh từ ngày bắt đầu tới hạn. Việc chỉ có hạn hiện thành hình thoi. Màu vàng là cần làm, xanh dương là đang làm, xanh lá là xong, đỏ là quá hạn. Vạch đỏ dọc là lúc này.",
+                    },
+                    {
+                        type: "tip",
+                        text: "Việc chưa có hạn không hiện trên lịch. Bấm dòng **… việc chưa có hạn · Xem** ở dưới để xem chúng. Trên điện thoại lịch hiện từng tuần.",
+                    },
+                ],
+            },
+            {
+                id: "giao-viec",
+                title: "Giao việc mới",
+                icon: "check",
+                summary: "Tạo một việc trong nhóm và giao cho người làm.",
+                blocks: [
+                    {type: "image", src: giao_viec, alt: "Hộp tạo việc mới"},
+                    {
+                        type: "steps",
+                        items: [
+                            "Trong nhóm, bấm **Giao việc** ở góc phải ô soạn tin. Hoặc mở tab **Việc** rồi bấm **Việc mới**.",
+                            "Gõ việc cần làm, chọn người phụ trách và mức ưu tiên.",
+                            "Chọn ngày bắt đầu và hạn nếu có, rồi bấm **Tạo việc**.",
+                        ],
+                    },
+                    {
+                        type: "tip",
+                        text: "Trợ lý sẽ đăng việc vào một chủ đề mới trong nhóm để mọi người trao đổi. Nút chỉ hiện ở nhóm có bảng việc.",
+                    },
+                ],
+            },
+            {
+                id: "chi-tiet-viec",
+                title: "Xem và sửa một việc",
+                icon: "edit",
+                summary: "Đổi tiêu đề, người làm, hạn, ưu tiên, lặp lại và mô tả.",
+                blocks: [
+                    {type: "image", src: chi_tiet_viec, alt: "Chi tiết một việc ở khung bên phải"},
+                    {
+                        type: "steps",
+                        items: [
+                            "Bấm vào một việc. Chi tiết việc mở ở khung bên phải (trên điện thoại mở thành màn riêng).",
+                            "Bấm vào ô cần đổi và chọn hoặc gõ giá trị mới. Thay đổi được lưu ngay.",
+                            "Bấm **Trao đổi trong chat** để mở chủ đề của việc này.",
+                        ],
+                    },
+                    {
+                        type: "tip",
+                        text: "Nếu người khác vừa sửa cùng việc, bạn sẽ thấy thông báo và bản mới nhất. Hãy sửa lại nếu cần.",
+                    },
+                ],
+            },
+            {
+                id: "viec-cua-toi",
+                title: "Việc của tôi",
+                icon: "check",
+                summary: "Mọi việc đang giao cho bạn, ở tất cả các nhóm.",
+                blocks: [
+                    {type: "image", src: viec_cua_toi, alt: "Danh sách Việc của tôi"},
+                    {
+                        type: "steps",
+                        items: [
+                            "Bấm **Việc của tôi** ở thanh bên trái.",
+                            "Việc được xếp theo hạn: Quá hạn, Hôm nay, Tuần này, Sau này và Không có hạn.",
+                            "Bấm một việc để xem chi tiết.",
+                        ],
                     },
                 ],
             },

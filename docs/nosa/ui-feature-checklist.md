@@ -322,11 +322,13 @@ nên không đổi.
 
 - [x] Tab "Việc" tìm bảng theo nhóm — `GET /boards`
 - [x] Tab "Việc": danh sách + lọc (Tất cả / Của tôi / Quá hạn / Đã xong) — `GET /boards/{id}/tasks`
-- [ ] Kanban kéo thả
-- [ ] Gantt (tính năng mới): thanh từ ngày bắt đầu tới hạn, màu theo trạng thái, việc chỉ có hạn là hình thoi, vạch hôm nay, xem 2 tuần / tháng (điện thoại: 1 tuần); việc chưa có hạn liệt kê riêng; bấm thanh mở chi tiết. Kéo thả đổi ngày: chưa quyết
+- [x] Kanban kéo thả (và Shift + phím mũi tên như web Việc cũ; điện thoại: mỗi lần một cột, vuốt ngang hoặc bấm tên cột)
+- [x] Gantt (tính năng mới): thanh từ ngày bắt đầu tới hạn, màu theo trạng thái, việc chỉ có hạn là hình thoi, vạch hôm nay, xem 2 tuần / tháng (điện thoại: 1 tuần); việc chưa có hạn liệt kê riêng; bấm thanh mở chi tiết. Kéo thả đổi ngày: chưa quyết
 - [ ] Nút "Giao việc", "Tạo việc từ tin này" — `POST /boards/{id}/tasks`
-- [ ] Mục "Việc của tôi" ở sidebar — `GET /my-tasks`
-- [ ] Chi tiết việc (sửa tiêu đề, mô tả, ngày, ưu tiên, lặp lại)
+  (đã làm "Giao việc" ở ô soạn tin và "Việc mới" ở tab Việc, chỉ hiện ở nhóm có bảng việc; "Tạo việc từ tin này" chờ quyết, xem "Chờ quyết")
+- [x] Mục "Việc của tôi" ở sidebar — `GET /my-tasks`
+- [x] Chi tiết việc (sửa tiêu đề, mô tả, ngày, ưu tiên, lặp lại; cả cột và người phụ trách)
+  (mô tả đang là ô chữ thường, chưa xem trước markdown như web Việc cũ)
 - [ ] Tích hoàn thành / mở lại trong tab "Việc" — `/tasks/{id}/complete`, `/reopen`, `/assign`
 - [ ] Người theo dõi, lịch sử, lời nhắc
 - [ ] Bấm thẻ việc mở trao đổi của việc (chủ đề)

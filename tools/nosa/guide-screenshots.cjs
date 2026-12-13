@@ -169,6 +169,38 @@ async function main() {
     }
     await shot("tab-viec", ".moi-chat", {height: 520});
 
+    // The same board as a Kanban board and a timeline, then a task's details.
+    async function choose(label) {
+        await page.evaluate(
+            (label) =>
+                [...document.querySelectorAll(".moi-segmented button")]
+                    .find((button) => button.textContent.trim() === label)
+                    .click(),
+            label,
+        );
+    }
+    await choose("Kanban");
+    await page.waitForSelector(".moi-kanban-card");
+    await shot("kanban", ".moi-chat", {height: 560});
+    await choose("Gantt");
+    await page.waitForSelector(".moi-gantt-chart");
+    await shot("gantt", ".moi-chat", {height: 560});
+    const task_hash = await page.$eval(".moi-gantt-name[href]", (link) => link.getAttribute("href"));
+    await choose("Danh sách");
+    await open(task_hash);
+    await page.waitForSelector(".moi-task-fields");
+    await shot("chi-tiet-viec", ".moi-app", {height: 620});
+    await page.goto(`${base_url}/moi/${task_hash.split("/").slice(0, 2).join("/")}`);
+    await page.waitForSelector(".moi-new-task");
+    await page.click(".moi-new-task");
+    await page.waitForSelector(".moi-dialog[open]");
+    await page.type(".moi-dialog input[type=text]", "Gửi hóa đơn tháng 12 cho Phúc An");
+    await shot("giao-viec", ".moi-dialog", {margin: 12});
+    await page.keyboard.press("Escape");
+    await open("#my-tasks");
+    await page.waitForSelector(".moi-task-card, .moi-empty");
+    await shot("viec-cua-toi", ".moi-chat", {height: 520});
+
     await open("#inbox");
     await page.evaluate(() =>
         [...document.querySelectorAll(".moi-more")]
