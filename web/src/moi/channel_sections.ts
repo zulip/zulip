@@ -28,11 +28,21 @@ function section_size(section: ChannelSection): number {
 
 // Follows the old web app's sections: pinned channels, then channel
 // folders that have active unmuted channels, then the channels in no
-// folder, then the remaining folders.
+// folder, then the remaining folders. Within each, channels are by
+// name, or by newest message first with NOSA_SIDEBAR_RECENT_FIRST.
 export function channel_sections(state: State): ChannelSection[] {
     const subscriptions = state.subscriptions
         .filter((subscription) => !subscription.is_archived)
-        .toSorted((a, b) => a.name.localeCompare(b.name));
+        .toSorted((a, b) => {
+            if (state.sidebar_recent_first) {
+                const latest_a = state.channel_latest_message_ids.get(a.stream_id) ?? 0;
+                const latest_b = state.channel_latest_message_ids.get(b.stream_id) ?? 0;
+                if (latest_a !== latest_b) {
+                    return latest_b - latest_a;
+                }
+            }
+            return a.name.localeCompare(b.name);
+        });
     const demote_inactive =
         state.demote_inactive_streams === DEMOTE_INACTIVE_ALWAYS ||
         (state.demote_inactive_streams === DEMOTE_INACTIVE_AUTOMATIC &&

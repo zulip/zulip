@@ -1,4 +1,4 @@
 {% extends "zerver/base.html" %} {% set entrypoint = "moi" %} {% block content
 %} {{ csrf_input }}
-<div id="moi-root"></div>
+<div id="moi-root" data-sidebar-recent-first="{{ sidebar_recent_first|tojson }}"></div>
 {% endblock %}

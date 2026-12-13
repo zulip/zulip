@@ -630,7 +630,13 @@ i18n_urls = [
     # built; it talks to the server only through the API.
     path(
         "moi/",
-        zulip_login_required(TemplateView.as_view(template_name="zerver/moi.html")),
+        zulip_login_required(
+            TemplateView.as_view(
+                template_name="zerver/moi.html",
+                # A server setting of this fork, which the API lacks.
+                extra_context={"sidebar_recent_first": settings.NOSA_SIDEBAR_RECENT_FIRST},
+            )
+        ),
     ),
     # The old web app, showing only its settings, which the React app
     # links to.

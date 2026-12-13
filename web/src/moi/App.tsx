@@ -85,6 +85,9 @@ export function App() {
                     emojisets.initialize(state.emojiset);
                 }
                 presence.initialize(state.presence_ping_interval_seconds);
+                if (state.sidebar_recent_first) {
+                    void store.load_channel_activity();
+                }
                 document.documentElement.lang = state.language;
                 document.title = `${state.realm_name} - Uway Chat`;
                 setStatus("ready");

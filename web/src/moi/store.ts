@@ -668,6 +668,11 @@ export type State = {
     // The newest message id of each direct message conversation, by
     // conversation key.
     recent_dms: Map<string, {user_ids: number[]; max_message_id: number}>;
+    // Whether the sidebar lists channels by their newest message, the
+    // server's NOSA_SIDEBAR_RECENT_FIRST setting.
+    sidebar_recent_first: boolean;
+    // The newest message id known for each channel.
+    channel_latest_message_ids: Map<number, number>;
     scheduled_messages: Map<number, ScheduledMessage>;
     reminders: Map<number, Reminder>;
     // What users have set as their status; users without one are absent.
@@ -719,6 +724,35 @@ export function subscribe(listener: () => void): () => void {
 
 export function get_version(): number {
     return version;
+}
+
+function note_channel_message(state: State, stream_id: number, message_id: number): void {
+    if (message_id > (state.channel_latest_message_ids.get(stream_id) ?? 0)) {
+        state.channel_latest_message_ids.set(stream_id, message_id);
+    }
+}
+
+// Fills in each channel's newest message from its topics, as the old
+// web app learns it from the messages it fetches, for the sidebar's
+// order.
+export async function load_channel_activity(): Promise<void> {
+    if (state === undefined) {
+        return;
+    }
+    const current = state;
+    await Promise.all(
+        current.subscriptions.map(async ({stream_id}) => {
+            try {
+                const topics = await fetch_topics(stream_id);
+                for (const topic of topics) {
+                    note_channel_message(current, stream_id, topic.max_id);
+                }
+            } catch {
+                // The channel keeps its place by unread messages and name.
+            }
+        }),
+    );
+    notify();
 }
 
 export function get_state(): State | undefined {
@@ -873,6 +907,8 @@ function handle_event(event: z.infer<typeof event_schema>): void {
                     user_ids: conversation.user_ids,
                     max_message_id: message.id,
                 });
+            } else {
+                note_channel_message(state, conversation.stream_id, message.id);
             }
             if (!event.flags.includes("read")) {
                 state.unread.set(message.id, conversation);
@@ -1628,8 +1664,22 @@ export async function load(): Promise<State> {
         }
     }
 
+    const channel_latest_message_ids = new Map<number, number>();
+    for (const [message_id, conversation] of unread) {
+        if (
+            conversation.type === "channel" &&
+            message_id > (channel_latest_message_ids.get(conversation.stream_id) ?? 0)
+        ) {
+            channel_latest_message_ids.set(conversation.stream_id, message_id);
+        }
+    }
+
     server_jitsi_server_url = data.server_jitsi_server_url;
     state = {
+        sidebar_recent_first:
+            document.querySelector<HTMLElement>("#moi-root")?.dataset["sidebarRecentFirst"] ===
+            "true",
+        channel_latest_message_ids,
         user_id: data.user_id,
         realm_name: data.realm_name,
         video_calls: {
