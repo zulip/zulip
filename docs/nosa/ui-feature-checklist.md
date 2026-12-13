@@ -110,6 +110,28 @@ Việc chưa rõ thì ghi vào đây, làm các việc rõ trước, rồi quy�
 - **Hộp thoại "Xóa tin nhắn?" và "Di chuyển tin nhắn"**: mockup chưa vẽ, đã
   làm theo màu và bo góc của mockup; cần duyệt.
 
+## Còn để lại (2026-12-13)
+
+Việc đã biết là chưa làm hoặc chưa kiểm tra xong, ghi lại để không sót:
+
+- **Chặn trước khi tạo chủ đề mới không có quyền** (`can_create_topic_group`):
+  React chưa chặn, server báo lỗi dưới ô soạn khi gửi. Web cũ báo trước
+  khi gửi.
+- **Nút thêm/bớt người vào nhóm chat** (`can_add_subscribers_group`,
+  `can_remove_subscribers_group`): React chưa có nút, làm cùng mục 4.
+- **Nút tạo nhóm, tổ, emoji, bot**: React chưa có nút, kiểm quyền khi làm
+  mục 4.
+- **Quyền ứng dụng Việc**: làm cùng mục 5.
+- **Chưa xem trên giao diện**: ẩn `@all` trong nhóm hơn 15 người, ẩn tổ
+  không được nhắc trong gợi ý, nút "Tham gia" trong Duyệt nhóm. Mới có test
+  node, cần dựng nhóm đông người và tài khoản không có quyền để thử.
+- **Chưa chụp ảnh mới cho `/huong-dan`** cho các mẹo về quyền vừa thêm
+  (ô soạn bị khóa, ổ khóa nhóm riêng tư).
+- **Nhóm thử "Thông báo công ty"** trên máy dev (chỉ admin gửi tin): tạo để
+  thử, xóa khi không cần.
+- **Commit `0f567f23d2`** gộp 3 việc (khóa ô soạn, ổ khóa, nút Tham gia);
+  tách ra nếu cần đúng quy tắc mỗi commit một việc.
+
 Cách dùng: mỗi dòng là một việc, tick `[x]` khi xong và đã kiểm tra
 trên giao diện (máy tính và điện thoại). Dòng ghi **[Không đổi]** là
 server tự lo, chỉ cần kiểm tra vẫn chạy. Mọi dòng còn lại phải làm lại
