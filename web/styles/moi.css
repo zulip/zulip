@@ -2,33 +2,6 @@
    Chat Mashup"). Only the light theme is designed. */
 
 :root {
-    --moi-bg: hsl(216deg 33% 96%);
-    --moi-surface: hsl(0deg 0% 100%);
-    --moi-chat-bg: hsl(214deg 35% 92%);
-    --moi-border: hsl(216deg 20% 88%);
-    --moi-fg: hsl(222deg 25% 14%);
-    --moi-muted: hsl(220deg 10% 45%);
-    --moi-hover: hsl(216deg 30% 94%);
-    --moi-brand: hsl(212deg 92% 48%);
-    --moi-brand-subtle: hsl(212deg 100% 95%);
-    --moi-mine: hsl(210deg 100% 91%);
-    --moi-mine-border: hsl(210deg 80% 82%);
-    --moi-theirs: hsl(0deg 0% 100%);
-    --moi-mention: hsl(48deg 100% 90%);
-    --moi-online: hsl(145deg 60% 40%);
-    --moi-idle: hsl(32deg 88% 68%);
-    --moi-red: hsl(4deg 85% 52%);
-    --moi-amber-bg: hsl(45deg 100% 90%);
-    --moi-amber-fg: hsl(35deg 80% 28%);
-    --moi-green-bg: hsl(145deg 50% 90%);
-    --moi-green-fg: hsl(145deg 60% 24%);
-    --moi-blue-bg: hsl(212deg 100% 94%);
-    --moi-blue-fg: hsl(212deg 80% 34%);
-    --moi-shadow: 0 1px 2px hsl(220deg 40% 20% / 8%);
-    --moi-shadow-lg: 0 8px 24px hsl(220deg 40% 20% / 12%);
-    --moi-font:
-        "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
-
     color-scheme: light;
 }
 
