@@ -1,6 +1,6 @@
 import type {MessageKey} from "./i18n.ts";
 import {t} from "./i18n.ts";
-import type {DueBucket, Priority, Recurrence, TaskFilter, TaskStage} from "./tasks.ts";
+import type {DueBucket, Priority, Recurrence, Reminder, TaskFilter, TaskStage} from "./tasks.ts";
 import {error_code} from "./tasks.ts";
 
 export const FILTER_LABELS: Record<TaskFilter, MessageKey> = {
@@ -27,6 +27,12 @@ export const PRIORITY_LABELS: Record<Priority, MessageKey> = {
     high: "task_priority_high",
     medium: "task_priority_medium",
     low: "task_priority_low",
+};
+
+export const REMINDER_LABELS: Record<Reminder["kind"], MessageKey> = {
+    start: "task_reminder_start",
+    due_soon: "task_reminder_due_soon",
+    overdue: "task_reminder_overdue",
 };
 
 export const DUE_BUCKET_LABELS: Record<DueBucket, MessageKey> = {

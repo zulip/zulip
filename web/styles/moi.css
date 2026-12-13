@@ -2982,6 +2982,10 @@ button.moi-edited {
     gap: 14px;
     padding: 14px 16px;
     overflow-y: auto;
+
+    & > * {
+        flex-shrink: 0;
+    }
 }
 
 .moi-task-detail-title {
@@ -3003,7 +3007,15 @@ button.moi-edited {
 
 .moi-task-detail-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
+    align-items: center;
+
+    & .moi-task-chip {
+        display: inline-flex;
+        gap: 4px;
+        align-items: center;
+    }
 
     & a {
         display: flex;
@@ -3072,6 +3084,97 @@ button.moi-edited {
 .moi-task-description {
     min-height: 100px;
     resize: vertical;
+}
+
+.moi-task-detail-tabs {
+    flex: none;
+    margin: 10px 16px 0;
+
+    & button {
+        flex: 1;
+    }
+}
+
+.moi-task-discussion {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    margin-top: 10px;
+    border-top: 1px solid var(--moi-border);
+
+    /* The task's heading already names it. */
+    & .moi-thread-head {
+        display: none;
+    }
+}
+
+.moi-task-watchers,
+.moi-task-reminders {
+    & ul {
+        display: flex;
+        flex-direction: column;
+        flex-basis: 100%;
+        gap: 4px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    & li {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        min-width: 0;
+    }
+
+    & li small {
+        flex-basis: auto;
+        margin-left: auto;
+    }
+
+    & .moi-iconbtn {
+        width: 24px;
+        height: 24px;
+        margin-left: auto;
+    }
+}
+
+.moi-task-watcher-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.moi-task-history {
+    & h3 {
+        margin: 0 0 8px;
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+    & ol {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        font-size: 13px;
+    }
+
+    & li {
+        display: flex;
+        gap: 8px;
+        align-items: flex-start;
+    }
+
+    & time {
+        display: block;
+        color: var(--moi-muted);
+        font-size: 12px;
+    }
 }
 
 .moi-task-dates {

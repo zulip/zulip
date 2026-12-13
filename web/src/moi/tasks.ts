@@ -135,6 +135,11 @@ export async function get_task(task_id: number): Promise<Task> {
     return task_schema.parse(await get_json(`/tasks/${task_id}`));
 }
 
+// Fetches a task someone else changed, so that each view showing it updates.
+export async function refresh_task(task_id: number): Promise<void> {
+    saved(await get_json(`/tasks/${task_id}`));
+}
+
 export async function get_my_tasks(): Promise<Task[]> {
     return z.array(task_schema).parse(await get_json("/my-tasks"));
 }
@@ -181,6 +186,85 @@ export async function assign_task(task: Task, assignee_zulip_id: number | null):
             assignee_zulip_id,
         }),
     );
+}
+
+export async function complete_task(task: Task): Promise<Task> {
+    return saved(
+        await send_json("POST", `/tasks/${task.id}/complete`, {expected_version: task.version}),
+    );
+}
+
+export async function reopen_task(task: Task): Promise<Task> {
+    return saved(
+        await send_json("POST", `/tasks/${task.id}/reopen`, {expected_version: task.version}),
+    );
+}
+
+// Who follows the task besides its assignee, in the order they started.
+export async function get_watchers(task_id: number): Promise<number[]> {
+    return z.array(z.number()).parse(await get_json(`/tasks/${task_id}/watchers`));
+}
+
+export async function set_watching(
+    task_id: number,
+    user_id: number,
+    watching: boolean,
+): Promise<number[]> {
+    return z
+        .array(z.number())
+        .parse(
+            await send_json(watching ? "PUT" : "DELETE", `/tasks/${task_id}/watchers/${user_id}`),
+        );
+}
+
+const history_entry_schema = z.object({
+    id: z.number(),
+    actor_zulip_id: z.number(),
+    kind: z.string(),
+    field: z.nullable(z.string()),
+    old_value: z.unknown(),
+    new_value: z.unknown(),
+    created_at: z.string(),
+});
+
+export type HistoryEntry = z.infer<typeof history_entry_schema>;
+
+export async function get_history(task_id: number): Promise<HistoryEntry[]> {
+    return z.array(history_entry_schema).parse(await get_json(`/tasks/${task_id}/history`));
+}
+
+export const REMINDER_KINDS = ["start", "due_soon", "overdue"] as const;
+const reminder_schema = z.object({
+    kind: z.enum(REMINDER_KINDS),
+    send_at: z.string(),
+    sent_at: z.nullable(z.string()),
+});
+
+export type Reminder = z.infer<typeof reminder_schema>;
+
+export async function get_reminders(task_id: number): Promise<Reminder[]> {
+    return z.array(reminder_schema).parse(await get_json(`/tasks/${task_id}/reminders`));
+}
+
+// Calls `on_change` with the id of each task on the board that someone
+// changes, the bot and other tabs included, until the returned
+// function is called.  The browser reconnects by itself.
+export function watch_board(
+    board_id: number,
+    on_change: (task_id: number, version: number) => void,
+): () => void {
+    const source = new EventSource(`${API_PREFIX}/boards/${board_id}/events`);
+    source.addEventListener("task", (event) => {
+        const change = z
+            .object({task_id: z.number(), version: z.number()})
+            .safeParse(JSON.parse(z.string().parse(event.data)));
+        if (change.success) {
+            on_change(change.data.task_id, change.data.version);
+        }
+    });
+    return () => {
+        source.close();
+    };
 }
 
 // The Việc app's error code, like "VERSION_CONFLICT".
@@ -404,6 +488,12 @@ export function due_bucket(task: Task, now: Date): DueBucket {
         return "today";
     }
     return due_day <= add_days(today, 6 - weekday(today)) ? "this_week" : "later";
+}
+
+// A time with its date, as the Việc app shows history and reminders.
+export function format_date_time(iso: string): string {
+    const parts = vn_parts(new Date(iso));
+    return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`;
 }
 
 // An ISO time as the value of an <input type="datetime-local">, in Vietnam time.

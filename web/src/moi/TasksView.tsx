@@ -1,4 +1,4 @@
-import {useEffect, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 
 import {AddSubscribersButton} from "./AddSubscribersDialog.tsx";
 import {initials} from "./Avatar.tsx";
@@ -88,6 +88,43 @@ export function TasksView({stream_id}: {stream_id: number}) {
             stop();
         };
     }, [stream_id]);
+
+    const board_id = loaded.kind === "board" ? loaded.board.id : undefined;
+    const loaded_ref = useRef(loaded);
+    loaded_ref.current = loaded;
+    // Changes by other people, the bot and other tabs.
+    useEffect(() => {
+        if (board_id === undefined) {
+            return undefined;
+        }
+        return tasks.watch_board(board_id, (task_id, version) => {
+            const current = loaded_ref.current;
+            const known =
+                current.kind === "board"
+                    ? current.tasks.find((task) => task.id === task_id)
+                    : undefined;
+            if (known !== undefined && known.version >= version) {
+                return;
+            }
+            void (async () => {
+                try {
+                    await tasks.refresh_task(task_id);
+                } catch {
+                    // The user can no longer see the task.
+                    setLoaded((latest) =>
+                        latest.kind === "board"
+                            ? {
+                                  ...latest,
+                                  tasks: latest.tasks.filter(
+                                      (task) => task.id !== task_id,
+                                  ),
+                              }
+                            : latest,
+                    );
+                }
+            })();
+        });
+    }, [board_id]);
 
     function on_move(task: Task, column_id: number, index: number): void {
         if (loaded.kind !== "board") {
