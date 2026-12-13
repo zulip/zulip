@@ -1254,6 +1254,16 @@ export function Sidebar({route}: {route: Route}) {
                     onToggle={() => {
                         toggle_section("dms");
                     }}
+                    action={
+                        <a
+                            className="moi-iconbtn moi-section-add"
+                            href="#people"
+                            aria-label={t("open_people")}
+                            title={t("open_people")}
+                        >
+                            <Icon name="users" size={16} />
+                        </a>
+                    }
                 />
                 <DirectMessageList
                     route={route}
