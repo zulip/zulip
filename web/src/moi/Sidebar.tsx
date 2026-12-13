@@ -1,3 +1,4 @@
+import type {ReactNode} from "react";
 import {useEffect, useState} from "react";
 
 import {Avatar, initials} from "./Avatar.tsx";
@@ -8,6 +9,7 @@ import {
     leave_channel,
 } from "./ChannelMembership.tsx";
 import {ChannelSettingsDialog} from "./ChannelSettingsDialog.tsx";
+import {CreateChannelDialog} from "./CreateChannelDialog.tsx";
 import {DeleteTopicDialog, can_delete_topic} from "./DeleteTopicDialog.tsx";
 import {Emoji} from "./EmojiPicker.tsx";
 import type {IconName} from "./Icon.tsx";
@@ -25,7 +27,12 @@ import {
 import {topic_name} from "./conversation.ts";
 import {count_unread, useAppState, user_names} from "./hooks.ts";
 import {t} from "./i18n.ts";
-import {ROLE_GUEST, is_admin} from "./permissions.ts";
+import {
+    ROLE_GUEST,
+    can_create_private_channel,
+    can_create_public_channel,
+    is_admin,
+} from "./permissions.ts";
 import * as read_flags from "./read_flags.ts";
 import type {Route} from "./route.ts";
 import {route_hash} from "./route.ts";
@@ -159,12 +166,15 @@ function SectionHeader({
     title,
     collapsed,
     onToggle,
+    action,
 }: {
     title: string;
     collapsed: boolean;
     onToggle: () => void;
+    // A button at the header's end.
+    action?: ReactNode;
 }) {
-    return (
+    const header = (
         <button
             className={`moi-section${collapsed ? " collapsed" : ""}`}
             type="button"
@@ -174,6 +184,49 @@ function SectionHeader({
             <Icon name="chevron" size={14} />
             <span className="moi-section-title">{title}</span>
         </button>
+    );
+    if (action === undefined) {
+        return header;
+    }
+    return (
+        <div className="moi-section-row">
+            {header}
+            {action}
+        </div>
+    );
+}
+
+// Opens the dialog to create a channel, for users who may.
+function CreateChannelButton() {
+    const state = useAppState();
+    const [open, setOpen] = useState(false);
+    if (
+        !can_create_public_channel(state) &&
+        !can_create_private_channel(state)
+    ) {
+        return null;
+    }
+    return (
+        <>
+            <button
+                type="button"
+                className="moi-iconbtn moi-section-add"
+                aria-label={t("create_channel")}
+                title={t("create_channel")}
+                onClick={() => {
+                    setOpen(true);
+                }}
+            >
+                <Icon name="plus" size={16} />
+            </button>
+            {open && (
+                <CreateChannelDialog
+                    on_close={() => {
+                        setOpen(false);
+                    }}
+                />
+            )}
+        </>
     );
 }
 
@@ -374,11 +427,13 @@ function ChannelSectionList({
     route,
     collapsed,
     onToggle,
+    action,
 }: {
     section: ChannelSection;
     route: Route;
     collapsed: boolean;
     onToggle: () => void;
+    action?: ReactNode;
 }) {
     const state = useAppState();
     const [showing_hidden, setShowingHidden] = useState(
@@ -411,6 +466,7 @@ function ChannelSectionList({
                 title={section.title}
                 collapsed={collapsed}
                 onToggle={onToggle}
+                {...(action !== undefined && {action})}
             />
             {collapsed &&
                 [...shown, ...hidden]
@@ -1021,7 +1077,7 @@ export function Sidebar({route}: {route: Route}) {
                     }}
                 />
 
-                {channel_sections(state).map((section) => {
+                {channel_sections(state).map((section, index, sections) => {
                     // Sections that start collapsed remember being
                     // opened instead of being collapsed.
                     const starts_collapsed = has_only_hidden_channels(section);
@@ -1039,6 +1095,15 @@ export function Sidebar({route}: {route: Route}) {
                             onToggle={() => {
                                 toggle_section(state_key);
                             }}
+                            // The "Channels" section, or the last one
+                            // when all channels are pinned or in folders.
+                            {...((section.id === "channels" ||
+                                (index === sections.length - 1 &&
+                                    sections.every(
+                                        ({id}) => id !== "channels",
+                                    ))) && {
+                                action: <CreateChannelButton />,
+                            })}
                         />
                     );
                 })}

@@ -1,5 +1,6 @@
 import {useEffect, useState} from "react";
 
+import {AddSubscribersButton} from "./AddSubscribersDialog.tsx";
 import {initials} from "./Avatar.tsx";
 import {ChatHeader} from "./ChatHeader.tsx";
 import {ConversationRow} from "./ConversationRow.tsx";
@@ -108,6 +109,7 @@ export function TopicsView({stream_id}: {stream_id: number}) {
                     </span>
                 }
                 title={`# ${channel}`}
+                actions={<AddSubscribersButton stream_id={stream_id} />}
                 tabs={{stream_id, active: "topics"}}
             />
             <div className="moi-topic-filters" role="group">

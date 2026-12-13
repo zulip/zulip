@@ -2696,3 +2696,203 @@ button.moi-edited {
         text-decoration: underline;
     }
 }
+
+/* Creating a channel and adding people to it */
+
+.moi-section-row {
+    display: flex;
+    align-items: center;
+    margin-right: 8px;
+
+    .moi-section {
+        flex: 1;
+    }
+}
+
+.moi-section-add {
+    width: 24px;
+    height: 24px;
+    margin-top: 10px;
+}
+
+.moi-dialog-field small {
+    color: var(--moi-muted);
+    font-size: 12px;
+}
+
+.moi-choices {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.moi-choice {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    gap: 2px 10px;
+    align-items: start;
+    padding: 10px 12px;
+    border: 1px solid var(--moi-border);
+    border-radius: 10px;
+    background-color: var(--moi-surface);
+    color: var(--moi-fg);
+    font: inherit;
+    font-size: 15px;
+    text-align: left;
+    cursor: pointer;
+
+    .moi-icon {
+        margin-top: 2px;
+        color: var(--moi-muted);
+    }
+
+    b {
+        font-weight: 600;
+    }
+
+    small {
+        grid-column: 2;
+    }
+
+    &[aria-checked="true"] {
+        border-color: var(--moi-brand);
+        background-color: var(--moi-brand-subtle);
+
+        .moi-icon,
+        b {
+            color: var(--moi-brand);
+        }
+    }
+}
+
+.moi-picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    padding: 6px;
+    border: 1px solid var(--moi-border);
+    border-radius: 10px;
+    background-color: var(--moi-surface);
+
+    &:focus-within {
+        border-color: var(--moi-brand);
+    }
+}
+
+.moi-pill {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    max-width: 100%;
+    padding: 2px 4px 2px 2px;
+    border-radius: 999px;
+    background-color: var(--moi-hover);
+    color: var(--moi-fg);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.moi-pill-remove {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--moi-muted);
+    cursor: pointer;
+
+    &:hover {
+        background-color: var(--moi-border);
+        color: var(--moi-fg);
+    }
+}
+
+.moi-dialog-field .moi-picker-input,
+.moi-picker-input {
+    flex: 1;
+    min-width: 140px;
+    padding: 4px 6px;
+    border: 0;
+    outline: none;
+    background: none;
+    color: var(--moi-fg);
+    font: inherit;
+    font-size: 15px;
+}
+
+/* Below the text box, not over the dialog, which would clip it. */
+.moi-picker-options {
+    margin-top: 4px;
+    overflow: hidden;
+    border: 1px solid var(--moi-border);
+    border-radius: 10px;
+    background-color: var(--moi-surface);
+    box-shadow: var(--moi-shadow-lg);
+}
+
+.moi-picker-option {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    width: 100%;
+    padding: 8px 12px;
+    border: 0;
+    background: none;
+    color: var(--moi-fg);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+
+    small {
+        margin-left: auto;
+        overflow: hidden;
+        color: var(--moi-muted);
+        font-size: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &:hover,
+    &[aria-selected="true"] {
+        background-color: var(--moi-hover);
+    }
+
+    &:disabled {
+        color: var(--moi-muted);
+        cursor: default;
+    }
+}
+
+.moi-dialog-buttons .moi-dialog-link {
+    margin-right: auto;
+    align-self: center;
+    font-size: 13px;
+}
+
+/* On phones, dialogs open as a sheet from the bottom of the screen. */
+@media (width < 760px) {
+    .moi-dialog {
+        box-sizing: border-box;
+        width: 100vw;
+        max-width: none;
+        max-height: 90dvh;
+        margin: auto 0 0;
+        padding: 20px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+        border-width: 1px 0 0;
+        border-radius: 16px 16px 0 0;
+    }
+
+    .moi-dialog-buttons .moi-dialog-link {
+        flex-basis: 100%;
+        margin: 0 0 4px;
+    }
+
+    .moi-dialog-buttons {
+        flex-wrap: wrap;
+    }
+}

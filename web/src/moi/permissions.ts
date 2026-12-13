@@ -189,6 +189,29 @@ export function can_resolve_topics(state: State, subscription: Subscription): bo
     );
 }
 
+// As in the old web app's settings_data.ts and stream_data.ts; guests
+// never get these permissions.
+export function can_create_public_channel(state: State): boolean {
+    return has_permission(state, state.message_permissions.can_create_public_channel_group, false);
+}
+
+export function can_create_private_channel(state: State): boolean {
+    return has_permission(state, state.message_permissions.can_create_private_channel_group, false);
+}
+
+export function can_set_topics_policy(state: State): boolean {
+    return has_permission(state, state.message_permissions.can_set_topics_policy_group, false);
+}
+
+export function can_add_subscribers(state: State, subscription: Subscription): boolean {
+    return (
+        !subscription.is_archived &&
+        (has_permission(state, state.message_permissions.can_add_subscribers_group, false) ||
+            can_administer_channel(state, subscription) ||
+            has_permission(state, subscription.can_add_subscribers_group, false))
+    );
+}
+
 export function can_invite_users(state: State): boolean {
     return state.can_invite_others_to_realm;
 }

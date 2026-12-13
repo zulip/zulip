@@ -370,3 +370,44 @@ run_test("channel_icon", () => {
         "lock",
     );
 });
+
+run_test("channel creation and adding subscribers", () => {
+    const realm = {
+        can_create_public_channel_group: MEMBERS,
+        can_create_private_channel_group: ADMINS,
+        can_add_subscribers_group: ADMINS,
+    };
+    const state = make_state({realm, subscription: {can_add_subscribers_group: NOBODY}});
+    assert.ok(permissions.can_create_public_channel(state));
+    assert.ok(!permissions.can_create_private_channel(state));
+    assert.ok(!permissions.can_create_public_channel(make_state({role: 600, realm})));
+
+    const subscription = (fields) => ({
+        is_archived: false,
+        can_administer_channel_group: NOBODY,
+        can_add_subscribers_group: NOBODY,
+        ...fields,
+    });
+    assert.ok(!permissions.can_add_subscribers(state, subscription({})));
+    assert.ok(
+        permissions.can_add_subscribers(state, subscription({can_add_subscribers_group: MEMBERS})),
+    );
+    assert.ok(
+        permissions.can_add_subscribers(
+            state,
+            subscription({can_administer_channel_group: MEMBERS}),
+        ),
+    );
+    assert.ok(
+        !permissions.can_add_subscribers(
+            state,
+            subscription({can_add_subscribers_group: MEMBERS, is_archived: true}),
+        ),
+    );
+    assert.ok(
+        permissions.can_add_subscribers(
+            make_state({realm: {...realm, can_add_subscribers_group: MEMBERS}}),
+            subscription({}),
+        ),
+    );
+});

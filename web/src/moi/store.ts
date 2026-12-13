@@ -24,7 +24,8 @@ export const group_setting_schema = z.union([
 export type GroupSettingValue = z.infer<typeof group_setting_schema>;
 
 // The organization's settings for sending, editing, deleting and
-// moving messages, under their names in the API without the "realm_" prefix.
+// moving messages, and for creating channels and adding people to
+// them, under their names in the API without the "realm_" prefix.
 const message_permissions_schema = z.object({
     allow_message_editing: z.boolean(),
     message_content_edit_limit_seconds: z.nullable(z.number()),
@@ -40,6 +41,10 @@ const message_permissions_schema = z.object({
     direct_message_permission_group: group_setting_schema,
     topics_policy: z.string(),
     message_edit_history_visibility_policy: z.enum(["all", "moves", "none"]),
+    can_add_subscribers_group: group_setting_schema,
+    can_create_public_channel_group: group_setting_schema,
+    can_create_private_channel_group: group_setting_schema,
+    can_set_topics_policy_group: group_setting_schema,
 });
 
 export type MessagePermissions = z.infer<typeof message_permissions_schema>;
@@ -61,6 +66,7 @@ const subscription_schema = z.object({
     is_archived: z.boolean(),
     is_recently_active: z.boolean(),
     folder_id: z.nullable(z.number()),
+    can_add_subscribers_group: group_setting_schema,
     can_administer_channel_group: group_setting_schema,
     can_create_topic_group: group_setting_schema,
     can_delete_any_message_group: group_setting_schema,
@@ -230,6 +236,10 @@ const register_schema = z.object({
     realm_can_mention_many_users_group: group_setting_schema,
     realm_direct_message_permission_group: group_setting_schema,
     realm_topics_policy: z.string(),
+    realm_can_add_subscribers_group: group_setting_schema,
+    realm_can_create_public_channel_group: group_setting_schema,
+    realm_can_create_private_channel_group: group_setting_schema,
+    realm_can_set_topics_policy_group: group_setting_schema,
     realm_message_edit_history_visibility_policy: z.enum(["all", "moves", "none"]),
     max_file_upload_size_mib: z.number(),
     presences: presences_schema,
@@ -767,6 +777,7 @@ export function message_conversation(message: Message, my_user_id: number): Conv
 // The channel permissions that the app reads, from the subscription
 // object; changes come as stream events.
 const channel_group_settings = [
+    "can_add_subscribers_group",
     "can_administer_channel_group",
     "can_create_topic_group",
     "can_delete_any_message_group",
@@ -1751,6 +1762,10 @@ export async function load(): Promise<State> {
             topics_policy: data.realm_topics_policy,
             message_edit_history_visibility_policy:
                 data.realm_message_edit_history_visibility_policy,
+            can_add_subscribers_group: data.realm_can_add_subscribers_group,
+            can_create_public_channel_group: data.realm_can_create_public_channel_group,
+            can_create_private_channel_group: data.realm_can_create_private_channel_group,
+            can_set_topics_policy_group: data.realm_can_set_topics_policy_group,
         },
         typing: {
             send_private_typing_notifications: data.user_settings.send_private_typing_notifications,
@@ -1860,6 +1875,43 @@ export async function fetch_all_channels(): Promise<ChannelInfo[]> {
 // The store follows the server's subscription events.
 export async function join_channel(name: string): Promise<void> {
     await api_post("users/me/subscriptions", {subscriptions: [{name}]});
+}
+
+// Creates the channel with the user and `user_ids` subscribed, as
+// the old web app's channel creation form does with its defaults;
+// private channels share their history with new subscribers.
+export async function create_channel({
+    name,
+    description,
+    invite_only,
+    user_ids,
+    topics_policy,
+}: {
+    name: string;
+    description: string;
+    invite_only: boolean;
+    user_ids: number[];
+    topics_policy: "empty_topic_only" | "inherit";
+}): Promise<void> {
+    await api_post("users/me/subscriptions", {
+        subscriptions: [{name, description}],
+        invite_only,
+        history_public_to_subscribers: true,
+        announce: !invite_only,
+        topics_policy: JSON.stringify(topics_policy),
+        principals: user_ids,
+    });
+}
+
+export async function add_subscribers(name: string, user_ids: number[]): Promise<void> {
+    await api_post("users/me/subscriptions", {subscriptions: [{name}], principals: user_ids});
+}
+
+export async function fetch_subscribers(stream_id: number): Promise<number[]> {
+    const data = z
+        .object({subscribers: z.array(z.number())})
+        .parse(await api_get(`streams/${stream_id}/members`));
+    return data.subscribers;
 }
 
 export async function leave_channel(name: string): Promise<void> {

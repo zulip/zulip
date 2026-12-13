@@ -1,5 +1,6 @@
 import {Fragment, useEffect, useLayoutEffect, useRef, useState} from "react";
 
+import {AddSubscribersButton} from "./AddSubscribersDialog.tsx";
 import {Avatar, initials} from "./Avatar.tsx";
 import {ChatHeader} from "./ChatHeader.tsx";
 import {Composer} from "./Composer.tsx";
@@ -644,13 +645,19 @@ export function MessageView({
                     avatar={avatar}
                     title={title}
                     actions={
-                        route.view === "channel" &&
-                        route.topic !== undefined && (
-                            <ResolveTopicButton
-                                stream_id={route.stream_id}
-                                topic={route.topic}
-                                message_id={messages?.at(-1)?.id}
-                            />
+                        route.view === "channel" && (
+                            <>
+                                {route.topic !== undefined && (
+                                    <ResolveTopicButton
+                                        stream_id={route.stream_id}
+                                        topic={route.topic}
+                                        message_id={messages?.at(-1)?.id}
+                                    />
+                                )}
+                                <AddSubscribersButton
+                                    stream_id={route.stream_id}
+                                />
+                            </>
                         )
                     }
                     {...((route.view === "dm" || route.view === "channel") && {

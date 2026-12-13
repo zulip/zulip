@@ -1,5 +1,6 @@
 import {useEffect, useState} from "react";
 
+import {AddSubscribersButton} from "./AddSubscribersDialog.tsx";
 import {initials} from "./Avatar.tsx";
 import {ChatHeader} from "./ChatHeader.tsx";
 import {Icon} from "./Icon.tsx";
@@ -119,6 +120,7 @@ export function FilesView({stream_id}: {stream_id: number}) {
                     </span>
                 }
                 title={`# ${channel}`}
+                actions={<AddSubscribersButton stream_id={stream_id} />}
                 tabs={{stream_id, active: "files"}}
             />
             <div className="moi-topic-filters" role="group">

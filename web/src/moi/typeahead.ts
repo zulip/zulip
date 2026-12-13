@@ -95,7 +95,7 @@ function normalize(text: string): string {
 
 // 0 when the name starts with the query, 1 when a later word does,
 // and undefined when it doesn't match.
-function match_rank(name: string, query: string): number | undefined {
+export function match_rank(name: string, query: string): number | undefined {
     const normalized_name = normalize(name);
     const normalized_query = normalize(query);
     if (normalized_name.startsWith(normalized_query)) {
