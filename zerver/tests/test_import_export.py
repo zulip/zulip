@@ -2115,6 +2115,36 @@ class RealmImportExportTest(ExportFile):
             f'data-user-id="{imported_hamlet_id}"', prev_version_of_message["prev_rendered_content"]
         )
 
+    def test_import_message_edit_history_without_editor(self) -> None:
+        """Edits from before March 2017 don't record who made them."""
+        realm = get_realm("zulip")
+        hamlet = self.example_user("hamlet")
+        message_id = self.send_stream_message(hamlet, "Verona", "New content", "old edits")
+        message = Message.objects.get(id=message_id)
+        message.edit_history = orjson.dumps(
+            [
+                {
+                    "user_id": None,
+                    "timestamp": int(message.date_sent.timestamp()),
+                    "prev_content": "Old content",
+                    "prev_rendered_content": "<p>Old content</p>",
+                    "prev_rendered_content_version": 1,
+                }
+            ]
+        ).decode()
+        message.save(update_fields=["edit_history"])
+
+        self.export_realm_and_create_auditlog(realm)
+        with self.settings(BILLING_ENABLED=False), self.assertLogs(level="INFO"):
+            do_import_realm(get_output_dir(), "test-zulip")
+        imported_realm = Realm.objects.get(string_id="test-zulip")
+
+        imported_message = Message.objects.get(realm=imported_realm, **{DB_TOPIC_NAME: "old edits"})
+        assert imported_message.edit_history is not None
+        (edit,) = orjson.loads(imported_message.edit_history)
+        self.assertIsNone(edit["user_id"])
+        self.assertEqual(edit["prev_content"], "Old content")
+
     def get_realm_getters(self) -> list[Callable[[Realm], object]]:
         names = set()
         getters: list[Callable[[Realm], object]] = []
