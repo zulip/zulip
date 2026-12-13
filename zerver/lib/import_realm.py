@@ -1,3 +1,4 @@
+import bisect
 import collections
 import logging
 import os
@@ -392,6 +393,29 @@ def fix_upload_links(data: ImportedTableData, message_table: TableName) -> None:
                     message["rendered_content"] = message["rendered_content"].replace(
                         old_path, attachment_path
                     )
+
+
+def fix_event_last_message_ids(data: ImportedTableData) -> None:
+    """Remaps the last message ID on the server at the time of each
+    audit log event. Soft deactivation compares it with the IDs of a
+    channel's messages to find which were sent while a user was
+    subscribed. It's often the ID of a message that isn't in the
+    import, so it becomes the new ID of the last imported message
+    whose old ID is at most the value, or -1 if there isn't one.
+    Messages from a Zulip export get new IDs in the order of their old
+    IDs, so this keeps the result of each comparison.
+    """
+    message_id_map = ID_MAP["message"]
+    old_message_ids = sorted(message_id_map)
+    for audit_log in data["zerver_realmauditlog"]:
+        event_last_message_id = audit_log["event_last_message_id"]
+        if event_last_message_id is None:
+            continue
+        index = bisect.bisect_right(old_message_ids, event_last_message_id)
+        if index == 0:
+            audit_log["event_last_message_id"] = -1
+        else:
+            audit_log["event_last_message_id"] = message_id_map[old_message_ids[index - 1]]
 
 
 def fix_stream_permission_group_settings(
@@ -1887,6 +1911,7 @@ def do_import_realm(
         re_map_foreign_keys(
             data, "zerver_realmauditlog", "modified_channel_folder", related_table="channelfolder"
         )
+        fix_event_last_message_ids(data)
         update_model_ids(RealmAuditLog, data, related_table="realmauditlog")
         bulk_import_model(data, RealmAuditLog)
     else:
