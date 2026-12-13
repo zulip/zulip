@@ -4,6 +4,8 @@ import type {PollData} from "../poll_data.ts";
 
 import {Icon} from "./Icon.tsx";
 import {highlight_alert_words} from "./alert_words.ts";
+import {clicked_task_number, mark_task_cards} from "./bot_messages.ts";
+import {show_feedback} from "./feedback.ts";
 import {display_names, useAppState, useStoreVersion} from "./hooks.ts";
 import {t} from "./i18n.ts";
 import * as lightbox from "./lightbox.ts";
@@ -14,7 +16,9 @@ import {
     show_global_times,
     update_elements,
 } from "./rendered_markdown.ts";
+import {route_hash} from "./route.ts";
 import type {Message} from "./store.ts";
+import * as tasks from "./tasks.ts";
 import type {TodoList} from "./widgets.ts";
 import {message_widget, send_widget_event} from "./widgets.ts";
 
@@ -372,12 +376,36 @@ export function MessageContent({message}: {message: Message}) {
             ? highlight_alert_words(postprocessed, state.alert_words)
             : postprocessed;
     }, [raw_html, state.media, alerted, state.alert_words]);
+    const from_bot = state.users.get(message.sender_id)?.is_bot === true;
     useLayoutEffect(() => {
         if (content_ref.current !== null) {
             show_global_times(content_ref.current);
             add_content_controls(content_ref.current);
+            if (from_bot) {
+                mark_task_cards(content_ref.current);
+            }
         }
-    }, [html, widget]);
+    }, [html, widget, from_bot]);
+
+    async function open_task(stream_id: number, number: number): Promise<void> {
+        try {
+            const task = await tasks.find_channel_task(stream_id, number);
+            if (task !== undefined) {
+                window.location.hash = route_hash({
+                    view: "tasks",
+                    stream_id,
+                    task_id: task.id,
+                });
+                return;
+            }
+        } catch {
+            // Shown below, as for a task that no longer exists.
+        }
+        show_feedback({
+            title: t("task_details"),
+            text: t("task_error_not_found"),
+        });
+    }
     // Names can change after the message is shown.
     const version = useStoreVersion();
     useLayoutEffect(() => {
@@ -397,10 +425,29 @@ export function MessageContent({message}: {message: Message}) {
             className="rendered_markdown"
             data-sender={message.sender_full_name}
             onClick={(event) => {
+                const task_number = clicked_task_number(event.nativeEvent);
+                if (
+                    task_number !== undefined &&
+                    message.stream_id !== undefined
+                ) {
+                    event.stopPropagation();
+                    void open_task(message.stream_id, task_number);
+                    return;
+                }
                 if (
                     handle_content_click(event.nativeEvent, lightbox.open_media)
                 ) {
                     event.stopPropagation();
+                }
+            }}
+            onKeyDown={(event) => {
+                const task_number = clicked_task_number(event.nativeEvent);
+                if (
+                    event.key === "Enter" &&
+                    task_number !== undefined &&
+                    message.stream_id !== undefined
+                ) {
+                    void open_task(message.stream_id, task_number);
                 }
             }}
             dangerouslySetInnerHTML={{__html: html}}

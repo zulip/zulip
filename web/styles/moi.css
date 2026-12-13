@@ -1097,10 +1097,41 @@ body {
 }
 
 .moi-who {
+    display: flex;
+    gap: 6px;
+    align-items: center;
     margin-bottom: 1px;
     color: var(--moi-brand);
     font-size: 12px;
     font-weight: 600;
+}
+
+.moi-tag {
+    padding: 0 5px;
+    border-radius: 4px;
+    background-color: var(--moi-hover);
+    color: var(--moi-muted);
+    font-size: 10px;
+    font-weight: 700;
+}
+
+/* A task card in Trợ lý's message, as the mockup draws it. */
+#moi-root .rendered_markdown .moi-bot-task {
+    margin: 6px 0;
+    padding: 8px 10px;
+    border: 1px solid var(--moi-border);
+    border-radius: 10px;
+    background-color: var(--moi-surface);
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+        border-color: var(--moi-brand);
+    }
+
+    & > strong:first-child {
+        font-size: 14px;
+    }
 }
 
 #moi-root .moi-topic-label {

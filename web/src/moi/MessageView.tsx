@@ -781,6 +781,14 @@ export function MessageView({
                                                     {message.sender_full_name}
                                                 </button>
                                             )}
+                                            {!is_hidden &&
+                                                state.users.get(
+                                                    message.sender_id,
+                                                )?.is_bot === true && (
+                                                    <span className="moi-tag">
+                                                        BOT
+                                                    </span>
+                                                )}
                                         </div>
                                     )}
                                     {show_conversation && (

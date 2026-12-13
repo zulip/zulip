@@ -387,6 +387,19 @@ export async function get_board_tasks(board_id: number): Promise<Task[]> {
     }
 }
 
+// The task numbered `number` on the channel's board, as Trợ lý's
+// cards name it.
+export async function find_channel_task(
+    stream_id: number,
+    number: number,
+): Promise<Task | undefined> {
+    const board = await get_channel_board(stream_id);
+    if (board === undefined) {
+        return undefined;
+    }
+    return (await get_board_tasks(board.id)).find((task) => task.number === number);
+}
+
 export function is_done(task: Task): boolean {
     return task.status === "done";
 }
