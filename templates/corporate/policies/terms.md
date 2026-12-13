@@ -1,6 +1,6 @@
 # Terms of Service
 
-**Effective date: February 7, 2022.** View [change history][changes-terms].
+**Effective date: December 31, 2026.** View [change history][changes-terms].
 
 [changes-terms]: https://github.com/zulip/zulip/commits/main/templates/corporate/policies/terms.md
 
@@ -16,10 +16,13 @@ These Terms of Service (the “Terms”) are a binding contract between
 you and **KANDRA LABS, INC.** (“Zulip,” “we” and “us”). Your use of
 the Services in any way means that you agree to all of these Terms,
 and these Terms will remain in effect while you use the
-Services. These Terms include the provisions in this document as well
-as those in the [Privacy Policy](/policies/privacy), [Rules of
-Use](/policies/rules), and, if applicable, [Data Processing
-Addendum](/static/images/policies/Zulip-Data-Processing-Addendum.pdf).
+Services.
+
+These Terms include the provisions in this document as well as those
+in the [Privacy Policy](/policies/privacy), [Rules of Use](/policies/rules),
+and the [Data Processing Addendum](/static/images/policies/Zulip-Data-Processing-Addendum.pdf)
+(the “DPA”), which applies automatically, without the need for a separate signature,
+whenever we process Personal Data (as defined in the DPA) on your behalf.
 
 **Please read these Terms carefully.** They cover important information about
 Services provided to you and any charges, taxes, and fees we bill you. **These
@@ -66,17 +69,17 @@ online service providers obtain parental consent before they knowingly
 collect personally identifiable information online from children who
 are under thirteen (13). We do not knowingly collect or solicit
 personally identifiable information from children under thirteen (13)
-years of age and children below the minimum [minimum age of consent in
-their country](/policies/age-of-consent); if you are a child under the
-age of thirteen (13) or below the minimum age of consent in your
-country, please do not attempt to register for or otherwise use the
-Services or send us any personal information. If we learn we have
-collected personal information from a child under thirteen (13) years
-of age or below the minimum age of consent in their country, we will
-delete that information as quickly as possible. If you believe that a
-child under the age of thirteen (13) or below the minimum age of
-consent in their country may have provided us personal information,
-please contact us at [privacy@zulip.com](mailto:privacy@zulip.com).
+years of age and children below the minimum age of consent in their
+country; if you are a child under the age of thirteen (13) or below
+the minimum age of consent in your country, please do not attempt to
+register for or otherwise use the Services or send us any personal
+information. If we learn we have collected personal information from a
+child under thirteen (13) years of age or below the minimum age of
+consent in their country, we will delete that information as quickly
+as possible. If you believe that a child under the age of thirteen (13)
+or below the minimum age of consent in their country may have provided
+us personal information, please contact us at
+[privacy@zulip.com](mailto:privacy@zulip.com).
 
 ## What are the basics of using Zulip?
 
@@ -109,7 +112,7 @@ to agree to these Terms on such Zulip Organization’s behalf and bind them to
 these Terms (in which case, the references to “you” and “your” in these Terms,
 except for in this sentence, refer to that Zulip Organization).
 
-You will only use the Services for your own internal, personal use, and not on
+You will only use the Services for your own internal or personal use, and not on
 behalf of or for the benefit of any third party, and only in a manner that
 complies with all laws that apply to you. If your use of the Services is
 prohibited by applicable laws, then you aren’t authorized to use the Services.
@@ -165,16 +168,15 @@ Use, reproduction, modification, distribution or storage of any Content for any
 purpose other than using the Services is expressly prohibited without prior
 written permission from us.
 
-You understand that Zulip owns the Services. You won’t modify, publish,
-transmit, participate in the transfer or sale of, reproduce (except as expressly
-provided in this Section), create derivative works based on, or otherwise
-exploit any of the Services. You will also not upload to, or transmit from, the
-Services any data, file, software, or link that contains or redirects to a
-virus, Trojan horse, worm, or other harmful component or a technology that
-unlawfully accesses or downloads content or information stored within the
-Services. The Services may allow you to copy or download certain Content, but
-please remember that even where these functionalities exist, all the
-restrictions in this section still apply.
+You understand that Zulip owns the Services. You won’t modify, publish, transmit,
+participate in the transfer or sale of, reproduce (except as expressly provided
+in this section), create derivative works based on, or otherwise exploit any of
+the Services. You will also not upload to, or transmit from, the Services any
+data, file, software, or link that contains or redirects to a virus, Trojan horse,
+worm, or other harmful component or a technology that unlawfully accesses or
+downloads content or information stored within the Services. The Services may
+allow you to copy or download certain Content, but please remember that even where
+these functionalities exist, all the restrictions in this section still apply.
 
 ## What about anything I contribute to the Services? Do I have to grant any licenses to Zulip or to other users?
 
@@ -195,22 +197,39 @@ below.
 To provide the Services, we need your permission to do things like storing your
 User Submissions and showing them to the people you send messages to, or who
 otherwise have permission to see them (for example, any member of your Zulip
-Organization for a message you send to a public channel.) Our Services also
-provide you with features like sharing and searching. To provide these and other
-features, Zulip may access, use, store, copy, process, adapt, distribute,
-perform, export, and display your User Submissions. Note that the following
-licenses are subject to our [Privacy Policy](/policies/privacy) to the extent
-they relate to User Submissions that are also your personally-identifiable
-information.
+Organization for a message you send to a public channel). Our Services also provide
+you with features like sharing and searching. To provide these and other features
+of the Services, Zulip may access, use, store, copy, process, adapt, distribute,
+perform, export, and display your User Submissions, but only for the purposes
+described in the next paragraph. Note that the following licenses are subject to
+our [Privacy Policy](/policies/privacy) and, where it applies,
+the [DPA](/static/images/policies/Zulip-Data-Processing-Addendum.pdf), to the extent
+they relate to User Submissions that are also your Personal Data.
 
 You give us permission to do these things only as reasonably necessary (a) to
 deliver the Services; (b) to prevent or address service, security, support,
 abuse or technical issues; or (c) as required by law. This license is
-non-exclusive, worldwide, perpetual, royalty-free, fully paid, sublicensable and
-transferable to use, edit, modify, truncate, aggregate, reproduce, distribute,
-prepare derivative works of, display, perform, and otherwise fully exploit the
-User Submissions in connection with the Services and extends to our affiliates
-and trusted third parties we work with.
+non-exclusive, worldwide, royalty-free, fully paid, sublicensable (only to our
+affiliates and subprocessors acting on our behalf) and transferable (only as
+permitted under “Assignment” below) to use, edit, modify, truncate, aggregate,
+reproduce, distribute, prepare derivative works of, display, and perform the
+User Submissions solely for the purposes described in clauses (a) through (c)
+above. This license ends when your User Submissions are deleted from the
+Services, except for copies kept in backups or as required by law, which we will
+continue to protect under these Terms until they are deleted in the ordinary
+course.
+
+We do not sell your User Submissions, and we do not use your User Submissions to
+train generative artificial intelligence models, including large language models.
+
+We also collect information about how the Services are used, such as feature usage,
+performance, and error data, and we may create de-identified, aggregated data from
+it, so that it doesn’t identify you, your Zulip Organization, or any individual
+(“Aggregated Data”). Aggregated Data doesn’t include the content of your User
+Submissions, and we won’t try to re-identify it. We may use Aggregated Data to
+operate, secure, and improve the Services and our products generally, including
+after these Terms end. Any Personal Data we collect is handled as described in the
+Privacy Policy and, where it applies, the DPA.
 
 Other people may have access to your User Submissions through the Services, and
 you also give those people a non-exclusive, worldwide permission to do these
@@ -249,11 +268,12 @@ Services.
 
 ## What if I see something on the Services that infringes my copyright?
 
-In accordance with the DMCA, we’ve adopted the following policy toward copyright
-infringement.  We reserve the right to (1) block access to or remove material
-that we believe in good faith to be copyrighted material that has been illegally
-copied and distributed by any of our advertisers, affiliates, content providers,
-members or users and (2) remove and discontinue service to repeat offenders.
+In accordance with the Digital Millennium Copyright Act (the “DMCA”), we’ve adopted
+the following policy toward copyright infringement. We reserve the right to
+(1) block access to or remove material that we believe in good faith to be copyrighted
+material that has been illegally copied and distributed by any of our advertisers,
+affiliates, content providers, members or users and (2) remove and discontinue service
+to repeat offenders.
 
 * **Procedure for Reporting Copyright Infringements**.  If you believe that
    material or content residing on or accessible through the Services infringes
@@ -298,23 +318,22 @@ members or users and (2) remove and discontinue service to repeat offenders.
        * (c) A statement under penalty of perjury that the content provider has a
            good faith belief that the material was removed or disabled as a result
            of mistake or misidentification of the material; and
-       * (d) Content provider's name, address, telephone number, and, if available,
+       * (d) Content provider’s name, address, telephone number, and, if available,
            email address, and a statement that the content provider consents to the
            jurisdiction of the Federal Court for the judicial district in which the
-           content provider’s address is located, or, if the content provider's
-           address is located outside the United States, for any judicial district
-           in which Company is located, and that the content provider will accept
-           service of process from the person who provided notification of the
-           alleged infringement or an agent of such person.
+           content provider’s address is located, or, if the content provider’s
+           address is located outside the United States, for any judicial district in
+           which Zulip is located, and that the content provider will accept service
+           of process from the person who provided notification of the alleged
+           infringement or an agent of such person.
 
-If a counter-notice is received by the Designated Agent, Company may, in its
-discretion, send a copy of the counter-notice to the original complaining party
-informing that person that Company may replace the removed material or cease
-disabling it in 10 business days. Unless the copyright owner files an action
-seeking a court order against the content provider accused of committing
-infringement, the removed material may be replaced or access to it restored 10
-business days or more after receipt of the counter-notice, at Company's
-discretion.
+If a counter-notice is received by the Designated Agent, Zulip may, in its discretion,
+send a copy of the counter-notice to the original complaining party informing that
+person that Zulip may replace the removed material or cease disabling it in 10 business
+days. Unless the copyright owner files an action seeking a court order against the
+content provider accused of committing infringement, the removed material may be replaced
+or access to it restored 10 business days or more after receipt of the counter-notice, at
+Zulip’s discretion.
 
 Please contact Zulip's Designated Agent at the following address:
 
@@ -427,13 +446,13 @@ or costs may apply to your use of the Services.
    Method. If we, through the Payment Processor, do not receive payment from
    you, you agree to pay all amounts due on your Billing Account upon demand.
 * (d) **Recurring Billing**. Some of the Paid Services may consist of an initial
-   period, for which there is a one-time charge, followed by recurring period
+   period, for which there is a one-time charge, followed by recurring periodic
    charges as agreed to by you. By choosing a recurring payment plan, you
    acknowledge that such Services have an initial and recurring payment feature
    and you accept responsibility for all recurring charges prior to
    cancellation. WE MAY SUBMIT PERIODIC CHARGES (E.G., MONTHLY) WITHOUT FURTHER
-   AUTHORIZATION FROM YOU, UNTIL YOU PROVIDE PRIOR NOTICE (RECEIPT OF WHICH IS
-   CONFIRMED BY US) THAT YOU HAVE TERMINATED THIS AUTHORIZATION OR WISH TO
+   AUTHORIZATION FROM YOU, UNTIL YOU CANCEL THROUGH YOUR BILLING SETTINGS OR
+   OTHERWISE NOTIFY US THAT YOU HAVE TERMINATED THIS AUTHORIZATION OR WISH TO
    CHANGE YOUR PAYMENT METHOD. SUCH NOTICE WILL NOT AFFECT CHARGES SUBMITTED
    BEFORE WE REASONABLY COULD ACT. TO TERMINATE YOUR AUTHORIZATION OR CHANGE
    YOUR PAYMENT METHOD, GO TO YOUR [BILLING SETTINGS](/billing/).
@@ -462,8 +481,8 @@ or costs may apply to your use of the Services.
    can be done through your [billing settings](/billing/), any Paid Services you
    have signed up for will be automatically extended for successive renewal
    periods of the same duration as the subscription term originally selected, at
-   the then-current non-promotional rate. To change or resign your Paid Services
-   at any time, go to your [billing settings](/billing/).  If you terminate a
+   the then-current non-promotional rate. To change or cancel your Paid Services
+   at any time, go to your [billing settings](/billing/). If you terminate a
    Paid Service, you may use your subscription until the end of your
    then-current term, and your subscription will not be renewed after your
    then-current term expires. However, you will not be eligible for a prorated
@@ -492,13 +511,16 @@ or costs may apply to your use of the Services.
 
 You’re free to stop using the Services at any time by contacting us at
 [support@zulip.com](mailto:support@zulip.com); please refer to our [Privacy
-Policy](/policies/privacy), as well as the licenses above, to understand how we
-treat information you provide to us after you have stopped using our Services.
+Policy](/policies/privacy), as well as the licenses above and, where it applies,
+the DPA, to understand how we treat information you provide to us after you have
+stopped using our Services.
 
 Zulip is also free to terminate (or suspend access to) your use of the Services
 or your account for any reason at our sole discretion, including your breach of
 these Terms. Zulip has the sole right to decide whether you are in violation of
-any of the restrictions set forth in these Terms.
+any of the restrictions set forth in these Terms. If we terminate your Paid
+Services for a reason other than your breach of these Terms, we’ll refund any
+prepaid fees for the unused part of your subscription term.
 
 Account termination may result in destruction of any Content associated with
 your account, so keep that in mind before you decide to terminate your account.
@@ -516,9 +538,10 @@ unfortunately, we can’t promise that we can recover or restore anything.
 Provisions that, by their nature, should survive termination of these Terms
 shall survive termination. By way of example, all of the following will survive
 termination: any obligation you have to pay us or indemnify us, any limitations
-on our liability, any terms regarding ownership or intellectual property rights,
-and terms regarding disputes between us, including without limitation the
-arbitration agreement.
+on our liability, the confidentiality obligations in “How do we protect each
+other’s confidential information?”, our rights in Aggregated Data and feedback,
+any terms regarding ownership or intellectual property rights, and terms regarding
+disputes between us, including without limitation the arbitration agreement.
 
 ## What about Mobile Applications?
 
@@ -577,6 +600,59 @@ Store, but the following additional terms also apply to the Application:
     accepted the right) to enforce these Terms against you as the third-party
     beneficiary hereof.
 
+## How do we protect each other’s confidential information?
+
+*Confidential Information.* “Confidential Information” means non-public information
+that one party (the “Discloser”) discloses to the other party (the “Recipient”) in
+connection with the Services and that is marked or identified as confidential, or
+that a reasonable person would understand to be confidential given the nature of the
+information and the circumstances of disclosure. Your Confidential Information
+includes the User Submissions of your Zulip Organization, other than User Submissions
+that are made publicly accessible (for example, in a web-public channel). Zulip’s
+Confidential Information includes non-public pricing, security documentation, and
+other non-public information we provide to you about the Services.
+
+*Exclusions.* Confidential Information does not include information that (a) is or
+becomes publicly available through no fault of the Recipient; (b) the Recipient
+already knew, without an obligation of confidentiality, before receiving it from the
+Discloser; (c) the Recipient receives from a third party who is not under an obligation
+of confidentiality; (d) the Recipient independently develops without using the
+Discloser’s Confidential Information; or (e) is Aggregated Data.
+
+*Use and protection.* The Recipient will (a) use the Discloser’s Confidential
+Information only to exercise its rights and perform its obligations under these Terms,
+which for Zulip includes providing, supporting, securing, and maintaining the Services;
+(b) not disclose it to anyone other than its and its affiliates’ employees, contractors,
+and professional advisers, and Zulip’s subprocessors, who need to know it for those
+purposes and are bound by confidentiality obligations at least as protective as those in
+this section; and (c) protect it with at least the care it uses for its own similar
+information, and no less than reasonable care. The Recipient is responsible for any breach
+of this section by the people to whom it discloses Confidential Information.
+
+*Use of the Services.* Content that is shared, displayed, exported, or otherwise made
+available through the functionality of the Services at your direction or the direction of
+users in your Zulip Organization is not a disclosure by Zulip under this section. This
+includes messages visible to other members of your Zulip Organization, content in
+web-public channels, data exports by Zulip Organization Administrators, and data sent to
+integrations or third-party clients that you or your users enable.
+
+*Required disclosure.* The Recipient may disclose Confidential Information to the extent
+required by law, regulation, subpoena, or court order, provided that, where legally
+permitted, the Recipient gives the Discloser reasonable prior notice and reasonable
+cooperation, at the Discloser’s expense, so that the Discloser can seek a protective order
+or other remedy. The DPA describes additional commitments that apply to government
+requests for Personal Data.
+
+*Return or deletion.* After these Terms terminate, the Recipient will return or delete the
+Discloser’s Confidential Information on written request, except for copies kept in backups
+or archives or as required by law, which remain subject to this section until deleted.
+Deletion of User Submissions is also governed by “What if I want to stop using the Services?”
+and, where it applies, the DPA.
+
+*Personal Data.* Zulip’s obligations regarding Personal Data are described in the Privacy
+Policy and, where it applies, the DPA. If this section conflicts with the DPA regarding
+Personal Data, the DPA controls.
+
 ## What else do I need to know?
 
 *Warranty Disclaimer.* Zulip and its licensors, suppliers, partners, parent,
@@ -602,18 +678,17 @@ LASTS, SO THE ABOVE LIMITATIONS MAY NOT APPLY TO YOU.
 
 *Limitation of Liability*. TO THE FULLEST EXTENT ALLOWED BY APPLICABLE LAW,
 UNDER NO CIRCUMSTANCES AND UNDER NO LEGAL THEORY (INCLUDING, WITHOUT LIMITATION,
-TORT, CONTRACT, STRICT LIABILITY, OR OTHERWISE) SHALL ANY OF THE ZULIP PARTIES
-BE LIABLE TO YOU OR TO ANY OTHER PERSON FOR (A) ANY INDIRECT, SPECIAL,
-INCIDENTAL, PUNITIVE OR CONSEQUENTIAL DAMAGES OF ANY KIND, INCLUDING DAMAGES FOR
-LOST PROFITS, BUSINESS INTERRUPTION, LOSS OF DATA, LOSS OF GOODWILL, WORK
-STOPPAGE, ACCURACY OF RESULTS, OR COMPUTER FAILURE OR MALFUNCTION, (B) ANY
-SUBSTITUTE GOODS, SERVICES OR TECHNOLOGY, (C) ANY AMOUNT, IN THE AGGREGATE, IN
-EXCESS OF THE GREATER OF (I) ONE-HUNDRED ($100) DOLLARS OR (II) THE AMOUNTS PAID
-AND/OR PAYABLE BY YOU TO ZULIP IN CONNECTION WITH THE SERVICES IN THE TWELVE
-(12) MONTH PERIOD PRECEDING THIS APPLICABLE CLAIM OR (D) ANY MATTER BEYOND OUR
-REASONABLE CONTROL. SOME STATES DO NOT ALLOW THE EXCLUSION OR LIMITATION OF
-INCIDENTAL OR CONSEQUENTIAL OR CERTAIN OTHER DAMAGES, SO THE ABOVE LIMITATION
-AND EXCLUSIONS MAY NOT APPLY TO YOU.
+TORT, CONTRACT, STRICT LIABILITY, OR OTHERWISE) SHALL ANY OF THE ZULIP PARTIES BE
+LIABLE TO YOU OR TO ANY OTHER PERSON FOR (A) ANY INDIRECT, SPECIAL, INCIDENTAL,
+PUNITIVE OR CONSEQUENTIAL DAMAGES OF ANY KIND, INCLUDING DAMAGES FOR LOST PROFITS,
+BUSINESS INTERRUPTION, LOSS OF DATA, LOSS OF GOODWILL, WORK STOPPAGE, ACCURACY OF
+RESULTS, OR COMPUTER FAILURE OR MALFUNCTION, (B) ANY SUBSTITUTE GOODS, SERVICES OR
+TECHNOLOGY, (C) ANY AMOUNT, IN THE AGGREGATE, IN EXCESS OF THE GREATER OF
+(I) ONE-HUNDRED ($100) DOLLARS OR (II) THE AMOUNTS PAID AND/OR PAYABLE BY YOU TO
+ZULIP IN CONNECTION WITH THE SERVICES IN THE TWELVE (12) MONTH PERIOD PRECEDING THE
+APPLICABLE CLAIM OR (D) ANY MATTER BEYOND OUR REASONABLE CONTROL. SOME STATES DO
+NOT ALLOW THE EXCLUSION OR LIMITATION OF INCIDENTAL OR CONSEQUENTIAL OR CERTAIN
+OTHER DAMAGES, SO THE ABOVE LIMITATION AND EXCLUSIONS MAY NOT APPLY TO YOU.
 
 *Indemnity*. To the fullest extent allowed by applicable law, you agree to
 indemnify and hold the Zulip Parties harmless from and against any and all
@@ -712,23 +787,44 @@ enforce these Terms against you as the third-party beneficiary hereof.
   Agreement section will be null and void. This arbitration agreement will
   survive the termination of your relationship with Zulip.
 
+* (i) *Mass Arbitration*. If 25 or more similar demands for arbitration are filed
+  against Zulip by or with the help of the same or coordinated counsel (a “Mass
+  Arbitration”), the JAMS Mass Arbitration Procedures and Guidelines will apply,
+  and the demands will be administered in batches of no more than 25 demands each
+  (with one arbitrator per batch, to the extent possible). The JAMS process
+  administrator will decide how and when the batches proceed, unless you and Zulip
+  agree otherwise. Any statute of limitations for claims in a later batch is tolled
+  from when the first batch is filed until that later batch starts. Zulip’s
+  commitment in (b) to pay arbitration fees applies to each batch as it proceeds,
+  not to all demands at once. A court of competent jurisdiction may enforce this
+  paragraph, including by enjoining the filing or prosecution of demands that don’t
+  follow it.
+
 *Miscellaneous*. You will be responsible for paying, withholding, filing, and
 reporting all taxes, duties, and other governmental assessments associated with
 your activity in connection with the Services, provided that Zulip may, in its
 sole discretion, do any of the foregoing on your behalf or for itself as it sees
 fit. The failure of either you or us to exercise, in any way, any right herein
 shall not be deemed a waiver of any further rights hereunder. If any provision
-of these Terms are found to be unenforceable or invalid, that provision will be
-limited or eliminated, to the minimum extent necessary, so that these Terms
-shall otherwise remain in full force and effect and enforceable. You and Zulip
-agree that these Terms are the complete and exclusive statement of the mutual
-understanding between you and Zulip, and that these Terms supersede and cancel
-all previous written and oral agreements, communications and other
-understandings relating to the subject matter of these Terms. You hereby
-acknowledge and agree that neither these Terms nor your use of the Services
-makes you an employee, agent, partner, or joint venture of Zulip, and you do not
-have any authority of any kind to bind Zulip in any respect whatsoever.
+of these Terms is found to be unenforceable or invalid, that provision will be
+limited or eliminated, to the minimum extent necessary, so that these Terms shall
+otherwise remain in full force and effect and enforceable. If you and Zulip have
+entered into a separate written agreement signed by both parties (such as an
+order form, enterprise agreement, or data processing agreement) that covers your
+use of the Services, that agreement will control to the extent it conflicts with
+these Terms. If these Terms conflict with the DPA regarding the processing of
+Personal Data, the DPA will control. Subject to the foregoing, you and Zulip agree
+that these Terms, together with the documents they incorporate, are the complete
+and exclusive statement of the mutual understanding between you and Zulip, and
+that these Terms supersede and cancel all previous written and oral agreements,
+communications and other understandings relating to the subject matter of these
+Terms. You hereby acknowledge and agree that neither these Terms nor your use of
+the Services makes you an employee, agent, partner, or joint venture of Zulip,
+and you do not have any authority of any kind to bind Zulip in any respect
+whatsoever.
 
-Except as expressly set forth in the sections above regarding the Apple
-Application and the arbitration agreement, you and Zulip agree there are no
-third-party beneficiaries intended under these Terms.
+Except as expressly set forth in the sections above regarding the Apple Application
+and the arbitration agreement, and except for the rights of data subjects as
+third-party beneficiaries under the Standard Contractual Clauses incorporated into
+the DPA, you and Zulip agree there are no third-party beneficiaries intended under
+these Terms.
