@@ -146,6 +146,14 @@ class TestMessageNotificationEmails(ZulipTestCase):
     def _get_tokens(self) -> list[str]:
         return ["mm" + str(random.getrandbits(32)) for _ in range(30)]
 
+    def follow_topic(self, user_profile: UserProfile, stream_name: str, topic_name: str) -> None:
+        do_set_user_topic_visibility_policy(
+            user_profile,
+            get_stream(stream_name, user_profile.realm),
+            topic_name,
+            visibility_policy=UserTopic.VisibilityPolicy.FOLLOWED,
+        )
+
     def _test_cases(
         self,
         msg_id: int,
@@ -1961,12 +1969,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
         # Hamlet FOLLOWS the topic.
         # 'wildcard_mentions_notify' is disabled to verify the corner case when only
         # 'enable_followed_topic_wildcard_mentions_notify' is enabled (True by default).
-        do_set_user_topic_visibility_policy(
-            hamlet,
-            get_stream("Denmark", hamlet.realm),
-            "test",
-            visibility_policy=UserTopic.VisibilityPolicy.FOLLOWED,
-        )
+        self.follow_topic(hamlet, "Denmark", "test")
         do_change_user_setting(hamlet, "wildcard_mentions_notify", False, acting_user=None)
 
         # Topic wildcard mention in followed topic should soft reactivate the user
