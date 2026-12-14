@@ -1166,7 +1166,7 @@ export function get_candidates(
         // completion while the typeahead is already open (the reopen flow
         // after picking a channel), not when the cursor lands after an
         // existing link.
-        const typeahead_already_shown = compose_ui.compose_textarea_typeahead?.shown ?? false;
+        const typeahead_already_shown = typeahead_instance.shown;
         let complete_channel_link_tokens = typeahead_already_shown
             ? complete_stream_regex.exec(split[0])
             : null;
