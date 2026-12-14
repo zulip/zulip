@@ -834,10 +834,13 @@ export function initialize(): void {
         e.stopPropagation();
     });
 
-    $("body").on("click", ".compose-formatting-toggle", function (e) {
+    // The "+" and "Aa" buttons each show or hide a group of buttons,
+    // by toggling the class named in their data-expanded-class.
+    $("body").on("click", ".compose-buttons-toggle", function (e) {
         const $button_bar = $(this).closest(".compose-scrollable-buttons");
-        const expanded = !$button_bar.hasClass("formatting-buttons-expanded");
-        $button_bar.toggleClass("formatting-buttons-expanded", expanded);
+        const expanded_class = $(this).attr("data-expanded-class")!;
+        const expanded = !$button_bar.hasClass(expanded_class);
+        $button_bar.toggleClass(expanded_class, expanded);
         $(this).attr("aria-expanded", expanded.toString());
         // Showing or hiding the buttons changes whether the bar
         // overflows, and thus whether it needs scroller buttons.

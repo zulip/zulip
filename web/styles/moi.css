@@ -1,0 +1,4525 @@
+/* The React web app at /moi/, styled after the agreed mockup ("Uway
+   Chat Mashup"). Only the light theme is designed. */
+
+:root {
+    color-scheme: light;
+}
+
+body {
+    margin: 0;
+    background-color: var(--moi-bg);
+    color: var(--moi-fg);
+    font: 15px/1.5 var(--moi-font);
+}
+
+#moi-root a {
+    color: inherit;
+    text-decoration: none;
+}
+
+#moi-root a:focus-visible,
+#moi-root button:focus-visible {
+    outline: 2px solid var(--moi-brand);
+    outline-offset: 2px;
+    border-radius: 8px;
+}
+
+.moi-icon {
+    flex: none;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.moi-status {
+    display: grid;
+    place-items: center;
+    height: 100vh;
+    color: var(--moi-muted);
+}
+
+.moi-app {
+    display: grid;
+    /* Like WhatsApp's chat list: 30% of the window, within limits. */
+    grid-template-columns: clamp(300px, 30vw, 500px) minmax(0, 1fr);
+    /* The row is the window's height, so the sidebar and chat scroll
+       inside it instead of growing past it. */
+    grid-template-rows: minmax(0, 1fr);
+    height: 100vh;
+    max-width: var(--moi-app-max-width, none);
+    margin-inline: auto;
+    background-color: var(--moi-surface);
+}
+
+/* Avatars */
+
+.moi-av {
+    display: grid;
+    flex: none;
+    place-items: center;
+    border-radius: 50%;
+    font-weight: 700;
+    object-fit: cover;
+
+    &.xs {
+        width: 24px;
+        height: 24px;
+        font-size: 10px;
+    }
+
+    &.sm {
+        width: 32px;
+        height: 32px;
+        font-size: 12px;
+    }
+
+    &.md {
+        width: 48px;
+        height: 48px;
+        font-size: 16px;
+    }
+}
+
+.moi-av-wrap {
+    position: relative;
+    display: inline-grid;
+    flex: none;
+}
+
+/* The dot sits on the avatar's bottom right, like in the mockup. */
+.moi-presence {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--moi-surface);
+    border-radius: 50%;
+
+    &.active {
+        background-color: var(--moi-online);
+    }
+
+    &.idle {
+        background-color: var(--moi-idle);
+    }
+
+    .moi-side & {
+        border-color: var(--moi-bg);
+    }
+}
+
+.moi-av-group {
+    background-color: var(--moi-brand-subtle);
+    color: var(--moi-brand);
+}
+
+.moi-av-color-0 {
+    background-color: hsl(330deg 80% 92%);
+    color: hsl(330deg 60% 35%);
+}
+
+.moi-av-color-1 {
+    background-color: hsl(200deg 80% 90%);
+    color: hsl(205deg 70% 30%);
+}
+
+.moi-av-color-2 {
+    background-color: hsl(30deg 90% 88%);
+    color: hsl(25deg 70% 32%);
+}
+
+.moi-av-color-3 {
+    background-color: hsl(160deg 50% 88%);
+    color: hsl(160deg 60% 25%);
+}
+
+.moi-av-color-4 {
+    background-color: hsl(45deg 90% 85%);
+    color: hsl(35deg 70% 28%);
+}
+
+.moi-av-color-5 {
+    background-color: hsl(260deg 70% 92%);
+    color: hsl(260deg 50% 40%);
+}
+
+.moi-count {
+    min-width: 20px;
+    margin-left: auto;
+    padding: 0 6px;
+    border-radius: 10px;
+    background-color: var(--moi-red);
+    color: hsl(0deg 0% 100%);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 20px;
+    text-align: center;
+}
+
+.moi-count.quiet {
+    background-color: var(--moi-hover);
+    color: var(--moi-muted);
+}
+
+/* Sidebar */
+
+.moi-side {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background-color: var(--moi-bg);
+    border-right: 1px solid var(--moi-border);
+}
+
+.moi-ws {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 14px 16px;
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.moi-ws-logo {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background-color: var(--moi-brand);
+    color: hsl(0deg 0% 100%);
+    font-size: 14px;
+    object-fit: cover;
+}
+
+.moi-newbtn {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    margin: 4px 12px 10px;
+    padding: 8px;
+    border-radius: 10px;
+    background-color: var(--moi-brand);
+    color: hsl(0deg 0% 100%);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+
+    &:hover {
+        color: hsl(0deg 0% 100%);
+    }
+}
+
+.moi-search {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    align-items: center;
+    margin: 0 12px 8px;
+    padding: 0 10px;
+    border: 1px solid var(--moi-border);
+    border-radius: 8px;
+    background-color: var(--moi-surface);
+    color: var(--moi-muted);
+
+    &:focus-within {
+        border-color: var(--moi-brand);
+    }
+
+    .moi-search-input {
+        flex: 1;
+        min-width: 0;
+        padding: 7px 0;
+        border: 0;
+        outline: none;
+        background: none;
+        color: var(--moi-fg);
+        font: inherit;
+        font-size: 14px;
+
+        &::placeholder {
+            color: var(--moi-muted);
+        }
+
+        &::-webkit-search-cancel-button {
+            display: none;
+        }
+    }
+
+    .moi-search-key {
+        color: var(--moi-muted);
+        font: 12px var(--moi-font);
+    }
+}
+
+.moi-ws-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+#moi-root .moi-ws-sub {
+    color: var(--moi-muted);
+    font-size: 12px;
+    font-weight: 500;
+
+    &:hover,
+    &.active {
+        color: var(--moi-brand);
+    }
+}
+
+.moi-ws-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.moi-nav {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 1px;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 4px 8px 12px;
+}
+
+.moi-srow {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 12px;
+    border-radius: 10px;
+    font-size: 16px;
+
+    .moi-icon {
+        color: var(--moi-muted);
+    }
+
+    &:hover {
+        background-color: var(--moi-hover);
+    }
+
+    &.unread {
+        font-weight: 600;
+    }
+
+    &.active {
+        background-color: var(--moi-brand-subtle);
+        color: var(--moi-brand);
+        font-weight: 600;
+
+        .moi-icon,
+        .moi-hash {
+            color: var(--moi-brand);
+        }
+    }
+
+    &.muted {
+        opacity: 0.55;
+    }
+}
+
+.moi-srow-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.moi-hash {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 18px;
+    color: var(--moi-muted);
+    font-weight: 500;
+}
+
+.moi-section {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin: 14px 10px 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--moi-muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+        color: var(--moi-fg);
+    }
+
+    &.collapsed .moi-icon {
+        transform: rotate(-90deg);
+    }
+}
+
+.moi-views-condensed {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin: 6px 0 4px 10px;
+
+    .moi-section {
+        flex: none;
+        margin: 0;
+    }
+
+    /* The icons need the whole row; screen readers still get the title. */
+    .moi-section-title {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
+.moi-views-icons {
+    display: flex;
+    flex: 1;
+    gap: 2px;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+#moi-root .moi-view-icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    color: var(--moi-muted);
+
+    &:hover {
+        background-color: var(--moi-hover);
+        color: var(--moi-fg);
+    }
+
+    &.active {
+        background-color: var(--moi-brand-subtle);
+        color: var(--moi-brand);
+    }
+}
+
+.moi-view-count {
+    position: absolute;
+    top: -2px;
+    right: -4px;
+    min-width: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background-color: var(--moi-red);
+    color: hsl(0deg 0% 100%);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+
+    &.quiet {
+        background-color: var(--moi-hover);
+        color: var(--moi-muted);
+    }
+}
+
+.moi-menu {
+    position: relative;
+}
+
+.moi-iconbtn {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: var(--moi-muted);
+    cursor: pointer;
+
+    &:hover,
+    &[aria-expanded="true"] {
+        background-color: var(--moi-hover);
+        color: var(--moi-fg);
+    }
+}
+
+.moi-popover {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    min-width: 220px;
+    padding: 4px;
+    border: 1px solid var(--moi-border);
+    border-radius: 10px;
+    background-color: var(--moi-surface);
+    box-shadow: var(--moi-shadow-lg);
+}
+
+.moi-popover-up {
+    top: auto;
+    bottom: calc(100% + 4px);
+}
+
+.moi-srow-end {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    align-items: center;
+    margin-left: auto;
+
+    .moi-count {
+        margin-left: 0;
+    }
+}
+
+.moi-at {
+    color: var(--moi-red);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.moi-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin-left: auto;
+    border-radius: 50%;
+    background-color: var(--moi-muted);
+}
+
+.moi-srow-end .moi-dot {
+    margin: 0 6px;
+}
+
+#moi-root .faded {
+    opacity: 0.55;
+}
+
+.moi-more {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: var(--moi-brand);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+        background-color: var(--moi-hover);
+    }
+
+    .moi-count {
+        margin-left: auto;
+    }
+}
+
+.moi-subs {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin: 0 0 4px 22px;
+    padding-left: 8px;
+    border-left: 1px solid var(--moi-border);
+}
+
+.moi-sub {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 9px 12px;
+    border-radius: 10px;
+    color: var(--moi-muted);
+    font-size: 15px;
+
+    &:hover {
+        background-color: var(--moi-hover);
+        color: var(--moi-fg);
+    }
+
+    &.unread {
+        color: var(--moi-fg);
+        font-weight: 600;
+    }
+
+    &.on {
+        background-color: var(--moi-brand-subtle);
+        color: var(--moi-brand);
+    }
+}
+
+/* A sidebar row with a menu button that shows on hover. */
+.moi-row-wrap {
+    position: relative;
+}
+
+.moi-row-menu {
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-50%);
+
+    .moi-iconbtn {
+        width: 26px;
+        height: 26px;
+        background-color: var(--moi-hover);
+    }
+
+    /* Above the rows below it, which are positioned too. */
+    &:has(.moi-popover) {
+        z-index: 1;
+    }
+
+    /* Stays within the sidebar. */
+    .moi-popover {
+        width: max-content;
+        min-width: 0;
+        max-width: 240px;
+    }
+
+    .moi-srow-name {
+        white-space: normal;
+    }
+}
+
+.moi-row-wrap:hover .moi-row-menu,
+.moi-row-menu:focus-within {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+/* The menu button takes the place of the unread count. */
+.moi-row-wrap:hover,
+.moi-row-wrap:has(.moi-row-menu:focus-within) {
+    > a .moi-srow-end,
+    > a .moi-count,
+    > a .moi-dot {
+        visibility: hidden;
+    }
+}
+
+#moi-root .moi-menu-item {
+    width: 100%;
+    border: 0;
+    background: none;
+    color: var(--moi-fg);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+        background-color: var(--moi-hover);
+    }
+}
+
+.moi-menu-sep {
+    margin: 4px 0;
+    border-top: 1px solid var(--moi-border);
+}
+
+.moi-sub.more {
+    color: var(--moi-brand);
+    font-size: 13px;
+}
+
+.moi-sub-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.moi-me-bar {
+    display: flex;
+    align-items: center;
+    padding-right: 12px;
+    border-top: 1px solid var(--moi-border);
+}
+
+.moi-me-settings {
+    flex: none;
+    color: var(--moi-muted);
+}
+
+.moi-me {
+    display: flex;
+    flex: 1;
+    gap: 10px;
+    align-items: center;
+    min-width: 0;
+    padding: 12px 16px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+        background-color: var(--moi-hover);
+    }
+}
+
+.moi-me-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+
+    & small {
+        color: var(--moi-muted);
+        font-size: 12px;
+    }
+}
+
+.moi-me-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Chat area */
+
+.moi-chat {
+    position: relative;
+    min-width: 0;
+    background-color: var(--moi-chat-bg);
+}
+
+/* Like the pills in the message list, raised above it. */
+.moi-feedback {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: calc(100% - 32px);
+    padding: 8px 16px;
+    border: 1px solid var(--moi-border);
+    border-radius: 18px;
+    background-color: var(--moi-surface);
+    box-shadow: var(--moi-shadow-lg);
+    font-size: 14px;
+    transform: translateX(-50%);
+}
+
+.moi-panel {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+}
+
+/* A topic's messages, beside the channel's. */
+.moi-app.thread-open {
+    grid-template-columns: clamp(300px, 30vw, 500px) minmax(0, 1fr) 360px;
+}
+
+.moi-thread {
+    min-width: 0;
+    border-left: 1px solid var(--moi-border);
+    background-color: var(--moi-chat-bg);
+}
+
+/* The thread is narrow, so the compose buttons show only their icons. */
+.moi-thread .moi-compose-tool span {
+    display: none;
+}
+
+.moi-topic-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 12px 20px 4px;
+}
+
+.moi-thread-head {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--moi-border);
+    background-color: var(--moi-surface);
+
+    & > .moi-icon {
+        flex: none;
+        color: var(--moi-muted);
+    }
+
+    & h2 {
+        margin: 0;
+        overflow: hidden;
+        font-size: 15px;
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    & .moi-iconbtn {
+        margin-left: auto;
+    }
+}
+
+.moi-thread-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: center;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--moi-border);
+    background-color: var(--moi-surface);
+
+    &:empty {
+        display: none;
+    }
+}
+
+/* Opens a topic's replies from its first message. */
+.moi-thread-chip {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    margin-top: 6px;
+    padding: 4px 10px 4px 4px;
+    border-radius: 999px;
+    background-color: var(--moi-brand-subtle);
+    color: var(--moi-brand);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+
+    &:hover {
+        filter: brightness(0.97);
+    }
+
+    & .moi-faces {
+        display: flex;
+
+        & .moi-av {
+            margin-left: -6px;
+            border: 2px solid var(--moi-brand-subtle);
+
+            &:first-child {
+                margin-left: 0;
+            }
+        }
+    }
+}
+
+.moi-thread-last {
+    color: var(--moi-muted);
+    font-weight: 400;
+}
+
+.moi-head {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 10px 16px;
+    background-color: var(--moi-surface);
+    border-bottom: 1px solid var(--moi-border);
+
+    & h1 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+    }
+}
+
+.moi-head-text {
+    min-width: 0;
+}
+
+.moi-head-sub {
+    overflow: hidden;
+    color: var(--moi-muted);
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.moi-head-members {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover {
+        color: var(--moi-brand);
+        text-decoration: underline;
+    }
+}
+
+.moi-tab-count {
+    padding: 0 7px;
+    border-radius: 10px;
+    background-color: var(--moi-hover);
+    color: var(--moi-muted);
+    font-size: 12px;
+    line-height: 18px;
+
+    .moi-tab[aria-selected="true"] & {
+        background-color: hsl(0deg 0% 100% / 25%);
+        color: inherit;
+    }
+}
+
+.moi-tabs {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 8px 16px;
+    background-color: var(--moi-surface);
+    border-bottom: 1px solid var(--moi-border);
+}
+
+.moi-tab {
+    display: flex;
+    text-decoration: none;
+    flex: none;
+    gap: 6px;
+    align-items: center;
+    padding: 5px 14px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--moi-muted);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:hover {
+        background-color: var(--moi-hover);
+        color: var(--moi-fg);
+    }
+
+    &[aria-selected="true"] {
+        background-color: var(--moi-brand);
+        color: hsl(0deg 0% 100%);
+    }
+}
+
+.moi-empty {
+    padding: 32px 20px;
+    color: var(--moi-muted);
+    text-align: center;
+}
+
+/* Conversation lists (inbox, recent conversations) */
+
+.moi-convs {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px;
+    background-color: var(--moi-surface);
+}
+
+.moi-conv {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    align-items: center;
+    padding: 9px 10px;
+    border-radius: 12px;
+
+    &:hover {
+        background-color: var(--moi-hover);
+    }
+
+    > .moi-av,
+    > .moi-av-wrap {
+        grid-row: span 2;
+    }
+
+    position: relative;
+
+    .moi-count {
+        position: relative;
+        grid-column: 3;
+        justify-self: end;
+        border: 0;
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+
+        &:hover {
+            filter: brightness(0.9);
+        }
+    }
+
+    &.unread .moi-conv-name,
+    &.unread .moi-conv-preview {
+        color: var(--moi-fg);
+        font-weight: 600;
+    }
+}
+
+/* The topics tab's topics, as cards on the chat's background as in
+   the mockup. */
+.moi-topic-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px 20px 20px;
+    background-color: var(--moi-chat-bg);
+}
+
+.moi-topic-card {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    padding: 10px 12px;
+    border: 1px solid var(--moi-border);
+    background-color: var(--moi-surface);
+    box-shadow: var(--moi-shadow);
+
+    &:hover {
+        border-color: var(--moi-brand);
+        background-color: var(--moi-surface);
+    }
+}
+
+.moi-topic-icon {
+    display: grid;
+    grid-row: span 2;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background-color: var(--moi-hover);
+    color: var(--moi-muted);
+
+    &.is-task {
+        background-color: var(--moi-amber-bg);
+        color: var(--moi-amber-fg);
+    }
+}
+
+.moi-conv-name {
+    overflow: hidden;
+
+    &::after {
+        position: absolute;
+        inset: 0;
+        border-radius: 12px;
+        content: "";
+    }
+
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.moi-conv-time {
+    color: var(--moi-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.moi-conv-preview {
+    grid-column: 2;
+    overflow: hidden;
+    color: var(--moi-muted);
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Messages */
+
+.moi-stream {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px 20px 16px;
+}
+
+.moi-day {
+    align-self: center;
+    margin: 10px 0 6px;
+    padding: 2px 12px;
+    border: 0;
+    border-radius: 999px;
+    background-color: hsl(220deg 20% 50% / 18%);
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+
+    &:hover {
+        background-color: hsl(220deg 20% 50% / 28%);
+    }
+}
+
+.moi-date-banner {
+    display: flex;
+    flex: none;
+    gap: 10px;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 16px;
+    border-bottom: 1px solid var(--moi-border);
+    background-color: var(--moi-brand-subtle);
+    font-size: 13px;
+}
+
+.moi-date-suggestions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.moi-row {
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+    max-width: 78%;
+
+    &.mine {
+        flex-direction: row-reverse;
+        align-self: flex-end;
+    }
+}
+
+.moi-row-spacer {
+    flex: none;
+    width: 32px;
+}
+
+.moi-bubble {
+    position: relative;
+    min-width: 0;
+    /* The user's font size and line spacing settings scale the text. */
+    font-size: calc(15px * var(--moi-font-scale, 1));
+    line-height: calc(1.5 * var(--moi-line-scale, 1));
+    padding: 8px 12px 6px;
+    border: 1px solid var(--moi-border);
+    border-radius: 14px;
+    background-color: var(--moi-theirs);
+    box-shadow: var(--moi-shadow);
+    overflow-wrap: anywhere;
+
+    .mine & {
+        border-color: var(--moi-mine-border);
+        background-color: var(--moi-mine);
+    }
+
+    .mention & {
+        background-color: var(--moi-mention);
+    }
+
+    .rendered_markdown p {
+        margin: 0;
+    }
+}
+
+/* Quotes, including quoted replies, look like the mockup's reply. */
+.moi-bubble,
+.moi-compose-preview {
+    .rendered_markdown blockquote {
+        margin-inline-start: 0;
+        padding: 2px 8px;
+        border-inline-start: 3px solid var(--moi-brand);
+        border-radius: 4px;
+        background-color: hsl(212deg 50% 50% / 8%);
+        color: var(--moi-muted);
+        font-size: 13px;
+    }
+}
+
+/* Message actions, shown over the message's corner on hover. The bar
+   is 38px tall: 30px buttons, 3px padding and 1px borders; it sits
+   above the bubble, overlapping it by 4px, to leave its text clickable. */
+.moi-quick {
+    position: absolute;
+    top: -34px;
+    right: -8px;
+    z-index: 1;
+    display: none;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--moi-border);
+    border-radius: 10px;
+    background-color: var(--moi-surface);
+    box-shadow: var(--moi-shadow-lg);
+
+    .mine & {
+        right: auto;
+        left: -8px;
+    }
+
+    .moi-row:hover &,
+    &:focus-within {
+        display: flex;
+    }
+}
+
+.moi-who {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 1px;
+    color: var(--moi-brand);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.moi-tag {
+    padding: 0 5px;
+    border-radius: 4px;
+    background-color: var(--moi-hover);
+    color: var(--moi-muted);
+    font-size: 10px;
+    font-weight: 700;
+}
+
+/* A task card in Trợ lý's message, as the mockup draws it. */
+#moi-root .rendered_markdown .moi-bot-task {
+    margin: 6px 0;
+    padding: 8px 10px;
+    border: 1px solid var(--moi-border);
+    border-radius: 10px;
+    background-color: var(--moi-surface);
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+        border-color: var(--moi-brand);
+    }
+
+    & > strong:first-child {
+        font-size: 14px;
+    }
+}
+
+#moi-root .moi-topic-label {
+    display: block;
+    margin-bottom: 2px;
+    color: var(--moi-muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.moi-foot {
+    margin-top: 2px;
+    color: var(--moi-muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.moi-typing {
+    flex: none;
+    margin: 0;
+    padding: 0 20px 6px;
+    color: var(--moi-muted);
+    font-size: 12px;
+    list-style: none;
+}
+
+/* Compose box */
+
+.moi-composer {
+    position: relative;
+    flex: none;
+    border-top: 1px solid var(--moi-border);
+    background-color: var(--moi-surface);
+}
+
+.moi-compose-topic {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 10px 16px 0;
+    color: var(--moi-muted);
+    font-size: 13px;
+
+    input {
+        width: min(280px, 100%);
+        min-width: 0;
+        padding: 4px 10px;
+        border: 1px solid var(--moi-border);
+        border-radius: 8px;
+        color: var(--moi-fg);
+        font: inherit;
+        font-size: 14px;
+    }
+}
+
+.moi-compose-tools {
+    display: flex;
+    gap: 2px;
+    padding: 6px 10px 0;
+    overflow-x: auto;
+}
+
+.moi-compose-tool {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    align-items: center;
+    height: 34px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--moi-muted);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+
+    &:not(:disabled):hover,
+    &:not(:disabled)[aria-expanded="true"] {
+        background-color: var(--moi-hover);
+        color: var(--moi-fg);
+    }
+
+    &:disabled {
+        opacity: 0.4;
+        cursor: default;
+    }
+}
+
+.moi-compose-preview {
+    flex: 1;
+    min-width: 0;
+    max-height: 40vh;
+    padding: 8px 0;
+    overflow-y: auto;
+    outline: none;
+}
+
+.moi-compose-preview-notice {
+    margin: 0;
+    color: var(--moi-muted);
+}
+
+/* Uploads in progress and upload errors, above the compose box. */
+.moi-upload {
+    position: relative;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin: 10px 16px 0;
+    padding: 6px 6px 6px 12px;
+    overflow: hidden;
+    border: 1px solid var(--moi-border);
+    border-radius: 10px;
+    background-color: var(--moi-brand-subtle);
+    font-size: 13px;
+}
+
+.moi-upload-text {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.moi-upload-dismiss {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    padding: 4px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--moi-muted);
+    font: inherit;
+    cursor: pointer;
+
+    &:hover {
+        background-color: var(--moi-hover);
+        color: var(--moi-fg);
+    }
+}
+
+/* Files attached to the message, above the compose box. */
+.moi-attachments {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 10px 16px 0;
+}
+
+.moi-attachment {
+    position: relative;
+    flex: none;
+    width: 64px;
+    height: 64px;
+    border: 1px solid var(--moi-border);
+    border-radius: 10px;
+    background-color: var(--moi-surface);
+
+    & img {
+        width: 100%;
+        height: 100%;
+        border-radius: 9px;
+        object-fit: cover;
+    }
+}
+
+.moi-attachment-file {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    width: auto;
+    max-width: 220px;
+    padding: 0 28px 0 10px;
+    color: var(--moi-muted);
+    font-size: 13px;
+}
+
+.moi-attachment-name {
+    overflow: hidden;
+    color: var(--moi-fg);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.moi-attachment-loading {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 9px;
+    background-color: color-mix(in srgb, var(--moi-surface) 60%, transparent);
+}
+
+.moi-spinner {
+    width: 20px;
+    height: 20px;
+    border: 2px solid var(--moi-border);
+    border-top-color: var(--moi-brand);
+    border-radius: 50%;
+    animation: moi-spin 0.8s linear infinite;
+}
+
+@keyframes moi-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.moi-attachment-remove {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 2px solid var(--moi-surface);
+    border-radius: 50%;
+    background-color: var(--moi-fg);
+    color: var(--moi-surface);
+    cursor: pointer;
+}
+
+.moi-upload-error {
+    border-color: var(--moi-red);
+    background-color: var(--moi-surface);
+    color: var(--moi-red);
+}
+
+.moi-compose-error {
+    margin: 10px 16px 0;
+    color: var(--moi-red);
+    font-size: 13px;
+}
+
+.moi-compose-row {
+    position: relative;
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+    padding: 10px 12px 12px 16px;
+}
+
+/* Suggestions while typing, above the compose box. */
+.moi-typeahead {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 12px;
+    z-index: 10;
+    width: min(420px, calc(100% - 24px));
+    margin: 0;
+    padding: 4px;
+    border: 1px solid var(--moi-border);
+    border-radius: 10px;
+    background-color: var(--moi-surface);
+    box-shadow: var(--moi-shadow-lg);
+    list-style: none;
+}
+
+.moi-typeahead-item {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 6px 10px;
+    border-radius: 7px;
+    font-size: 14px;
+    cursor: pointer;
+
+    &:hover {
+        background-color: var(--moi-hover);
+    }
+
+    &[aria-selected="true"] {
+        background-color: var(--moi-brand-subtle);
+        color: var(--moi-brand);
+    }
+
+    .emoji {
+        width: 20px;
+        height: 20px;
+    }
+}
+
+.moi-typeahead-name {
+    flex: none;
+    max-width: 60%;
+    overflow: hidden;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.moi-typeahead-detail {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--moi-muted);
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.moi-compose-input {
+    flex: 1;
+    max-height: 40vh;
+    padding: 8px 0;
+    border: 0;
+    outline: none;
+    background: none;
+    color: var(--moi-fg);
+    font: inherit;
+    resize: none;
+
+    &::placeholder {
+        color: var(--moi-muted);
+    }
+}
+
+.moi-composer-expanded .moi-compose-input {
+    height: 55vh;
+    max-height: none;
+}
+
+.moi-send {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    align-items: center;
+    padding: 8px 14px;
+    border: 0;
+    border-radius: 10px;
+    background-color: var(--moi-brand);
+    color: hsl(0deg 0% 100%);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+}
+
+.moi-send-group {
+    display: flex;
+    flex: none;
+
+    > .moi-send:first-child {
+        border-radius: 10px 0 0 10px;
+    }
+}
+
+.moi-send-more {
+    height: 100%;
+    padding: 8px;
+    border-left: 1px solid hsl(0deg 0% 100% / 35%);
+    border-radius: 0 10px 10px 0;
+}
+
+/* Opens above the compose box. */
+.moi-send-menu .moi-popover {
+    top: auto;
+    bottom: calc(100% + 4px);
+    width: max-content;
+    min-width: 260px;
+    max-width: calc(100vw - 32px);
+}
+
+.moi-popover-separator {
+    width: 100%;
+    margin: 4px 0;
+    border: 0;
+    border-top: 1px solid var(--moi-border);
+}
+
+.moi-popover-head {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    padding: 2px 4px 4px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+#moi-root .moi-menu-item:disabled {
+    opacity: 0.5;
+    cursor: default;
+
+    &:hover {
+        background: none;
+    }
+}
+
+.moi-send-radio {
+    box-sizing: border-box;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--moi-muted);
+    border-radius: 50%;
+}
+
+.moi-send-choice[aria-checked="true"] .moi-send-radio {
+    border: 5px solid var(--moi-brand);
+}
+
+.moi-send-choice-text {
+    display: flex;
+    flex-direction: column;
+
+    & small {
+        color: var(--moi-muted);
+        font-size: 12px;
+    }
+}
+
+.moi-send-custom {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 6px 4px;
+}
+
+.moi-send-custom-input {
+    flex: 1;
+    padding: 6px 8px;
+    border: 1px solid var(--moi-border);
+    border-radius: 8px;
+    color: var(--moi-fg);
+    font: inherit;
+    font-size: 14px;
+}
+
+.moi-compose-notice.moi-compose-blocked {
+    margin-bottom: 16px;
+    color: var(--moi-muted);
+}
+
+.moi-compose-notice {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin: 10px 16px 0;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background-color: var(--moi-brand-subtle);
+    font-size: 13px;
+
+    &.warning {
+        background-color: var(--moi-amber-bg);
+        color: var(--moi-amber-fg);
+    }
+
+    &.quiet {
+        padding: 0;
+        background: none;
+        color: var(--moi-muted);
+    }
+
+    & a {
+        color: var(--moi-brand);
+    }
+}
+
+.moi-compose-notice-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.moi-compose-notice-button {
+    flex: none;
+    padding: 4px 10px;
+    border: 1px solid var(--moi-border);
+    border-radius: 8px;
+    background-color: var(--moi-surface);
+    color: var(--moi-fg);
+    font: inherit;
+    cursor: pointer;
+    text-decoration: none;
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+}
+
+/* The compose toolbar scrolls sideways, which would clip popovers,
+   so they open above the whole compose box instead of their button. */
+.moi-compose-menu {
+    position: static;
+
+    .moi-popover {
+        inset: auto auto calc(100% + 4px) 10px;
+        max-width: calc(100% - 20px);
+    }
+
+    .moi-send-custom {
+        flex-direction: row;
+    }
+}
+
+.moi-snippets {
+    gap: 4px;
+    width: 340px;
+
+    /* Overrides the widget inputs' width in a row. */
+    .moi-widget-input {
+        flex: none;
+    }
+}
+
+.moi-snippet-list {
+    display: flex;
+    flex-direction: column;
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+.moi-snippet {
+    display: flex;
+    gap: 2px;
+    align-items: center;
+    border-radius: 8px;
+
+    &:hover {
+        background-color: var(--moi-hover);
+    }
+}
+
+.moi-snippet-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    padding: 6px 8px;
+    border: 0;
+    background: none;
+    color: var(--moi-fg);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+
+    & small {
+        overflow: hidden;
+        color: var(--moi-muted);
+        font-size: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.moi-snippet-confirm {
+    gap: 6px;
+    padding-right: 4px;
+    background-color: var(--moi-hover);
+
+    .moi-snippet-text {
+        cursor: default;
+    }
+}
+
+.moi-compose-notice-button.danger {
+    border-color: var(--moi-red);
+    background-color: var(--moi-red);
+    color: var(--moi-surface);
+}
+
+.moi-compose-notice-button.primary {
+    border-color: var(--moi-brand);
+    background-color: var(--moi-brand);
+    color: var(--moi-surface);
+}
+
+.moi-assistant-shortcuts {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 16px 0;
+    background-color: var(--moi-chat-bg);
+}
+
+.moi-phone-filter {
+    flex: none;
+    margin: 4px 16px 8px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 10px;
+    background-color: var(--moi-hover);
+    color: var(--moi-fg);
+    font: inherit;
+
+    &::placeholder {
+        color: var(--moi-muted);
+    }
+}
+
+.moi-browse-search {
+    width: 100%;
+    margin-bottom: 8px;
+    padding: 6px 10px;
+    border: 1px solid var(--moi-border);
+    border-radius: 8px;
+    background-color: var(--moi-surface);
+    color: var(--moi-fg);
+    font: inherit;
+}
+
+.moi-browse-list {
+    display: flex;
+    flex-direction: column;
+    max-height: 50vh;
+    overflow-y: auto;
+}
+
+.moi-browse-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--moi-border);
+}
+
+.moi-browse-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.moi-browse-name {
+    font-weight: 600;
+}
+
+.moi-browse-description {
+    overflow: hidden;
+    color: var(--moi-muted);
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.moi-snippet-empty {
+    padding: 8px;
+    color: var(--moi-muted);
+    font-size: 13px;
+}
+
+.moi-snippet-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 4px;
+}
+
+.moi-snippet-label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: var(--moi-muted);
+    font-size: 13px;
+}
+
+.moi-snippet-content {
+    resize: vertical;
+}
+
+.moi-snippet-form .moi-widget-button {
+    align-self: flex-end;
+}
+
+.moi-global-time {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+    padding: 0 6px;
+    border-radius: 6px;
+    background-color: var(--moi-hover);
+    white-space: nowrap;
+}
+
+.moi-global-time-icon {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentcolor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
+}
+
+/* Polls and to-do lists in messages */
+
+.moi-widget {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: min(320px, 60vw);
+    padding: 2px 0;
+}
+
+.moi-widget-head {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    min-height: 30px;
+}
+
+.moi-widget-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.moi-widget-note {
+    color: var(--moi-muted);
+    font-size: 13px;
+}
+
+.moi-widget-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    &:empty {
+        display: none;
+    }
+}
+
+.moi-poll-option {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+}
+
+.moi-poll-vote {
+    flex: none;
+    min-width: 34px;
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--moi-border);
+    border-radius: 8px;
+    background-color: var(--moi-surface);
+    color: var(--moi-fg);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+
+    &:hover {
+        border-color: var(--moi-brand);
+    }
+
+    &.voted {
+        border-color: var(--moi-brand);
+        background-color: var(--moi-brand);
+        color: var(--moi-surface);
+    }
+}
+
+.moi-poll-text {
+    min-width: 0;
+    /* Centers one line of text on the 28px vote button. */
+    padding-top: 3px;
+}
+
+.moi-poll-names {
+    color: var(--moi-muted);
+    font-size: 13px;
+}
+
+.moi-todo-task {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    cursor: pointer;
+
+    &.done > span {
+        color: var(--moi-muted);
+        text-decoration: line-through;
+    }
+}
+
+.moi-todo-check {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    /* Centers the 16px box on the first 22px line. */
+    margin: 3px 0 0;
+    accent-color: var(--moi-brand);
+    cursor: pointer;
+}
+
+.moi-widget-add {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.moi-widget-input {
+    flex: 1 1 120px;
+    min-width: 0;
+    padding: 5px 8px;
+    border: 1px solid var(--moi-border);
+    border-radius: 8px;
+    background-color: var(--moi-surface);
+    color: var(--moi-fg);
+    font: inherit;
+    font-size: 14px;
+
+    &:focus {
+        border-color: var(--moi-brand);
+        outline: none;
+    }
+}
+
+.moi-widget-button {
+    flex: none;
+    padding: 5px 12px;
+    border: 0;
+    border-radius: 8px;
+    background-color: var(--moi-brand);
+    color: var(--moi-surface);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+}
+
+/* Scheduled messages view */
+
+.moi-scheduled-list {
+    gap: 16px;
+}
+
+.moi-scheduled {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+    max-width: 760px;
+    margin: 0 auto;
+
+    .moi-bubble {
+        border-color: var(--moi-mine-border);
+        background-color: var(--moi-mine);
+    }
+}
+
+.moi-scheduled-head {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    font-size: 13px;
+}
+
+.moi-scheduled-recipient {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--moi-brand);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.moi-scheduled-time {
+    flex: none;
+    margin-left: auto;
+    color: var(--moi-muted);
+}
+
+.moi-scheduled-delete:hover {
+    color: var(--moi-red);
+}
+
+.moi-scheduled-failed {
+    color: var(--moi-red);
+    font-size: 13px;
+}
+
+@media (width < 900px) {
+    .moi-app {
+        grid-template-columns: 236px minmax(0, 1fr);
+    }
+
+    .moi-app.thread-open {
+        grid-template-columns: 236px minmax(0, 1fr) 320px;
+    }
+}
+
+@media (width < 760px) {
+    .moi-app,
+    .moi-app.thread-open {
+        grid-template-columns: 1fr;
+    }
+
+    /* The thread takes the whole screen, as in the phone design. */
+    .moi-app.thread-open .moi-chat {
+        display: none;
+    }
+
+    .moi-thread {
+        border-left: 0;
+    }
+
+    .moi-side {
+        display: none;
+    }
+
+    .moi-row {
+        max-width: 92%;
+    }
+
+    .moi-compose-tool span {
+        display: none;
+    }
+}
+
+/* Editing and deleting messages */
+
+.moi-message-edit {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: min(420px, 60vw);
+}
+
+.moi-message-edit-input {
+    box-sizing: border-box;
+    width: 100%;
+    max-height: 50vh;
+    padding: 6px 8px;
+    border: 1px solid var(--moi-border);
+    border-radius: 8px;
+    background-color: var(--moi-surface);
+    color: var(--moi-fg);
+    font: inherit;
+    resize: none;
+}
+
+.moi-message-edit-buttons,
+.moi-dialog-buttons {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+}
+
+.moi-edited {
+    margin-right: 6px;
+}
+
+button.moi-edited {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover {
+        color: var(--moi-brand);
+        text-decoration: underline;
+    }
+}
+
+.moi-dialog {
+    width: min(420px, calc(100vw - 32px));
+    padding: 20px;
+    border: 1px solid var(--moi-border);
+    border-radius: 14px;
+    background-color: var(--moi-surface);
+    color: var(--moi-fg);
+    box-shadow: var(--moi-shadow-lg);
+    font: 15px/1.5 var(--moi-font);
+
+    &:focus {
+        outline: none;
+    }
+
+    &::backdrop {
+        background-color: hsl(222deg 25% 14% / 40%);
+    }
+}
+
+.moi-dialog-head {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin: -4px -6px 8px 0;
+}
+
+.moi-dialog-title {
+    flex: 1;
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+}
+
+.moi-dialog-text {
+    margin: 0 0 16px;
+    color: var(--moi-muted);
+}
+
+.moi-dialog-error {
+    margin: 0 0 12px;
+    color: var(--moi-red);
+}
+
+.moi-head-actions {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    margin-left: auto;
+}
+
+/* A pill that toggles, like the mockup's filters. */
+.moi-filter {
+    padding: 4px 12px;
+    border: 1px solid var(--moi-border);
+    border-radius: 999px;
+    background-color: var(--moi-surface);
+    color: var(--moi-fg);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+
+    &[aria-pressed="true"],
+    &.primary {
+        border-color: var(--moi-brand);
+        background-color: var(--moi-brand);
+        color: var(--moi-surface);
+    }
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+}
+
+.moi-dialog-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.moi-dialog-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 500;
+
+    input,
+    select,
+    textarea {
+        padding: 9px 12px;
+        border: 1px solid var(--moi-border);
+        border-radius: 10px;
+        background-color: var(--moi-surface);
+        color: var(--moi-fg);
+        font: inherit;
+        font-size: 15px;
+        font-weight: 400;
+    }
+}
+
+.moi-dialog-check {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    font-size: 14px;
+}
+
+/* Reactions, overlapping the bubble's bottom edge as in the mockup. */
+.moi-row.has-react {
+    margin-bottom: 10px;
+}
+
+.moi-reacts {
+    position: absolute;
+    bottom: -12px;
+    left: 10px;
+    display: flex;
+    gap: 4px;
+
+    .mine & {
+        right: 10px;
+        left: auto;
+    }
+}
+
+.moi-react {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    padding: 0 7px;
+    border: 1px solid var(--moi-border);
+    border-radius: 999px;
+    background-color: var(--moi-surface);
+    box-shadow: var(--moi-shadow);
+    color: var(--moi-fg);
+    font: inherit;
+    font-size: 12px;
+    line-height: 20px;
+    cursor: pointer;
+
+    &[aria-pressed="true"] {
+        border-color: var(--moi-brand);
+        background-color: var(--moi-brand-subtle);
+        color: var(--moi-brand);
+    }
+
+    .emoji {
+        width: 16px;
+        height: 16px;
+    }
+}
+
+/* Placed by EmojiPicker, whose PICKER_WIDTH and PICKER_HEIGHT match. */
+.moi-emoji-picker {
+    position: fixed;
+    right: auto;
+    gap: 6px;
+    box-sizing: border-box;
+    width: 320px;
+    height: 340px;
+}
+
+.moi-emoji-search {
+    padding: 6px 10px;
+    border: 1px solid var(--moi-border);
+    border-radius: 8px;
+    color: var(--moi-fg);
+    font: inherit;
+    font-size: 14px;
+}
+
+.moi-emoji-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.moi-emoji-category {
+    margin: 6px 4px 2px;
+    color: var(--moi-muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.moi-emoji-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+}
+
+.moi-emoji-button {
+    display: grid;
+    place-items: center;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+        background-color: var(--moi-hover);
+    }
+
+    .emoji {
+        width: 22px;
+        height: 22px;
+    }
+}
+
+.moi-emoji-empty {
+    margin: 8px;
+    color: var(--moi-muted);
+    font-size: 13px;
+}
+
+.moi-star-on {
+    color: var(--moi-amber-fg);
+
+    .moi-icon {
+        fill: currentcolor;
+    }
+}
+
+.moi-starred {
+    display: inline-flex;
+    margin-right: 4px;
+    vertical-align: -1px;
+    color: var(--moi-amber-fg);
+
+    .moi-icon {
+        fill: currentcolor;
+    }
+}
+
+.moi-muted-notice {
+    margin: 0;
+    color: var(--moi-muted);
+    font-style: italic;
+}
+
+.moi-expander {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--moi-brand);
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.moi-readers {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 50vh;
+    margin: 0 0 16px;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.moi-reader {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.moi-member-button {
+    width: 100%;
+    padding: 4px 6px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+        background-color: var(--moi-hover);
+    }
+}
+
+.moi-history {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-height: 60vh;
+    margin: 0 0 16px;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.moi-history-item {
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--moi-border);
+}
+
+.moi-history-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    justify-content: space-between;
+    color: var(--moi-muted);
+    font-size: 13px;
+
+    strong {
+        color: var(--moi-fg);
+        font-weight: 600;
+    }
+}
+
+.moi-history-move {
+    color: var(--moi-muted);
+    font-size: 13px;
+}
+
+.moi-history-content {
+    margin-top: 6px;
+
+    .highlight_text_inserted {
+        background-color: hsl(145deg 50% 90%);
+        color: hsl(145deg 60% 24%);
+    }
+
+    .highlight_text_deleted {
+        background-color: hsl(4deg 85% 52% / 12%);
+        color: var(--moi-red);
+        text-decoration: line-through;
+        word-break: break-all;
+    }
+}
+
+/* Message content controls: the code block's copy button, shown on
+   hover like the old web app's, and the audio download link. */
+.rendered_markdown {
+    .moi-copy-code {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        display: flex;
+        visibility: hidden;
+        padding: 4px;
+        border: 1px solid var(--moi-border);
+        border-radius: 6px;
+        background-color: var(--moi-surface);
+        color: var(--moi-muted);
+        cursor: pointer;
+
+        &:hover {
+            color: var(--moi-fg);
+        }
+
+        &:focus-visible {
+            visibility: visible;
+        }
+    }
+
+    .codehilite:hover .moi-copy-code {
+        visibility: visible;
+    }
+
+    .moi-copy-code-icon,
+    .moi-audio-download-icon {
+        width: 16px;
+        height: 16px;
+        fill: none;
+        stroke: currentcolor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    .moi-audio-download {
+        display: flex;
+        margin-left: 6px;
+        color: var(--moi-muted);
+    }
+}
+
+@media (hover: none) {
+    .rendered_markdown .moi-copy-code {
+        visibility: visible;
+    }
+}
+
+/* Lightbox for images and videos */
+.moi-lightbox {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background-color: hsl(222deg 25% 8%);
+    color: hsl(0deg 0% 100%);
+    font: 14px/1.4 var(--moi-font);
+
+    &[open] {
+        display: flex;
+        flex-direction: column;
+    }
+
+    &::backdrop {
+        background: none;
+    }
+}
+
+.moi-lightbox-bar {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 10px 12px 10px 16px;
+}
+
+.moi-lightbox-description {
+    flex: 1;
+    min-width: 0;
+
+    @media (width < 600px) {
+        flex-basis: 100%;
+        order: 1;
+    }
+}
+
+.moi-lightbox-title,
+.moi-lightbox-sender {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.moi-lightbox-title {
+    font-weight: 600;
+}
+
+.moi-lightbox-sender {
+    color: hsl(0deg 0% 100% / 70%);
+    font-size: 13px;
+}
+
+.moi-lightbox-action,
+.moi-lightbox-close,
+.moi-lightbox-arrow {
+    display: inline-flex;
+    flex: none;
+    gap: 6px;
+    align-items: center;
+    padding: 6px 10px;
+    border: none;
+    border-radius: 999px;
+    background-color: hsl(0deg 0% 100% / 12%);
+    color: inherit;
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+        background-color: hsl(0deg 0% 100% / 22%);
+        color: inherit;
+        text-decoration: none;
+    }
+
+    &:disabled {
+        opacity: 0.4;
+        cursor: default;
+    }
+}
+
+.moi-lightbox-close,
+.moi-lightbox-arrow {
+    padding: 8px;
+}
+
+.moi-lightbox-stage {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    padding: 0 16px;
+    overflow: hidden;
+}
+
+.moi-lightbox-image {
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    max-height: 100%;
+    object-fit: contain;
+    touch-action: none;
+    user-select: none;
+}
+
+.moi-lightbox-video {
+    max-width: 100%;
+    max-height: 100%;
+}
+
+.moi-lightbox-embed {
+    width: min(100%, 960px);
+    aspect-ratio: 16 / 9;
+    max-height: 100%;
+    border: none;
+}
+
+.moi-lightbox-nav {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+}
+
+.moi-lightbox-list {
+    display: flex;
+    gap: 6px;
+    min-width: 0;
+    overflow-x: auto;
+}
+
+.moi-lightbox-thumb {
+    flex: none;
+    width: 56px;
+    height: 56px;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 8px;
+    background-color: hsl(0deg 0% 100% / 8%);
+    overflow: hidden;
+    opacity: 0.6;
+    cursor: pointer;
+
+    &.selected {
+        border-color: var(--moi-brand);
+        opacity: 1;
+    }
+
+    & img,
+    & video {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+}
+
+/* Tasks tab */
+
+.moi-tasks {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    padding: 10px 20px 20px;
+    overflow-y: auto;
+}
+
+.moi-task-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    align-items: start;
+    padding: 12px 14px;
+    border: 1px solid var(--moi-border);
+    border-radius: 12px;
+    background-color: var(--moi-surface);
+    color: inherit;
+    box-shadow: var(--moi-shadow);
+
+    &:hover {
+        border-color: var(--moi-brand);
+    }
+
+    &.done .moi-task-title {
+        color: var(--moi-muted);
+        text-decoration: line-through;
+    }
+}
+
+.moi-task-title {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.moi-task-code {
+    margin-right: 4px;
+    color: var(--moi-muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.moi-task-unassigned {
+    color: var(--moi-muted);
+    font-size: 12px;
+}
+
+.moi-task-meta {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    gap: 6px 12px;
+    align-items: center;
+    color: var(--moi-muted);
+    font-size: 12px;
+}
+
+.moi-task-chip {
+    padding: 1px 9px;
+    border-radius: 999px;
+    font-weight: 500;
+
+    &.todo {
+        background-color: var(--moi-amber-bg);
+        color: var(--moi-amber-fg);
+    }
+
+    &.doing {
+        background-color: var(--moi-blue-bg);
+        color: var(--moi-blue-fg);
+    }
+
+    &.done {
+        background-color: var(--moi-green-bg);
+        color: var(--moi-green-fg);
+    }
+}
+
+.moi-task-late {
+    color: var(--moi-red);
+}
+
+.moi-task-priority {
+    color: var(--moi-red);
+    font-weight: 600;
+}
+
+.moi-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.moi-tasks-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: center;
+    padding: 12px 20px 4px;
+
+    & .moi-topic-filters {
+        flex: 1 0 auto;
+        padding: 0;
+    }
+}
+
+.moi-new-task {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+}
+
+/* Two or three choices in one pill, like the mockup's view switch. */
+.moi-segmented {
+    display: flex;
+    padding: 3px;
+    border-radius: 9px;
+    background-color: var(--moi-hover);
+
+    & button {
+        padding: 3px 12px;
+        border: 0;
+        border-radius: 7px;
+        background: none;
+        color: var(--moi-muted);
+        font: inherit;
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+
+        &[aria-pressed="true"] {
+            background-color: var(--moi-surface);
+            color: var(--moi-fg);
+            box-shadow: var(--moi-shadow);
+        }
+    }
+}
+
+.moi-link-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--moi-brand);
+    font: inherit;
+    cursor: pointer;
+}
+
+/* "Việc của tôi" */
+
+.moi-my-tasks-tools {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 10px;
+    padding: 4px 20px 6px;
+
+    & .moi-topic-filters {
+        padding: 0;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+    }
+
+    & .moi-filter {
+        white-space: nowrap;
+    }
+
+    & .moi-phone-filter {
+        margin: 0;
+    }
+}
+
+.moi-my-tasks-segments {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 360px;
+
+    & button {
+        padding: 6px;
+        font-size: 14px;
+    }
+}
+
+.moi-board-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 12px 14px;
+    border: 1px solid var(--moi-border);
+    border-radius: 12px;
+    background-color: var(--moi-surface);
+    color: var(--moi-fg);
+    font-weight: 600;
+
+    & span {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    & svg {
+        flex: none;
+        color: var(--moi-muted);
+    }
+
+    &:hover {
+        border-color: var(--moi-brand);
+    }
+}
+
+#moi-root .moi-board-row {
+    text-decoration: none;
+}
+
+.moi-kanban-dots {
+    display: none;
+}
+
+/* Task fields shown as text until clicked */
+
+.moi-task-field-text {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    padding: 2px 4px;
+    margin: -2px -4px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--moi-fg);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+        background-color: var(--moi-hover);
+    }
+
+    &:disabled {
+        cursor: default;
+    }
+}
+
+.moi-task-unset {
+    color: var(--moi-muted);
+}
+
+.moi-task-add {
+    color: var(--moi-brand);
+}
+
+.moi-task-watcher-stack {
+    display: flex;
+
+    & > * + * {
+        margin-left: -6px;
+    }
+
+    & > * {
+        border-radius: 50%;
+        box-shadow: 0 0 0 2px var(--moi-surface);
+    }
+}
+
+.moi-task-description-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    & h3 {
+        margin: 0;
+        color: var(--moi-muted);
+        font-size: 13px;
+        font-weight: 600;
+    }
+}
+
+.moi-task-description-text {
+    display: block;
+    width: 100%;
+    font-size: 14px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* "Việc mới" in the phone design's layout */
+
+.moi-create-task {
+    gap: 14px;
+}
+
+.moi-create-task-head {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+
+    & .moi-dialog-title {
+        margin: 0;
+        text-align: center;
+    }
+
+    & button[type="submit"] {
+        justify-self: end;
+        font-weight: 600;
+
+        &:disabled {
+            color: var(--moi-muted);
+            cursor: default;
+        }
+    }
+}
+
+#moi-root .moi-create-task-cancel {
+    justify-self: start;
+    color: var(--moi-muted);
+}
+
+.moi-create-task-title {
+    padding: 10px 12px;
+    border: 1px solid var(--moi-brand);
+    border-radius: 10px;
+    background-color: var(--moi-surface);
+    color: var(--moi-fg);
+    font: inherit;
+    font-size: 16px;
+    font-weight: 500;
+}
+
+.moi-create-task .moi-task-fields input {
+    border: 0;
+    padding: 0;
+}
+
+.moi-create-task .moi-create-task-choice {
+    display: flex;
+    flex: 1;
+    gap: 6px;
+    align-items: center;
+    min-width: 0;
+
+    & select {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        padding: 0;
+        appearance: none;
+        cursor: pointer;
+    }
+
+    & svg {
+        flex: none;
+        color: var(--moi-muted);
+    }
+}
+
+/* Kanban */
+
+.moi-kanban-wrap {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.moi-kanban-tabs {
+    display: none;
+}
+
+.moi-kanban {
+    display: flex;
+    flex: 1;
+    gap: 12px;
+    min-height: 0;
+    padding: 10px 20px 20px;
+    overflow-x: auto;
+}
+
+.moi-kanban-column {
+    display: flex;
+    flex: 0 0 280px;
+    flex-direction: column;
+    min-height: 0;
+    border-radius: 12px;
+    background-color: hsl(214deg 30% 87%);
+}
+
+.moi-kanban-head {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 10px 12px 6px;
+
+    & h3 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+    }
+}
+
+.moi-kanban-count {
+    color: var(--moi-muted);
+    font-size: 13px;
+
+    &.over {
+        color: var(--moi-red);
+        font-weight: 600;
+    }
+}
+
+.moi-kanban-list {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 4px 8px 10px;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.moi-kanban-card {
+    &.dragging {
+        opacity: 0.4;
+    }
+
+    & .moi-task-card {
+        cursor: grab;
+    }
+}
+
+.moi-kanban-drop {
+    height: 3px;
+    margin-bottom: 8px;
+    border-radius: 2px;
+    background-color: var(--moi-brand);
+}
+
+.moi-kanban-empty {
+    padding: 12px;
+    color: var(--moi-muted);
+    font-size: 13px;
+    text-align: center;
+}
+
+/* Gantt */
+
+.moi-gantt-wrap {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.moi-gantt-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 20px;
+    font-size: 13px;
+}
+
+.moi-gantt-step {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--moi-border);
+    border-radius: 8px;
+    background-color: var(--moi-surface);
+    color: var(--moi-fg);
+    font: inherit;
+    cursor: pointer;
+}
+
+.moi-gantt-range {
+    font-weight: 600;
+}
+
+.moi-gantt {
+    display: flex;
+    margin: 0 20px;
+    border: 1px solid var(--moi-border);
+    border-radius: 12px;
+    background-color: var(--moi-surface);
+    overflow: hidden;
+}
+
+.moi-gantt-names {
+    display: flex;
+    flex: 0 0 340px;
+    flex-direction: column;
+    min-width: 0;
+    border-right: 1px solid var(--moi-border);
+}
+
+.moi-gantt-name {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 110px;
+    gap: 8px;
+    align-items: center;
+    height: 44px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--moi-hover);
+    color: inherit;
+    font-size: 14px;
+
+    &:hover {
+        background-color: var(--moi-hover);
+    }
+
+    &.done .moi-gantt-title {
+        color: var(--moi-muted);
+        text-decoration: line-through;
+    }
+
+    & > span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.moi-gantt-head {
+    border-bottom-color: var(--moi-border);
+    color: var(--moi-muted);
+    font-size: 12px;
+    font-weight: 600;
+
+    &:hover {
+        background: none;
+    }
+}
+
+.moi-gantt-assignee {
+    font-size: 13px;
+}
+
+.moi-gantt-chart {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+}
+
+.moi-gantt-row {
+    position: relative;
+    display: grid;
+    align-items: center;
+    height: 44px;
+    border-bottom: 1px solid var(--moi-hover);
+}
+
+.moi-gantt-days {
+    border-bottom-color: var(--moi-border);
+    color: var(--moi-muted);
+    font-size: 11px;
+    line-height: 1.25;
+    text-align: center;
+
+    & b {
+        display: block;
+        color: var(--moi-fg);
+    }
+
+    & .today,
+    & .today b {
+        color: var(--moi-brand);
+    }
+}
+
+.moi-gantt-shade {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background-color: hsl(216deg 30% 97%);
+
+    &.today {
+        background-color: var(--moi-brand-subtle);
+    }
+}
+
+.moi-gantt-now {
+    position: absolute;
+    top: 44px;
+    bottom: 0;
+    z-index: 1;
+    width: 2px;
+    background-color: var(--moi-red);
+}
+
+.moi-gantt-bar {
+    display: flex;
+    align-items: center;
+    height: 24px;
+    padding-left: 8px;
+    overflow: hidden;
+    border-radius: 6px;
+    color: hsl(0deg 0% 100%);
+    font-size: 11px;
+    white-space: nowrap;
+
+    &.cut-start {
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
+    }
+
+    &.cut-end {
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+    }
+}
+
+.moi-gantt-diamond {
+    justify-self: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 2px;
+    transform: rotate(45deg);
+}
+
+.moi-gantt-bar,
+.moi-gantt-diamond {
+    position: relative;
+    z-index: 2;
+
+    &.todo {
+        background-color: hsl(40deg 87% 59%);
+        color: hsl(36deg 81% 17%);
+    }
+
+    &.doing {
+        background-color: hsl(214deg 89% 53%);
+    }
+
+    &.done {
+        background-color: hsl(152deg 55% 40%);
+    }
+
+    &.late {
+        background-color: hsl(4deg 78% 53%);
+    }
+}
+
+.moi-gantt-undated {
+    padding: 12px 20px 20px;
+    color: var(--moi-muted);
+    font-size: 13px;
+
+    & ul {
+        margin: 8px 0 0;
+        padding-left: 18px;
+    }
+
+    & a {
+        color: var(--moi-fg);
+    }
+}
+
+/* Task details, beside the tasks */
+
+.moi-task-detail {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background-color: var(--moi-surface);
+}
+
+.moi-thread-head .moi-task-back {
+    display: grid;
+    margin-left: 0;
+}
+
+.moi-task-back + .moi-icon,
+.moi-task-back ~ .moi-iconbtn {
+    display: none;
+}
+
+.moi-task-detail-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px 16px;
+    overflow-y: auto;
+
+    & > * {
+        flex-shrink: 0;
+    }
+}
+
+.moi-task-detail-title {
+    padding: 4px 6px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: var(--moi-fg);
+    font: inherit;
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1.35;
+    resize: none;
+
+    &:hover:not(:disabled),
+    &:focus {
+        border-color: var(--moi-border);
+    }
+}
+
+.moi-task-detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+
+    & .moi-task-chip {
+        display: inline-flex;
+        gap: 4px;
+        align-items: center;
+    }
+
+    & a {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        color: var(--moi-fg);
+    }
+}
+
+.moi-task-fields {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    margin: 0;
+    border: 1px solid var(--moi-border);
+    border-radius: 12px;
+    font-size: 14px;
+
+    & dt,
+    & dd {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        margin: 0;
+        padding: 6px 12px;
+        border-bottom: 1px solid var(--moi-hover);
+    }
+
+    & dt {
+        color: var(--moi-muted);
+    }
+
+    & dd {
+        flex-wrap: wrap;
+        gap: 4px 8px;
+    }
+
+    & dt:nth-last-child(2),
+    & dd:last-child {
+        border-bottom: 0;
+    }
+
+    & select,
+    & input {
+        min-width: 0;
+        max-width: 100%;
+        padding: 4px 8px;
+        border: 1px solid var(--moi-border);
+        border-radius: 8px;
+        background-color: var(--moi-surface);
+        color: var(--moi-fg);
+        font: inherit;
+    }
+
+    & small {
+        flex-basis: 100%;
+        color: var(--moi-muted);
+        font-size: 12px;
+    }
+
+    & .moi-dialog-error {
+        flex-basis: 100%;
+        margin: 0;
+    }
+}
+
+.moi-task-description {
+    min-height: 100px;
+    resize: vertical;
+}
+
+.moi-task-detail-tabs {
+    display: flex;
+    gap: 18px;
+    border-bottom: 1px solid var(--moi-border);
+
+    & button {
+        margin-bottom: -1px;
+        padding: 6px 0;
+        border: 0;
+        border-bottom: 2px solid transparent;
+        background: none;
+        color: var(--moi-muted);
+        font: inherit;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+
+        &[aria-selected="true"] {
+            border-bottom-color: var(--moi-brand);
+            color: var(--moi-brand);
+            font-weight: 600;
+        }
+    }
+}
+
+/* The task's topic below its fields, scrolling with them. */
+.moi-task-discussion {
+    display: flex;
+    flex-direction: column;
+    margin: -14px -16px;
+
+    & .moi-panel {
+        height: auto;
+    }
+
+    & .moi-stream {
+        overflow: visible;
+    }
+
+    /* The task's heading already names it. */
+    & .moi-thread-head {
+        display: none;
+    }
+}
+
+.moi-task-watchers,
+.moi-task-reminders {
+    & ul {
+        display: flex;
+        flex-direction: column;
+        flex-basis: 100%;
+        gap: 4px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    & li {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        min-width: 0;
+    }
+
+    & li small {
+        flex-basis: auto;
+        margin-left: auto;
+    }
+
+    & .moi-iconbtn {
+        width: 24px;
+        height: 24px;
+        margin-left: auto;
+    }
+}
+
+.moi-task-watcher-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.moi-task-history {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 13px;
+
+    & li {
+        display: flex;
+        gap: 8px;
+        align-items: flex-start;
+    }
+
+    & time {
+        display: block;
+        color: var(--moi-muted);
+        font-size: 12px;
+    }
+}
+
+.moi-task-dates {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+
+    & input {
+        min-width: 0;
+    }
+}
+
+.moi-task-board-name {
+    color: var(--moi-fg);
+    font-size: 15px;
+}
+
+.moi-task-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.moi-task-group-head {
+    margin: 6px 4px 0;
+    color: var(--moi-muted);
+    font-size: 13px;
+    font-weight: 600;
+
+    &.late {
+        color: var(--moi-red);
+    }
+}
+
+#moi-root .moi-compose-assign {
+    margin-left: auto;
+    color: var(--moi-brand);
+    font-weight: 600;
+}
+
+@media (width < 760px) {
+    .moi-tasks-tools {
+        padding: 10px 12px 4px;
+    }
+
+    .moi-kanban-tabs {
+        display: flex;
+        gap: 18px;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--moi-border);
+        background-color: var(--moi-surface);
+
+        & button {
+            margin-bottom: -1px;
+            padding: 8px 0;
+            border: 0;
+            border-bottom: 2px solid transparent;
+            background: none;
+            color: var(--moi-muted);
+            font: inherit;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+
+            &[aria-selected="true"] {
+                border-bottom-color: var(--moi-brand);
+                color: var(--moi-brand);
+                font-weight: 600;
+            }
+        }
+    }
+
+    /* One column per screen, the next one showing at the edge;
+       swiping shows it. */
+    .moi-kanban {
+        gap: 10px;
+        padding: 12px;
+        scroll-padding: 0 12px;
+        scroll-snap-type: x mandatory;
+    }
+
+    .moi-kanban-column {
+        flex-basis: calc(100% - 48px);
+        background: none;
+        scroll-snap-align: start;
+
+        &:not(.current) {
+            opacity: 0.6;
+        }
+    }
+
+    .moi-kanban-dots {
+        display: flex;
+        gap: 6px;
+        justify-content: center;
+        padding-bottom: 8px;
+
+        & span {
+            width: 6px;
+            height: 6px;
+            border-radius: 3px;
+            background-color: var(--moi-border);
+
+            &.current {
+                width: 18px;
+                background-color: var(--moi-brand);
+            }
+        }
+    }
+
+    .moi-my-tasks-tools {
+        padding: 0 16px 8px;
+    }
+
+    .moi-my-tasks-segments {
+        max-width: none;
+    }
+
+    /* The board is its own screen; "Việc mới" floats above it. */
+    .moi-board {
+        position: relative;
+
+        & .moi-head .moi-segmented button {
+            display: grid;
+            place-items: center;
+            width: 32px;
+            height: 28px;
+            padding: 0;
+        }
+
+        & .moi-new-task {
+            position: absolute;
+            right: 16px;
+            bottom: 24px;
+            z-index: 2;
+            padding: 12px 16px;
+            border-radius: 999px;
+            box-shadow: 0 8px 24px hsl(222deg 45% 22% / 18%);
+        }
+    }
+
+    .moi-kanban-head {
+        display: none;
+    }
+
+    .moi-kanban-list {
+        padding: 0;
+    }
+
+    .moi-gantt-tools {
+        padding: 8px 12px;
+    }
+
+    .moi-gantt {
+        margin: 0 12px;
+    }
+
+    .moi-gantt-names {
+        flex-basis: 130px;
+    }
+
+    .moi-gantt-name {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 0 10px;
+        font-size: 13px;
+    }
+
+    .moi-gantt-assignee {
+        display: none;
+    }
+
+    .moi-task-dates {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Files and links tab */
+
+.moi-file {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 9px 10px;
+    border-radius: 12px;
+
+    &:hover {
+        background-color: var(--moi-hover);
+    }
+
+    > .moi-icon {
+        flex: none;
+        color: var(--moi-muted);
+    }
+}
+
+.moi-file-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.moi-file-name {
+    overflow: hidden;
+    color: var(--moi-fg);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &:hover {
+        color: var(--moi-brand);
+    }
+}
+
+.moi-file-meta {
+    color: var(--moi-muted);
+    font-size: 13px;
+}
+
+.moi-file-open {
+    flex: none;
+    color: var(--moi-brand);
+    font-size: 13px;
+}
+
+/* Status dialog */
+
+.moi-status-input {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+
+    input {
+        flex: 1;
+        min-width: 0;
+        padding: 6px 10px;
+        border: 1px solid var(--moi-border);
+        border-radius: 8px;
+        background-color: var(--moi-surface);
+        color: var(--moi-fg);
+        font: inherit;
+        font-size: 15px;
+    }
+}
+
+.moi-status-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.moi-status-input .emoji {
+    width: 22px;
+    height: 22px;
+}
+
+.moi-me-text .emoji,
+.moi-conv-preview .emoji {
+    width: 14px;
+    height: 14px;
+    vertical-align: -2px;
+}
+
+/* User card */
+
+.moi-who-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.moi-who .moi-who-button:hover {
+    text-decoration: underline;
+}
+
+.moi-user-card {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.moi-user-card-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    color: var(--moi-muted);
+    font-size: 14px;
+
+    .emoji {
+        width: 14px;
+        height: 14px;
+        vertical-align: -2px;
+    }
+}
+
+.moi-user-card-fields {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 6px 14px;
+    margin: 0 0 16px;
+    font-size: 14px;
+
+    dt {
+        color: var(--moi-muted);
+    }
+
+    dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+    }
+}
+
+.moi-user-card-field {
+    display: contents;
+}
+
+#moi-root a.moi-widget-button {
+    color: var(--moi-surface);
+}
+
+/* Channel settings dialog */
+
+.moi-color-swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.moi-color-swatch {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    cursor: pointer;
+
+    &[aria-pressed="true"] {
+        border-color: var(--moi-fg);
+    }
+}
+
+/* Invite dialog */
+
+.moi-invite-channels {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 160px;
+    padding: 6px 10px;
+    overflow-y: auto;
+    border: 1px solid var(--moi-border);
+    border-radius: 8px;
+    color: var(--moi-fg);
+}
+
+.moi-dialog-form .moi-topic-filters {
+    padding: 0;
+}
+
+#moi-root .moi-dialog-link {
+    color: var(--moi-brand);
+    font-size: 14px;
+
+    &:hover {
+        text-decoration: underline;
+    }
+}
+
+/* Creating a channel and adding people to it */
+
+.moi-section-row {
+    display: flex;
+    align-items: center;
+    margin-right: 8px;
+
+    .moi-section {
+        flex: 1;
+    }
+}
+
+.moi-section-add {
+    width: 24px;
+    height: 24px;
+    margin-top: 10px;
+}
+
+.moi-dialog-field small {
+    color: var(--moi-muted);
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.moi-choices {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.moi-choice {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    gap: 2px 10px;
+    align-items: start;
+    padding: 10px 12px;
+    border: 1px solid var(--moi-border);
+    border-radius: 10px;
+    background-color: var(--moi-surface);
+    color: var(--moi-fg);
+    font: inherit;
+    font-size: 15px;
+    text-align: left;
+    cursor: pointer;
+
+    .moi-icon {
+        margin-top: 2px;
+        color: var(--moi-muted);
+    }
+
+    b {
+        font-weight: 600;
+    }
+
+    small {
+        grid-column: 2;
+    }
+
+    &[aria-checked="true"] {
+        border-color: var(--moi-brand);
+        background-color: var(--moi-brand-subtle);
+
+        .moi-icon,
+        b {
+            color: var(--moi-brand);
+        }
+    }
+}
+
+.moi-picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    padding: 6px;
+    border: 1px solid var(--moi-border);
+    border-radius: 10px;
+    background-color: var(--moi-surface);
+
+    &:focus-within {
+        border-color: var(--moi-brand);
+    }
+}
+
+.moi-pill {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    max-width: 100%;
+    padding: 2px 4px 2px 2px;
+    border-radius: 999px;
+    background-color: var(--moi-hover);
+    color: var(--moi-fg);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.moi-pill-remove {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--moi-muted);
+    cursor: pointer;
+
+    &:hover {
+        background-color: var(--moi-border);
+        color: var(--moi-fg);
+    }
+}
+
+.moi-dialog-field .moi-picker-input,
+.moi-picker-input {
+    flex: 1;
+    min-width: 140px;
+    padding: 4px 6px;
+    border: 0;
+    outline: none;
+    background: none;
+    color: var(--moi-fg);
+    font: inherit;
+    font-size: 15px;
+}
+
+/* Below the text box, not over the dialog, which would clip it. */
+.moi-picker-options {
+    margin-top: 4px;
+    overflow: hidden;
+    border: 1px solid var(--moi-border);
+    border-radius: 10px;
+    background-color: var(--moi-surface);
+    box-shadow: var(--moi-shadow-lg);
+}
+
+.moi-picker-option {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    width: 100%;
+    padding: 8px 12px;
+    border: 0;
+    background: none;
+    color: var(--moi-fg);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+
+    small {
+        margin-left: auto;
+        overflow: hidden;
+        color: var(--moi-muted);
+        font-size: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &:hover,
+    &[aria-selected="true"] {
+        background-color: var(--moi-hover);
+    }
+
+    &:disabled {
+        color: var(--moi-muted);
+        cursor: default;
+    }
+}
+
+.moi-dialog-buttons .moi-dialog-link {
+    margin-right: auto;
+    align-self: center;
+    font-size: 13px;
+}
+
+/* On phones, dialogs open as a sheet from the bottom of the screen. */
+@media (width < 760px) {
+    .moi-dialog {
+        box-sizing: border-box;
+        width: 100vw;
+        max-width: none;
+        max-height: 90dvh;
+        margin: auto 0 0;
+        padding: 20px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+        border-width: 1px 0 0;
+        border-radius: 16px 16px 0 0;
+    }
+
+    .moi-dialog-buttons .moi-dialog-link {
+        flex-basis: 100%;
+        margin: 0 0 4px;
+    }
+
+    .moi-dialog-buttons {
+        flex-wrap: wrap;
+    }
+}
+
+/* A message's actions after a long press, from the bottom as in the
+   phone design. */
+.moi-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 8px;
+
+    &:not([open]) {
+        display: none;
+    }
+}
+
+.moi-sheet-handle {
+    flex: none;
+    align-self: center;
+    width: 40px;
+    height: 4px;
+    border-radius: 2px;
+    background-color: var(--moi-border);
+}
+
+.moi-sheet-emoji {
+    display: flex;
+    flex: none;
+    justify-content: space-between;
+
+    & button {
+        display: grid;
+        place-items: center;
+        width: 42px;
+        height: 42px;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background-color: var(--moi-hover);
+        color: var(--moi-muted);
+        font-size: 22px;
+        cursor: pointer;
+    }
+
+    & .emoji {
+        width: 24px;
+        height: 24px;
+    }
+}
+
+.moi-sheet-group {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--moi-border);
+    border-radius: 12px;
+}
+
+.moi-sheet-item {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 12px 14px;
+    border: 0;
+    border-bottom: 1px solid var(--moi-hover);
+    background: none;
+    color: var(--moi-fg);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:last-child {
+        border-bottom: 0;
+    }
+
+    & svg {
+        flex: none;
+        color: var(--moi-muted);
+    }
+
+    &.brand {
+        color: var(--moi-brand);
+        font-weight: 600;
+
+        & svg {
+            color: inherit;
+        }
+    }
+
+    &.danger {
+        color: var(--moi-red);
+
+        & svg {
+            color: inherit;
+        }
+    }
+}
+
+/* A long press opens the message's actions rather than selecting its
+   text. */
+@media (hover: none) {
+    .moi-row {
+        -webkit-touch-callout: none;
+        user-select: none;
+    }
+}
+
+/* The phone layout (phone.ts): tabs at the bottom, and a back button
+   on the screens opened from them. */
+
+.moi-tabbar,
+.moi-head-back {
+    display: none;
+}
+
+.moi-phone-top {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 14px 16px 8px;
+
+    & h1 {
+        flex: 1;
+        margin: 0;
+        font-size: 20px;
+        font-weight: 700;
+    }
+
+    .moi-phone-new > .moi-iconbtn,
+    .moi-my-tasks-new {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background-color: var(--moi-brand);
+        color: hsl(0deg 0% 100%);
+    }
+
+    .moi-popover {
+        right: 0;
+        left: auto;
+        width: 250px;
+    }
+}
+
+.moi-phone-filters {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    padding: 0 16px 8px;
+    overflow-x: auto;
+
+    .moi-filter {
+        white-space: nowrap;
+    }
+}
+
+#moi-root .moi-phone-chat {
+    color: inherit;
+    text-decoration: none;
+
+    &.unread .moi-conv-preview {
+        color: var(--moi-fg);
+        font-weight: 600;
+    }
+
+    .moi-count {
+        grid-column: 3;
+        justify-self: end;
+    }
+}
+
+#moi-root .moi-srow-expand {
+    width: 100%;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 16px;
+    text-align: left;
+    cursor: pointer;
+
+    > .moi-icon {
+        transform: rotate(-90deg);
+    }
+
+    &[aria-expanded="true"] > .moi-icon {
+        transform: none;
+    }
+}
+
+.moi-phone-me {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin: 4px 12px 8px;
+    padding: 12px;
+    border: 1px solid var(--moi-border);
+    border-radius: 12px;
+    background-color: var(--moi-surface);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    .moi-me-text {
+        flex: 1;
+    }
+}
+
+.moi-phone-me-action {
+    color: var(--moi-brand);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.moi-phone-list {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 0 8px 12px;
+
+    & form {
+        display: contents;
+    }
+}
+
+@media (width < 760px) {
+    .moi-app {
+        height: 100dvh;
+    }
+
+    .moi-panel {
+        height: 100%;
+        min-height: 0;
+    }
+
+    .moi-app.phone-tab {
+        grid-template-rows: minmax(0, 1fr) auto;
+    }
+
+    .moi-head-back {
+        display: grid;
+        width: 36px;
+        height: 36px;
+        margin-left: -8px;
+        color: var(--moi-brand);
+    }
+
+    .moi-tabbar {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+        border-top: 1px solid var(--moi-border);
+        background-color: var(--moi-surface);
+    }
+
+    #moi-root .moi-tabbar-item {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        align-items: center;
+        color: var(--moi-muted);
+        font-size: 11px;
+        font-weight: 500;
+        text-decoration: none;
+
+        &[aria-current="page"] {
+            color: var(--moi-brand);
+            font-weight: 600;
+        }
+
+        .moi-av {
+            width: 24px;
+            height: 24px;
+        }
+    }
+
+    .moi-tabbar-count {
+        position: absolute;
+        top: -2px;
+        left: 50%;
+        min-width: 16px;
+        margin-left: 6px;
+        padding: 0 4px;
+        border-radius: 8px;
+        background-color: var(--moi-red);
+        color: hsl(0deg 0% 100%);
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 16px;
+        text-align: center;
+    }
+}

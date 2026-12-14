@@ -1,0 +1,159 @@
+import type {ReactNode, RefObject} from "react";
+import {useEffect, useLayoutEffect, useRef, useState} from "react";
+
+import {Icon} from "./Icon.tsx";
+import type {IconName} from "./Icon.tsx";
+import {show_feedback} from "./feedback.ts";
+import {t} from "./i18n.ts";
+
+// Calls `close` when the user clicks outside `ref`'s element or
+// presses Esc while `open`.
+export function useDismiss(
+    open: boolean,
+    ref: RefObject<HTMLElement | null>,
+    close: () => void,
+): void {
+    useEffect(() => {
+        if (!open) {
+            return undefined;
+        }
+        function close_on_outside(event: MouseEvent): void {
+            if (
+                !(event.target instanceof Node) ||
+                !ref.current?.contains(event.target)
+            ) {
+                close();
+            }
+        }
+        function close_on_escape(event: KeyboardEvent): void {
+            if (event.key === "Escape") {
+                close();
+            }
+        }
+        document.addEventListener("mousedown", close_on_outside);
+        document.addEventListener("keydown", close_on_escape);
+        return () => {
+            document.removeEventListener("mousedown", close_on_outside);
+            document.removeEventListener("keydown", close_on_escape);
+        };
+    }, [open, ref, close]);
+}
+
+// A "⋮" button that opens a menu below it, closed by clicking outside
+// it, by Esc, or by choosing an item.
+export function Menu({
+    label,
+    className,
+    icon = "more",
+    children,
+}: {
+    label: string;
+    className?: string;
+    icon?: IconName;
+    children: ReactNode;
+}) {
+    const [open, setOpen] = useState(false);
+    const [up, setUp] = useState(false);
+    const menu_ref = useRef<HTMLDivElement>(null);
+    const popover_ref = useRef<HTMLDivElement>(null);
+
+    useDismiss(open, menu_ref, () => {
+        setOpen(false);
+    });
+
+    // Opens above its button when the area that scrolls it, such as
+    // the message list, would clip it below.
+    useLayoutEffect(() => {
+        const popover = popover_ref.current;
+        const button = menu_ref.current?.firstElementChild;
+        if (
+            !open ||
+            popover === null ||
+            button === null ||
+            button === undefined
+        ) {
+            setUp(false);
+            return;
+        }
+        let top = 0;
+        let bottom = window.innerHeight;
+        for (
+            let parent = popover.parentElement;
+            parent !== null;
+            parent = parent.parentElement
+        ) {
+            if (getComputedStyle(parent).overflowY !== "visible") {
+                const rect = parent.getBoundingClientRect();
+                top = Math.max(top, rect.top);
+                bottom = Math.min(bottom, rect.bottom);
+            }
+        }
+        const button_rect = button.getBoundingClientRect();
+        const height = popover.offsetHeight;
+        setUp(
+            button_rect.bottom + height > bottom &&
+                button_rect.top - height >= top,
+        );
+    }, [open]);
+
+    return (
+        <div
+            className={`moi-menu${className === undefined ? "" : ` ${className}`}`}
+            ref={menu_ref}
+        >
+            <button
+                className="moi-iconbtn"
+                type="button"
+                aria-label={label}
+                title={label}
+                aria-expanded={open}
+                onClick={() => {
+                    setOpen(!open);
+                }}
+            >
+                <Icon name={icon} size={18} />
+            </button>
+            {open && (
+                <div
+                    className={
+                        up ? "moi-popover moi-popover-up" : "moi-popover"
+                    }
+                    ref={popover_ref}
+                    role="menu"
+                    onClick={() => {
+                        setOpen(false);
+                    }}
+                >
+                    {children}
+                </div>
+            )}
+        </div>
+    );
+}
+
+// Copies a link to a message or conversation, saying whether it
+// worked, as the old web app's "Copy link" items do.
+export async function copy_link(url: string): Promise<void> {
+    try {
+        await navigator.clipboard.writeText(url);
+        show_feedback({title: t("link_copied"), text: url});
+    } catch {
+        show_feedback({title: t("copy_link_error"), text: url});
+    }
+}
+
+export function CopyLinkMenuItem({label, url}: {label: string; url: string}) {
+    return (
+        <button
+            className="moi-srow moi-menu-item"
+            type="button"
+            role="menuitem"
+            onClick={() => {
+                void copy_link(url);
+            }}
+        >
+            <Icon name="link" />
+            <span className="moi-srow-name">{label}</span>
+        </button>
+    );
+}

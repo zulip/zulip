@@ -1,0 +1,286 @@
+/* The user guide at /huong-dan, in the React app's look (moi.css). */
+
+#huong-dan-root a {
+    color: inherit;
+    text-decoration: none;
+}
+
+#huong-dan-root a:focus-visible {
+    outline: 2px solid var(--moi-brand);
+    outline-offset: 2px;
+    border-radius: 8px;
+}
+
+.hd-app {
+    display: grid;
+    grid-template-columns: clamp(280px, 28vw, 380px) minmax(0, 1fr);
+    min-height: 100vh;
+}
+
+.hd-side {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    min-width: 0;
+    background-color: var(--moi-bg);
+    border-right: 1px solid var(--moi-border);
+}
+
+.hd-brand {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 14px 16px;
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.hd-logo {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background-color: var(--moi-brand);
+    color: hsl(0deg 0% 100%);
+    font-size: 14px;
+}
+
+.hd-brand-sub {
+    display: block;
+    color: var(--moi-muted);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.hd-nav {
+    flex: 1;
+    min-height: 0;
+    padding: 0 8px 16px;
+    overflow-y: auto;
+}
+
+.hd-section {
+    margin: 14px 10px 4px;
+    color: var(--moi-muted);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.hd-row {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding: 10px 12px;
+    border-radius: 10px;
+
+    .moi-icon {
+        margin-top: 2px;
+        color: var(--moi-muted);
+    }
+
+    &:hover {
+        background-color: var(--moi-hover);
+    }
+
+    &.active {
+        background-color: var(--moi-brand-subtle);
+        color: var(--moi-brand);
+
+        .moi-icon {
+            color: var(--moi-brand);
+        }
+    }
+}
+
+.hd-row-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.hd-row-title {
+    font-weight: 500;
+
+    .hd-row.active & {
+        font-weight: 600;
+    }
+}
+
+.hd-row-summary {
+    color: var(--moi-muted);
+    font-size: 13px;
+}
+
+.hd-main {
+    min-width: 0;
+    background-color: var(--moi-surface);
+}
+
+.hd-article {
+    max-width: 760px;
+    padding: 32px 40px 48px;
+    font-size: 16px;
+    line-height: 1.65;
+
+    h1 {
+        margin: 0 0 4px;
+        font-size: 26px;
+        line-height: 1.3;
+    }
+
+    p {
+        margin: 0 0 14px;
+    }
+}
+
+.hd-summary {
+    color: var(--moi-muted);
+}
+
+#huong-dan-root .hd-link {
+    color: var(--moi-brand);
+    font-weight: 600;
+}
+
+.hd-back {
+    display: none;
+    margin-bottom: 12px;
+    color: var(--moi-brand);
+    font-weight: 600;
+}
+
+.hd-steps,
+.hd-list {
+    margin: 0 0 16px;
+    padding-left: 24px;
+
+    li {
+        margin-bottom: 6px;
+        padding-left: 4px;
+    }
+}
+
+.hd-figure {
+    margin: 8px 0 20px;
+
+    img {
+        display: block;
+        max-width: 100%;
+        height: auto;
+        border: 1px solid var(--moi-border);
+        border-radius: 12px;
+        box-shadow: var(--moi-shadow-lg);
+    }
+}
+
+.hd-tip {
+    padding: 10px 14px;
+    border-left: 4px solid var(--moi-brand);
+    border-radius: 8px;
+    background-color: var(--moi-brand-subtle);
+}
+
+.hd-key {
+    padding: 1px 7px;
+    border: 1px solid var(--moi-border);
+    border-bottom-width: 2px;
+    border-radius: 6px;
+    background-color: var(--moi-bg);
+    font: 600 0.85em var(--moi-font);
+    white-space: nowrap;
+}
+
+.hd-table-wrap {
+    margin: 0 0 16px;
+    overflow-x: auto;
+}
+
+.hd-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 15px;
+
+    th,
+    td {
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--moi-border);
+        text-align: left;
+        vertical-align: top;
+    }
+
+    th {
+        color: var(--moi-muted);
+        font-size: 13px;
+        font-weight: 600;
+    }
+}
+
+.hd-pager {
+    display: flex;
+    gap: 12px;
+    margin-top: 32px;
+    padding-top: 20px;
+    border-top: 1px solid var(--moi-border);
+}
+
+.hd-pager-link {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    padding: 10px 14px;
+    border: 1px solid var(--moi-border);
+    border-radius: 12px;
+    font-weight: 600;
+
+    small {
+        color: var(--moi-muted);
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    &:hover {
+        border-color: var(--moi-brand);
+    }
+
+    &.next {
+        margin-left: auto;
+        text-align: right;
+    }
+}
+
+@media (width < 760px) {
+    .hd-app {
+        grid-template-columns: 1fr;
+    }
+
+    .hd-side {
+        position: static;
+        height: auto;
+        border-right: 0;
+    }
+
+    .hd-app:not(.hd-home) .hd-side,
+    .hd-home .hd-main {
+        display: none;
+    }
+
+    .hd-article {
+        padding: 16px 16px 32px;
+
+        h1 {
+            font-size: 22px;
+        }
+    }
+
+    .hd-back {
+        display: inline-block;
+    }
+
+    .hd-pager {
+        flex-direction: column;
+    }
+}

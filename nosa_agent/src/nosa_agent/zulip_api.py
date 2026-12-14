@@ -123,6 +123,25 @@ class ZulipClient:
         messages: list[dict[str, Any]] = body["messages"]
         return messages
 
+    def get_messages_before(
+        self, anchor: int, narrow: list[dict[str, Any]], limit: int
+    ) -> list[dict[str, Any]]:
+        """The latest messages in `narrow` with ID less than `anchor`, oldest first."""
+        body = self._call(
+            "GET",
+            "/messages",
+            {
+                "anchor": anchor,
+                "include_anchor": False,
+                "num_before": limit,
+                "num_after": 0,
+                "narrow": narrow,
+                "apply_markdown": False,
+            },
+        )
+        messages: list[dict[str, Any]] = body["messages"]
+        return messages
+
     def get_channel_messages_since(
         self, stream_id: int, since: datetime, limit: int
     ) -> list[dict[str, Any]]:

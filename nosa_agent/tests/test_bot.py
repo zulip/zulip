@@ -34,6 +34,8 @@ class FakeZulip:
         # Channels the bot is in, and whether it may join the others.
         self.member_of = {STREAM_ID}
         self.can_join = True
+        # Earlier messages of every conversation.
+        self.history: list[dict[str, Any]] = []
 
     def get_own_user(self) -> dict[str, Any]:
         return BOT
@@ -62,6 +64,11 @@ class FakeZulip:
         if not self.can_change_policy:
             raise ZulipError("UNAUTHORIZED_PRINCIPAL", "Insufficient permission")
         self.topics_policy = topics_policy
+
+    def get_messages_before(
+        self, anchor: int, narrow: list[dict[str, Any]], limit: int
+    ) -> list[dict[str, Any]]:
+        return [message for message in self.history if message["id"] < anchor][-limit:]
 
     def send_stream_message(self, stream_id: int, topic: str, content: str) -> int:
         self.sent.append(("stream", (stream_id, topic), content))
@@ -245,7 +252,7 @@ def test_help_lists_the_commands(connection: Connection, zulip: FakeZulip, conte
     assert "[ứng dụng Việc](/viec/)" in reply
 
 
-def test_messages_the_bot_does_not_understand_get_help(
+def test_messages_the_bot_does_not_understand_point_to_help(
     connection: Connection, zulip: FakeZulip
 ) -> None:
     bot = make_bot(connection, zulip)
@@ -253,17 +260,18 @@ def test_messages_the_bot_does_not_understand_get_help(
     bot.handle(direct_event("giúp"))
     bot.handle(direct_event("hôm nay tôi có những việc gì?"))
     replies = [(kind, reply.split("\n")[0]) for kind, _, reply in zulip.sent]
+    not_understood = (
+        "Mình chưa hiểu tin này: mình chỉ hiểu các lệnh, chưa hiểu câu nói tự do. "
+        "Gõ `trợ giúp` để xem các lệnh."
+    )
     assert replies == [
-        (
-            "stream",
-            "Mình chưa hiểu tin này. Mình chỉ hiểu các lệnh dưới đây, chưa hiểu câu nói tự do.",
-        ),
+        ("stream", not_understood),
         ("direct", "Mình là **Trợ lý**, hiện hiểu các lệnh sau:"),
-        (
-            "direct",
-            "Mình chưa hiểu tin này. Mình chỉ hiểu các lệnh dưới đây, chưa hiểu câu nói tự do.",
-        ),
+        ("direct", not_understood),
     ]
+    # The full help is only sent when asked for, not repeated with
+    # every message the bot does not understand.
+    assert "Giao việc" not in zulip.sent[0][2]
     assert tasks(connection) == []
 
 

@@ -139,5 +139,7 @@
         "./src/stats/stats.ts"
     ],
     "app": ["./src/bundles/app.ts"],
-    "digest": ["./src/bundles/legacy_portico_bundle.ts"]
+    "digest": ["./src/bundles/legacy_portico_bundle.ts"],
+    "moi": ["./src/moi/index.tsx"],
+    "huong-dan": ["./src/huong_dan/index.tsx"]
 }

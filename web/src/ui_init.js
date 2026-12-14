@@ -90,6 +90,7 @@ import * as navbar_alerts from "./navbar_alerts.ts";
 import * as navbar_help_menu from "./navbar_help_menu.ts";
 import * as navigate from "./navigate.ts";
 import * as navigation_views from "./navigation_views.ts";
+import * as nosa_settings_only from "./nosa_settings_only.ts";
 import * as onboarding_steps from "./onboarding_steps.ts";
 import * as overlays from "./overlays.ts";
 import {page_params} from "./page_params.ts";
@@ -761,6 +762,7 @@ export async function initialize_everything(state_data) {
     });
 
     // All overlays, and also activity_ui, must be initialized before hashchange.ts
+    nosa_settings_only.initialize();
     hashchange.initialize();
 
     emoji_picker.initialize();

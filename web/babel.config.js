@@ -27,6 +27,10 @@ const config = {
         ["polyfill-corejs3", {method: "usage-global", version: "3.50"}],
     ],
     presets: [["@babel/preset-env", presetEnvOptions], "@babel/typescript"],
+    overrides: [
+        // Only .tsx files contain JSX; in .ts files, `<T>` is a type.
+        {test: /\.tsx$/, presets: [["@babel/preset-react", {runtime: "automatic"}]]},
+    ],
     env: {
         test: {
             plugins: [

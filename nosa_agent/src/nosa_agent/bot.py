@@ -176,12 +176,8 @@ class Bot:
             # The message was addressed to the bot, so silence would
             # leave the sender guessing.
             ai_enabled = self.free_text is not None and self.free_text.ai_enabled()
-            self.reply(
-                place,
-                messages.text(language, "not_understood" if ai_enabled else "not_understood_ai_off")
-                + "\n\n"
-                + messages.text(language, "help", bot=self.name),
-            )
+            key = "not_understood" if ai_enabled else "not_understood_ai_off"
+            self.reply(place, messages.text(language, key))
             return
         if isinstance(command, CommandError):
             self.reply(place, render_error(command, language))

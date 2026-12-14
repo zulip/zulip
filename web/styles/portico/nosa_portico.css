@@ -1,0 +1,94 @@
+/* The login, signup and password reset pages, in the colors, font and
+   rounded shapes of the React app (web/styles/uway_theme.css). */
+
+:root {
+    --color-action-button: var(--moi-brand);
+    --color-action-button-hover: hsl(212deg 92% 42%);
+    --color-action-button-active: hsl(212deg 92% 38%);
+    --color-action-button-subtle-hover: var(--moi-brand-subtle);
+    --color-action-button-subtle-active: var(--moi-brand-subtle);
+    --color-link-portico-auth: var(--moi-brand);
+    --color-link-portico-auth-hover: hsl(212deg 92% 38%);
+    --color-link: var(--moi-brand);
+    --color-link-hover: hsl(212deg 92% 38%);
+}
+
+body {
+    background-color: var(--moi-bg);
+    color: var(--moi-fg);
+}
+
+.portico-container {
+    font-family: var(--moi-font);
+
+    :is(h1, h2, h3, h4, p, label, a, button, input, select, textarea) {
+        font-family: var(--moi-font);
+    }
+
+    .white-box {
+        border: 1px solid var(--moi-border);
+        border-radius: 16px;
+        box-shadow: var(--moi-shadow-lg);
+    }
+
+    .new-style button,
+    .register-button,
+    button.login-social-button {
+        border-radius: 10px;
+        font-weight: 500;
+    }
+
+    button.login-social-button {
+        border-color: var(--moi-border);
+        color: var(--moi-fg);
+
+        &:hover {
+            background-color: var(--moi-hover);
+        }
+    }
+
+    .new-style .input-box input,
+    .new-style .input-box select,
+    .new-style .input-box textarea {
+        border-color: var(--moi-border);
+        border-radius: 10px;
+
+        &:focus {
+            border-color: var(--moi-brand);
+            box-shadow: 0 0 0 3px var(--moi-brand-subtle);
+        }
+    }
+
+    .white-box a:not([class*="button"]) {
+        color: var(--moi-brand);
+    }
+
+    /* The login form's "Forgot your password?" row shares its class
+       with the password reset page's box, which is 503px wide. */
+    .actions.forgot-password-container {
+        width: auto;
+    }
+
+    /* The footer links to zulip.com and Zulip's help center, which
+       Uway Chat does not show. */
+    #footer {
+        display: none;
+    }
+
+    /* Links to the help center within sentences read as plain text,
+       since they have no class of their own; ":not" matches the
+       specificity of the white box's link color above. */
+    a[href^="/help/"]:not([class*="button"]) {
+        color: inherit;
+        text-decoration: none;
+        pointer-events: none;
+    }
+}
+
+@media (width < 500px) {
+    /* The boxes' borders would make them overflow the screen. */
+    .portico-container .white-box {
+        box-sizing: border-box;
+        max-width: 100%;
+    }
+}

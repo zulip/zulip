@@ -118,9 +118,9 @@ const config = (
                     ],
                     type: "javascript/auto",
                 },
-                // Transpile .js and .ts files with Babel
+                // Transpile .js, .ts and .tsx files with Babel
                 {
-                    test: /\.[cm]?[jt]s$/,
+                    test: /\.[cm]?[jt]sx?$/,
                     include: [path.resolve(import.meta.dirname, "src")],
                     loader: "babel-loader",
                 },

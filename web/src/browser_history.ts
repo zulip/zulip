@@ -3,6 +3,7 @@ import * as z from "zod/mini";
 
 import * as blueslip from "./blueslip.ts";
 import * as hash_parser from "./hash_parser.ts";
+import * as nosa_settings_only from "./nosa_settings_only.ts";
 import * as ui_util from "./ui_util.ts";
 import {user_settings} from "./user_settings.ts";
 
@@ -82,6 +83,10 @@ export function update(new_hash: string): void {
 
 export function exit_overlay(): void {
     if (hash_parser.is_overlay_hash(window.location.hash) && !state.changing_hash) {
+        if (nosa_settings_only.is_settings_only()) {
+            nosa_settings_only.leave();
+            return;
+        }
         ui_util.blur_active_element();
         // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
         const new_hash = state.hash_before_overlay || `#${user_settings.web_home_view}`;

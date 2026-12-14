@@ -213,9 +213,9 @@ pre {
 }
 
 /* Smaller text keeps long names and topics on one line more often
-   in Be Vietnam Pro. */
+   in Be Vietnam Pro: 15px at 16px/1em, as in Slack's sidebar. */
 #left-sidebar {
-    font-size: 93%;
+    font-size: 0.9375em;
 
     /* Sidebar rows have rounded highlights inset from the edges. */
     .top_left_row,
@@ -410,28 +410,43 @@ pre {
     border-color: transparent;
 }
 
-/* The formatting buttons stay behind the "Aa" button until it is
-   pressed; their keyboard shortcuts work either way. */
+/* As in Slack, the less used buttons stay behind the "+" button and
+   the formatting buttons behind the "Aa" button until pressed; their
+   keyboard shortcuts work either way. */
+.compose-scrollable-buttons:not(.insert-buttons-expanded) .insert-buttons-group,
 .compose-scrollable-buttons:not(.formatting-buttons-expanded)
     .formatting-buttons-group {
     display: none;
+}
+
+.compose-control-buttons-container .compose-buttons-toggle {
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: none;
 }
 
 .compose-control-buttons-container .compose-formatting-toggle {
     /* 30px at 15px/1em, like the icon buttons around it. */
     width: 2em;
     height: 2em;
-    padding: 0;
-    border: none;
-    border-radius: 4px;
-    background: none;
     font-size: 1em;
     font-weight: 600;
 }
 
+.insert-buttons-expanded .compose-insert-toggle,
 .formatting-buttons-expanded .compose-formatting-toggle {
     opacity: 1;
     color: var(--nosa-color-brand);
+}
+
+/* The "+" turns into an "×" while the buttons it shows are open. */
+.compose-insert-toggle {
+    transition: transform 0.15s ease-out;
+}
+
+.insert-buttons-expanded .compose-insert-toggle {
+    transform: rotate(45deg);
 }
 
 /* The "Việc" row under Views opens the Việc app at /viec/ (E2-T03).
@@ -608,8 +623,11 @@ input.settings_text_input,
     }
 }
 
+/* The task panel uses the left sidebar's text sizes: 15px rows and
+   headings, 13px details. */
 #nosa-task-panel {
     padding: 8px 16px 16px 10px;
+    font-size: 0.9375em;
 }
 
 .nosa-task-panel-header {
@@ -622,12 +640,15 @@ input.settings_text_input,
 
 .nosa-task-panel-heading {
     margin: 0;
-    font-size: 1.1em;
+    font-size: 1em;
     font-weight: 600;
+    color: var(--color-text-sidebar-heading);
 }
 
 .nosa-task-panel-open-count {
     color: var(--color-text-sidebar-heading);
+    /* 13px at 15px/1em */
+    font-size: 0.8667em;
     white-space: nowrap;
 }
 
@@ -663,7 +684,8 @@ input.settings_text_input,
 
 .nosa-task-title {
     display: block;
-    font-weight: 600;
+    font-weight: 500;
+    line-height: 1.4;
     overflow-wrap: anywhere;
 }
 
@@ -673,8 +695,9 @@ input.settings_text_input,
     align-items: center;
     gap: 4px 10px;
     margin-top: 4px;
-    color: var(--color-text-sidebar-heading);
-    font-size: 0.93em;
+    color: var(--nosa-color-muted-text);
+    /* 13px at 15px/1em */
+    font-size: 0.8667em;
 }
 
 .nosa-task-overdue {
@@ -682,14 +705,189 @@ input.settings_text_input,
 }
 
 .nosa-task-status {
-    padding: 1px 8px;
-    border-radius: 4px;
-    background-color: light-dark(hsl(45deg 85% 68%), hsl(45deg 60% 35%));
-    color: light-dark(hsl(0deg 0% 10%), hsl(0deg 0% 95%));
-    font-weight: 600;
+    padding: 0.0769em 0.6154em;
+    /* 6px at 13px/1em */
+    border-radius: 0.4615em;
+    background-color: light-dark(hsl(45deg 100% 90%), hsl(45deg 60% 25%));
+    color: light-dark(hsl(35deg 80% 28%), hsl(45deg 90% 80%));
+    font-weight: 500;
 }
 
 .nosa-task-status-done {
-    background-color: light-dark(hsl(145deg 35% 35%), hsl(145deg 35% 40%));
-    color: hsl(0deg 0% 100%);
+    background-color: light-dark(hsl(145deg 50% 90%), hsl(145deg 35% 22%));
+    color: light-dark(hsl(145deg 60% 24%), hsl(145deg 50% 80%));
+}
+
+/* At /cai-dat/ (nosa_settings_only.ts), the old web app shows only
+   its overlays (settings, channels, groups), filling the window with
+   the colors of the React app (web/styles/uway_theme.css); the app behind
+   them stays hidden. */
+body.nosa-settings-only {
+    background-color: var(--moi-bg);
+
+    /* The help links point to Zulip's help center, which Uway Chat
+       does not show; /huong-dan is its user guide. */
+    .help_link_widget {
+        display: none;
+    }
+
+    /* Links to it within sentences read as plain text, since they
+       have no class of their own. */
+    a[href^="/help/"] {
+        color: inherit;
+        text-decoration: none;
+        pointer-events: none;
+    }
+
+    /* The React app always opens a channel's messages, as the mockup
+       shows, so this setting would have no effect. */
+    .input-group:has(> .setting_web_channel_default_view) {
+        display: none;
+    }
+
+    #navbar-fixed-container,
+    #navbar_alerts_wrapper,
+    .app,
+    .alert-box {
+        visibility: hidden;
+    }
+
+    .overlay {
+        background-color: var(--moi-bg);
+        transition: none;
+
+        > .overlay-content {
+            transform: none;
+            transition: none;
+        }
+    }
+
+    .overlay > .overlay-content,
+    .overlay .two-pane-settings-container,
+    #settings_page {
+        width: 100%;
+        max-width: none;
+        height: 100%;
+        max-height: none;
+        margin: 0;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    #settings_page {
+        .sidebar-wrapper .tab-container,
+        .content-wrapper .settings-header {
+            background-color: hsl(0deg 0% 100%);
+            border-bottom-color: var(--moi-border);
+        }
+
+        .sidebar {
+            padding: 0.5714em; /* 8px at 14px em */
+            box-sizing: border-box;
+            background-color: var(--moi-bg);
+            border-right-color: var(--moi-border);
+
+            .sidebar-item {
+                border-bottom: none;
+                border-radius: 0.7143em; /* 10px at 14px em */
+
+                &:hover {
+                    background-color: var(--moi-hover);
+                }
+
+                &.active {
+                    background-color: var(--moi-brand-subtle);
+                    color: var(--moi-brand);
+                    font-weight: 600;
+
+                    .sidebar-item-icon {
+                        color: var(--moi-brand);
+                    }
+                }
+            }
+        }
+
+        #settings_content {
+            background-color: hsl(0deg 0% 100%);
+        }
+    }
+
+    /* The channels and groups overlays: the list in the sidebar's
+       colors on the left, the selected item on white on the right. */
+    .two-pane-settings-container {
+        --color-stream-group-row-checked-icon: var(--moi-brand);
+        --color-stream-group-row-checked-icon-hover: hsl(212deg 92% 40%);
+
+        background-color: hsl(0deg 0% 100%);
+
+        .two-pane-settings-header {
+            background-color: hsl(0deg 0% 100%);
+            border-bottom-color: var(--moi-border);
+        }
+
+        .left {
+            background-color: var(--moi-bg);
+            border-right-color: var(--moi-border);
+        }
+
+        .stream-row,
+        .group-row {
+            border-bottom-color: var(--moi-border);
+
+            &:hover {
+                background-color: var(--moi-hover);
+            }
+
+            &.active {
+                background-color: var(--moi-brand-subtle);
+            }
+        }
+
+        .animated-purple-button {
+            background-color: var(--moi-brand);
+            border-radius: 0.5714em; /* 8px at 14px em */
+
+            &:hover,
+            &:focus {
+                background-color: hsl(212deg 92% 40%);
+            }
+        }
+    }
+}
+
+/* At /cai-dat/ on phones, the settings fit the screen's width instead
+   of scrolling sideways; only the notification table, which needs
+   its width, scrolls within itself. */
+@media (width < 760px) {
+    body.nosa-settings-only #settings_page {
+        .settings_select,
+        .settings_text_input,
+        .settings_url_input,
+        .settings-textarea,
+        .pill-container,
+        .dropdown-widget-button,
+        .dropdown_widget_with_label_wrapper,
+        .inline-block,
+        .emojiset_choices {
+            box-sizing: border-box;
+            max-width: 100%;
+        }
+
+        .emojiset_choices {
+            width: auto;
+        }
+
+        /* Leaves room for the edit button beside the email. */
+        #email_field_container {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .notification-table {
+            display: block;
+            max-width: 100%;
+            overflow-x: auto;
+        }
+    }
 }

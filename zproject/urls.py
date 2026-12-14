@@ -12,8 +12,9 @@ from django.contrib.auth.views import (
 from django.urls import path, re_path
 from django.urls.resolvers import URLPattern, URLResolver
 from django.utils.module_loading import import_string
-from django.views.generic import RedirectView
+from django.views.generic import RedirectView, TemplateView
 
+from zerver.decorator import zulip_login_required
 from zerver.forms import LoggingSetPasswordForm
 from zerver.lib.integrations import INCOMING_WEBHOOK_INTEGRATIONS
 from zerver.lib.rest import rest_path
@@ -625,6 +626,24 @@ i18n_urls = [
     # to not log in in the future. We don't want to require a new
     # desktop app build for everyone in that case
     path("desktop_home/", desktop_home),
+    # The React web app, served at a hidden URL while it is being
+    # built; it talks to the server only through the API.
+    path(
+        "moi/",
+        zulip_login_required(
+            TemplateView.as_view(
+                template_name="zerver/moi.html",
+                # A server setting of this fork, which the API lacks.
+                extra_context={"sidebar_recent_first": settings.NOSA_SIDEBAR_RECENT_FIRST},
+            )
+        ),
+    ),
+    # The old web app, showing only its settings, which the React app
+    # links to.
+    path("cai-dat/", home),
+    # The user guide for the React web app, readable without logging
+    # in so that it can be sent to people before they join.
+    path("huong-dan/", TemplateView.as_view(template_name="zerver/huong_dan.html")),
     # Backwards-compatibility (legacy) Google auth URL for the mobile
     # apps; see https://github.com/zulip/zulip/issues/13081 for
     # background.  We can remove this once older versions of the

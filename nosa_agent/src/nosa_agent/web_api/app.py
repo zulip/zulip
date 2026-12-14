@@ -17,7 +17,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -526,10 +526,29 @@ def reminders(task_id: int, request: Request, user: User, service: Service) -> l
     ]
 
 
+# How many done tasks "Việc của tôi" shows, the most recent first.
+MY_DONE_TASKS_LIMIT = 100
+
+
 @router.get("/my-tasks")
-def my_tasks(user: User, service: Service) -> list[TaskOut]:
-    """The user's active tasks on every board, as "việc của tôi" in chat lists them."""
-    return [TaskOut.of(task) for task in service.open_tasks_assigned_to(user.user_id)]
+def my_tasks(
+    user: User,
+    service: Service,
+    show: Literal["assigned", "watching", "done"] = "assigned",
+) -> list[TaskOut]:
+    """The user's tasks on every board.
+
+    By default the active tasks assigned to them, as "việc của tôi" in
+    chat lists them; or the active tasks they follow, or their
+    recently done tasks.
+    """
+    if show == "watching":
+        found = service.open_tasks_watched_by(user.user_id)
+    elif show == "done":
+        found = service.done_tasks_assigned_to(user.user_id, MY_DONE_TASKS_LIMIT)
+    else:
+        found = service.open_tasks_assigned_to(user.user_id)
+    return [TaskOut.of(task) for task in found]
 
 
 class SettingsOut(BaseModel):
