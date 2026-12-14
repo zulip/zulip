@@ -154,7 +154,8 @@ class TestMessageNotificationEmails(ZulipTestCase):
         verify_html_body: bool = False,
         show_message_content: bool = True,
         verify_body_does_not_include: Sequence[str] = [],
-        trigger: str = "",
+        *,
+        trigger: str,
         mentioned_user_group_id: int | None = None,
     ) -> None:
         hamlet = self.example_user("hamlet")
@@ -213,7 +214,9 @@ class TestMessageNotificationEmails(ZulipTestCase):
 
         if realm_name_in_notifications:
             email_subject = "DMs with Othello, the Moor of Venice [Zulip Dev]"
-        self._test_cases(msg_id, verify_body_include, email_subject)
+        self._test_cases(
+            msg_id, verify_body_include, email_subject, trigger=NotificationTriggers.DIRECT_MESSAGE
+        )
 
     def _extra_context_in_missed_stream_messages_mention(
         self, show_message_content: bool = True
@@ -582,6 +585,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
             email_subject,
             show_message_content=show_message_content,
             verify_body_does_not_include=verify_body_does_not_include,
+            trigger=NotificationTriggers.DIRECT_MESSAGE,
         )
 
     def _reply_to_email_in_missed_personal_messages(self) -> None:
@@ -592,7 +596,9 @@ class TestMessageNotificationEmails(ZulipTestCase):
         )
         verify_body_include = ["Reply to this email directly, or view it in Zulip Dev Zulip"]
         email_subject = "DMs with Othello, the Moor of Venice"
-        self._test_cases(msg_id, verify_body_include, email_subject)
+        self._test_cases(
+            msg_id, verify_body_include, email_subject, trigger=NotificationTriggers.DIRECT_MESSAGE
+        )
 
     def _reply_warning_in_missed_personal_messages(self) -> None:
         msg_id = self.send_personal_message(
@@ -602,7 +608,9 @@ class TestMessageNotificationEmails(ZulipTestCase):
         )
         verify_body_include = ["Do not reply to this email."]
         email_subject = "DMs with Othello, the Moor of Venice"
-        self._test_cases(msg_id, verify_body_include, email_subject)
+        self._test_cases(
+            msg_id, verify_body_include, email_subject, trigger=NotificationTriggers.DIRECT_MESSAGE
+        )
 
     def _extra_context_in_missed_group_direct_messages_two_others(
         self, show_message_content: bool = True
@@ -643,6 +651,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
             email_subject,
             show_message_content=show_message_content,
             verify_body_does_not_include=verify_body_does_not_include,
+            trigger=NotificationTriggers.DIRECT_MESSAGE,
         )
 
     def _extra_context_in_missed_group_direct_messages_three_others(self) -> None:
@@ -660,7 +669,9 @@ class TestMessageNotificationEmails(ZulipTestCase):
         email_subject = (
             "Group DMs with Cordelia, Lear's daughter, Iago, and Othello, the Moor of Venice"
         )
-        self._test_cases(msg_id, verify_body_include, email_subject)
+        self._test_cases(
+            msg_id, verify_body_include, email_subject, trigger=NotificationTriggers.DIRECT_MESSAGE
+        )
 
     def _extra_context_in_missed_group_direct_messages_many_others(self) -> None:
         msg_id = self.send_group_direct_message(
@@ -676,7 +687,9 @@ class TestMessageNotificationEmails(ZulipTestCase):
 
         verify_body_include = ["Othello, the Moor of Venice: > Group personal message! -- Reply"]
         email_subject = "Group DMs with Cordelia, Lear's daughter, Iago, and 2 others"
-        self._test_cases(msg_id, verify_body_include, email_subject)
+        self._test_cases(
+            msg_id, verify_body_include, email_subject, trigger=NotificationTriggers.DIRECT_MESSAGE
+        )
 
     def _deleted_message_in_missed_stream_messages(self) -> None:
         msg_id = self.send_stream_message(
@@ -1241,6 +1254,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
             verify_body_include,
             email_subject,
             verify_html_body=True,
+            trigger=NotificationTriggers.DIRECT_MESSAGE,
         )
 
     def test_emojiset_in_missed_message(self) -> None:
@@ -1261,6 +1275,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
             verify_body_include,
             email_subject,
             verify_html_body=True,
+            trigger=NotificationTriggers.DIRECT_MESSAGE,
         )
 
     def test_stream_link_in_missed_message(self) -> None:
@@ -1280,6 +1295,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
             verify_body_include,
             email_subject,
             verify_html_body=True,
+            trigger=NotificationTriggers.DIRECT_MESSAGE,
         )
 
     def test_pm_link_in_missed_message_header(self) -> None:
@@ -1295,7 +1311,9 @@ class TestMessageNotificationEmails(ZulipTestCase):
             f"view it in Zulip Dev Zulip: http://zulip.testserver/#narrow/dm/{cordelia.id}-{encoded_name}"
         ]
         email_subject = "DMs with Cordelia, Lear's daughter"
-        self._test_cases(msg_id, verify_body_include, email_subject)
+        self._test_cases(
+            msg_id, verify_body_include, email_subject, trigger=NotificationTriggers.DIRECT_MESSAGE
+        )
 
     def test_pm_link_in_missed_message_header_with_multiple_user_with_the_same_name(self) -> None:
         hamlet = self.example_user("hamlet")
@@ -1312,7 +1330,9 @@ class TestMessageNotificationEmails(ZulipTestCase):
 
         verify_body_include = ["Iago: > Group personal message! -- Reply"]
         email_subject = "Group DMs with iago and Iago"
-        self._test_cases(msg_id, verify_body_include, email_subject)
+        self._test_cases(
+            msg_id, verify_body_include, email_subject, trigger=NotificationTriggers.DIRECT_MESSAGE
+        )
 
     def test_group_dm_link_in_missed_message(self) -> None:
         cordelia = self.example_user("cordelia")
@@ -1332,7 +1352,9 @@ class TestMessageNotificationEmails(ZulipTestCase):
         ]
         group_display_name = " and ".join([user.full_name for user in other_users])
         email_subject = "Group DMs with " + group_display_name
-        self._test_cases(msg_id, verify_body_include, email_subject)
+        self._test_cases(
+            msg_id, verify_body_include, email_subject, trigger=NotificationTriggers.DIRECT_MESSAGE
+        )
 
     def test_sender_name_in_missed_message(self) -> None:
         hamlet = self.example_user("hamlet")
@@ -1863,7 +1885,13 @@ class TestMessageNotificationEmails(ZulipTestCase):
         )
         verify_body_include = ["view it in Zulip Dev Zulip"]
         email_subject = "DMs with Othello, the Moor of Venice"
-        self._test_cases(msg_id, verify_body_include, email_subject, verify_html_body=True)
+        self._test_cases(
+            msg_id,
+            verify_body_include,
+            email_subject,
+            verify_html_body=True,
+            trigger=NotificationTriggers.DIRECT_MESSAGE,
+        )
 
     @override_settings(MAX_GROUP_SIZE_FOR_MENTION_REACTIVATION=2)
     def test_long_term_idle_user_missed_message(self) -> None:
