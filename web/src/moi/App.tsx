@@ -20,10 +20,10 @@ import {Reminders} from "./Reminders.tsx";
 import {ScheduledMessages} from "./ScheduledMessages.tsx";
 import {Sidebar} from "./Sidebar.tsx";
 import {TaskDetail} from "./TaskDetail.tsx";
+import {TaskPanel} from "./TaskPanel.tsx";
 import {TasksView} from "./TasksView.tsx";
 import {TopicsView} from "./TopicsView.tsx";
 import {UserCard} from "./UserCard.tsx";
-import {topic_name} from "./conversation.ts";
 import {apply_display_settings} from "./display_settings.ts";
 import {useFeedback} from "./feedback.ts";
 import {useAppState} from "./hooks.ts";
@@ -191,15 +191,6 @@ function LoadedApp() {
     const feedback = useFeedback();
     const open_user_id = useOpenUserCard();
 
-    // A topic opens beside its channel's messages, as a thread.
-    const thread_route =
-        route.view === "channel" && route.topic !== undefined
-            ? route
-            : undefined;
-    const main_route =
-        route.view === "channel" && route.topic !== undefined
-            ? {view: "channel" as const, stream_id: route.stream_id}
-            : route;
     // A task's details replace the tasks in the main pane.
     const open_task =
         (route.view === "tasks" || route.view === "my-tasks") &&
@@ -213,11 +204,20 @@ function LoadedApp() {
                   ),
               }
             : undefined;
-    const side_panel_open = thread_route !== undefined;
+    // The task panel shows the channel's tasks beside its views, and
+    // the user's own tasks elsewhere; not beside the tasks themselves.
+    const task_panel_stream_id =
+        route.view === "channel" ||
+        route.view === "topics" ||
+        route.view === "files"
+            ? route.stream_id
+            : undefined;
+    const show_task_panel =
+        !is_phone && route.view !== "tasks" && route.view !== "my-tasks";
 
     return (
         <div
-            className={`moi-app${side_panel_open ? " thread-open" : ""}${tab === undefined ? "" : " phone-tab"}`}
+            className={`moi-app${show_task_panel ? " task-panel-open" : ""}${tab === undefined ? "" : " phone-tab"}`}
         >
             <DisplaySettings />
             <Notifications />
@@ -261,21 +261,25 @@ function LoadedApp() {
                         stream_id={route.stream_id}
                     />
                 )}
-                {main_route.view !== "inbox" &&
-                    main_route.view !== "messages" &&
-                    main_route.view !== "channels" &&
-                    main_route.view !== "me" &&
-                    main_route.view !== "recent" &&
-                    main_route.view !== "people" &&
-                    main_route.view !== "scheduled" &&
-                    main_route.view !== "reminders" &&
-                    main_route.view !== "topics" &&
-                    main_route.view !== "files" &&
-                    main_route.view !== "tasks" &&
-                    main_route.view !== "my-tasks" && (
+                {route.view !== "inbox" &&
+                    route.view !== "messages" &&
+                    route.view !== "channels" &&
+                    route.view !== "me" &&
+                    route.view !== "recent" &&
+                    route.view !== "people" &&
+                    route.view !== "scheduled" &&
+                    route.view !== "reminders" &&
+                    route.view !== "topics" &&
+                    route.view !== "files" &&
+                    route.view !== "tasks" &&
+                    route.view !== "my-tasks" && (
                         <MessageView
-                            key={JSON.stringify(main_route)}
-                            route={main_route}
+                            key={JSON.stringify(route)}
+                            route={route}
+                            panel={
+                                route.view === "channel" &&
+                                route.topic !== undefined
+                            }
                         />
                     )}
                 {open_user_id !== undefined && (
@@ -287,17 +291,11 @@ function LoadedApp() {
                     </div>
                 )}
             </main>
-            {thread_route !== undefined && (
-                <aside
-                    className="moi-thread"
-                    aria-label={topic_name(thread_route.topic ?? "")}
-                >
-                    <MessageView
-                        key={JSON.stringify(thread_route)}
-                        route={thread_route}
-                        panel
-                    />
-                </aside>
+            {show_task_panel && (
+                <TaskPanel
+                    key={task_panel_stream_id ?? "mine"}
+                    stream_id={task_panel_stream_id}
+                />
             )}
             {tab !== undefined && <PhoneTabBar route={route} />}
             <Lightbox />

@@ -9,6 +9,18 @@ import {
 import type {Column, Task} from "./tasks.ts";
 import * as tasks from "./tasks.ts";
 
+function due_countdown(due_at: string, overdue: boolean, now: Date): string {
+    const days = tasks.days_until_due(due_at, now);
+    if (overdue) {
+        return days < 0
+            ? t("task_overdue_days", {count: -days})
+            : t("task_overdue_short");
+    }
+    return days === 0
+        ? t("task_due_today")
+        : t("task_days_left", {count: days});
+}
+
 // A task in the lists, on the Kanban board and in "Việc của tôi";
 // clicking it opens its details.
 export function TaskCard({
@@ -60,13 +72,13 @@ export function TaskCard({
                 <span className={`moi-task-chip ${stage}`}>
                     {column?.name ?? t(STAGE_LABELS[stage])}
                 </span>
-                {task.due_at !== null && (
+                {task.due_at === null ? (
+                    <span className="moi-task-nodue">{t("task_no_due")}</span>
+                ) : (
                     <span className={overdue ? "moi-task-late" : undefined}>
-                        {overdue
-                            ? t("task_overdue_since", {
-                                  due: tasks.format_due(task.due_at, now),
-                              })
-                            : tasks.format_due(task.due_at, now)}
+                        {tasks.format_due(task.due_at, now)}
+                        {stage !== "done" &&
+                            ` · ${due_countdown(task.due_at, overdue, now)}`}
                     </span>
                 )}
                 {(task.priority === "urgent" || task.priority === "high") && (

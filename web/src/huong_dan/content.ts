@@ -263,8 +263,8 @@ export const groups: Group[] = [
                         type: "steps",
                         items: [
                             "Bấm tên nhóm ở thanh bên để xem mọi tin của nhóm.",
-                            "Ba chủ đề mới nhất của nhóm hiện ngay bên dưới (chủ đề bạn đã tắt tiếng được ẩn đi). Bấm một chủ đề để mở nó ở **khung bên phải**: bạn đọc và trả lời ngay tại đó, tin của cả nhóm vẫn ở giữa. Bấm dấu **X** ở khung để đóng.",
-                            "Dưới tin đầu của mỗi chủ đề có nút **N trả lời**. Bấm vào đó cũng mở chủ đề ở khung bên phải.",
+                            "Ba chủ đề mới nhất của nhóm hiện ngay bên dưới (chủ đề bạn đã tắt tiếng được ẩn đi). Bấm một chủ đề để mở nó thay cho tin của cả nhóm: bạn đọc và trả lời ngay tại đó. Bấm mũi tên **←** ở đầu khung để quay lại nhóm.",
+                            "Dưới tin đầu của mỗi chủ đề có nút **N trả lời**. Bấm vào đó cũng mở chủ đề đó.",
                         ],
                     },
                     {
@@ -331,9 +331,9 @@ export const groups: Group[] = [
                     },
                     {
                         type: "text",
-                        text: "Bấm một dòng để mở chủ đề đó ở khung bên phải. Bấm tab **Tin nhắn** để về xem tin của cả nhóm.",
+                        text: "Bấm một dòng để mở chủ đề đó. Bấm mũi tên **←** để quay lại nhóm.",
                     },
-                    {type: "image", src: khung_chu_de, alt: "Chủ đề mở ở khung bên phải"},
+                    {type: "image", src: khung_chu_de, alt: "Một chủ đề đang mở"},
                 ],
             },
             {
@@ -459,7 +459,7 @@ export const groups: Group[] = [
                 icon: "edit",
                 summary: "Đổi tiêu đề, người làm, hạn, ưu tiên, lặp lại và mô tả.",
                 blocks: [
-                    {type: "image", src: chi_tiet_viec, alt: "Chi tiết một việc ở khung bên phải"},
+                    {type: "image", src: chi_tiet_viec, alt: "Chi tiết một việc"},
                     {
                         type: "steps",
                         items: [

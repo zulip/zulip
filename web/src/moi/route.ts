@@ -24,7 +24,7 @@ export type Route =
     | {view: "channel"; stream_id: number; topic?: string}
     | {view: "topics"; stream_id: number}
     | {view: "files"; stream_id: number}
-    // task_id opens the task's details beside the channel's tasks.
+    // task_id opens the task's details in place of the channel's tasks.
     | {view: "tasks"; stream_id: number; task_id?: number}
     | {view: "my-tasks"; task_id?: number}
     | {view: "dm"; user_ids: number[]};

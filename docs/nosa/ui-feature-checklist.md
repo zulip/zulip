@@ -164,8 +164,9 @@ Việc đã biết là chưa làm hoặc chưa kiểm tra xong, ghi lại để 
 - **Hai test backend hỏng sẵn** (có từ trước, không do giao diện mới):
   `RealmLogoTest.test_upload_limited_plan_type`,
   `PermissionTest.test_change_guest_user_role_with_manual_license_plan`.
-- **Chủ đề mở ở khung phải khi cửa sổ hẹp**: khung chỉ rộng khoảng 360px, tin ngắt dòng nhiều, hai nút
-  đầu khung rớt dòng. Chờ quyết: cho khung rộng hơn và co thanh bên, hay mở chủ đề thay khung giữa.
+- **Chủ đề và chi tiết việc mở thay khung giữa** (đã quyết 2026-12-14: mỗi lúc một màn hình), không còn
+  khung thứ ba bên phải; mũi tên ← ở đầu khung để quay lại. Ảnh `/huong-dan` của chủ đề và chi tiết việc
+  vẫn là ảnh cũ có khung bên phải, cần chụp lại.
 
 Cách dùng: mỗi dòng là một việc, tick `[x]` khi xong và đã kiểm tra
 trên giao diện (máy tính và điện thoại). Dòng ghi **[Không đổi]** là

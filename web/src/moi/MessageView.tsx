@@ -643,6 +643,17 @@ export function MessageView({
             {panel && route.view === "channel" && route.topic !== undefined ? (
                 <>
                     <header className="moi-thread-head">
+                        <a
+                            className="moi-iconbtn moi-topic-back"
+                            href={route_hash({
+                                view: "channel",
+                                stream_id: route.stream_id,
+                            })}
+                            aria-label={t("close_topic")}
+                            title={t("close_topic")}
+                        >
+                            <Icon name="back" size={18} />
+                        </a>
                         <Icon
                             name={channel_icon(state, route.stream_id)}
                             size={20}
@@ -665,17 +676,6 @@ export function MessageView({
                                     )}`}
                             </div>
                         </div>
-                        <a
-                            className="moi-iconbtn"
-                            href={route_hash({
-                                view: "channel",
-                                stream_id: route.stream_id,
-                            })}
-                            aria-label={t("close_topic")}
-                            title={t("close_topic")}
-                        >
-                            <Icon name="x" size={18} />
-                        </a>
                     </header>
                     <div className="moi-thread-meta">
                         <FollowTopicButton
