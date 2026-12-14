@@ -8,6 +8,7 @@ const {run_test} = require("./lib/test.cjs");
 const {
     add_days,
     days_between,
+    days_until_due,
     due_bucket,
     format_due,
     from_input_value,
@@ -162,4 +163,12 @@ run_test("days", () => {
     assert.equal(weekday("2026-12-14"), 0);
     assert.equal(weekday("2026-12-13"), 6);
     assert.equal(days_between("2026-12-07", "2026-12-13"), 6);
+});
+
+run_test("days_until_due", () => {
+    // Counted in Vietnam's calendar days, whatever the hour.
+    assert.equal(days_until_due("2026-12-13T16:59:00Z", now), 0);
+    assert.equal(days_until_due("2026-12-13T17:00:00Z", now), 1);
+    assert.equal(days_until_due("2026-12-16T10:00:00Z", now), 3);
+    assert.equal(days_until_due("2026-12-10T10:00:00Z", now), -3);
 });

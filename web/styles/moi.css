@@ -2879,6 +2879,10 @@ button.moi-edited {
     color: var(--moi-red);
 }
 
+.moi-task-nodue {
+    color: var(--moi-muted);
+}
+
 .moi-task-priority {
     color: var(--moi-red);
     font-weight: 600;

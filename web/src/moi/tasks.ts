@@ -550,6 +550,12 @@ export function days_between(from: string, to: string): number {
     );
 }
 
+// Calendar days in Vietnam from today until the due day: 0 when it is
+// due today, negative once that day has passed.
+export function days_until_due(iso: string, now: Date): number {
+    return days_between(vn_day(now), vn_day(new Date(iso)));
+}
+
 export type DueBucket = "overdue" | "today" | "this_week" | "later" | "none";
 export const DUE_BUCKETS: DueBucket[] = ["overdue", "today", "this_week", "later", "none"];
 
