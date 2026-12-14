@@ -290,8 +290,8 @@ có. Trang về app máy tính/điện thoại, thanh toán, nhập dữ liệu,
 So 10 màn của [Uway Chat điện thoại](https://claude.ai/artifact/B7dSRK8t7bkePvnNJRwVB2) với React. Không tính chỗ khác do
 dữ liệu (số việc, ngày) hay do quy tắc của Việc (4 mức ưu tiên, cột "Chờ duyệt" của bảng, việc chỉ có hạn vẽ hình thoi).
 
-- [ ] Menu "+": thiếu "Giao việc mới" và đường kẻ trước "Mời người vào Uway"
-- [ ] Tab Nhóm: thiếu ô "Tìm nhóm" và mục "Nhóm đã ghim"
+- [x] Menu "+": thiếu "Giao việc mới" và đường kẻ trước "Mời người vào Uway" (mục "Giao việc mới" đã có, hiện khi đã tải xong bảng việc; thêm đường kẻ)
+- [x] Tab Nhóm: thiếu ô "Tìm nhóm" và mục "Nhóm đã ghim" (thêm ô Tìm nhóm; mục "Nhóm đã ghim" đã có, hiện khi có nhóm được ghim)
 - [ ] Chủ đề mở thành màn riêng: dòng phụ thiếu số người; nút "Đang theo dõi" khi đang theo dõi phải là nền xanh đặc
 - [ ] Chat với Trợ lý: thiếu nhãn BOT và dòng mô tả ở đầu màn, thiếu hàng nút lệnh nhanh (việc của tôi, giao việc…, trợ giúp),
   không nên có hàng tab "Tin nhắn"

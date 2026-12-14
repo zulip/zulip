@@ -1,5 +1,5 @@
 import type {ReactNode} from "react";
-import {useEffect, useState} from "react";
+import {Fragment, useEffect, useState} from "react";
 
 import {Avatar, initials} from "./Avatar.tsx";
 import {CreateChannelDialog} from "./CreateChannelDialog.tsx";
@@ -83,7 +83,7 @@ export function PhoneTabBar({route}: {route: Route}) {
 }
 
 // The "+" button at the top of the phone's tabs: everything the user
-// may create, as in the phone design.
+// may create, then inviting people, as in the phone design.
 function NewMenu() {
     const state = useAppState();
     const boards = useOpenBoards();
@@ -126,20 +126,24 @@ function NewMenu() {
             <Menu label={t("phone_new")} icon="plus" className="moi-phone-new">
                 {items.map((item) =>
                     item.href === undefined ? (
-                        <button
-                            key={item.key}
-                            className="moi-srow moi-menu-item"
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                                setDialog(item.open);
-                            }}
-                        >
-                            <Icon name={item.icon} />
-                            <span className="moi-srow-name">
-                                {t(item.label)}
-                            </span>
-                        </button>
+                        <Fragment key={item.key}>
+                            {item.key === "invite" && (
+                                <hr className="moi-popover-separator" />
+                            )}
+                            <button
+                                className="moi-srow moi-menu-item"
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                    setDialog(item.open);
+                                }}
+                            >
+                                <Icon name={item.icon} />
+                                <span className="moi-srow-name">
+                                    {t(item.label)}
+                                </span>
+                            </button>
+                        </Fragment>
                     ) : (
                         <a
                             key={item.key}
@@ -319,14 +323,15 @@ export function PhoneConversations({route}: {route: Route}) {
     }, [filter, starred]);
 
     const latest = new Map<string, {chat: Conversation; message: Message}>();
-    for (const message of messages ?? []) {
+    const loaded = messages ?? [];
+    for (const message of loaded) {
         const chat = chat_of(
             store.message_conversation(message, state.user_id),
         );
         if (
             chat.type === "channel" &&
-            !state.subscriptions.some(
-                ({stream_id}) => stream_id === chat.stream_id,
+            state.subscriptions.every(
+                ({stream_id}) => stream_id !== chat.stream_id,
             )
         ) {
             continue;
@@ -425,12 +430,24 @@ export function PhoneConversations({route}: {route: Route}) {
 export function PhoneChannels({route}: {route: Route}) {
     const [collapsed, toggle_section] = useCollapsedSections();
     const [expanded, setExpanded] = useState<number>();
+    const [query, setQuery] = useState("");
     return (
         <section className="moi-panel moi-phone-screen">
             <PhoneTop title={t("channels")} />
+            <input
+                className="moi-phone-filter"
+                type="search"
+                value={query}
+                placeholder={t("search_channels")}
+                aria-label={t("search_channels")}
+                onChange={(event) => {
+                    setQuery(event.target.value);
+                }}
+            />
             <nav className="moi-nav">
                 <ChannelNav
                     route={route}
+                    query={query}
                     collapsed={collapsed}
                     toggle_section={toggle_section}
                     expansion={{

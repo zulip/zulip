@@ -1732,6 +1732,21 @@ body {
     color: var(--moi-surface);
 }
 
+.moi-phone-filter {
+    flex: none;
+    margin: 4px 16px 8px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 10px;
+    background-color: var(--moi-hover);
+    color: var(--moi-fg);
+    font: inherit;
+
+    &::placeholder {
+        color: var(--moi-muted);
+    }
+}
+
 .moi-browse-search {
     width: 100%;
     margin-bottom: 8px;

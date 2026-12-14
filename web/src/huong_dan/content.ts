@@ -129,7 +129,7 @@ export const groups: Group[] = [
                         type: "list",
                         items: [
                             "**Tin nhắn**: mọi nhóm và tin nhắn riêng, mới nhất ở trên. Bấm **Chưa đọc**, **@ Nhắc** hoặc **Gắn sao** để lọc.",
-                            "**Nhóm**: các nhóm bạn tham gia. Bấm vào một nhóm để xem các chủ đề bên dưới, bấm chủ đề để mở.",
+                            "**Nhóm**: các nhóm bạn tham gia. Gõ vào ô **Tìm nhóm** để tìm nhanh. Bấm vào một nhóm để xem các chủ đề bên dưới, bấm chủ đề để mở.",
                             "**Danh bạ**: mọi người trong công ty. Bấm vào một người để nhắn riêng.",
                             "**Việc**: các việc được giao cho bạn.",
                             "**Tôi**: đặt trạng thái, mở cài đặt, đăng xuất.",

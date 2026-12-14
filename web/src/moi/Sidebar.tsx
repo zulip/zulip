@@ -1282,18 +1282,47 @@ export function ChannelNav({
     collapsed,
     toggle_section,
     expansion,
+    query = "",
 }: {
     route: Route;
     collapsed: Set<string>;
     toggle_section: (id: string) => void;
     expansion?: ChannelExpansion;
+    // Shows only the channels whose names contain it.
+    query?: string;
 }) {
     const state = useAppState();
     const me = state.users.get(state.user_id);
     const [browsing, setBrowsing] = useState(false);
+    const needle = query.trim().toLowerCase();
+    const matches = (subscription: Subscription): boolean =>
+        subscription.name.toLowerCase().includes(needle);
+    const sections =
+        needle === ""
+            ? channel_sections(state)
+            : channel_sections(state)
+                  .map((section) => ({
+                      ...section,
+                      visible: section.visible.filter((subscription) =>
+                          matches(subscription),
+                      ),
+                      muted: section.muted.filter((subscription) =>
+                          matches(subscription),
+                      ),
+                      inactive: section.inactive.filter((subscription) =>
+                          matches(subscription),
+                      ),
+                  }))
+                  .filter(
+                      (section) =>
+                          section.visible.length +
+                              section.muted.length +
+                              section.inactive.length >
+                          0,
+                  );
     return (
         <>
-            {channel_sections(state).map((section, index, sections) => {
+            {sections.map((section, index, sections) => {
                 // Sections that start collapsed remember being
                 // opened instead of being collapsed.
                 const starts_collapsed = has_only_hidden_channels(section);
