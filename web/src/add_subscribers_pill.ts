@@ -17,9 +17,10 @@ import * as user_pill from "./user_pill.ts";
 export function create_item_from_text(
     text: string,
     current_items: CombinedPill[],
+    include_stream_pill = true,
 ): CombinedPill | undefined {
     const funcs = [
-        stream_pill.create_item_from_stream_name,
+        ...(include_stream_pill ? [stream_pill.create_item_from_stream_name] : []),
         user_group_pill.create_item_from_group_name,
         user_pill.create_item_from_user_id,
     ];
@@ -54,27 +55,31 @@ export function set_up_pill_typeahead({
     get_users,
     get_user_groups,
     for_stream_subscribers,
+    include_stream_pill = true,
 }: {
     pill_widget: CombinedPillContainer;
     $pill_container: JQuery;
     get_users: () => User[];
     get_user_groups?: () => UserGroup[];
     for_stream_subscribers: boolean;
+    include_stream_pill?: boolean;
 }): void {
     const opts: {
         user_source: () => User[];
-        stream: boolean;
+        stream?: boolean;
         user_group: boolean;
         user: boolean;
         user_group_source?: () => UserGroup[];
         for_stream_subscribers: boolean;
     } = {
         user_source: get_users,
-        stream: true,
         user_group: true,
         user: true,
         for_stream_subscribers,
     };
+    if (include_stream_pill) {
+        opts.stream = true;
+    }
     if (get_user_groups !== undefined) {
         opts.user_group_source = get_user_groups;
     }
@@ -144,6 +149,7 @@ export function create({
     get_potential_subscribers,
     get_user_groups,
     with_action_button,
+    include_stream_pill = true,
     onPillCreateAction,
     onPillRemoveAction,
     action_button_pill_update_callback,
@@ -154,6 +160,7 @@ export function create({
     get_potential_subscribers: () => User[];
     get_user_groups: () => UserGroup[];
     with_action_button: boolean;
+    include_stream_pill?: boolean;
     onPillCreateAction?: (pill_user_ids: number[]) => void;
     onPillRemoveAction?: (pill_user_ids: number[]) => void;
     action_button_pill_update_callback?: () => void;
@@ -161,7 +168,8 @@ export function create({
 }): CombinedPillContainer {
     const pill_widget = input_pill.create<CombinedPill>({
         $container: $pill_container,
-        create_item_from_text,
+        create_item_from_text: (text, current_items) =>
+            create_item_from_text(text, current_items, include_stream_pill),
         get_text_from_item,
         get_display_value_from_item,
         generate_pill_html,
@@ -228,6 +236,7 @@ export function create({
         get_users,
         get_user_groups: get_groups,
         for_stream_subscribers: true,
+        include_stream_pill,
     });
 
     if (with_action_button) {
@@ -308,7 +317,7 @@ export function set_up_handlers({
     $parent_container: JQuery;
     pill_selector: string;
     button_selector: string;
-    spinner_selector: string;
+    spinner_selector?: string;
     disabled_class: string;
     action: ({pill_user_ids}: {pill_user_ids: number[]}) => void;
 }): void {
@@ -341,13 +350,16 @@ export function set_up_handlers({
     */
     function callback(): void {
         const pill_widget = get_pill_widget();
-        const $loading_spinner = $parent_container.find(spinner_selector);
+        const $loading_spinner =
+            spinner_selector === undefined ? undefined : $parent_container.find(spinner_selector);
         const $action_button = $parent_container.find(button_selector);
         const $pill_action_container = $action_button.closest(".pill-action-container");
         void (async () => {
-            loading.make_indicator($loading_spinner, {
-                height: 28, // 2em at 14px / 1em
-            });
+            if ($loading_spinner !== undefined) {
+                loading.make_indicator($loading_spinner, {
+                    height: 28, // 2em at 14px / 1em
+                });
+            }
             // Lock the input and the action button until the request finishes.
             set_pill_input_disabled($pill_action_container, disabled_class, true);
             $action_button.prop("disabled", true);
@@ -360,7 +372,9 @@ export function set_up_handlers({
             if (get_pill_widget() !== pill_widget) {
                 return;
             }
-            loading.destroy_indicator($loading_spinner);
+            if ($loading_spinner !== undefined) {
+                loading.destroy_indicator($loading_spinner);
+            }
             // If action sends a request, it locks the input and the action
             // button again. The browser does not repaint in between, so
             // the user never sees them unlocked.
