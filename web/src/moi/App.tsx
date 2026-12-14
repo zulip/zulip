@@ -200,7 +200,7 @@ function LoadedApp() {
         route.view === "channel" && route.topic !== undefined
             ? {view: "channel" as const, stream_id: route.stream_id}
             : route;
-    // A task's details open beside the tasks, like a thread.
+    // A task's details replace the tasks in the main pane.
     const open_task =
         (route.view === "tasks" || route.view === "my-tasks") &&
         route.task_id !== undefined
@@ -213,8 +213,7 @@ function LoadedApp() {
                   ),
               }
             : undefined;
-    const side_panel_open =
-        thread_route !== undefined || open_task !== undefined;
+    const side_panel_open = thread_route !== undefined;
 
     return (
         <div
@@ -246,8 +245,17 @@ function LoadedApp() {
                         stream_id={route.stream_id}
                     />
                 )}
-                {route.view === "my-tasks" && <MyTasks />}
-                {route.view === "tasks" && (
+                {open_task !== undefined && (
+                    <TaskDetail
+                        key={open_task.task_id}
+                        task_id={open_task.task_id}
+                        close_href={open_task.close_href}
+                    />
+                )}
+                {open_task === undefined && route.view === "my-tasks" && (
+                    <MyTasks />
+                )}
+                {open_task === undefined && route.view === "tasks" && (
                     <TasksView
                         key={route.stream_id}
                         stream_id={route.stream_id}
@@ -288,15 +296,6 @@ function LoadedApp() {
                         key={JSON.stringify(thread_route)}
                         route={thread_route}
                         panel
-                    />
-                </aside>
-            )}
-            {open_task !== undefined && (
-                <aside className="moi-thread" aria-label={t("task_details")}>
-                    <TaskDetail
-                        key={open_task.task_id}
-                        task_id={open_task.task_id}
-                        close_href={open_task.close_href}
                     />
                 </aside>
             )}

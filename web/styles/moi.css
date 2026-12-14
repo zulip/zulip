@@ -3361,7 +3361,13 @@ button.moi-edited {
     background-color: var(--moi-surface);
 }
 
-.moi-task-back {
+.moi-thread-head .moi-task-back {
+    display: grid;
+    margin-left: 0;
+}
+
+.moi-task-back + .moi-icon,
+.moi-task-back ~ .moi-iconbtn {
     display: none;
 }
 
@@ -3746,16 +3752,6 @@ button.moi-edited {
     }
 
     .moi-gantt-assignee {
-        display: none;
-    }
-
-    .moi-thread-head .moi-task-back {
-        display: grid;
-        margin-left: 0;
-    }
-
-    .moi-task-back + .moi-icon,
-    .moi-task-back ~ .moi-iconbtn {
         display: none;
     }
 
