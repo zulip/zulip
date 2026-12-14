@@ -21,6 +21,7 @@ from typing import Any, Protocol
 from sqlalchemy import (
     ColumnElement,
     Connection,
+    Select,
     and_,
     case,
     delete,
@@ -434,14 +435,38 @@ class TaskService:
 
         Sorted by deadline (none last), then priority, then age.
         """
-        rows = self.connection.execute(
+        return self._visible_snapshots(
+            user_id,
             select(*_SNAPSHOT_COLUMNS)
             .where(Task.assignee_zulip_id == user_id, Task.status == TaskStatus.ACTIVE.value)
-            .order_by(Task.due_at.asc().nulls_last(), _PRIORITY_ORDER, Task.id)
-        ).all()
+            .order_by(Task.due_at.asc().nulls_last(), _PRIORITY_ORDER, Task.id),
+        )
+
+    def open_tasks_watched_by(self, user_id: int) -> list[TaskSnapshot]:
+        """The active tasks the user follows, sorted as open_tasks_assigned_to."""
+        return self._visible_snapshots(
+            user_id,
+            select(*_SNAPSHOT_COLUMNS)
+            .join(TaskWatcher, TaskWatcher.task_id == Task.id)
+            .where(TaskWatcher.user_zulip_id == user_id, Task.status == TaskStatus.ACTIVE.value)
+            .order_by(Task.due_at.asc().nulls_last(), _PRIORITY_ORDER, Task.id),
+        )
+
+    def done_tasks_assigned_to(self, user_id: int, limit: int) -> list[TaskSnapshot]:
+        """The user's `limit` most recently done tasks."""
+        return self._visible_snapshots(
+            user_id,
+            select(*_SNAPSHOT_COLUMNS)
+            .where(Task.assignee_zulip_id == user_id, Task.status == TaskStatus.DONE.value)
+            .order_by(Task.done_at.desc(), Task.id.desc())
+            .limit(limit),
+        )
+
+    def _visible_snapshots(self, user_id: int, query: Select[Any]) -> list[TaskSnapshot]:
+        """The query's tasks in channels the user can still see."""
         visible: dict[int, bool] = {}
         tasks = []
-        for row in rows:
+        for row in self.connection.execute(query).all():
             stream_id = row.home_stream_id
             if stream_id not in visible:
                 visible[stream_id] = self.access.can_view_stream(user_id, stream_id)

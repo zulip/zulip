@@ -290,6 +290,26 @@ def test_only_domain_uses_task_tables() -> None:
     assert offenders == []
 
 
+def test_open_tasks_watched_by_and_done_tasks(
+    service: TaskService, connection: Connection, board_id: int
+) -> None:
+    # Alice creates each task for Bob, so she follows them.
+    late = create(service, board_id, title="Muộn", due_at=datetime(2026, 12, 9, tzinfo=VN))
+    soon = create(service, board_id, title="Sớm", due_at=datetime(2026, 12, 7, tzinfo=VN))
+    first_done = create(service, board_id, title="Xong trước")
+    last_done = create(service, board_id, title="Xong sau")
+    service.complete_task(BOB, first_done.id, expected_version=1)
+    service.complete_task(BOB, last_done.id, expected_version=1)
+    create(service, board_id, title="Của Alice", assignee_zulip_id=ALICE)
+
+    titles = [task.title for task in service.open_tasks_watched_by(ALICE)]
+    assert titles == [soon.title, late.title]
+    assert service.open_tasks_watched_by(BOB) == []
+    titles = [task.title for task in service.done_tasks_assigned_to(BOB, 10)]
+    assert titles == [last_done.title, first_done.title]
+    assert [task.title for task in service.done_tasks_assigned_to(BOB, 1)] == [last_done.title]
+
+
 def test_open_tasks_assigned_to(
     service: TaskService, connection: Connection, board_id: int
 ) -> None:

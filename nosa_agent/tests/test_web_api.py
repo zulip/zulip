@@ -445,6 +445,19 @@ def test_my_tasks_and_people(client: TestClient, service: TaskService) -> None:
     log_in(client)
     assert client.get(f"{API_PREFIX}/my-tasks").json() == []
 
+    client.put(f"{API_PREFIX}/tasks/{task.id}/watchers/{ALICE}", headers={"X-CSRFToken": CSRF})
+    watching = client.get(f"{API_PREFIX}/my-tasks", params={"show": "watching"}).json()
+    assert [item["id"] for item in watching] == [task.id]
+    assert client.get(f"{API_PREFIX}/my-tasks", params={"show": "other"}).status_code == 400
+
+    log_in(client, "bob-session")
+    post(client, f"/tasks/{task.id}/complete", {"expected_version": task.version})
+    assert client.get(f"{API_PREFIX}/my-tasks").json() == []
+    done = client.get(f"{API_PREFIX}/my-tasks", params={"show": "done"}).json()
+    assert [item["id"] for item in done] == [task.id]
+    log_in(client)
+    assert client.get(f"{API_PREFIX}/my-tasks", params={"show": "watching"}).json() == []
+
     response = client.get(f"{API_PREFIX}/people")
     assert response.json() == [
         {"user_id": ALICE, "full_name": "Nguyễn Lan", "avatar_url": None, "is_bot": False},
