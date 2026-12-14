@@ -429,16 +429,18 @@ Thay bằng "Uway Chat" (hoặc bỏ hẳn), cả tiếng Việt và tiếng Anh
 bằng `git grep -i zulip` trên template, chuỗi dịch và file tĩnh; tên
 biến, module, API giữ nguyên.
 
-- [ ] Giao diện React: chuỗi, tiêu đề tab, logo, favicon
-- [ ] `/cai-dat`: chuỗi cài đặt, link "Zulip help", thông tin phiên bản, "Powered by Zulip"
-- [ ] Trang đăng nhập, đăng ký, quên mật khẩu, lỗi 404/500, tổ chức bị ngừng
-- [ ] Email gửi đi: tiêu đề, nội dung, chân email, tên người gửi
+- [x] Giao diện React: chuỗi, tiêu đề tab, logo, favicon (rà 2026-12-14: không còn chuỗi nào)
+- [x] `/cai-dat`: chuỗi cài đặt, link "Zulip help", thông tin phiên bản, "Powered by Zulip"
+  (bản dịch vi/en không còn chữ Zulip; nút "?" đã ẩn)
+- [x] Trang đăng nhập, đăng ký, quên mật khẩu, lỗi 404/500, tổ chức bị ngừng (tiêu đề "… | Uway Chat", chân trang ẩn)
+- [x] Email gửi đi: tiêu đề, nội dung, chân email, tên người gửi (chuỗi qua bản dịch; thẻ `<title>` sửa 2026-12-14)
 - [ ] Thông báo trình duyệt và push di động
-- [ ] Tin hệ thống của bot (Notification Bot, Welcome Bot…)
+- [x] Tin hệ thống của bot (Notification Bot, Welcome Bot…) (chuỗi qua bản dịch, tên bot tiếng Việt)
 - [ ] Ẩn mọi link trợ giúp (zulip.com/help, "?", "Trợ giúp" trong menu, link trong lỗi và email)
-- [ ] PWA manifest, meta tag, tiêu đề trang khi chia sẻ link
-- [ ] `/viec` và tin của Trợ lý
-- [ ] Không làm app máy tính; team dùng web
+  (nút "?" ở `/cai-dat` đã ẩn; còn link nằm giữa câu, vd "theo dõi", "bật tiếng" ở Thông báo, và link "help" ở chân email: chờ quyết bỏ link giữ chữ hay trỏ sang `/huong-dan`)
+- [x] PWA manifest, meta tag, tiêu đề trang khi chia sẻ link
+- [x] `/viec` và tin của Trợ lý
+- [x] Không làm app máy tính; team dùng web
 - [ ] App điện thoại: ngoài phạm vi checklist này. Sau sẽ là dự án riêng: fork app Zulip (mã nguồn mở), đổi tên và biểu tượng, đăng bằng tài khoản Apple/Google của Uway, tự cấu hình thông báo đẩy. Trước đó người dùng điện thoại dùng web/PWA
 
 ## 7. Điều kiện thay giao diện cũ
