@@ -1,3 +1,5 @@
+import orjson
+
 from zerver.lib.test_classes import WebhookTestCase
 
 
@@ -35,6 +37,65 @@ class PagerDutyHookTests(WebhookTestCase):
     def test_acknowledge_v2(self) -> None:
         expected_message = "Incident [My new incident (#33)](https://webdemo.pagerduty.com/incidents/PRORDTY) acknowledged by [Laura Haley](https://webdemo.pagerduty.com/users/P553OPV)."
         self.check_webhook("acknowledge_v2", self.V2_TOPIC, expected_message)
+
+    def test_acknowledged_by_different_user_v3(self) -> None:
+        payload = orjson.loads(self.get_body("acknowledged_v3"))
+        payload["event"]["data"]["assignees"].insert(
+            0,
+            {
+                "summary": "Alice",
+                "html_url": "https://pig208.pagerduty.com/users/PALICE",
+                "id": "PALICE",
+                "self": "https://api.pagerduty.com/users/PALICE",
+                "type": "user_reference",
+            },
+        )
+        expected_message = "Incident [Test Incident (#10)](https://pig208.pagerduty.com/incidents/PQ1K5C8) acknowledged by [PIG 208](https://pig208.pagerduty.com/users/PJ0LVEB)."
+        self.check_webhook(
+            "acknowledged_v3",
+            "Incident Test Incident (#10)",
+            expected_message,
+            custom_payload=payload,
+        )
+
+    def test_acknowledged_without_agent_v3(self) -> None:
+        payload = orjson.loads(self.get_body("acknowledged_v3"))
+        payload["event"]["agent"] = None
+        expected_message = "Incident [Test Incident (#10)](https://pig208.pagerduty.com/incidents/PQ1K5C8) acknowledged."
+        self.check_webhook(
+            "acknowledged_v3",
+            "Incident Test Incident (#10)",
+            expected_message,
+            custom_payload=payload,
+        )
+
+    def test_acknowledge_by_different_user_v2(self) -> None:
+        payload = orjson.loads(self.get_body("acknowledge_v2"))
+        assignee = payload["messages"][0]["incident"]["assignments"][0]["assignee"]
+        assignee.update(
+            summary="Alice",
+            html_url="https://webdemo.pagerduty.com/users/PALICE",
+            id="PALICE",
+            self="https://api.pagerduty.com/users/PALICE",
+        )
+        expected_message = "Incident [My new incident (#33)](https://webdemo.pagerduty.com/incidents/PRORDTY) acknowledged by [Laura Haley](https://webdemo.pagerduty.com/users/P553OPV)."
+        self.check_webhook(
+            "acknowledge_v2",
+            self.V2_TOPIC,
+            expected_message,
+            custom_payload=payload,
+        )
+
+    def test_resolved_without_agent_v3(self) -> None:
+        payload = orjson.loads(self.get_body("resolved_v3"))
+        payload["event"]["agent"] = None
+        expected_message = "Incident [Test Incident (#6)](https://pig208.pagerduty.com/incidents/PCPZE64) resolved."
+        self.check_webhook(
+            "resolved_v3",
+            "Incident Test Incident (#6)",
+            expected_message,
+            custom_payload=payload,
+        )
 
     def test_incident_assigned_v2(self) -> None:
         expected_message = "Incident [My new incident (#33)](https://webdemo.pagerduty.com/incidents/PRORDTY) assigned to [Wiley Jacobson](https://webdemo.pagerduty.com/users/PFBSJ2Z)."
