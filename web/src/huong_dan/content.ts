@@ -15,6 +15,7 @@ import co_chu from "../../images/huong-dan/co-chu.webp";
 import composer from "../../images/huong-dan/composer.webp";
 import danh_ba from "../../images/huong-dan/danh-ba.webp";
 import danh_dau_da_doc from "../../images/huong-dan/danh-dau-da-doc.webp";
+import dien_thoai_nhan_giu from "../../images/huong-dan/dien-thoai-nhan-giu.webp";
 import dien_thoai_nhom from "../../images/huong-dan/dien-thoai-nhom.webp";
 import dien_thoai_tao_moi from "../../images/huong-dan/dien-thoai-tao-moi.webp";
 import dien_thoai_tin_nhan from "../../images/huong-dan/dien-thoai-tin-nhan.webp";
@@ -147,6 +148,15 @@ export const groups: Group[] = [
                     },
                     {type: "image", src: dien_thoai_tao_moi, alt: "Menu của nút +"},
                     {type: "image", src: dien_thoai_toi, alt: "Trang Tôi"},
+                    {
+                        type: "text",
+                        text: "**Nhấn giữ vào một tin** để làm việc với tin đó: thả cảm xúc ở hàng emoji trên cùng (bấm **+** để chọn emoji khác), trích dẫn, tạo việc từ tin, sửa, di chuyển, xóa, gắn sao, nhắc, chép link, chuyển tiếp… Bạn chỉ thấy những mục mình được phép làm. Chạm ra ngoài bảng để đóng.",
+                    },
+                    {
+                        type: "image",
+                        src: dien_thoai_nhan_giu,
+                        alt: "Bảng thao tác khi nhấn giữ vào một tin",
+                    },
                     {
                         type: "tip",
                         text: "Trong một cuộc trò chuyện, bấm **mũi tên ‹** ở góc trên bên trái để quay lại.",

@@ -654,6 +654,19 @@ async function main() {
     await shot("dien-thoai-tao-moi", ".moi-app", {height: 420});
     await open("#me");
     await shot("dien-thoai-toi", ".moi-app");
+    // Holding a finger on the newest message of a channel.
+    await open("#channels");
+    await open(await page.$eval('a[href^="#channel/"]', (link) => link.getAttribute("href")));
+    await page.waitForSelector(".moi-row .moi-bubble");
+    const bubble = await (await page.$$(".moi-row .moi-bubble")).at(-1).boundingBox();
+    await page.touchscreen.touchStart(bubble.x + bubble.width / 2, bubble.y + bubble.height / 2);
+    await new Promise((resolve) => {
+        setTimeout(resolve, 800);
+    });
+    await page.touchscreen.touchEnd();
+    await page.waitForSelector(".moi-sheet[open]");
+    await shot("dien-thoai-nhan-giu", ".moi-app");
+    await page.keyboard.press("Escape");
 
     await browser.close();
 }

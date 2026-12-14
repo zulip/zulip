@@ -4157,6 +4157,111 @@ button.moi-edited {
     }
 }
 
+/* A message's actions after a long press, from the bottom as in the
+   phone design. */
+.moi-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 8px;
+
+    &:not([open]) {
+        display: none;
+    }
+}
+
+.moi-sheet-handle {
+    flex: none;
+    align-self: center;
+    width: 40px;
+    height: 4px;
+    border-radius: 2px;
+    background-color: var(--moi-border);
+}
+
+.moi-sheet-emoji {
+    display: flex;
+    flex: none;
+    justify-content: space-between;
+
+    & button {
+        display: grid;
+        place-items: center;
+        width: 42px;
+        height: 42px;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background-color: var(--moi-hover);
+        color: var(--moi-muted);
+        font-size: 22px;
+        cursor: pointer;
+    }
+
+    & .emoji {
+        width: 24px;
+        height: 24px;
+    }
+}
+
+.moi-sheet-group {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--moi-border);
+    border-radius: 12px;
+}
+
+.moi-sheet-item {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 12px 14px;
+    border: 0;
+    border-bottom: 1px solid var(--moi-hover);
+    background: none;
+    color: var(--moi-fg);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:last-child {
+        border-bottom: 0;
+    }
+
+    & svg {
+        flex: none;
+        color: var(--moi-muted);
+    }
+
+    &.brand {
+        color: var(--moi-brand);
+        font-weight: 600;
+
+        & svg {
+            color: inherit;
+        }
+    }
+
+    &.danger {
+        color: var(--moi-red);
+
+        & svg {
+            color: inherit;
+        }
+    }
+}
+
+/* A long press opens the message's actions rather than selecting its
+   text. */
+@media (hover: none) {
+    .moi-row {
+        -webkit-touch-callout: none;
+        user-select: none;
+    }
+}
+
 /* The phone layout (phone.ts): tabs at the bottom, and a back button
    on the screens opened from them. */
 

@@ -82,12 +82,12 @@ file này theo.
 
 Việc chưa rõ thì ghi vào đây, làm các việc rõ trước, rồi quyết một lượt.
 
-- **Thao tác với tin trên điện thoại**: đề xuất nhấn giữ vào tin để mở
-  bảng từ dưới lên (hàng emoji nhanh, Trả lời trích dẫn, Tạo việc từ tin
-  này, Sửa, Di chuyển, Xóa). Đã vẽ màn "Nhấn giữ vào tin (chờ duyệt)" trong
-  [Uway Chat điện thoại](https://claude.ai/artifact/B7dSRK8t7bkePvnNJRwVB2).
-  Trước khi chốt, trên điện thoại chưa dùng được trích dẫn, sửa, xóa, dời
-  tin, thả cảm xúc (chỉ hiện khi rê chuột).
+- **Thao tác với tin trên điện thoại**: đã làm (2026-12-14) theo màn "Nhấn giữ vào tin" trong
+  [Uway Chat điện thoại](https://claude.ai/artifact/B7dSRK8t7bkePvnNJRwVB2): nhấn giữ nửa giây mở bảng từ
+  dưới lên, hàng 5 emoji nhanh và nút "+", rồi Trích dẫn, Tạo việc từ tin này, Sửa, Di chuyển, Xóa; khung thứ
+  hai là các mục còn lại của menu ⋯ (thiết kế không vẽ, giữ để không mất tính năng). Trên màn cảm ứng không bôi
+  đen chữ trong tin được nữa (nhấn giữ dành cho bảng này). Thiết kế vẽ tin được nhấc lên trên lớp tối; React chưa
+  làm. Cần duyệt.
 - **Nút "Tạo việc từ tin này"**: đã làm trên máy tính (2026-12-13) theo đề xuất: tiêu đề lấy từ nội
   dung tin (bỏ ảnh, spoiler, code; cắt ở 100 ký tự), mô tả "Từ tin của …" kèm link tới tin, tin riêng thì
   chọn bảng việc, khung là hộp thoại "Việc mới". Cần duyệt lại nếu muốn khác.
@@ -482,7 +482,7 @@ biến, module, API giữ nguyên.
   (bản dịch vi/en không còn chữ Zulip; nút "?" đã ẩn)
 - [x] Trang đăng nhập, đăng ký, quên mật khẩu, lỗi 404/500, tổ chức bị ngừng (tiêu đề "… | Uway Chat", chân trang ẩn)
 - [x] Email gửi đi: tiêu đề, nội dung, chân email, tên người gửi (chuỗi qua bản dịch; thẻ `<title>` sửa 2026-12-14)
-- [ ] Thông báo trình duyệt và push di động
+- [x] Thông báo trình duyệt và push di động (rà 2026-12-14: thông báo trình duyệt của React chỉ có tên người gửi, nhóm, chủ đề; lỗi dịch vụ push đã dịch thành "Uway Chat" ở vi và en; nội dung push lấy tên tổ chức và người gửi)
 - [x] Tin hệ thống của bot (Notification Bot, Welcome Bot…) (chuỗi qua bản dịch, tên bot tiếng Việt)
 - [x] Ẩn mọi link trợ giúp (zulip.com/help, "?", "Trợ giúp" trong menu, link trong lỗi và email)
   (2026-12-14: nút "?" ẩn; link giữa câu ở `/cai-dat`, trang đăng nhập, trang lỗi và email thành chữ thường, theo quyết định "bỏ link, giữ chữ")

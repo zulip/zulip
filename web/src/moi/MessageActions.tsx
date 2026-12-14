@@ -1,11 +1,14 @@
-import {useCallback, useRef, useState} from "react";
+import type {ReactNode, RefObject} from "react";
+import {useCallback, useEffect, useRef, useState} from "react";
 
 import {CreateTaskDialog, useOpenBoards} from "./CreateTaskDialog.tsx";
 import {DeleteMessageDialog} from "./DeleteMessageDialog.tsx";
-import {EmojiPicker} from "./EmojiPicker.tsx";
+import {Dialog} from "./Dialog.tsx";
+import {Emoji, EmojiPicker} from "./EmojiPicker.tsx";
 import {ForwardDialog} from "./ForwardDialog.tsx";
 import {Icon} from "./Icon.tsx";
-import {CopyLinkMenuItem, Menu, useDismiss} from "./Menu.tsx";
+import type {IconName} from "./Icon.tsx";
+import {CopyLinkMenuItem, Menu, copy_link, useDismiss} from "./Menu.tsx";
 import type {PropagateMode} from "./MoveMessageDialog.tsx";
 import {MoveMessageDialog} from "./MoveMessageDialog.tsx";
 import {toggle_or_report} from "./Reactions.tsx";
@@ -24,6 +27,7 @@ import {
     can_move_to_topic,
 } from "./permissions.ts";
 import {fetch_raw_content, message_url, quote_markdown} from "./quote.ts";
+import {popular_emoji} from "./reactions.ts";
 import {route_hash} from "./route.ts";
 import type {Message} from "./store.ts";
 import * as store from "./store.ts";
@@ -33,8 +37,110 @@ import {
     title_from_text,
 } from "./task_from_message.ts";
 
+// How long a finger stays on a message before its actions open, and
+// how far it may move meanwhile, as phones' own long presses.
+const LONG_PRESS_MS = 500;
+const LONG_PRESS_SLOP_PX = 10;
+
+// Calls `on_long_press` when a finger is held on the message holding
+// `inside`; the click that follows is swallowed.
+function useLongPress(
+    inside: RefObject<HTMLElement | null>,
+    on_long_press: () => void,
+): void {
+    const callback = useRef(on_long_press);
+    callback.current = on_long_press;
+    useEffect(() => {
+        const row = inside.current?.closest(".moi-row");
+        if (!(row instanceof HTMLElement)) {
+            return undefined;
+        }
+        let timer: number | undefined;
+        let start: {x: number; y: number} | undefined;
+        let pressed = false;
+        function cancel(): void {
+            window.clearTimeout(timer);
+            timer = undefined;
+            start = undefined;
+        }
+        function on_down(event: PointerEvent): void {
+            if (event.pointerType !== "touch") {
+                return;
+            }
+            pressed = false;
+            start = {x: event.clientX, y: event.clientY};
+            timer = window.setTimeout(() => {
+                timer = undefined;
+                pressed = true;
+                callback.current();
+            }, LONG_PRESS_MS);
+        }
+        function on_move(event: PointerEvent): void {
+            if (
+                start !== undefined &&
+                Math.hypot(event.clientX - start.x, event.clientY - start.y) >
+                    LONG_PRESS_SLOP_PX
+            ) {
+                cancel();
+            }
+        }
+        function on_click(event: MouseEvent): void {
+            if (pressed) {
+                pressed = false;
+                event.preventDefault();
+                event.stopPropagation();
+            }
+        }
+        function on_context_menu(event: MouseEvent): void {
+            // Android opens its own menu on a long press.
+            if (start !== undefined || pressed) {
+                event.preventDefault();
+            }
+        }
+        row.addEventListener("pointerdown", on_down);
+        row.addEventListener("pointermove", on_move);
+        row.addEventListener("pointerup", cancel);
+        row.addEventListener("pointercancel", cancel);
+        row.addEventListener("click", on_click, {capture: true});
+        row.addEventListener("contextmenu", on_context_menu);
+        return () => {
+            cancel();
+            row.removeEventListener("pointerdown", on_down);
+            row.removeEventListener("pointermove", on_move);
+            row.removeEventListener("pointerup", cancel);
+            row.removeEventListener("pointercancel", cancel);
+            row.removeEventListener("click", on_click, {capture: true});
+            row.removeEventListener("contextmenu", on_context_menu);
+        };
+    }, [inside]);
+}
+
+function SheetItem({
+    icon,
+    label,
+    className = "",
+    on_click,
+}: {
+    icon: IconName;
+    label: string;
+    className?: string;
+    on_click: () => void;
+}) {
+    return (
+        <button
+            type="button"
+            className={`moi-sheet-item ${className}`.trim()}
+            onClick={on_click}
+        >
+            <Icon name={icon} size={20} />
+            {label}
+        </button>
+    );
+}
+
 // The buttons shown over a message while the pointer is on it, as in
-// the mockup.
+// the mockup; on touch screens, holding a finger on the message opens
+// them from the bottom, as in the phone design.
 export function MessageActions({
     message,
     move_mode,
@@ -82,6 +188,198 @@ export function MessageActions({
         setPickerAnchor(undefined);
     }, []);
     useDismiss(picking, picker_ref, close_picker);
+    // The emoji picker opened from the sheet, which shows outside the
+    // bar, hidden on touch screens.
+    const [sheet_picker_anchor, setSheetPickerAnchor] = useState<DOMRect>();
+    const sheet_picker_ref = useRef<HTMLDivElement>(null);
+    const close_sheet_picker = useCallback(() => {
+        setSheetPickerAnchor(undefined);
+    }, []);
+    useDismiss(
+        sheet_picker_anchor !== undefined,
+        sheet_picker_ref,
+        close_sheet_picker,
+    );
+    const bar_ref = useRef<HTMLDivElement>(null);
+    const [sheet_open, setSheetOpen] = useState(false);
+    useLongPress(bar_ref, () => {
+        setSheetOpen(true);
+    });
+
+    function toggle_star(): void {
+        void store.update_message_flag(
+            [message.id],
+            "starred",
+            starred ? "remove" : "add",
+        );
+    }
+
+    function toggle_collapsed(): void {
+        void store.update_message_flag(
+            [message.id],
+            "collapsed",
+            collapsed ? "remove" : "add",
+        );
+    }
+
+    // Closes the sheet before doing what its item does.
+    const from_sheet = (action: () => void) => () => {
+        setSheetOpen(false);
+        action();
+    };
+    const sheet_items: ReactNode[] = [
+        <SheetItem
+            key="quote"
+            icon="reply"
+            label={t("quote_message")}
+            on_click={from_sheet(() => {
+                void quote();
+            })}
+        />,
+    ];
+    if (task_boards !== undefined && task_boards.length > 0) {
+        sheet_items.push(
+            <SheetItem
+                key="task"
+                icon="check"
+                label={t("create_task_from_message")}
+                className="brand"
+                on_click={from_sheet(() => {
+                    setCreatingTask(true);
+                })}
+            />,
+        );
+    }
+    if (can_edit) {
+        sheet_items.push(
+            <SheetItem
+                key="edit"
+                icon="edit"
+                label={t("edit_message")}
+                on_click={from_sheet(() => {
+                    on_edit(false);
+                })}
+            />,
+        );
+    }
+    if (movable) {
+        sheet_items.push(
+            <SheetItem
+                key="move"
+                icon="move"
+                label={t("move_messages")}
+                on_click={from_sheet(() => {
+                    setMoving(true);
+                })}
+            />,
+        );
+    }
+    if (deletable) {
+        sheet_items.push(
+            <SheetItem
+                key="delete"
+                icon="trash"
+                label={t("delete_message")}
+                className="danger"
+                on_click={from_sheet(() => {
+                    setConfirmDelete(true);
+                })}
+            />,
+        );
+    }
+    // The rest of the "⋯" menu, which the phone design leaves out.
+    const more_sheet_items: ReactNode[] = [
+        <SheetItem
+            key="star"
+            icon="star"
+            label={t(starred ? "unstar_message" : "star_message")}
+            on_click={from_sheet(toggle_star)}
+        />,
+        <SheetItem
+            key="unread"
+            icon="mail"
+            label={t("mark_unread_from_here")}
+            on_click={from_sheet(on_mark_unread)}
+        />,
+        <SheetItem
+            key="collapse"
+            icon={collapsed ? "eye" : "chevron"}
+            label={t(collapsed ? "expand_message" : "collapse_message")}
+            on_click={from_sheet(toggle_collapsed)}
+        />,
+    ];
+    if (on_hide !== undefined) {
+        more_sheet_items.push(
+            <SheetItem
+                key="hide"
+                icon="eye-off"
+                label={t("hide_muted_message")}
+                on_click={from_sheet(on_hide)}
+            />,
+        );
+    }
+    more_sheet_items.push(
+        <SheetItem
+            key="remind"
+            icon="bell"
+            label={t("remind_me")}
+            on_click={from_sheet(() => {
+                setReminding(true);
+            })}
+        />,
+        <SheetItem
+            key="link"
+            icon="link"
+            label={t("copy_message_link")}
+            on_click={from_sheet(() => {
+                void copy_link(message_url(state, message));
+            })}
+        />,
+        <SheetItem
+            key="forward"
+            icon="forward"
+            label={t("forward_message")}
+            on_click={from_sheet(() => {
+                setForwarding(true);
+            })}
+        />,
+    );
+    if (state.enable_read_receipts) {
+        more_sheet_items.push(
+            <SheetItem
+                key="receipts"
+                icon="checks"
+                label={t("view_read_receipts")}
+                on_click={from_sheet(() => {
+                    setShowingReceipts(true);
+                })}
+            />,
+        );
+    }
+    if (!can_edit) {
+        more_sheet_items.push(
+            <SheetItem
+                key="original"
+                icon="code"
+                label={t("view_original")}
+                on_click={from_sheet(() => {
+                    on_edit(true);
+                })}
+            />,
+        );
+    }
+    if (state.moderation_request_channel_id !== -1) {
+        more_sheet_items.push(
+            <SheetItem
+                key="report"
+                icon="flag"
+                label={t("report_message")}
+                on_click={from_sheet(() => {
+                    setReporting(true);
+                })}
+            />,
+        );
+    }
 
     async function quote(): Promise<void> {
         let raw_content;
@@ -105,6 +403,7 @@ export function MessageActions({
     return (
         <>
             <div
+                ref={bar_ref}
                 className="moi-quick"
                 role="toolbar"
                 aria-label={t("message_actions")}
@@ -371,6 +670,64 @@ export function MessageActions({
                 </Menu>
             </div>
             {/* Outside the bar, which hides when the pointer leaves. */}
+            {sheet_picker_anchor !== undefined && (
+                <div ref={sheet_picker_ref}>
+                    <EmojiPicker
+                        anchor={sheet_picker_anchor}
+                        on_choose={(emoji) => {
+                            setSheetPickerAnchor(undefined);
+                            void toggle_or_report(state, message, emoji);
+                        }}
+                    />
+                </div>
+            )}
+            {sheet_open && (
+                <Dialog
+                    title={t("message_actions")}
+                    own_head
+                    className="moi-sheet"
+                    close_outside
+                    on_close={() => {
+                        setSheetOpen(false);
+                    }}
+                >
+                    <span className="moi-sheet-handle" />
+                    <div className="moi-sheet-emoji">
+                        {popular_emoji()
+                            .slice(0, 5)
+                            .map((emoji) => (
+                                <button
+                                    key={emoji.emoji_code}
+                                    type="button"
+                                    aria-label={`:${emoji.emoji_name}:`}
+                                    onClick={from_sheet(() => {
+                                        void toggle_or_report(
+                                            state,
+                                            message,
+                                            emoji,
+                                        );
+                                    })}
+                                >
+                                    <Emoji emoji={emoji} />
+                                </button>
+                            ))}
+                        <button
+                            type="button"
+                            aria-label={t("add_reaction")}
+                            onClick={(event) => {
+                                const anchor =
+                                    event.currentTarget.getBoundingClientRect();
+                                setSheetOpen(false);
+                                setSheetPickerAnchor(anchor);
+                            }}
+                        >
+                            <Icon name="plus" size={20} />
+                        </button>
+                    </div>
+                    <div className="moi-sheet-group">{sheet_items}</div>
+                    <div className="moi-sheet-group">{more_sheet_items}</div>
+                </Dialog>
+            )}
             {creating_task && task_boards !== undefined && (
                 <CreateTaskDialog
                     boards={task_boards}

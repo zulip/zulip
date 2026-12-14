@@ -133,7 +133,7 @@ export function Menu({
 
 // Copies a link to a message or conversation, saying whether it
 // worked, as the old web app's "Copy link" items do.
-async function copy_link(url: string): Promise<void> {
+export async function copy_link(url: string): Promise<void> {
     try {
         await navigator.clipboard.writeText(url);
         show_feedback({title: t("link_copied"), text: url});
