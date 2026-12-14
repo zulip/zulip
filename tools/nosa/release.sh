@@ -37,11 +37,18 @@ else
     else
         git clone -q https://github.com/zulip/docker-zulip.git "$BUILD_DIR"
     fi
-    # --no-cache: the git clone layer would otherwise be reused and miss
-    # commits pushed since the previous build.
-    docker build --no-cache \
+    # The last commit that changed what provisioning installs; Docker
+    # reuses the clone and provisioned layers while it stays the same.
+    DEPS_SHA=$(git log -1 --format=%H "$SHA" -- \
+        package.json pnpm-lock.yaml pnpm-workspace.yaml \
+        pyproject.toml uv.lock version.py \
+        tools/provision tools/setup scripts/lib scripts/setup)
+    echo "   Dependencies as of ${DEPS_SHA:0:7}"
+    docker build \
         --build-arg ZULIP_GIT_URL="$GIT_URL" \
+        --build-arg ZULIP_DEPS_REF="$DEPS_SHA" \
         --build-arg ZULIP_GIT_REF="$SHA" \
+        -f tools/nosa/Dockerfile \
         -t "$IMAGE:$TAG" "$BUILD_DIR"
 fi
 
