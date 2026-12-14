@@ -123,6 +123,10 @@ const config = (
                     test: /\.[cm]?[jt]sx?$/,
                     include: [path.resolve(import.meta.dirname, "src")],
                     loader: "babel-loader",
+                    // Babel's environment otherwise defaults to
+                    // "development", where the React preset emits
+                    // jsxDEV calls that production React lacks.
+                    options: {envName: production ? "production" : "development"},
                 },
                 // regular css files
                 {
