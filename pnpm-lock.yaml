@@ -190,6 +190,9 @@ importers:
       '@babel/preset-env':
         specifier: ^8.0.2
         version: 8.0.7(@babel/core@8.0.9)
+      '@babel/preset-react':
+        specifier: ^8.1.5
+        version: 8.1.5(@babel/core@8.0.9)
       '@babel/preset-typescript':
         specifier: ^8.0.1
         version: 8.0.7(@babel/core@8.0.9)
@@ -473,9 +476,6 @@ importers:
       '@babel/plugin-transform-modules-commonjs':
         specifier: ^8.0.1
         version: 8.0.1(@babel/core@8.0.9)
-      '@babel/preset-react':
-        specifier: ^8.1.5
-        version: 8.1.5(@babel/core@8.0.9)
       '@babel/register':
         specifier: ^8.0.1
         version: 8.0.6(@babel/core@8.0.9)
