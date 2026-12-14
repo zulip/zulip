@@ -1320,6 +1320,10 @@ export function Sidebar({route}: {route: Route}) {
                     </a>
                 </span>
             </div>
+            <a className="moi-newbtn" href="#people">
+                <Icon name="edit" size={18} />
+                {t("new_message")}
+            </a>
             <SearchBox route={route} />
             <nav className="moi-nav">
                 <NavigationViews

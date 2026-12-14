@@ -196,6 +196,26 @@ body {
     object-fit: cover;
 }
 
+.moi-newbtn {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    margin: 4px 12px 10px;
+    padding: 8px;
+    border-radius: 10px;
+    background-color: var(--moi-brand);
+    color: hsl(0deg 0% 100%);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+
+    &:hover {
+        color: hsl(0deg 0% 100%);
+    }
+}
+
 .moi-search {
     display: flex;
     flex: none;
