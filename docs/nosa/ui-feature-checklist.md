@@ -261,6 +261,24 @@ Mỗi khi xong một dòng, trong cùng việc đó:
 - [x] Khách xem nhóm công khai không cần đăng nhập: bỏ (đã chốt 2026-12-13); `/moi/` vẫn
   bắt đăng nhập như trang chính hiện tại
 
+### Bổ sung sau khi rà help center (2026-12-14)
+
+Rà 259 trang `starlight_help/` và đối chiếu với code React; các tính năng dưới đây web cũ có mà React chưa
+có. Trang về app máy tính/điện thoại, thanh toán, nhập dữ liệu, bot, tích hợp, cấu hình tổ chức (đã có ở
+`/cai-dat`) không tính.
+
+- [ ] Sao chép link tới tin, tới chủ đề, tới nhóm (menu ⋯ của tin, menu chủ đề) — link phía giao diện
+- [ ] Rê chuột vào giờ của tin thì hiện ngày giờ đầy đủ
+- [ ] Thẻ hồ sơ có nút "Xem tin của người này" (tìm `sender:`)
+- [ ] Xem danh sách thành viên của nhóm chat — `GET /streams/{id}/members`
+- [ ] Chuyển tiếp tin (trích dẫn tin sang cuộc trò chuyện khác)
+- [ ] Phóng to ô soạn tin, kéo đổi chiều cao ô soạn
+- [ ] Tự đổi mặt cười `:)` thành emoji khi gửi, theo cài đặt "Đổi mặt cười" — cài đặt `translate_emoticons`
+- [ ] Đổi tên chủ đề ngay trong menu chủ đề (hiện phải qua hộp thoại "Di chuyển tin nhắn")
+- [ ] Đi tới một ngày trong lịch sử tin (bấm vào nhãn ngày)
+- [ ] Màn hình mặc định khi mở app và nơi rơi vào khi mở nhóm, theo cài đặt "Màn hình mặc định" và
+  "Khi bấm vào nhóm" — cần kiểm tra React đã áp đủ chưa
+
 ## 2. Phân quyền
 
 Server luôn kiểm tra quyền; giao diện mới ẩn hoặc làm mờ nút người dùng
@@ -465,4 +483,5 @@ biến, module, API giữ nguyên.
 - [ ] Deploy lên VPS bằng đúng cách cũ, không sửa gì trên server
 - [ ] Thử cập nhật Zulip mới nhất một lần, giao diện mới vẫn chạy
 - [ ] `git grep -i zulip` trên phần hiển thị không còn kết quả nào người dùng thấy được
-- [ ] Rà 259 trang help center (`starlight_help/`), bổ sung tính năng nhỏ còn thiếu vào checklist này
+- [x] Rà 259 trang help center (`starlight_help/`), bổ sung tính năng nhỏ còn thiếu vào checklist này
+  (2026-12-14: thêm mục "Bổ sung sau khi rà help center" ở phần 1)
