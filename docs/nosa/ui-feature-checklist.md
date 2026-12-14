@@ -116,6 +116,10 @@ Việc chưa rõ thì ghi vào đây, làm các việc rõ trước, rồi quy�
 - **Nút Tìm trong nhóm, Gọi video, Thông tin nhóm ở đầu khung chat** (mockup vẽ cạnh nút thêm người): React
   chưa có. Cần quyết mỗi nút làm gì (tìm có sẵn ở ô tìm kiếm, gọi video có ở nút "+" của ô soạn).
 
+- **Cài đặt "Khi bấm vào nhóm"**: web cũ cho chọn bấm tên nhóm thì mở chủ đề mới nhất, mọi tin của nhóm, danh
+  sách chủ đề, hay chủ đề chưa đọc đầu tiên. React luôn mở mọi tin của nhóm (tab "Tin nhắn") theo mockup. Cần
+  quyết: theo cài đặt này như web cũ, hay giữ theo mockup và ẩn cài đặt này ở `/cai-dat`.
+
 ## Tài khoản thử trên máy dev (2026-12-14)
 
 Chỉ có trên máy dev, không dùng trên VPS. Mọi tài khoản đăng nhập được không cần mật khẩu ở
@@ -276,8 +280,10 @@ có. Trang về app máy tính/điện thoại, thanh toán, nhập dữ liệu,
 - [x] Tự đổi mặt cười `:)` thành emoji khi gửi, theo cài đặt "Đổi mặt cười" [Không đổi] (server đổi khi hiển thị tin, theo cài đặt của người gửi; đã thử 2026-12-14)
 - [x] Đổi tên chủ đề ngay trong menu chủ đề (mục "Đổi tên hoặc di chuyển chủ đề" mở hộp thoại di chuyển, chọn sẵn cả chủ đề, như web cũ; hiện theo quyền dời tin trong nhóm)
 - [x] Đi tới một ngày trong lịch sử tin (bấm vào nhãn ngày: Hôm nay / Hôm qua / Tuần trước hoặc chọn ngày; thanh "Đang xem tin từ …" có nút "Về tin mới nhất"; trong lúc xem ngày cũ, tin mới không tự hiện)
-- [ ] Màn hình mặc định khi mở app và nơi rơi vào khi mở nhóm, theo cài đặt "Màn hình mặc định" và
-  "Khi bấm vào nhóm" — cần kiểm tra React đã áp đủ chưa
+- [x] Màn hình mặc định khi mở app trên máy tính, theo cài đặt "Màn hình mặc định" (Hộp thư / Hội thoại gần
+  đây / Bảng tin tổng hợp); điện thoại vẫn mở tab Tin nhắn như thiết kế đã chốt
+- [ ] Nơi rơi vào khi bấm tên nhóm, theo cài đặt "Khi bấm vào nhóm" (chủ đề mới nhất, mọi tin của nhóm, danh
+  sách chủ đề, chủ đề chưa đọc đầu tiên): React luôn mở mọi tin của nhóm như mockup; xem "Chờ quyết"
 
 ## 2. Phân quyền
 

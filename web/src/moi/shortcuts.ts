@@ -27,7 +27,8 @@ function go_to(route: Route): void {
     window.location.hash = route_hash(route);
 }
 
-function home_view_route(state: State): Route {
+// The view the app opens on, as the user's "Home view" setting picks.
+export function home_view_route(state: State): Route {
     switch (state.web_home_view) {
         case "recent_topics":
             return {view: "recent"};

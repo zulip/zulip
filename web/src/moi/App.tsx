@@ -37,7 +37,7 @@ import {go_back, phone_tab, remember_tab, useIsPhone} from "./phone.ts";
 import * as presence from "./presence.ts";
 import type {Route} from "./route.ts";
 import {route_hash, useRoute} from "./route.ts";
-import {useKeyboardShortcuts} from "./shortcuts.ts";
+import {home_view_route, useKeyboardShortcuts} from "./shortcuts.ts";
 import * as store from "./store.ts";
 import {useOpenUserCard} from "./user_card.ts";
 
@@ -174,11 +174,13 @@ function useSwipeBack(route: Route, enabled: boolean): void {
 function LoadedApp() {
     const is_phone = useIsPhone();
     const hash_route = useRoute();
-    // Phones open on the "Tin nhắn" tab, computers on the inbox.
-    const route: Route =
-        is_phone && window.location.hash === ""
-            ? {view: "messages"}
-            : hash_route;
+    const state = useAppState();
+    // Phones open on the "Tin nhắn" tab, computers on the view chosen
+    // in the user's "Home view" setting.
+    let route = hash_route;
+    if (window.location.hash === "") {
+        route = is_phone ? {view: "messages"} : home_view_route(state);
+    }
     const tab = is_phone ? phone_tab(route) : undefined;
     useEffect(() => {
         if (tab !== undefined) {
