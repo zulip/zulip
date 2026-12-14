@@ -1229,6 +1229,12 @@ comment documentation in `/etc/zulip/settings.py`.
 The Return URL to authorize with the provider is
 `https://yourzulipdomain.example.com/complete/oidc/`.
 
+Zulip uses PKCE by default for OIDC logins. For public OIDC clients that do
+not have a client secret, you can omit `"secret"` (or leave it empty) in the
+IdP configuration dictionary in `SOCIAL_AUTH_OIDC_ENABLED_IDPS`. If PKCE is
+disabled (for example, by setting `SOCIAL_AUTH_OIDC_USE_PKCE = False`), a
+client secret is required.
+
 By default, users who attempt to log in with OIDC using an email
 address that does not have a current Zulip account will be prompted
 for whether they intend to create a new account or would like to log in

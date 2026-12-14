@@ -437,6 +437,7 @@ SOCIAL_AUTH_OIDC_ENABLED_IDPS: dict[str, Any] = {
         ## The client_id and secret provided by your OIDC IdP. To keep
         ## settings.py free of secrets, the get_secret call below
         ## reads the secret with the specified name from zulip-secrets.conf.
+        ## Omit "secret" (or leave it empty) for public OIDC clients using PKCE.
         "client_id": "<your client id>",
         "secret": get_secret("social_auth_oidc_secret"),
         ## If you want this IdP to only be enabled for authentication

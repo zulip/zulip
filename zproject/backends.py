@@ -4287,9 +4287,26 @@ class GenericOpenIdConnectBackend(SocialAuthMixin, OpenIdConnectAuth):
     def get_key_and_secret(self) -> tuple[str, str]:
         client_id = self.settings_dict.get("client_id", "")
         assert isinstance(client_id, str)
-        secret = self.settings_dict.get("secret", "")
+        secret = self.settings_dict.get("secret") or ""
         assert isinstance(secret, str)
         return client_id, secret
+
+    @override
+    def use_basic_auth(self) -> bool:
+        # Public OIDC clients (no client secret) authenticate via client_id in
+        # the request body with PKCE, not HTTP Basic auth.
+        _client_id, client_secret = self.get_key_and_secret()
+        if not client_secret:
+            return False
+        return super().use_basic_auth()
+
+    @override
+    def auth_complete_params(self, state: str | None = None) -> dict[str, object]:
+        params: dict[str, object] = super().auth_complete_params(state)
+        # Omit empty client_secret for public clients; strict providers reject it.
+        if not params.get("client_secret"):
+            params.pop("client_secret", None)
+        return params
 
     @override
     def get_authenticated_user(
@@ -4491,8 +4508,22 @@ class GenericOpenIdConnectBackend(SocialAuthMixin, OpenIdConnectAuth):
         return super().auth_complete(*args, **kwargs)
 
     @classmethod
+    def is_pkce_enabled(cls) -> bool:
+        # Mirrors social-auth-core's setting lookup order for USE_PKCE.
+        for setting_name in (
+            f"SOCIAL_AUTH_{cls.name.upper()}_USE_PKCE",
+            "SOCIAL_AUTH_USE_PKCE",
+            "USE_PKCE",
+        ):
+            if hasattr(settings, setting_name):
+                return bool(getattr(settings, setting_name))
+        return cls.DEFAULT_USE_PKCE
+
+    @classmethod
     def check_config(cls) -> bool:
-        mandatory_config_keys = ["oidc_url", "client_id", "secret"]
+        mandatory_config_keys = ["oidc_url", "client_id"]
+        if not cls.is_pkce_enabled():
+            mandatory_config_keys.append("secret")
         logger = logging.getLogger(f"zulip.auth.{cls.name}")
         for idp_name, idp_config_dict in settings.SOCIAL_AUTH_OIDC_ENABLED_IDPS.items():
             missing_keys = [key for key in mandatory_config_keys if not idp_config_dict.get(key)]
