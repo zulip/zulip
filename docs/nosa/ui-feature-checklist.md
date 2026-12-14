@@ -285,6 +285,24 @@ có. Trang về app máy tính/điện thoại, thanh toán, nhập dữ liệu,
 - [ ] Nơi rơi vào khi bấm tên nhóm, theo cài đặt "Khi bấm vào nhóm" (chủ đề mới nhất, mọi tin của nhóm, danh
   sách chủ đề, chủ đề chưa đọc đầu tiên): React luôn mở mọi tin của nhóm như mockup; xem "Chờ quyết"
 
+### Điện thoại lệch mockup (so ngày 2026-12-14)
+
+So 10 màn của [Uway Chat điện thoại](https://claude.ai/artifact/B7dSRK8t7bkePvnNJRwVB2) với React. Không tính chỗ khác do
+dữ liệu (số việc, ngày) hay do quy tắc của Việc (4 mức ưu tiên, cột "Chờ duyệt" của bảng, việc chỉ có hạn vẽ hình thoi).
+
+- [ ] Menu "+": thiếu "Giao việc mới" và đường kẻ trước "Mời người vào Uway"
+- [ ] Tab Nhóm: thiếu ô "Tìm nhóm" và mục "Nhóm đã ghim"
+- [ ] Chủ đề mở thành màn riêng: dòng phụ thiếu số người; nút "Đang theo dõi" khi đang theo dõi phải là nền xanh đặc
+- [ ] Chat với Trợ lý: thiếu nhãn BOT và dòng mô tả ở đầu màn, thiếu hàng nút lệnh nhanh (việc của tôi, giao việc…, trợ giúp),
+  không nên có hàng tab "Tin nhắn"
+- [ ] Việc của tôi: thiếu nút chuyển "Việc của tôi | Bảng việc", hàng lọc "Tôi phụ trách / Đang theo dõi / Đã xong", nhóm
+  "Hôm nay" và "Tuần này", nút tìm và nút "+"
+- [ ] Bảng việc (Kanban, Gantt) là màn riêng có nút quay lại như thiết kế; cột bên cạnh ló ra và chấm trang; nút "Việc mới" nổi
+- [ ] Chi tiết việc: thuộc tính hiện dạng chữ (bấm mới sửa) thay vì ô chọn; tab "Bình luận | Lịch sử" và ô soạn ở đáy
+- [ ] Tạo việc: Hủy / Việc mới / Tạo việc ở trên cùng; thuộc tính trong một khung có mũi tên
+- Không đổi, chờ duyệt: ô soạn trên điện thoại (mockup chỉ có nút "+", ô nhập, nút gửi; React giữ đủ công cụ, ô chủ đề và nút
+  hẹn giờ của web cũ), 4 nút ở đầu khung chat (mockup chỉ có "⋯"), màu dấu # của nhóm
+
 ## 2. Phân quyền
 
 Server luôn kiểm tra quyền; giao diện mới ẩn hoặc làm mờ nút người dùng
@@ -465,8 +483,8 @@ biến, module, API giữ nguyên.
 - [x] Email gửi đi: tiêu đề, nội dung, chân email, tên người gửi (chuỗi qua bản dịch; thẻ `<title>` sửa 2026-12-14)
 - [ ] Thông báo trình duyệt và push di động
 - [x] Tin hệ thống của bot (Notification Bot, Welcome Bot…) (chuỗi qua bản dịch, tên bot tiếng Việt)
-- [ ] Ẩn mọi link trợ giúp (zulip.com/help, "?", "Trợ giúp" trong menu, link trong lỗi và email)
-  (nút "?" ở `/cai-dat` đã ẩn; còn link nằm giữa câu, vd "theo dõi", "bật tiếng" ở Thông báo, và link "help" ở chân email: chờ quyết bỏ link giữ chữ hay trỏ sang `/huong-dan`)
+- [x] Ẩn mọi link trợ giúp (zulip.com/help, "?", "Trợ giúp" trong menu, link trong lỗi và email)
+  (2026-12-14: nút "?" ẩn; link giữa câu ở `/cai-dat`, trang đăng nhập, trang lỗi và email thành chữ thường, theo quyết định "bỏ link, giữ chữ")
 - [x] PWA manifest, meta tag, tiêu đề trang khi chia sẻ link
 - [x] `/viec` và tin của Trợ lý
 - [x] Không làm app máy tính; team dùng web
@@ -478,9 +496,14 @@ biến, module, API giữ nguyên.
   (2026-12-14: đã so màn chat nhóm có chủ đề mở. Thêm nút "Tin nhắn mới" và dòng "N thành viên · mô tả";
   thanh bên rộng hơn và chữ to hơn mockup là theo yêu cầu đã chốt. Còn số trên tab và 3 nút đầu khung, xem
   "Chờ quyết"; chưa so các hộp thoại và tab Việc)
-- [ ] Trang `/cai-dat` chạy đủ, style khớp giao diện React
+  (2026-12-14, máy tính: đã thêm số trên tab, 3 nút đầu khung, nút × và nhãn ô của hộp thoại, link "Xem N thành viên",
+  thẻ chủ đề ở tab Chủ đề; tab Việc khớp. Khác còn lại: mockup có ô soạn dưới tab Việc và tab Chủ đề.
+  Điện thoại: còn lệch, xem "Điện thoại lệch mockup" dưới đây)
+- [x] Trang `/cai-dat` chạy đủ, style khớp giao diện React
+  (2026-12-14: duyệt cả 23 mục cài đặt, không lỗi JS, không còn chữ hay link Zulip; ô "Khi bấm vào nhóm" đã ẩn theo quyết định)
 - [ ] Mọi dòng ở mục 1–6 đã làm, có test, chạy đúng trên máy tính và điện thoại
 - [ ] So từng luồng với bản cũ: cùng kết quả, cùng quyền
+  (2026-12-14: React gọi đúng API như web cũ; đã chạy thử gửi, gắn sao, thả cảm xúc, sửa, xóa và đối chiếu kết quả trên server, đều đúng. Quyền đã kiểm với 5 vai trò. Chưa chạy hết mọi luồng một lượt)
 - [x] Kiểm tra quyền với cả 5 vai trò
   (2026-12-14, máy dev, mỗi vai trò một tài khoản trong bảng ở đầu file: menu bánh răng, nút tạo nhóm, nút
   mời người, nút thêm người vào nhóm, ô soạn, "Xóa chủ đề" trong từng nhóm đều khớp với kiểm quyền của
@@ -488,6 +511,7 @@ biến, module, API giữ nguyên.
   tạo nhóm, không mời, không thêm người; Thành viên bị khóa ô soạn ở "Thông báo công ty")
 - [ ] Deploy lên VPS bằng đúng cách cũ, không sửa gì trên server
 - [ ] Thử cập nhật Zulip mới nhất một lần, giao diện mới vẫn chạy
-- [ ] `git grep -i zulip` trên phần hiển thị không còn kết quả nào người dùng thấy được
+- [x] `git grep -i zulip` trên phần hiển thị không còn kết quả nào người dùng thấy được
+  (2026-12-14: chuỗi trong template đều qua bản dịch đã đổi tên; chân trang "© Kandra Labs" có trong HTML nhưng bị ẩn; `/devtools/` chỉ có ở máy dev)
 - [x] Rà 259 trang help center (`starlight_help/`), bổ sung tính năng nhỏ còn thiếu vào checklist này
   (2026-12-14: thêm mục "Bổ sung sau khi rà help center" ở phần 1)
