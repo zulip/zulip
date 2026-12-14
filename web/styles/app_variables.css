@@ -709,6 +709,17 @@
     /* Overlay heights for streams modal */
     --overlay-container-height: 95vh;
     --overlay-container-max-height: 1000px;
+    /* Navigation rows outside the left sidebar, like the settings
+       sidebar, use the left sidebar's row metrics. */
+    /* Insets from the list's left and right edges. 12px at
+       16px/1em */
+    --navigation-list-inset-left: var(--left-sidebar-padding-left);
+    --navigation-list-inset-right: 0.75em;
+    /* 4px 8px at 16px/1em */
+    --navigation-row-padding: 0.25em 0.5em;
+    --navigation-row-border-radius: 4px;
+    --navigation-row-icon-column-width: var(--left-sidebar-icon-column-width);
+    --navigation-row-icon-gap: var(--left-sidebar-icon-content-gap);
     /* The width of the settings sidebar. */
     --settings-sidebar-width: 18.2142em; /* 255px at 14px/em */
     /* .two-pane-settings-header and .settings-header */
