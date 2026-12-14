@@ -725,6 +725,12 @@ input.settings_text_input,
 body.nosa-settings-only {
     background-color: var(--moi-bg);
 
+    /* The help links point to Zulip's help center, which Uway Chat
+       does not show; /huong-dan is its user guide. */
+    .help_link_widget {
+        display: none;
+    }
+
     #navbar-fixed-container,
     #navbar_alerts_wrapper,
     .app,
