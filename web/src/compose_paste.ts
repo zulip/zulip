@@ -348,10 +348,11 @@ export function paste_handler_converter(
                 // Look up canonical full_name from the people store so the markdown
                 // doesn't depend on the display text (which can include suffixes
                 // like "(guest)" added by rendered_markdown.ts). Fall back to the
-                // id-only @**|id** syntax if the user can't be resolved locally;
-                // the backend will resolve it on send.
+                // id-only @**|id** syntax if the user can't be resolved locally
+                // or their data hasn't loaded yet. The backend will resolve it
+                // on send.
                 const user = people.maybe_get_user_by_id(Number(user_id), true);
-                if (user !== undefined) {
+                if (user !== undefined && !user.is_placeholder_user) {
                     return people.get_mention_syntax(
                         user.full_name,
                         Number(user_id),
