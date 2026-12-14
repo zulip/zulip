@@ -6,12 +6,14 @@ import {ChatHeader} from "./ChatHeader.tsx";
 import {CreateTaskDialog} from "./CreateTaskDialog.tsx";
 import {Gantt} from "./Gantt.tsx";
 import {Icon} from "./Icon.tsx";
+import type {IconName} from "./Icon.tsx";
 import {Kanban} from "./Kanban.tsx";
 import {TaskCard} from "./TaskCard.tsx";
 import {channel_name} from "./conversation.ts";
 import {useAppState} from "./hooks.ts";
 import type {MessageKey} from "./i18n.ts";
 import {t} from "./i18n.ts";
+import {useIsPhone} from "./phone.ts";
 import {route_hash} from "./route.ts";
 import {FILTER_LABELS, task_error_message} from "./task_labels.ts";
 import type {Board, Column, Task, TaskFilter} from "./tasks.ts";
@@ -32,6 +34,12 @@ const MODE_LABELS: Record<Mode, MessageKey> = {
     gantt: "tasks_mode_gantt",
 };
 
+const MODE_ICONS: Record<Mode, IconName> = {
+    list: "bulleted",
+    kanban: "kanban",
+    gantt: "gantt",
+};
+
 // Kept while moving between channels, like the Việc app's view.
 let last_mode: Mode = "list";
 
@@ -46,6 +54,7 @@ export function TasksView({stream_id}: {stream_id: number}) {
     const [error, setError] = useState<string>();
     const channel = channel_name(state, stream_id);
     const now = new Date();
+    const is_phone = useIsPhone();
 
     useEffect(() => {
         let current = true;
@@ -171,18 +180,70 @@ export function TasksView({stream_id}: {stream_id: number}) {
               )
             : undefined;
 
+    // Words on computers; on phones, icons as in the phone design.
+    const mode_switch = (icons: boolean) => (
+        <div
+            className="moi-segmented"
+            role="group"
+            aria-label={t("tasks_mode")}
+        >
+            {MODES.map((id) => (
+                <button
+                    key={id}
+                    type="button"
+                    aria-pressed={mode === id}
+                    {...(icons && {
+                        "aria-label": t(MODE_LABELS[id]),
+                        title: t(MODE_LABELS[id]),
+                    })}
+                    onClick={() => {
+                        last_mode = id;
+                        setMode(id);
+                    }}
+                >
+                    {icons ? (
+                        <Icon name={MODE_ICONS[id]} size={18} />
+                    ) : (
+                        t(MODE_LABELS[id])
+                    )}
+                </button>
+            ))}
+        </div>
+    );
+
     return (
-        <section className="moi-panel">
-            <ChatHeader
-                avatar={
-                    <span className="moi-av sm moi-av-group">
-                        {initials(channel)}
-                    </span>
-                }
-                title={`# ${channel}`}
-                actions={<AddSubscribersButton stream_id={stream_id} />}
-                tabs={{stream_id, active: "tasks"}}
-            />
+        <section className="moi-panel moi-board">
+            {is_phone ? (
+                <ChatHeader
+                    title={t("task_board_heading", {channel})}
+                    subtitle={
+                        loaded.kind === "board" &&
+                        t(
+                            counts.get("overdue")
+                                ? "task_board_summary_overdue"
+                                : "task_board_summary",
+                            {
+                                count: loaded.tasks.filter(
+                                    (task) => !tasks.is_done(task),
+                                ).length,
+                                overdue: counts.get("overdue") ?? 0,
+                            },
+                        )
+                    }
+                    actions={loaded.kind === "board" && mode_switch(true)}
+                />
+            ) : (
+                <ChatHeader
+                    avatar={
+                        <span className="moi-av sm moi-av-group">
+                            {initials(channel)}
+                        </span>
+                    }
+                    title={`# ${channel}`}
+                    actions={<AddSubscribersButton stream_id={stream_id} />}
+                    tabs={{stream_id, active: "tasks"}}
+                />
+            )}
             {loaded.kind === "board" && (
                 <div className="moi-tasks-tools">
                     <div className="moi-topic-filters" role="group">
@@ -203,25 +264,7 @@ export function TasksView({stream_id}: {stream_id: number}) {
                             </button>
                         ))}
                     </div>
-                    <div
-                        className="moi-segmented"
-                        role="group"
-                        aria-label={t("tasks_mode")}
-                    >
-                        {MODES.map((id) => (
-                            <button
-                                key={id}
-                                type="button"
-                                aria-pressed={mode === id}
-                                onClick={() => {
-                                    last_mode = id;
-                                    setMode(id);
-                                }}
-                            >
-                                {t(MODE_LABELS[id])}
-                            </button>
-                        ))}
-                    </div>
+                    {!is_phone && mode_switch(false)}
                     {!loaded.board.archived && (
                         <button
                             type="button"

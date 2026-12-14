@@ -191,25 +191,25 @@ async function main() {
     await choose("Danh sách");
     await open(task_hash);
     await page.waitForSelector(".moi-task-fields");
-    await page.waitForSelector(".moi-task-history li");
-    await shot("chi-tiet-viec", ".moi-app", {height: 620});
-    await page.$eval(".moi-task-history", (history) => {
-        history.scrollIntoView();
-    });
-    await shot("lich-su-viec", ".moi-task-history", {margin: 12});
-    await page.evaluate(() =>
-        [...document.querySelectorAll(".moi-task-detail-tabs button")].at(1).click(),
-    );
     await page.waitForSelector(".moi-task-discussion .moi-compose-input");
     await page.waitForFunction(
         () => !document.querySelector(".moi-task-discussion").textContent.includes("Đang tải"),
     );
+    await shot("chi-tiet-viec", ".moi-app", {height: 620});
+    await page.$eval(".moi-task-discussion", (discussion) => {
+        discussion.scrollIntoView();
+    });
     await shot("trao-doi-viec", ".moi-app", {height: 620});
+    await page.evaluate(() =>
+        [...document.querySelectorAll(".moi-task-detail-tabs button")].at(1).click(),
+    );
+    await page.waitForSelector(".moi-task-history li");
+    await shot("lich-su-viec", ".moi-task-history", {margin: 12});
     await page.goto(`${base_url}/moi/${task_hash.split("/").slice(0, 2).join("/")}`);
     await page.waitForSelector(".moi-new-task");
     await page.click(".moi-new-task");
     await page.waitForSelector(".moi-dialog[open]");
-    await page.type(".moi-dialog input[type=text]", "Gửi hóa đơn tháng 12 cho Phúc An");
+    await page.type(".moi-create-task-title", "Gửi hóa đơn tháng 12 cho Phúc An");
     await shot("giao-viec", ".moi-dialog", {margin: 12});
     await page.keyboard.press("Escape");
     // From the last message of the task's channel.

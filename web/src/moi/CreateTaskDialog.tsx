@@ -1,6 +1,7 @@
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
 
 import {Dialog} from "./Dialog.tsx";
+import {Icon} from "./Icon.tsx";
 import {channel_name} from "./conversation.ts";
 import {useAppState} from "./hooks.ts";
 import {t} from "./i18n.ts";
@@ -159,110 +160,141 @@ export function CreateTaskDialog({
     }
 
     return (
-        <Dialog title={t("task_new")} on_close={on_close}>
+        <Dialog title={t("task_new")} on_close={on_close} own_head>
             <form
-                className="moi-dialog-form"
+                className="moi-dialog-form moi-create-task"
                 onSubmit={(event) => {
                     event.preventDefault();
                     void create();
                 }}
             >
-                <label className="moi-dialog-field">
-                    {t("task_title")}
-                    <input
-                        ref={title_ref}
-                        type="text"
-                        required
-                        autoFocus
-                        value={title}
-                        placeholder={t("task_title_placeholder")}
-                        onChange={(event) => {
-                            setTitle(event.target.value);
-                        }}
-                    />
-                </label>
-                {boards.length === 1 ? (
-                    <div className="moi-dialog-field">
-                        {t("task_board")}
-                        <span className="moi-task-board-name"># {channel}</span>
-                    </div>
-                ) : (
-                    <label className="moi-dialog-field">
-                        {t("task_board")}
-                        <select
-                            value={board.id}
-                            onChange={(event) => {
-                                setBoardId(Number(event.target.value));
-                            }}
-                        >
-                            {boards.map((b) => (
-                                <option key={b.id} value={b.id}>
-                                    # {board_channel(b)}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                )}
-                <label className="moi-dialog-field">
-                    {t("task_assignee")}
-                    <select
-                        value={assignee}
-                        onChange={(event) => {
-                            setAssignee(event.target.value);
-                        }}
+                <div className="moi-create-task-head">
+                    <button
+                        type="button"
+                        className="moi-link-button moi-create-task-cancel"
+                        onClick={on_close}
                     >
-                        <option value="">{t("task_unassigned")}</option>
-                        {assignee_ids.map((id) => (
-                            <option key={id} value={id}>
-                                {state.users.get(id)?.full_name}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-                <div className="moi-dialog-field">
-                    {t("task_priority")}
-                    <div className="moi-topic-filters" role="radiogroup">
-                        {tasks.PRIORITIES.map((id) => (
-                            <button
-                                key={id}
-                                type="button"
-                                role="radio"
-                                className="moi-filter"
-                                aria-pressed={priority === id}
-                                aria-checked={priority === id}
-                                onClick={() => {
-                                    setPriority(id);
+                        {t("cancel")}
+                    </button>
+                    <h2 className="moi-dialog-title">{t("task_new")}</h2>
+                    <button
+                        type="submit"
+                        className="moi-link-button"
+                        disabled={
+                            saving || dates_invalid || title.trim() === ""
+                        }
+                    >
+                        {t("create_task")}
+                    </button>
+                </div>
+                <input
+                    ref={title_ref}
+                    className="moi-create-task-title"
+                    type="text"
+                    required
+                    autoFocus
+                    aria-label={t("task_title")}
+                    value={title}
+                    placeholder={t("task_title_placeholder")}
+                    onChange={(event) => {
+                        setTitle(event.target.value);
+                    }}
+                />
+                <dl className="moi-task-fields">
+                    <dt>{t("task_board")}</dt>
+                    <dd>
+                        {boards.length === 1 ? (
+                            <span className="moi-task-board-name">
+                                # {channel}
+                            </span>
+                        ) : (
+                            <label className="moi-create-task-choice">
+                                <select
+                                    aria-label={t("task_board")}
+                                    value={board.id}
+                                    onChange={(event) => {
+                                        setBoardId(Number(event.target.value));
+                                    }}
+                                >
+                                    {boards.map((b) => (
+                                        <option key={b.id} value={b.id}>
+                                            # {board_channel(b)}
+                                        </option>
+                                    ))}
+                                </select>
+                                <Icon name="forward" size={16} />
+                            </label>
+                        )}
+                    </dd>
+                    <dt>{t("task_assignee")}</dt>
+                    <dd>
+                        <label className="moi-create-task-choice">
+                            <select
+                                aria-label={t("task_assignee")}
+                                value={assignee}
+                                onChange={(event) => {
+                                    setAssignee(event.target.value);
                                 }}
                             >
-                                {t(PRIORITY_LABELS[id])}
-                            </button>
-                        ))}
-                    </div>
-                </div>
-                <div className="moi-task-dates">
-                    <label className="moi-dialog-field">
-                        {t("task_start")}
+                                <option value="">{t("task_unassigned")}</option>
+                                {assignee_ids.map((id) => (
+                                    <option key={id} value={id}>
+                                        {state.users.get(id)?.full_name}
+                                    </option>
+                                ))}
+                            </select>
+                            <Icon name="forward" size={16} />
+                        </label>
+                    </dd>
+                    <dt>{t("task_priority")}</dt>
+                    <dd>
+                        <div
+                            className="moi-topic-filters"
+                            role="radiogroup"
+                            aria-label={t("task_priority")}
+                        >
+                            {tasks.PRIORITIES.map((id) => (
+                                <button
+                                    key={id}
+                                    type="button"
+                                    role="radio"
+                                    className="moi-filter"
+                                    aria-pressed={priority === id}
+                                    aria-checked={priority === id}
+                                    onClick={() => {
+                                        setPriority(id);
+                                    }}
+                                >
+                                    {t(PRIORITY_LABELS[id])}
+                                </button>
+                            ))}
+                        </div>
+                    </dd>
+                    <dt>{t("task_start")}</dt>
+                    <dd>
                         <input
                             type="datetime-local"
+                            aria-label={t("task_start")}
                             value={start}
                             aria-invalid={dates_invalid}
                             onChange={(event) => {
                                 setStart(event.target.value);
                             }}
                         />
-                    </label>
-                    <label className="moi-dialog-field">
-                        {t("task_due")}
+                    </dd>
+                    <dt>{t("task_due")}</dt>
+                    <dd>
                         <input
                             type="datetime-local"
+                            aria-label={t("task_due")}
                             value={due}
                             aria-invalid={dates_invalid}
                             onChange={(event) => {
                                 setDue(event.target.value);
                             }}
                         />
-                    </label>
-                </div>
+                    </dd>
+                </dl>
                 {dates_invalid && (
                     <p className="moi-dialog-error" role="alert">
                         {t("task_dates_invalid")}
@@ -276,24 +308,6 @@ export function CreateTaskDialog({
                         {error}
                     </p>
                 )}
-                <div className="moi-dialog-buttons">
-                    <button
-                        type="button"
-                        className="moi-compose-notice-button"
-                        onClick={on_close}
-                    >
-                        {t("cancel")}
-                    </button>
-                    <button
-                        type="submit"
-                        className="moi-compose-notice-button primary"
-                        disabled={
-                            saving || dates_invalid || title.trim() === ""
-                        }
-                    >
-                        {t("create_task")}
-                    </button>
-                </div>
             </form>
         </Dialog>
     );

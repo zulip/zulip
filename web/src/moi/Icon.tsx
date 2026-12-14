@@ -44,6 +44,8 @@ export const paths = {
     hash: "M4 9h16M4 15h16M10 3 8 21M16 3l-2 18",
     list: "M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2",
     check: "M20 6 9 17l-5-5",
+    kanban: "M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z",
+    gantt: "M4 6h9M8 12h10M6 18h7",
     plus: "M12 5v14M5 12h14",
     snippet:
         "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM7 8h10M7 12h6",

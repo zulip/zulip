@@ -150,7 +150,7 @@ export function Kanban({
                     setCurrentColumn(Math.round(list.scrollLeft / width));
                 }}
             >
-                {columns.map((column) => {
+                {columns.map((column, index) => {
                     const in_column = by_column.get(column.id) ?? [];
                     const over_limit =
                         column.wip_limit !== null &&
@@ -158,7 +158,7 @@ export function Kanban({
                     return (
                         <section
                             key={column.id}
-                            className="moi-kanban-column"
+                            className={`moi-kanban-column${index === current_column ? " current" : ""}`}
                             aria-label={column.name}
                         >
                             <header className="moi-kanban-head">
@@ -256,6 +256,14 @@ export function Kanban({
                         </section>
                     );
                 })}
+            </div>
+            <div className="moi-kanban-dots" aria-hidden="true">
+                {columns.map((column, index) => (
+                    <span
+                        key={column.id}
+                        className={index === current_column ? "current" : ""}
+                    />
+                ))}
             </div>
             <p id="moi-kanban-help" className="moi-visually-hidden">
                 {t("kanban_keyboard_help")}

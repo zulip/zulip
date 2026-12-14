@@ -296,11 +296,11 @@ dữ liệu (số việc, ngày) hay do quy tắc của Việc (4 mức ưu tiê
 - [x] Chat với Trợ lý: nhãn BOT và dòng mô tả ở đầu màn, không có hàng tab; nút "việc của tôi", "giao việc…", "trợ giúp"
   phía trên ô soạn, đổi thành "đồng ý" / "hủy" khi Trợ lý hỏi xác nhận (có cả trên máy tính). "giao việc…" mở hộp
   thoại "Việc mới" vì Trợ lý chỉ nhận lệnh giao việc trong nhóm
-- [ ] Việc của tôi: thiếu nút chuyển "Việc của tôi | Bảng việc", hàng lọc "Tôi phụ trách / Đang theo dõi / Đã xong", nhóm
-  "Hôm nay" và "Tuần này", nút tìm và nút "+"
-- [ ] Bảng việc (Kanban, Gantt) là màn riêng có nút quay lại như thiết kế; cột bên cạnh ló ra và chấm trang; nút "Việc mới" nổi
-- [ ] Chi tiết việc: thuộc tính hiện dạng chữ (bấm mới sửa) thay vì ô chọn; tab "Bình luận | Lịch sử" và ô soạn ở đáy
-- [ ] Tạo việc: Hủy / Việc mới / Tạo việc ở trên cùng; thuộc tính trong một khung có mũi tên
+- [x] Việc của tôi: thiếu nút chuyển "Việc của tôi | Bảng việc", hàng lọc "Tôi phụ trách / Đang theo dõi / Đã xong", nhóm
+  "Hôm nay" và "Tuần này", nút tìm và nút "+" ("Đang theo dõi" và "Đã xong" lấy từ `GET /my-tasks?show=`; "Đã xong" hiện 100 việc xong gần nhất; "Bảng việc" liệt kê bảng của các nhóm)
+- [x] Bảng việc (Kanban, Gantt) là màn riêng có nút quay lại như thiết kế; cột bên cạnh ló ra và chấm trang; nút "Việc mới" nổi
+- [x] Chi tiết việc: thuộc tính hiện dạng chữ (bấm mới sửa) thay vì ô chọn; tab "Bình luận | Lịch sử" và ô soạn ở đáy (Bình luận là các tin trong chủ đề của việc; ô soạn nằm cuối các tin, cuộn cùng chi tiết; áp dụng cả máy tính)
+- [x] Tạo việc: Hủy / Việc mới / Tạo việc ở trên cùng; thuộc tính trong một khung có mũi tên
 - Không đổi, chờ duyệt: ô soạn trên điện thoại (mockup chỉ có nút "+", ô nhập, nút gửi; React giữ đủ công cụ, ô chủ đề và nút
   hẹn giờ của web cũ), 4 nút ở đầu khung chat (mockup chỉ có "⋯"), màu dấu # của nhóm
 

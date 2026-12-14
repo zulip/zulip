@@ -2838,6 +2838,216 @@ button.moi-edited {
     cursor: pointer;
 }
 
+/* "Việc của tôi" */
+
+.moi-my-tasks-tools {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 10px;
+    padding: 4px 20px 6px;
+
+    & .moi-topic-filters {
+        padding: 0;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+    }
+
+    & .moi-filter {
+        white-space: nowrap;
+    }
+
+    & .moi-phone-filter {
+        margin: 0;
+    }
+}
+
+.moi-my-tasks-segments {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 360px;
+
+    & button {
+        padding: 6px;
+        font-size: 14px;
+    }
+}
+
+.moi-board-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 12px 14px;
+    border: 1px solid var(--moi-border);
+    border-radius: 12px;
+    background-color: var(--moi-surface);
+    color: var(--moi-fg);
+    font-weight: 600;
+
+    & span {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    & svg {
+        flex: none;
+        color: var(--moi-muted);
+    }
+
+    &:hover {
+        border-color: var(--moi-brand);
+    }
+}
+
+#moi-root .moi-board-row {
+    text-decoration: none;
+}
+
+.moi-kanban-dots {
+    display: none;
+}
+
+/* Task fields shown as text until clicked */
+
+.moi-task-field-text {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    padding: 2px 4px;
+    margin: -2px -4px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--moi-fg);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+        background-color: var(--moi-hover);
+    }
+
+    &:disabled {
+        cursor: default;
+    }
+}
+
+.moi-task-unset {
+    color: var(--moi-muted);
+}
+
+.moi-task-add {
+    color: var(--moi-brand);
+}
+
+.moi-task-watcher-stack {
+    display: flex;
+
+    & > * + * {
+        margin-left: -6px;
+    }
+
+    & > * {
+        border-radius: 50%;
+        box-shadow: 0 0 0 2px var(--moi-surface);
+    }
+}
+
+.moi-task-description-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    & h3 {
+        margin: 0;
+        color: var(--moi-muted);
+        font-size: 13px;
+        font-weight: 600;
+    }
+}
+
+.moi-task-description-text {
+    display: block;
+    width: 100%;
+    font-size: 14px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* "Việc mới" in the phone design's layout */
+
+.moi-create-task {
+    gap: 14px;
+}
+
+.moi-create-task-head {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+
+    & .moi-dialog-title {
+        margin: 0;
+        text-align: center;
+    }
+
+    & button[type="submit"] {
+        justify-self: end;
+        font-weight: 600;
+
+        &:disabled {
+            color: var(--moi-muted);
+            cursor: default;
+        }
+    }
+}
+
+#moi-root .moi-create-task-cancel {
+    justify-self: start;
+    color: var(--moi-muted);
+}
+
+.moi-create-task-title {
+    padding: 10px 12px;
+    border: 1px solid var(--moi-brand);
+    border-radius: 10px;
+    background-color: var(--moi-surface);
+    color: var(--moi-fg);
+    font: inherit;
+    font-size: 16px;
+    font-weight: 500;
+}
+
+.moi-create-task .moi-task-fields input {
+    border: 0;
+    padding: 0;
+}
+
+.moi-create-task .moi-create-task-choice {
+    display: flex;
+    flex: 1;
+    gap: 6px;
+    align-items: center;
+    min-width: 0;
+
+    & select {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        padding: 0;
+        appearance: none;
+        cursor: pointer;
+    }
+
+    & svg {
+        flex: none;
+        color: var(--moi-muted);
+    }
+}
+
 /* Kanban */
 
 .moi-kanban-wrap {
@@ -3266,21 +3476,43 @@ button.moi-edited {
 }
 
 .moi-task-detail-tabs {
-    flex: none;
-    margin: 10px 16px 0;
+    display: flex;
+    gap: 18px;
+    border-bottom: 1px solid var(--moi-border);
 
     & button {
-        flex: 1;
+        margin-bottom: -1px;
+        padding: 6px 0;
+        border: 0;
+        border-bottom: 2px solid transparent;
+        background: none;
+        color: var(--moi-muted);
+        font: inherit;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+
+        &[aria-selected="true"] {
+            border-bottom-color: var(--moi-brand);
+            color: var(--moi-brand);
+            font-weight: 600;
+        }
     }
 }
 
+/* The task's topic below its fields, scrolling with them. */
 .moi-task-discussion {
     display: flex;
-    flex: 1;
     flex-direction: column;
-    min-height: 0;
-    margin-top: 10px;
-    border-top: 1px solid var(--moi-border);
+    margin: -14px -16px;
+
+    & .moi-panel {
+        height: auto;
+    }
+
+    & .moi-stream {
+        overflow: visible;
+    }
 
     /* The task's heading already names it. */
     & .moi-thread-head {
@@ -3327,21 +3559,13 @@ button.moi-edited {
 }
 
 .moi-task-history {
-    & h3 {
-        margin: 0 0 8px;
-        font-size: 14px;
-        font-weight: 600;
-    }
-
-    & ol {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-        margin: 0;
-        padding: 0;
-        list-style: none;
-        font-size: 13px;
-    }
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 13px;
 
     & li {
         display: flex;
@@ -3426,17 +3650,73 @@ button.moi-edited {
         }
     }
 
-    /* One column per screen; swiping shows the next one. */
+    /* One column per screen, the next one showing at the edge;
+       swiping shows it. */
     .moi-kanban {
         gap: 10px;
         padding: 12px;
+        scroll-padding: 0 12px;
         scroll-snap-type: x mandatory;
     }
 
     .moi-kanban-column {
-        flex-basis: calc(100% - 24px);
+        flex-basis: calc(100% - 48px);
         background: none;
         scroll-snap-align: start;
+
+        &:not(.current) {
+            opacity: 0.6;
+        }
+    }
+
+    .moi-kanban-dots {
+        display: flex;
+        gap: 6px;
+        justify-content: center;
+        padding-bottom: 8px;
+
+        & span {
+            width: 6px;
+            height: 6px;
+            border-radius: 3px;
+            background-color: var(--moi-border);
+
+            &.current {
+                width: 18px;
+                background-color: var(--moi-brand);
+            }
+        }
+    }
+
+    .moi-my-tasks-tools {
+        padding: 0 16px 8px;
+    }
+
+    .moi-my-tasks-segments {
+        max-width: none;
+    }
+
+    /* The board is its own screen; "Việc mới" floats above it. */
+    .moi-board {
+        position: relative;
+
+        & .moi-head .moi-segmented button {
+            display: grid;
+            place-items: center;
+            width: 32px;
+            height: 28px;
+            padding: 0;
+        }
+
+        & .moi-new-task {
+            position: absolute;
+            right: 16px;
+            bottom: 24px;
+            z-index: 2;
+            padding: 12px 16px;
+            border-radius: 999px;
+            box-shadow: 0 8px 24px hsl(222deg 45% 22% / 18%);
+        }
     }
 
     .moi-kanban-head {
@@ -3902,7 +4182,8 @@ button.moi-edited {
         font-weight: 700;
     }
 
-    .moi-phone-new > .moi-iconbtn {
+    .moi-phone-new > .moi-iconbtn,
+    .moi-my-tasks-new {
         width: 36px;
         height: 36px;
         border-radius: 50%;

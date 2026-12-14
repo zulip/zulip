@@ -1,3 +1,4 @@
+import type {ReactNode} from "react";
 import {useEffect, useRef, useState} from "react";
 
 import {Avatar} from "./Avatar.tsx";
@@ -30,6 +31,16 @@ type Loaded =
     | {kind: "missing"}
     | {kind: "failed"}
     | {kind: "task"; task: Task; board: Board; columns: Column[]};
+
+type Field =
+    | "column"
+    | "assignee"
+    | "watchers"
+    | "priority"
+    | "start"
+    | "due"
+    | "recurrence"
+    | "description";
 
 type Extras = {
     history: HistoryEntry[];
@@ -72,7 +83,9 @@ export function TaskDetail({
         watchers: [],
         reminders: [],
     });
-    const [tab, setTab] = useState<"details" | "discussion">("details");
+    const [tab, setTab] = useState<"comments" | "history">("comments");
+    // The field shown as its control; the others show as text.
+    const [editing, setEditing] = useState<Field>();
     const version = useRef(0);
     const board_id = loaded.kind === "task" ? loaded.board.id : undefined;
     const members = useBoardMembers(board_id);
@@ -255,6 +268,26 @@ export function TaskDetail({
     const watching = extras.watchers.includes(state.user_id);
     const may_complete = can_complete(task, state);
     const now = new Date();
+    const column = columns.find((c) => c.id === task.column_id);
+
+    function stop_editing(): void {
+        setEditing(undefined);
+    }
+
+    // A field's value as text, which turns into its control when clicked.
+    const field_text = (field: Field, label: string, value: ReactNode) => (
+        <button
+            type="button"
+            className="moi-task-field-text"
+            disabled={read_only}
+            aria-label={t("task_edit_field", {field: label})}
+            onClick={() => {
+                setEditing(field);
+            }}
+        >
+            {value}
+        </button>
+    );
 
     return (
         <div className="moi-task-detail">
@@ -264,137 +297,98 @@ export function TaskDetail({
                     number: task.number,
                 }),
             )}
-            <div className="moi-segmented moi-task-detail-tabs" role="tablist">
-                <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === "details"}
-                    aria-pressed={tab === "details"}
-                    onClick={() => {
-                        setTab("details");
+            <div className="moi-task-detail-body">
+                {notice !== undefined && (
+                    <p className="moi-dialog-error" role="alert">
+                        {notice}
+                    </p>
+                )}
+                {read_only && (
+                    <p className="moi-dialog-text">
+                        {t("task_error_read_only")}
+                    </p>
+                )}
+                <textarea
+                    className="moi-task-detail-title"
+                    aria-label={t("task_title")}
+                    rows={2}
+                    value={title}
+                    disabled={read_only}
+                    onChange={(event) => {
+                        setTitle(event.target.value);
                     }}
-                >
-                    {t("task_details")}
-                </button>
-                <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === "discussion"}
-                    aria-pressed={tab === "discussion"}
-                    onClick={() => {
-                        setTab("discussion");
+                    onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                            event.preventDefault();
+                            event.currentTarget.blur();
+                        }
                     }}
-                >
-                    {t("task_discussion")}
-                </button>
-            </div>
-            {tab === "discussion" && (
-                <div className="moi-task-discussion">
-                    <MessageView
-                        key={`${task.home_stream_id}/${task.topic_name}`}
-                        route={{
+                    onBlur={() => {
+                        if (
+                            title.trim() !== "" &&
+                            title.trim() !== task.title
+                        ) {
+                            change({title: title.trim()});
+                        } else {
+                            setTitle(task.title);
+                        }
+                    }}
+                />
+                <div className="moi-task-detail-actions">
+                    {!read_only && tasks.is_done(task) && (
+                        <span className="moi-task-chip done">
+                            <Icon name="check" size={16} />
+                            {t("task_stage_done")}
+                        </span>
+                    )}
+                    {!read_only && may_complete && (
+                        <button
+                            type="button"
+                            className={`moi-compose-notice-button${tasks.is_done(task) ? "" : " primary"}`}
+                            onClick={() => {
+                                void save(
+                                    tasks.is_done(task)
+                                        ? tasks.reopen_task
+                                        : tasks.complete_task,
+                                );
+                            }}
+                        >
+                            {tasks.is_done(task) ? (
+                                t("task_reopen")
+                            ) : (
+                                <>
+                                    <Icon name="check" size={16} />
+                                    {t("task_complete")}
+                                </>
+                            )}
+                        </button>
+                    )}
+                    <a
+                        className="moi-compose-notice-button"
+                        href={route_hash({
                             view: "channel",
                             stream_id: task.home_stream_id,
                             topic: task.topic_name,
-                        }}
-                        panel
-                    />
+                        })}
+                    >
+                        <Icon name="chat" size={18} />
+                        {t("task_discuss")}
+                    </a>
                 </div>
-            )}
-            {tab === "details" && (
-                <div className="moi-task-detail-body">
-                    {notice !== undefined && (
-                        <p className="moi-dialog-error" role="alert">
-                            {notice}
-                        </p>
-                    )}
-                    {read_only && (
-                        <p className="moi-dialog-text">
-                            {t("task_error_read_only")}
-                        </p>
-                    )}
-                    <textarea
-                        className="moi-task-detail-title"
-                        aria-label={t("task_title")}
-                        rows={2}
-                        value={title}
-                        disabled={read_only}
-                        onChange={(event) => {
-                            setTitle(event.target.value);
-                        }}
-                        onKeyDown={(event) => {
-                            if (event.key === "Enter") {
-                                event.preventDefault();
-                                event.currentTarget.blur();
-                            }
-                        }}
-                        onBlur={() => {
-                            if (
-                                title.trim() !== "" &&
-                                title.trim() !== task.title
-                            ) {
-                                change({title: title.trim()});
-                            } else {
-                                setTitle(task.title);
-                            }
-                        }}
-                    />
-                    <div className="moi-task-detail-actions">
-                        {!read_only && tasks.is_done(task) && (
-                            <span className="moi-task-chip done">
-                                <Icon name="check" size={16} />
-                                {t("task_stage_done")}
-                            </span>
-                        )}
-                        {!read_only && may_complete && (
-                            <button
-                                type="button"
-                                className={`moi-compose-notice-button${tasks.is_done(task) ? "" : " primary"}`}
-                                onClick={() => {
-                                    void save(
-                                        tasks.is_done(task)
-                                            ? tasks.reopen_task
-                                            : tasks.complete_task,
-                                    );
-                                }}
-                            >
-                                {tasks.is_done(task) ? (
-                                    t("task_reopen")
-                                ) : (
-                                    <>
-                                        <Icon name="check" size={16} />
-                                        {t("task_complete")}
-                                    </>
-                                )}
-                            </button>
-                        )}
-                        <a
-                            className="moi-compose-notice-button"
-                            href={route_hash({
-                                view: "channel",
-                                stream_id: task.home_stream_id,
-                                topic: task.topic_name,
-                            })}
-                        >
-                            <Icon name="chat" size={18} />
-                            {t("task_discuss")}
-                        </a>
-                    </div>
-                    <dl className="moi-task-fields">
-                        <dt>
-                            <label htmlFor="moi-task-column">
-                                {t("task_column")}
-                            </label>
-                        </dt>
-                        <dd>
+                <dl className="moi-task-fields">
+                    <dt>{t("task_column")}</dt>
+                    <dd>
+                        {editing === "column" ? (
                             <select
-                                id="moi-task-column"
+                                aria-label={t("task_column")}
+                                autoFocus
                                 value={task.column_id}
-                                disabled={read_only}
+                                onBlur={stop_editing}
                                 onChange={(event) => {
                                     const column_id = Number(
                                         event.target.value,
                                     );
+                                    setEditing(undefined);
                                     // To the end of the column, as in the Việc app.
                                     void save(async (current) =>
                                         tasks.move_task(
@@ -411,27 +405,29 @@ export function TaskDetail({
                                     </option>
                                 ))}
                             </select>
-                        </dd>
-                        <dt>
-                            <label htmlFor="moi-task-assignee">
-                                {t("task_assignee")}
-                            </label>
-                        </dt>
-                        <dd className="moi-task-assignee-field">
-                            {assignee !== undefined && (
-                                <Avatar
-                                    user_id={assignee.user_id}
-                                    name={assignee.full_name}
-                                    url={assignee.avatar_url}
-                                    size="xs"
-                                />
-                            )}
+                        ) : (
+                            field_text(
+                                "column",
+                                t("task_column"),
+                                <span
+                                    className={`moi-task-chip ${tasks.task_stage(task, columns)}`}
+                                >
+                                    {column?.name}
+                                </span>,
+                            )
+                        )}
+                    </dd>
+                    <dt>{t("task_assignee")}</dt>
+                    <dd>
+                        {editing === "assignee" ? (
                             <select
-                                id="moi-task-assignee"
+                                aria-label={t("task_assignee")}
+                                autoFocus
                                 value={task.assignee_zulip_id ?? ""}
-                                disabled={read_only}
+                                onBlur={stop_editing}
                                 onChange={(event) => {
                                     const value = event.target.value;
+                                    setEditing(undefined);
                                     void save(async (current) =>
                                         tasks.assign_task(
                                             current,
@@ -447,31 +443,266 @@ export function TaskDetail({
                                     </option>
                                 ))}
                             </select>
-                        </dd>
-                        <dt>
-                            <label htmlFor="moi-task-watcher">
-                                {t("task_watchers")}
-                            </label>
-                        </dt>
-                        <dd className="moi-task-watchers">
-                            {extras.watchers.length > 0 && (
+                        ) : (
+                            field_text(
+                                "assignee",
+                                t("task_assignee"),
+                                assignee === undefined ? (
+                                    <span className="moi-task-unset">
+                                        {t("task_unassigned")}
+                                    </span>
+                                ) : (
+                                    <>
+                                        <Avatar
+                                            user_id={assignee.user_id}
+                                            name={assignee.full_name}
+                                            url={assignee.avatar_url}
+                                            size="xs"
+                                        />
+                                        {assignee.full_name}
+                                    </>
+                                ),
+                            )
+                        )}
+                    </dd>
+                    <dt>{t("task_priority")}</dt>
+                    <dd>
+                        {editing === "priority" ? (
+                            <select
+                                aria-label={t("task_priority")}
+                                autoFocus
+                                value={task.priority}
+                                onBlur={stop_editing}
+                                onChange={(event) => {
+                                    const priority = tasks.PRIORITIES.find(
+                                        (id) => id === event.target.value,
+                                    );
+                                    setEditing(undefined);
+                                    if (priority !== undefined) {
+                                        change({priority});
+                                    }
+                                }}
+                            >
+                                {tasks.PRIORITIES.map((id) => (
+                                    <option key={id} value={id}>
+                                        {t(PRIORITY_LABELS[id])}
+                                    </option>
+                                ))}
+                            </select>
+                        ) : (
+                            field_text(
+                                "priority",
+                                t("task_priority"),
+                                <span
+                                    className={
+                                        task.priority === "urgent" ||
+                                        task.priority === "high"
+                                            ? "moi-task-priority"
+                                            : undefined
+                                    }
+                                >
+                                    {t(PRIORITY_LABELS[task.priority])}
+                                </span>,
+                            )
+                        )}
+                    </dd>
+                    <dt>{t("task_start")}</dt>
+                    <dd>
+                        {editing === "start" ? (
+                            <input
+                                aria-label={t("task_start")}
+                                type="datetime-local"
+                                autoFocus
+                                value={start}
+                                aria-invalid={dates_invalid}
+                                onChange={(event) => {
+                                    setStart(event.target.value);
+                                }}
+                                onBlur={() => {
+                                    if (dates_invalid) {
+                                        return;
+                                    }
+                                    setEditing(undefined);
+                                    if (
+                                        start !==
+                                        tasks.to_input_value(task.start_at)
+                                    ) {
+                                        change({
+                                            start_at:
+                                                tasks.from_input_value(start),
+                                        });
+                                    }
+                                }}
+                            />
+                        ) : (
+                            field_text(
+                                "start",
+                                t("task_start"),
+                                task.start_at === null ? (
+                                    <span className="moi-task-unset">
+                                        {t("task_not_set")}
+                                    </span>
+                                ) : (
+                                    tasks.format_due(task.start_at, now)
+                                ),
+                            )
+                        )}
+                    </dd>
+                    <dt>{t("task_due")}</dt>
+                    <dd>
+                        {editing === "due" ? (
+                            <input
+                                aria-label={t("task_due")}
+                                type="datetime-local"
+                                autoFocus
+                                value={due}
+                                aria-invalid={dates_invalid}
+                                onChange={(event) => {
+                                    setDue(event.target.value);
+                                }}
+                                onBlur={() => {
+                                    if (dates_invalid) {
+                                        return;
+                                    }
+                                    setEditing(undefined);
+                                    if (
+                                        due !==
+                                        tasks.to_input_value(task.due_at)
+                                    ) {
+                                        change({
+                                            due_at: tasks.from_input_value(due),
+                                        });
+                                    }
+                                }}
+                            />
+                        ) : (
+                            field_text(
+                                "due",
+                                t("task_due"),
+                                task.due_at === null ? (
+                                    <span className="moi-task-unset">
+                                        {t("task_not_set")}
+                                    </span>
+                                ) : (
+                                    <span
+                                        className={
+                                            overdue
+                                                ? "moi-task-late"
+                                                : undefined
+                                        }
+                                    >
+                                        {overdue
+                                            ? t("task_overdue_at", {
+                                                  time: tasks.format_due(
+                                                      task.due_at,
+                                                      now,
+                                                  ),
+                                              })
+                                            : tasks.format_due(
+                                                  task.due_at,
+                                                  now,
+                                              )}
+                                    </span>
+                                ),
+                            )
+                        )}
+                        {dates_invalid && (
+                            <p className="moi-dialog-error" role="alert">
+                                {t("task_dates_invalid")}
+                            </p>
+                        )}
+                    </dd>
+                    <dt>{t("task_recurrence")}</dt>
+                    <dd>
+                        {editing === "recurrence" ? (
+                            <select
+                                aria-label={t("task_recurrence")}
+                                autoFocus
+                                value={task.recurrence_rule ?? ""}
+                                onBlur={stop_editing}
+                                onChange={(event) => {
+                                    setEditing(undefined);
+                                    change({
+                                        recurrence_rule:
+                                            tasks.RECURRENCES.find(
+                                                (id) =>
+                                                    id === event.target.value,
+                                            ) ?? null,
+                                    });
+                                }}
+                            >
+                                <option value="">
+                                    {t("task_no_recurrence")}
+                                </option>
+                                {tasks.RECURRENCES.map((id) => (
+                                    <option key={id} value={id}>
+                                        {t(RECURRENCE_LABELS[id])}
+                                    </option>
+                                ))}
+                            </select>
+                        ) : (
+                            field_text(
+                                "recurrence",
+                                t("task_recurrence"),
+                                task.recurrence_rule === null
+                                    ? t("task_no_recurrence")
+                                    : t(
+                                          RECURRENCE_LABELS[
+                                              task.recurrence_rule
+                                          ],
+                                      ),
+                            )
+                        )}
+                        {task.recurrence_rule !== null && (
+                            <small>{t("task_recurrence_hint")}</small>
+                        )}
+                    </dd>
+                    {extras.reminders.length > 0 && (
+                        <>
+                            <dt>{t("task_reminders")}</dt>
+                            <dd className="moi-task-reminders">
                                 <ul>
-                                    {extras.watchers.map((id) => {
-                                        const user = state.users.get(id);
-                                        const name =
-                                            user?.full_name ?? `#${id}`;
-                                        return (
-                                            <li key={id}>
-                                                <Avatar
-                                                    user_id={id}
-                                                    name={name}
-                                                    url={
-                                                        user?.avatar_url ?? null
-                                                    }
-                                                    size="xs"
-                                                />
-                                                <span>{name}</span>
-                                                {!read_only && (
+                                    {extras.reminders.map((reminder) => (
+                                        <li key={reminder.kind}>
+                                            <span>
+                                                {t(
+                                                    REMINDER_LABELS[
+                                                        reminder.kind
+                                                    ],
+                                                )}
+                                            </span>
+                                            <small>
+                                                {reminder_status(reminder, now)}
+                                            </small>
+                                        </li>
+                                    ))}
+                                </ul>
+                                <small>{t("task_reminders_hint")}</small>
+                            </dd>
+                        </>
+                    )}
+                    <dt>{t("task_watchers")}</dt>
+                    <dd className="moi-task-watchers">
+                        {editing === "watchers" ? (
+                            <>
+                                {extras.watchers.length > 0 && (
+                                    <ul>
+                                        {extras.watchers.map((id) => {
+                                            const user = state.users.get(id);
+                                            const name =
+                                                user?.full_name ?? `#${id}`;
+                                            return (
+                                                <li key={id}>
+                                                    <Avatar
+                                                        user_id={id}
+                                                        name={name}
+                                                        url={
+                                                            user?.avatar_url ??
+                                                            null
+                                                        }
+                                                        size="xs"
+                                                    />
+                                                    <span>{name}</span>
                                                     <button
                                                         type="button"
                                                         className="moi-iconbtn"
@@ -491,13 +722,11 @@ export function TaskDetail({
                                                             size={14}
                                                         />
                                                     </button>
-                                                )}
-                                            </li>
-                                        );
-                                    })}
-                                </ul>
-                            )}
-                            {!read_only && (
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+                                )}
                                 <div className="moi-task-watcher-actions">
                                     <button
                                         type="button"
@@ -516,7 +745,7 @@ export function TaskDetail({
                                     </button>
                                     {watcher_options.length > 0 && (
                                         <select
-                                            id="moi-task-watcher"
+                                            aria-label={t("task_add_watcher")}
                                             value=""
                                             onChange={(event) => {
                                                 void watch(
@@ -535,223 +764,170 @@ export function TaskDetail({
                                             ))}
                                         </select>
                                     )}
+                                    <button
+                                        type="button"
+                                        className="moi-link-button"
+                                        onClick={stop_editing}
+                                    >
+                                        {t("task_done_editing")}
+                                    </button>
                                 </div>
-                            )}
-                            {read_only && extras.watchers.length === 0 && (
-                                <small>{t("task_no_watchers")}</small>
-                            )}
-                        </dd>
-                        <dt>
-                            <label htmlFor="moi-task-priority">
-                                {t("task_priority")}
-                            </label>
-                        </dt>
-                        <dd>
-                            <select
-                                id="moi-task-priority"
-                                value={task.priority}
-                                disabled={read_only}
-                                onChange={(event) => {
-                                    const priority = tasks.PRIORITIES.find(
-                                        (id) => id === event.target.value,
-                                    );
-                                    if (priority !== undefined) {
-                                        change({priority});
-                                    }
-                                }}
-                            >
-                                {tasks.PRIORITIES.map((id) => (
-                                    <option key={id} value={id}>
-                                        {t(PRIORITY_LABELS[id])}
-                                    </option>
-                                ))}
-                            </select>
-                        </dd>
-                        <dt>
-                            <label htmlFor="moi-task-start">
-                                {t("task_start")}
-                            </label>
-                        </dt>
-                        <dd>
-                            <input
-                                id="moi-task-start"
-                                type="datetime-local"
-                                value={start}
-                                disabled={read_only}
-                                aria-invalid={dates_invalid}
-                                onChange={(event) => {
-                                    setStart(event.target.value);
-                                }}
-                                onBlur={() => {
-                                    if (
-                                        !dates_invalid &&
-                                        start !==
-                                            tasks.to_input_value(task.start_at)
-                                    ) {
-                                        change({
-                                            start_at:
-                                                tasks.from_input_value(start),
-                                        });
-                                    }
-                                }}
-                            />
-                        </dd>
-                        <dt>
-                            <label htmlFor="moi-task-due">
-                                {t("task_due")}
-                            </label>
-                        </dt>
-                        <dd>
-                            <input
-                                id="moi-task-due"
-                                type="datetime-local"
-                                className={
-                                    overdue ? "moi-task-late" : undefined
-                                }
-                                value={due}
-                                disabled={read_only}
-                                aria-invalid={dates_invalid}
-                                onChange={(event) => {
-                                    setDue(event.target.value);
-                                }}
-                                onBlur={() => {
-                                    if (
-                                        !dates_invalid &&
-                                        due !==
-                                            tasks.to_input_value(task.due_at)
-                                    ) {
-                                        change({
-                                            due_at: tasks.from_input_value(due),
-                                        });
-                                    }
-                                }}
-                            />
-                            {dates_invalid && (
-                                <p className="moi-dialog-error" role="alert">
-                                    {t("task_dates_invalid")}
-                                </p>
-                            )}
-                        </dd>
-                        <dt>
-                            <label htmlFor="moi-task-recurrence">
-                                {t("task_recurrence")}
-                            </label>
-                        </dt>
-                        <dd>
-                            <select
-                                id="moi-task-recurrence"
-                                value={task.recurrence_rule ?? ""}
-                                disabled={read_only}
-                                onChange={(event) => {
-                                    change({
-                                        recurrence_rule:
-                                            tasks.RECURRENCES.find(
-                                                (id) =>
-                                                    id === event.target.value,
-                                            ) ?? null,
-                                    });
-                                }}
-                            >
-                                <option value="">
-                                    {t("task_no_recurrence")}
-                                </option>
-                                {tasks.RECURRENCES.map((id) => (
-                                    <option key={id} value={id}>
-                                        {t(RECURRENCE_LABELS[id])}
-                                    </option>
-                                ))}
-                            </select>
-                            {task.recurrence_rule !== null && (
-                                <small>{t("task_recurrence_hint")}</small>
-                            )}
-                        </dd>
-                        {extras.reminders.length > 0 && (
-                            <>
-                                <dt>{t("task_reminders")}</dt>
-                                <dd className="moi-task-reminders">
-                                    <ul>
-                                        {extras.reminders.map((reminder) => (
-                                            <li key={reminder.kind}>
-                                                <span>
-                                                    {t(
-                                                        REMINDER_LABELS[
-                                                            reminder.kind
-                                                        ],
-                                                    )}
-                                                </span>
-                                                <small>
-                                                    {reminder_status(
-                                                        reminder,
-                                                        now,
-                                                    )}
-                                                </small>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                    <small>{t("task_reminders_hint")}</small>
-                                </dd>
                             </>
+                        ) : (
+                            field_text(
+                                "watchers",
+                                t("task_watchers"),
+                                <>
+                                    {extras.watchers.length > 0 && (
+                                        <span className="moi-task-watcher-stack">
+                                            {extras.watchers.map((id) => {
+                                                const user =
+                                                    state.users.get(id);
+                                                return (
+                                                    <Avatar
+                                                        key={id}
+                                                        user_id={id}
+                                                        name={
+                                                            user?.full_name ??
+                                                            `#${id}`
+                                                        }
+                                                        url={
+                                                            user?.avatar_url ??
+                                                            null
+                                                        }
+                                                        size="xs"
+                                                    />
+                                                );
+                                            })}
+                                        </span>
+                                    )}
+                                    {!read_only && (
+                                        <span className="moi-task-add">
+                                            {t("task_add_watcher")}
+                                        </span>
+                                    )}
+                                    {read_only &&
+                                        extras.watchers.length === 0 && (
+                                            <span className="moi-task-unset">
+                                                {t("task_no_watchers")}
+                                            </span>
+                                        )}
+                                </>,
+                            )
                         )}
-                    </dl>
-                    <label className="moi-dialog-field">
-                        {t("task_description")}
+                    </dd>
+                </dl>
+                <section className="moi-task-description-field">
+                    <h3>{t("task_description")}</h3>
+                    {editing === "description" ? (
                         <textarea
                             className="moi-task-description"
+                            aria-label={t("task_description")}
                             rows={5}
+                            autoFocus
                             value={description}
-                            disabled={read_only}
                             placeholder={t("task_description_placeholder")}
                             onChange={(event) => {
                                 setDescription(event.target.value);
                             }}
                             onBlur={() => {
+                                setEditing(undefined);
                                 if (description !== task.description) {
                                     change({description});
                                 }
                             }}
                         />
-                    </label>
-                    <section className="moi-task-history">
-                        <h3>{t("task_history")}</h3>
-                        <ol>
-                            {group_history(extras.history)
-                                .toReversed()
-                                .map((group) => {
-                                    const actor = state.users.get(
-                                        group.actor_zulip_id,
-                                    );
-                                    const name =
-                                        actor?.full_name ?? t("task_someone");
-                                    return (
-                                        <li key={group.key}>
-                                            <Avatar
-                                                user_id={group.actor_zulip_id}
-                                                name={name}
-                                                url={actor?.avatar_url ?? null}
-                                                size="xs"
-                                            />
-                                            <div>
-                                                <strong>{name}</strong>{" "}
-                                                {describe_group(
-                                                    group,
-                                                    user_name,
-                                                    columns,
-                                                ).join("; ")}
-                                                <time
-                                                    dateTime={group.created_at}
-                                                >
-                                                    {tasks.format_date_time(
-                                                        group.created_at,
-                                                    )}
-                                                </time>
-                                            </div>
-                                        </li>
-                                    );
-                                })}
-                        </ol>
-                    </section>
+                    ) : (
+                        <button
+                            type="button"
+                            className="moi-task-field-text moi-task-description-text"
+                            disabled={read_only}
+                            aria-label={t("task_edit_field", {
+                                field: t("task_description"),
+                            })}
+                            onClick={() => {
+                                setEditing("description");
+                            }}
+                        >
+                            {task.description === "" ? (
+                                <span className="moi-task-unset">
+                                    {t("task_description_placeholder")}
+                                </span>
+                            ) : (
+                                task.description
+                            )}
+                        </button>
+                    )}
+                </section>
+                <div className="moi-task-detail-tabs" role="tablist">
+                    {(["comments", "history"] as const).map((id) => (
+                        <button
+                            key={id}
+                            type="button"
+                            role="tab"
+                            aria-selected={tab === id}
+                            onClick={() => {
+                                setTab(id);
+                            }}
+                        >
+                            {t(
+                                id === "comments"
+                                    ? "task_comments"
+                                    : "task_history",
+                            )}
+                        </button>
+                    ))}
                 </div>
-            )}
+                {tab === "comments" && (
+                    <div className="moi-task-discussion">
+                        <MessageView
+                            key={`${task.home_stream_id}/${task.topic_name}`}
+                            route={{
+                                view: "channel",
+                                stream_id: task.home_stream_id,
+                                topic: task.topic_name,
+                            }}
+                            panel
+                        />
+                    </div>
+                )}
+                {tab === "history" && (
+                    <ol className="moi-task-history">
+                        {group_history(extras.history)
+                            .toReversed()
+                            .map((group) => {
+                                const actor = state.users.get(
+                                    group.actor_zulip_id,
+                                );
+                                const name =
+                                    actor?.full_name ?? t("task_someone");
+                                return (
+                                    <li key={group.key}>
+                                        <Avatar
+                                            user_id={group.actor_zulip_id}
+                                            name={name}
+                                            url={actor?.avatar_url ?? null}
+                                            size="xs"
+                                        />
+                                        <div>
+                                            <strong>{name}</strong>{" "}
+                                            {describe_group(
+                                                group,
+                                                user_name,
+                                                columns,
+                                            ).join("; ")}
+                                            <time dateTime={group.created_at}>
+                                                {tasks.format_date_time(
+                                                    group.created_at,
+                                                )}
+                                            </time>
+                                        </div>
+                                    </li>
+                                );
+                            })}
+                    </ol>
+                )}
+            </div>
         </div>
     );
 }

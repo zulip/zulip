@@ -140,8 +140,13 @@ export async function refresh_task(task_id: number): Promise<void> {
     saved(await get_json(`/tasks/${task_id}`));
 }
 
-export async function get_my_tasks(): Promise<Task[]> {
-    return z.array(task_schema).parse(await get_json("/my-tasks"));
+// The lists of "Việc của tôi": the user's open tasks, the open tasks
+// they follow, and their recently done tasks.
+export const MY_TASK_LISTS = ["assigned", "watching", "done"] as const;
+export type MyTaskList = (typeof MY_TASK_LISTS)[number];
+
+export async function get_my_tasks(show: MyTaskList = "assigned"): Promise<Task[]> {
+    return z.array(task_schema).parse(await get_json(`/my-tasks?show=${show}`));
 }
 
 // The people who can see the board's channel, who can be assigned its tasks.

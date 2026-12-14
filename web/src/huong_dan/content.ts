@@ -364,7 +364,7 @@ export const groups: Group[] = [
                     },
                     {
                         type: "tip",
-                        text: "Trên điện thoại mỗi lần hiện một cột. Vuốt ngang hoặc bấm tên cột ở trên để xem cột khác.",
+                        text: "Trên điện thoại, bảng việc mở thành màn riêng: bấm biểu tượng cột ở góc phải. Mỗi lần hiện một cột, mép cột kế bên ló ra ở cạnh phải và các chấm ở dưới cho biết bạn đang ở cột nào. Vuốt ngang hoặc bấm tên cột ở trên để xem cột khác. Nút **Việc mới** nổi ở góc dưới.",
                     },
                     {
                         type: "tip",
@@ -393,7 +393,7 @@ export const groups: Group[] = [
                     },
                     {
                         type: "tip",
-                        text: "Việc chưa có hạn không hiện trên lịch. Bấm dòng **… việc chưa có hạn · Xem** ở dưới để xem chúng. Trên điện thoại lịch hiện từng tuần.",
+                        text: "Việc chưa có hạn không hiện trên lịch. Bấm dòng **… việc chưa có hạn · Xem** ở dưới để xem chúng. Trên điện thoại lịch hiện từng tuần; bấm biểu tượng thanh ngang ở góc phải để mở.",
                     },
                 ],
             },
@@ -454,7 +454,7 @@ export const groups: Group[] = [
                         type: "steps",
                         items: [
                             "Bấm vào một việc. Chi tiết việc mở ở khung bên phải (trên điện thoại mở thành màn riêng).",
-                            "Bấm vào ô cần đổi và chọn hoặc gõ giá trị mới. Thay đổi được lưu ngay.",
+                            "Các ô hiện dạng chữ. Bấm vào chữ cần đổi, rồi chọn hoặc gõ giá trị mới. Thay đổi được lưu ngay.",
                             "Bấm **Trao đổi trong chat** để mở chủ đề của việc này trong nhóm.",
                         ],
                     },
@@ -501,10 +501,10 @@ export const groups: Group[] = [
                     {
                         type: "steps",
                         items: [
-                            "Trong chi tiết việc, ở dòng **Theo dõi**, bấm **Theo dõi** để nhận tin khi việc thay đổi. Bấm **Bỏ theo dõi** để thôi.",
-                            "Chọn **Thêm người…** để cho người khác cùng theo dõi. Bấm dấu × cạnh tên để bỏ một người.",
+                            "Trong chi tiết việc, bấm vào dòng **Theo dõi**, rồi bấm **Theo dõi** để nhận tin khi việc thay đổi. Bấm **Bỏ theo dõi** để thôi.",
+                            "Bấm vào dòng **Theo dõi**, rồi chọn **Thêm người…** để cho người khác cùng theo dõi. Bấm dấu × cạnh tên để bỏ một người, bấm **Xong** khi đã đổi xong.",
                             "Dòng **Nhắc** cho biết khi nào Trợ lý đã nhắc hoặc sẽ nhắc người phụ trách: ngày bắt đầu, sắp đến hạn, quá hạn.",
-                            "Kéo xuống cuối để xem **Lịch sử**: ai đã làm gì với việc, lúc nào.",
+                            "Kéo xuống dưới phần mô tả, bấm tab **Lịch sử** để xem ai đã làm gì với việc, lúc nào.",
                         ],
                     },
                     {type: "image", src: lich_su_viec, alt: "Lịch sử của một việc"},
@@ -520,13 +520,12 @@ export const groups: Group[] = [
                 icon: "chat",
                 summary: "Nhắn tin về việc ngay trong khung chi tiết.",
                 blocks: [
-                    {type: "image", src: trao_doi_viec, alt: "Tab Trao đổi trong chi tiết việc"},
+                    {type: "image", src: trao_doi_viec, alt: "Tab Bình luận trong chi tiết việc"},
                     {
                         type: "steps",
                         items: [
-                            "Mở chi tiết việc, bấm tab **Trao đổi** ở trên cùng.",
+                            "Mở chi tiết việc và kéo xuống dưới phần mô tả. Tab **Bình luận** mở sẵn.",
                             "Bạn thấy các tin trong chủ đề của việc. Gõ tin ở ô cuối khung rồi bấm **Gửi**.",
-                            "Bấm **Chi tiết việc** để quay lại các ô của việc.",
                         ],
                     },
                     {
@@ -609,14 +608,18 @@ export const groups: Group[] = [
                 id: "viec-cua-toi",
                 title: "Việc của tôi",
                 icon: "check",
-                summary: "Mọi việc đang giao cho bạn, ở tất cả các nhóm.",
+                summary:
+                    "Việc giao cho bạn, việc bạn theo dõi và các bảng việc, ở tất cả các nhóm.",
                 blocks: [
                     {type: "image", src: viec_cua_toi, alt: "Danh sách Việc của tôi"},
                     {
                         type: "steps",
                         items: [
-                            "Bấm **Việc của tôi** ở thanh bên trái.",
-                            "Việc được xếp theo hạn: Quá hạn, Hôm nay, Tuần này, Sau này và Không có hạn.",
+                            "Bấm **Việc của tôi** ở thanh bên trái (trên điện thoại: tab **Việc** ở dưới cùng).",
+                            "Bấm **Tôi phụ trách** để xem việc giao cho bạn, **Đang theo dõi** để xem việc bạn theo dõi, **Đã xong** để xem việc bạn vừa làm xong.",
+                            "Việc đang làm được xếp theo hạn: Quá hạn, Hôm nay, Tuần này, Sau này và Không có hạn.",
+                            "Bấm kính lúp để tìm việc theo tên hoặc số. Bấm dấu **+** để giao việc mới.",
+                            "Bấm **Bảng việc** để xem danh sách bảng việc của các nhóm. Bấm một bảng để mở nó, bấm mũi tên quay lại để về.",
                             "Bấm một việc để xem chi tiết.",
                         ],
                     },
