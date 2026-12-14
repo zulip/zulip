@@ -259,7 +259,7 @@ body {
     object-fit: cover;
 }
 
-.moi-newbtn {
+a.moi-newbtn {
     display: flex;
     flex: none;
     gap: 8px;
@@ -274,7 +274,9 @@ body {
     font-weight: 600;
     text-decoration: none;
 
-    &:hover {
+    &:hover,
+    &:focus,
+    &:visited {
         color: hsl(0deg 0% 100%);
     }
 }
