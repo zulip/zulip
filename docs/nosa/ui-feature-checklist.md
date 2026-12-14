@@ -449,7 +449,11 @@ biến, module, API giữ nguyên.
 - [ ] Trang `/cai-dat` chạy đủ, style khớp giao diện React
 - [ ] Mọi dòng ở mục 1–6 đã làm, có test, chạy đúng trên máy tính và điện thoại
 - [ ] So từng luồng với bản cũ: cùng kết quả, cùng quyền
-- [ ] Kiểm tra quyền với cả 5 vai trò
+- [x] Kiểm tra quyền với cả 5 vai trò
+  (2026-12-14, máy dev, mỗi vai trò một tài khoản trong bảng ở đầu file: menu bánh răng, nút tạo nhóm, nút
+  mời người, nút thêm người vào nhóm, ô soạn, "Xóa chủ đề" trong từng nhóm đều khớp với kiểm quyền của
+  server. Chủ sở hữu và Quản trị có thêm Người dùng, Cài đặt tổ chức, Cài đặt AI, Xóa chủ đề; Khách không
+  tạo nhóm, không mời, không thêm người; Thành viên bị khóa ô soạn ở "Thông báo công ty")
 - [ ] Deploy lên VPS bằng đúng cách cũ, không sửa gì trên server
 - [ ] Thử cập nhật Zulip mới nhất một lần, giao diện mới vẫn chạy
 - [ ] `git grep -i zulip` trên phần hiển thị không còn kết quả nào người dùng thấy được
