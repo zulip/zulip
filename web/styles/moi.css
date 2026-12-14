@@ -1196,9 +1196,16 @@ a.moi-newbtn {
     }
 }
 
-/* Quotes, including quoted replies, look like the mockup's reply. */
 .moi-bubble,
 .moi-compose-preview {
+    /* Inline code keeps its gray background but uses the message's
+       font, so commands like `xong` read as part of the sentence. */
+    .rendered_markdown :not(pre) > code {
+        font-family: inherit;
+        font-size: inherit;
+    }
+
+    /* Quotes, including quoted replies, look like the mockup's reply. */
     .rendered_markdown blockquote {
         margin-inline-start: 0;
         padding: 2px 8px;
