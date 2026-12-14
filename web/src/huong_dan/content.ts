@@ -275,6 +275,14 @@ export const groups: Group[] = [
                     },
                     {
                         type: "tip",
+                        text: "Muốn gửi một tin sang nhóm hoặc người khác: bấm dấu **⋯** của tin, chọn **Chuyển tiếp tin**, chọn nơi gửi rồi bấm **Chuyển tiếp**. Tin hiện sẵn trong ô soạn ở nơi đó để bạn viết thêm trước khi gửi.",
+                    },
+                    {
+                        type: "tip",
+                        text: "Viết tin dài thì bấm nút **hai mũi tên chéo** trên ô soạn để phóng to ô soạn. Bấm lần nữa để thu nhỏ; gửi tin xong ô soạn tự thu lại.",
+                    },
+                    {
+                        type: "tip",
                         text: "Biểu tượng ổ khóa cạnh tên nhóm (ở thanh bên, hội thoại gần đây và khung chủ đề) nghĩa là nhóm riêng tư, chỉ thành viên mới thấy.",
                     },
                     {

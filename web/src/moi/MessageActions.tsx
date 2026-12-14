@@ -3,6 +3,7 @@ import {useCallback, useRef, useState} from "react";
 import {CreateTaskDialog, useOpenBoards} from "./CreateTaskDialog.tsx";
 import {DeleteMessageDialog} from "./DeleteMessageDialog.tsx";
 import {EmojiPicker} from "./EmojiPicker.tsx";
+import {ForwardDialog} from "./ForwardDialog.tsx";
 import {Icon} from "./Icon.tsx";
 import {CopyLinkMenuItem, Menu, useDismiss} from "./Menu.tsx";
 import type {PropagateMode} from "./MoveMessageDialog.tsx";
@@ -62,6 +63,7 @@ export function MessageActions({
     const [moving, setMoving] = useState(false);
     const [showing_receipts, setShowingReceipts] = useState(false);
     const [reporting, setReporting] = useState(false);
+    const [forwarding, setForwarding] = useState(false);
     const [reminding, setReminding] = useState(false);
     const [creating_task, setCreatingTask] = useState(false);
     const open_boards = useOpenBoards();
@@ -279,6 +281,19 @@ export function MessageActions({
                         label={t("copy_message_link")}
                         url={message_url(state, message)}
                     />
+                    <button
+                        className="moi-srow moi-menu-item"
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                            setForwarding(true);
+                        }}
+                    >
+                        <Icon name="forward" />
+                        <span className="moi-srow-name">
+                            {t("forward_message")}
+                        </span>
+                    </button>
                     {state.enable_read_receipts && (
                         <button
                             className="moi-srow moi-menu-item"
@@ -368,6 +383,14 @@ export function MessageActions({
                     )}
                     on_close={() => {
                         setCreatingTask(false);
+                    }}
+                />
+            )}
+            {forwarding && (
+                <ForwardDialog
+                    message={message}
+                    on_close={() => {
+                        setForwarding(false);
                     }}
                 />
             )}

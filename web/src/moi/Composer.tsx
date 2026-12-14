@@ -129,6 +129,9 @@ export function Composer({target}: {target: ComposeTarget}) {
     );
     // In a channel view, messages go to the empty topic ("general
     // chat") unless the user types another one.
+    // As the old web app's expand button, a taller compose box for
+    // long messages, until the message is sent.
+    const [expanded, setExpanded] = useState(false);
     const [topic, setTopic] = useState(() => get_draft(target)?.topic ?? "");
     // Set after unscheduling a message to edit it, to offer scheduling
     // it again for the same time.
@@ -243,18 +246,22 @@ export function Composer({target}: {target: ComposeTarget}) {
         })();
     }, [choose_topic, stream_id]);
 
-    // The textarea grows with its content, up to the CSS max-height.
+    // The textarea grows with its content, up to the CSS max-height;
+    // expanded, it keeps the CSS height.
     useEffect(() => {
         const textarea = textarea_ref.current;
         if (textarea !== null) {
-            textarea.style.height = "auto";
-            textarea.style.height = `${textarea.scrollHeight}px`;
+            textarea.style.height = "";
+            if (!expanded) {
+                textarea.style.height = "auto";
+                textarea.style.height = `${textarea.scrollHeight}px`;
+            }
             if (next_selection.current !== undefined) {
                 textarea.setSelectionRange(...next_selection.current);
                 next_selection.current = undefined;
             }
         }
-    }, [content]);
+    }, [content, expanded]);
 
     const max_file_upload_size_mib = state.max_file_upload_size_mib;
     useEffect(() => {
@@ -717,6 +724,7 @@ export function Composer({target}: {target: ComposeTarget}) {
             typing.stop(state);
             setUnscheduledTimestamp(undefined);
             setScheduled(undefined);
+            setExpanded(false);
             if (in_preview) {
                 hide_preview();
             }
@@ -745,6 +753,7 @@ export function Composer({target}: {target: ComposeTarget}) {
             setContent("");
             typing.stop(state);
             setUnscheduledTimestamp(undefined);
+            setExpanded(false);
             if (in_preview) {
                 hide_preview();
             }
@@ -775,7 +784,11 @@ export function Composer({target}: {target: ComposeTarget}) {
     return (
         <>
             <form
-                className="moi-composer"
+                className={
+                    expanded
+                        ? "moi-composer moi-composer-expanded"
+                        : "moi-composer"
+                }
                 onSubmit={(event) => {
                     event.preventDefault();
                     void send();
@@ -1108,6 +1121,22 @@ export function Composer({target}: {target: ComposeTarget}) {
                         onClick={toggle_preview}
                     >
                         <Icon name={in_preview ? "edit" : "eye"} />
+                    </button>
+                    <button
+                        type="button"
+                        className="moi-compose-tool"
+                        aria-label={t(
+                            expanded ? "collapse_compose" : "expand_compose",
+                        )}
+                        title={t(
+                            expanded ? "collapse_compose" : "expand_compose",
+                        )}
+                        aria-pressed={expanded}
+                        onClick={() => {
+                            setExpanded(!expanded);
+                        }}
+                    >
+                        <Icon name={expanded ? "minimize" : "maximize"} />
                     </button>
                     {task_board !== undefined && (
                         <button

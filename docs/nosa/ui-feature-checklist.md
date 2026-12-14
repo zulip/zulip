@@ -271,9 +271,9 @@ có. Trang về app máy tính/điện thoại, thanh toán, nhập dữ liệu,
 - [x] Rê chuột vào giờ của tin thì hiện ngày giờ đầy đủ
 - [x] Thẻ hồ sơ có nút "Xem tin đã gửi" (tìm `sender:`)
 - [x] Xem danh sách thành viên của nhóm chat (bấm "N thành viên" ở đầu khung chat) — `GET /streams/{id}/members`
-- [ ] Chuyển tiếp tin (trích dẫn tin sang cuộc trò chuyện khác)
-- [ ] Phóng to ô soạn tin, kéo đổi chiều cao ô soạn
-- [ ] Tự đổi mặt cười `:)` thành emoji khi gửi, theo cài đặt "Đổi mặt cười" — cài đặt `translate_emoticons`
+- [x] Chuyển tiếp tin (trích dẫn tin sang cuộc trò chuyện khác; menu ⋯ → "Chuyển tiếp tin", chọn nhóm/chủ đề hoặc người)
+- [x] Phóng to ô soạn tin (nút cạnh nút xem trước; tự thu lại khi gửi). Kéo đổi chiều cao: không làm, ô soạn tự giãn theo nội dung
+- [x] Tự đổi mặt cười `:)` thành emoji khi gửi, theo cài đặt "Đổi mặt cười" [Không đổi] (server đổi khi hiển thị tin, theo cài đặt của người gửi; đã thử 2026-12-14)
 - [ ] Đổi tên chủ đề ngay trong menu chủ đề (hiện phải qua hộp thoại "Di chuyển tin nhắn")
 - [ ] Đi tới một ngày trong lịch sử tin (bấm vào nhãn ngày)
 - [ ] Màn hình mặc định khi mở app và nơi rơi vào khi mở nhóm, theo cài đặt "Màn hình mặc định" và

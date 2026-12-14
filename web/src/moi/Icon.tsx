@@ -54,6 +54,8 @@ export const paths = {
     flag: "M4 22V4m0 0h12l-2 4 2 4H4",
     back: "m15 18-6-6 6-6",
     forward: "m9 18 6-6-6-6",
+    maximize: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7",
+    minimize: "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7",
     copy: "M9 9h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11a2 2 0 0 1-2-2zM5 15H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h9a1 1 0 0 1 1 1v1",
     download: "M12 3v12M7 10l5 5 5-5M4 21h16",
     external:

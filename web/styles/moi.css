@@ -1397,6 +1397,11 @@ body {
     }
 }
 
+.moi-composer-expanded .moi-compose-input {
+    height: 55vh;
+    max-height: none;
+}
+
 .moi-send {
     display: flex;
     flex: none;
