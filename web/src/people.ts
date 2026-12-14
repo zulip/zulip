@@ -1226,6 +1226,12 @@ export const is_valid_full_name_and_user_id = (full_name: string, user_id: numbe
         return false;
     }
 
+    if (person.is_placeholder_user) {
+        // We don't know the user's name yet, so we can't check it. The
+        // server checks it when the message is sent.
+        return true;
+    }
+
     return person.full_name === full_name;
 };
 

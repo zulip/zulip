@@ -149,6 +149,7 @@ people.add_active_user(
 );
 
 people.add_inaccessible_user(108);
+people.add_placeholder_user(109);
 
 people.initialize_current_user(cordelia.user_id);
 
@@ -598,6 +599,16 @@ test("marked", ({override}) => {
         {
             input: "@**Unknown user|108** mention inaccessible user using name and ID.",
             expected: "<p>@**Unknown user|108** mention inaccessible user using name and ID.</p>",
+        },
+        {
+            input: "@**Iago|109** mention placeholder user using name and ID.",
+            expected:
+                '<p><span class="user-mention" data-user-id="109">@Iago</span> mention placeholder user using name and ID.</p>',
+        },
+        {
+            input: "@_**Iago|109** silently mention placeholder user.",
+            expected:
+                '<p><span class="user-mention silent" data-user-id="109">Iago</span> silently mention placeholder user.</p>',
         },
         {input: "@**|1234** invalid id.", expected: "<p>@**|1234** invalid id.</p>"},
         {input: "T\n@hamletcharacters", expected: "<p>T<br>\n@hamletcharacters</p>"},

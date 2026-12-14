@@ -1572,6 +1572,10 @@ run_test("is_valid_full_name_and_user_id", () => {
     assert.ok(!people.is_valid_full_name_and_user_id("bogus", 99));
     assert.ok(!people.is_valid_full_name_and_user_id(me.full_name, 99));
     assert.ok(people.is_valid_full_name_and_user_id(me.full_name, me.user_id));
+
+    // The name of a placeholder user can't be checked.
+    people.add_placeholder_user(99);
+    assert.ok(people.is_valid_full_name_and_user_id("bogus", 99));
 });
 
 run_test("get_visible_email", () => {
