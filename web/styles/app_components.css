@@ -803,11 +803,17 @@ input.settings_text_input {
     }
 }
 
+/* A subsection header holds the title, its help icon, and the
+   save/discard buttons and status, all vertically centered. The
+   minimum height fits the 28px save/discard buttons, so the content
+   below does not shift when they appear. */
 .subsection-header {
     display: flex;
     flex-wrap: wrap;
-    margin: 0.2857em 0;
-    gap: 0 0.625em; /* 10px at 16px em */
+    /* 28px, 12px and 4px at 16px/1em */
+    min-height: 1.75em;
+    margin: 0 0 0.75em;
+    gap: 0.25em 0.75em;
     align-items: center;
 }
 
