@@ -74,6 +74,15 @@ body {
     #footer {
         display: none;
     }
+
+    /* Links to the help center within sentences read as plain text,
+       since they have no class of their own; ":not" matches the
+       specificity of the white box's link color above. */
+    a[href^="/help/"]:not([class*="button"]) {
+        color: inherit;
+        text-decoration: none;
+        pointer-events: none;
+    }
 }
 
 @media (width < 500px) {
