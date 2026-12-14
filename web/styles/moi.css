@@ -259,7 +259,7 @@ body {
     object-fit: cover;
 }
 
-a.moi-newbtn {
+#moi-root a.moi-newbtn {
     display: flex;
     flex: none;
     gap: 8px;
@@ -274,9 +274,7 @@ a.moi-newbtn {
     font-weight: 600;
     text-decoration: none;
 
-    &:hover,
-    &:focus,
-    &:visited {
+    &:hover {
         color: hsl(0deg 0% 100%);
     }
 }
@@ -950,7 +948,7 @@ a.moi-newbtn {
     border-bottom: 1px solid var(--moi-border);
 }
 
-.moi-tab {
+#moi-root .moi-tab {
     display: flex;
     text-decoration: none;
     flex: none;
