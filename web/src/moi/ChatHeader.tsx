@@ -1,6 +1,7 @@
 import type {ReactNode} from "react";
 
 import {Icon} from "./Icon.tsx";
+import {useAppState} from "./hooks.ts";
 import {t} from "./i18n.ts";
 import {go_back, phone_tab} from "./phone.ts";
 import {route_hash, useRoute} from "./route.ts";
@@ -8,6 +9,8 @@ import {route_hash, useRoute} from "./route.ts";
 type ChatHeaderProps = {
     avatar?: ReactNode;
     title: ReactNode;
+    // A channel's header without one shows its member count and
+    // description.
     subtitle?: ReactNode;
     // Buttons at the header's end.
     actions?: ReactNode;
@@ -27,6 +30,22 @@ export function ChatHeader({
     tabs,
 }: ChatHeaderProps) {
     const route = useRoute();
+    const state = useAppState();
+    const subscription =
+        tabs?.stream_id === undefined
+            ? undefined
+            : state.subscriptions.find((s) => s.stream_id === tabs.stream_id);
+    const shown_subtitle =
+        subtitle ??
+        (subscription &&
+            [
+                t("channel_member_count", {
+                    count: subscription.subscriber_count,
+                }),
+                subscription.description,
+            ]
+                .filter((part) => part !== "")
+                .join(" · "));
     return (
         <>
             <header className="moi-head">
@@ -47,8 +66,8 @@ export function ChatHeader({
                 {avatar}
                 <div className="moi-head-text">
                     <h1>{title}</h1>
-                    {subtitle !== undefined && (
-                        <div className="moi-head-sub">{subtitle}</div>
+                    {shown_subtitle !== undefined && (
+                        <div className="moi-head-sub">{shown_subtitle}</div>
                     )}
                 </div>
                 {actions !== undefined && actions !== false && (

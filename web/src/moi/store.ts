@@ -52,6 +52,7 @@ export type MessagePermissions = z.infer<typeof message_permissions_schema>;
 const subscription_schema = z.object({
     stream_id: z.number(),
     name: z.string(),
+    description: z.string(),
     color: z.string(),
     pin_to_top: z.boolean(),
     is_muted: z.boolean(),
@@ -1012,6 +1013,8 @@ function handle_event(event: z.infer<typeof event_schema>): void {
                 const {stream_id, property, value} = event;
                 if (property === "name" && typeof value === "string") {
                     update_subscription(state, stream_id, {name: value});
+                } else if (property === "description" && typeof value === "string") {
+                    update_subscription(state, stream_id, {description: value});
                 } else if (property === "is_archived" && typeof value === "boolean") {
                     update_subscription(state, stream_id, {is_archived: value});
                 } else if (
