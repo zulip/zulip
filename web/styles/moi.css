@@ -1343,14 +1343,6 @@ body {
     font-size: 13px;
 }
 
-.moi-upload-bar {
-    position: absolute;
-    inset: 0;
-    background-color: var(--moi-mine);
-    transform-origin: left;
-    transition: transform 0.2s;
-}
-
 .moi-upload-text {
     position: relative;
     flex: 1;
@@ -1358,13 +1350,12 @@ body {
     overflow-wrap: anywhere;
 }
 
-.moi-upload-cancel,
 .moi-upload-dismiss {
     position: relative;
     display: flex;
     flex: none;
     align-items: center;
-    padding: 4px 10px;
+    padding: 4px;
     border: 0;
     border-radius: 8px;
     background: none;
@@ -1378,8 +1369,87 @@ body {
     }
 }
 
-.moi-upload-dismiss {
-    padding: 4px;
+/* Files attached to the message, above the compose box. */
+.moi-attachments {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 10px 16px 0;
+}
+
+.moi-attachment {
+    position: relative;
+    flex: none;
+    width: 64px;
+    height: 64px;
+    border: 1px solid var(--moi-border);
+    border-radius: 10px;
+    background-color: var(--moi-surface);
+
+    & img {
+        width: 100%;
+        height: 100%;
+        border-radius: 9px;
+        object-fit: cover;
+    }
+}
+
+.moi-attachment-file {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    width: auto;
+    max-width: 220px;
+    padding: 0 28px 0 10px;
+    color: var(--moi-muted);
+    font-size: 13px;
+}
+
+.moi-attachment-name {
+    overflow: hidden;
+    color: var(--moi-fg);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.moi-attachment-loading {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 9px;
+    background-color: color-mix(in srgb, var(--moi-surface) 60%, transparent);
+}
+
+.moi-spinner {
+    width: 20px;
+    height: 20px;
+    border: 2px solid var(--moi-border);
+    border-top-color: var(--moi-brand);
+    border-radius: 50%;
+    animation: moi-spin 0.8s linear infinite;
+}
+
+@keyframes moi-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.moi-attachment-remove {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 2px solid var(--moi-surface);
+    border-radius: 50%;
+    background-color: var(--moi-fg);
+    color: var(--moi-surface);
+    cursor: pointer;
 }
 
 .moi-upload-error {

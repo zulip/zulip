@@ -1,5 +1,4 @@
 import type {TextState} from "./format_text.ts";
-import {t} from "./i18n.ts";
 
 // This list should be kept identical to the one defined as
 // THUMBNAIL_ACCEPT_IMAGE_TYPES in zerver/lib/thumbnail.py
@@ -26,9 +25,8 @@ const SUPPORTED_AUDIO_TYPES = new Set([
     "audio/x-wav",
 ]);
 
-// The placeholder shown in the message while a file uploads.
-export function upload_placeholder(filename: string): string {
-    return `[${t("uploading", {filename})}]()`;
+export function is_image_type(file_type: string): boolean {
+    return SUPPORTED_IMAGE_TYPES.has(file_type);
 }
 
 // The Markdown for an uploaded file; images and audio are shown in
@@ -76,29 +74,8 @@ export function insert_inline(state: TextState, syntax: string): TextState {
     return {text: before + inline + after, start: cursor, end: cursor};
 }
 
-// Replaces the first `old_syntax` with `new_syntax`, keeping the
-// cursor in the same logical place, as the old web app's
-// compose_ui.replace_syntax does. Returns undefined if `old_syntax`
-// is not in the text.
-export function replace_syntax(
-    state: TextState,
-    old_syntax: string,
-    new_syntax: string,
-): TextState | undefined {
-    const offset = state.text.indexOf(old_syntax);
-    if (offset === -1) {
-        return undefined;
-    }
-    const text =
-        state.text.slice(0, offset) + new_syntax + state.text.slice(offset + old_syntax.length);
-    let cursor;
-    if (state.start >= offset + old_syntax.length) {
-        cursor = state.start + new_syntax.length - old_syntax.length;
-    } else if (state.start > offset) {
-        // A cursor inside the placeholder moves to just after it.
-        cursor = offset + new_syntax.length;
-    } else {
-        cursor = state.start;
-    }
-    return {text, start: cursor, end: cursor};
+// The message to send: the typed text, then each attached file's
+// Markdown on its own line.
+export function with_attachments(content: string, attachment_syntaxes: string[]): string {
+    return [content.trim(), ...attachment_syntaxes].filter((part) => part !== "").join("\n");
 }

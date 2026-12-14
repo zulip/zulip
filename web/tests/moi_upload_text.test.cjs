@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const {zrequire} = require("./lib/namespace.cjs");
 const {run_test} = require("./lib/test.cjs");
 
-const {insert_block, insert_inline, replace_syntax, upload_placeholder, upload_syntax} =
+const {insert_block, insert_inline, is_image_type, upload_syntax, with_attachments} =
     zrequire("moi/upload_text");
 
 // The text is written with `|` for the cursor.
@@ -18,8 +18,10 @@ function show({text, start}) {
     return text.slice(0, start) + "|" + text.slice(start);
 }
 
-run_test("upload_placeholder", () => {
-    assert.equal(upload_placeholder("a.png"), "[Đang tải lên a.png…]()");
+run_test("is_image_type", () => {
+    assert.ok(is_image_type("image/png"));
+    assert.ok(!is_image_type("image/svg+xml"));
+    assert.ok(!is_image_type("application/pdf"));
 });
 
 run_test("upload_syntax", () => {
@@ -63,14 +65,12 @@ run_test("insert_inline", () => {
     assert.equal(show(insert_inline({text: "abcd", start: 1, end: 3}, "X")), "a X |d");
 });
 
-run_test("replace_syntax", () => {
-    assert.equal(replace_syntax(state("abc|"), "[x]()", "Y"), undefined);
-    // Cursor after the placeholder stays after the same text.
-    assert.equal(show(replace_syntax(state("[x]() ab|"), "[x]()", "Y")), "Y ab|");
-    // Cursor before the placeholder does not move.
-    assert.equal(show(replace_syntax(state("a|b [x]()"), "[x]()", "Y")), "a|b Y");
-    // Cursor inside the placeholder moves after it.
-    assert.equal(show(replace_syntax(state("a [x|]() b"), "[x]()", "Y")), "a Y| b");
-    // Only the first placeholder is replaced.
-    assert.equal(show(replace_syntax(state("[x]() [x]()|"), "[x]()", "")), " [x]()|");
+run_test("with_attachments", () => {
+    assert.equal(with_attachments("hi", []), "hi");
+    assert.equal(
+        with_attachments("  hi\n", ["![a](/u/a)", "[b](/u/b)"]),
+        "hi\n![a](/u/a)\n[b](/u/b)",
+    );
+    // A message can be only attachments.
+    assert.equal(with_attachments(" ", ["![a](/u/a)"]), "![a](/u/a)");
 });

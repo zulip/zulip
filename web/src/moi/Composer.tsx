@@ -54,9 +54,9 @@ import {contains_folder, create_uploader} from "./upload.ts";
 import {
     insert_block,
     insert_inline,
-    replace_syntax,
-    upload_placeholder,
+    is_image_type,
     upload_syntax,
+    with_attachments,
 } from "./upload_text.ts";
 import {is_zcommand, run_zcommand} from "./zcommand.ts";
 
@@ -111,8 +111,16 @@ function escape_html(text: string): string {
 // notice like "Nothing to preview".
 type Preview = {html: string} | {notice: string};
 
-// A file being uploaded, shown above the compose box with its progress.
-type Upload = {id: string; name: string; percent: number};
+// A file attached to the message, shown above the compose box while
+// it uploads and until the message is sent. `syntax` is its Markdown
+// once uploaded, and `preview_url` a local copy of an image.
+type Attachment = {
+    id: string;
+    name: string;
+    percent: number;
+    preview_url: string | undefined;
+    syntax: string | undefined;
+};
 
 type UploadError = {id: number; message: string};
 let next_upload_error_id = 0;
@@ -215,7 +223,7 @@ export function Composer({target}: {target: ComposeTarget}) {
         }
     }, [call_token_ready]);
 
-    const [uploads, setUploads] = useState<Upload[]>([]);
+    const [attachments, setAttachments] = useState<Attachment[]>([]);
     const [upload_errors, setUploadErrors] = useState<UploadError[]>([]);
     const uppy_ref = useRef<Uppy<Meta, TusBody>>(undefined);
     const image_input_ref = useRef<HTMLInputElement>(null);
@@ -534,25 +542,17 @@ export function Composer({target}: {target: ComposeTarget}) {
         };
     }
 
-    // Replaces a file's placeholder in the message, or adds the
-    // replacement if the user has deleted the placeholder.
-    function replace_placeholder(name: string, replacement: string): void {
-        const textarea = textarea_ref.current;
-        if (textarea === null) {
-            return;
-        }
-        const state = text_state(textarea);
-        const change =
-            replace_syntax(state, upload_placeholder(name), replacement) ??
-            (replacement === "" ? undefined : insert_block(state, replacement));
-        if (change !== undefined) {
-            apply_text_change(change);
-        }
-    }
-
-    function remove_upload(file_id: string): void {
-        setUploads((current) =>
-            current.filter((upload) => upload.id !== file_id),
+    function remove_attachment(file_id: string): void {
+        setAttachments((current) =>
+            current.filter((attachment) => {
+                if (
+                    attachment.id === file_id &&
+                    attachment.preview_url !== undefined
+                ) {
+                    URL.revokeObjectURL(attachment.preview_url);
+                }
+                return attachment.id !== file_id;
+            }),
         );
     }
 
@@ -583,45 +583,61 @@ export function Composer({target}: {target: ComposeTarget}) {
                 // The uploader reports the error.
                 continue;
             }
-            setUploads((current) => [
+            setAttachments((current) => [
                 ...current,
-                {id: file_id, name: file.name, percent: 0},
+                {
+                    id: file_id,
+                    name: file.name,
+                    percent: 0,
+                    preview_url: is_image_type(file.type)
+                        ? URL.createObjectURL(file)
+                        : undefined,
+                    syntax: undefined,
+                },
             ]);
-            const textarea = textarea_ref.current;
-            if (textarea !== null) {
-                apply_text_change(
-                    insert_block(
-                        text_state(textarea),
-                        upload_placeholder(file.name),
-                    ),
-                );
-            }
         }
     }
 
-    function cancel_upload(upload: Upload): void {
-        uppy_ref.current?.removeFile(upload.id);
-        remove_upload(upload.id);
-        replace_placeholder(upload.name, "");
+    function cancel_attachment(attachment: Attachment): void {
+        if (attachment.syntax === undefined) {
+            uppy_ref.current?.removeFile(attachment.id);
+        }
+        remove_attachment(attachment.id);
+    }
+
+    function clear_attachments(): void {
+        for (const attachment of attachments) {
+            if (attachment.preview_url !== undefined) {
+                URL.revokeObjectURL(attachment.preview_url);
+            }
+        }
+        setAttachments([]);
     }
 
     upload_callbacks.current = {
         upload_files,
         on_progress(file_id, percent) {
-            setUploads((current) =>
-                current.map((upload) =>
-                    upload.id === file_id ? {...upload, percent} : upload,
+            setAttachments((current) =>
+                current.map((attachment) =>
+                    attachment.id === file_id
+                        ? {...attachment, percent}
+                        : attachment,
                 ),
             );
         },
-        on_success(file_id, name, type, filename, url) {
-            remove_upload(file_id);
-            replace_placeholder(name, upload_syntax(filename, url, type));
+        on_success(file_id, _name, type, filename, url) {
+            const syntax = upload_syntax(filename, url, type);
+            setAttachments((current) =>
+                current.map((attachment) =>
+                    attachment.id === file_id
+                        ? {...attachment, percent: 100, syntax}
+                        : attachment,
+                ),
+            );
         },
-        on_error(file_id, name, message) {
+        on_error(file_id, _name, message) {
             if (file_id !== undefined) {
-                remove_upload(file_id);
-                replace_placeholder(name, "");
+                remove_attachment(file_id);
             }
             setUploadErrors((current) => [...current, upload_error(message)]);
         },
@@ -708,10 +724,16 @@ export function Composer({target}: {target: ComposeTarget}) {
                   topics?.map(({name}) => name),
               )
             : undefined;
+    const message_content = with_attachments(
+        content,
+        attachments.flatMap(({syntax}) =>
+            syntax === undefined ? [] : [syntax],
+        ),
+    );
     const can_send =
         !sending &&
-        uploads.length === 0 &&
-        content.trim() !== "" &&
+        attachments.every(({syntax}) => syntax !== undefined) &&
+        message_content !== "" &&
         topic_blocked === undefined;
 
     async function send(): Promise<void> {
@@ -721,22 +743,27 @@ export function Composer({target}: {target: ComposeTarget}) {
         setSending(true);
         setError(undefined);
         try {
-            if (is_zcommand(content)) {
+            if (attachments.length === 0 && is_zcommand(content)) {
                 setError(await run_zcommand(content));
             } else {
                 await api_post(
                     "messages",
                     target.type === "dm"
-                        ? {type: "direct", to: target.user_ids, content}
+                        ? {
+                              type: "direct",
+                              to: target.user_ids,
+                              content: message_content,
+                          }
                         : {
                               type: "stream",
                               to: target.stream_id,
                               topic: target.topic ?? topic.trim(),
-                              content,
+                              content: message_content,
                           },
                 );
             }
             setContent("");
+            clear_attachments();
             typing.stop(state);
             setUnscheduledTimestamp(undefined);
             setScheduled(undefined);
@@ -764,9 +791,20 @@ export function Composer({target}: {target: ComposeTarget}) {
         setSending(true);
         setError(undefined);
         try {
-            const id = await schedule_message(target, topic, content, send_at);
-            setScheduled({id, content, timestamp: send_at, moved_to_earliest});
+            const id = await schedule_message(
+                target,
+                topic,
+                message_content,
+                send_at,
+            );
+            setScheduled({
+                id,
+                content: message_content,
+                timestamp: send_at,
+                moved_to_earliest,
+            });
             setContent("");
+            clear_attachments();
             typing.stop(state);
             setUnscheduledTimestamp(undefined);
             setExpanded(false);
@@ -846,28 +884,60 @@ export function Composer({target}: {target: ComposeTarget}) {
                         </datalist>
                     </label>
                 )}
-                {uploads.map((upload) => (
-                    <div key={upload.id} className="moi-upload">
-                        <div
-                            className="moi-upload-bar"
-                            style={{
-                                transform: `scaleX(${upload.percent / 100})`,
-                            }}
-                        />
-                        <span className="moi-upload-text">
-                            {t("uploading", {filename: upload.name})}
-                        </span>
-                        <button
-                            type="button"
-                            className="moi-upload-cancel"
-                            onClick={() => {
-                                cancel_upload(upload);
-                            }}
-                        >
-                            {t("cancel")}
-                        </button>
+                {attachments.length > 0 && (
+                    <div className="moi-attachments">
+                        {attachments.map((attachment) => (
+                            <div
+                                key={attachment.id}
+                                className={
+                                    attachment.preview_url === undefined
+                                        ? "moi-attachment moi-attachment-file"
+                                        : "moi-attachment"
+                                }
+                                title={attachment.name}
+                            >
+                                {attachment.preview_url === undefined ? (
+                                    <>
+                                        <Icon name="clip" size={18} />
+                                        <span className="moi-attachment-name">
+                                            {attachment.name}
+                                        </span>
+                                    </>
+                                ) : (
+                                    <img
+                                        src={attachment.preview_url}
+                                        alt={attachment.name}
+                                    />
+                                )}
+                                {attachment.syntax === undefined && (
+                                    <div
+                                        className="moi-attachment-loading"
+                                        role="progressbar"
+                                        aria-label={t("uploading", {
+                                            filename: attachment.name,
+                                        })}
+                                        aria-valuenow={Math.round(
+                                            attachment.percent,
+                                        )}
+                                    >
+                                        <span className="moi-spinner" />
+                                    </div>
+                                )}
+                                <button
+                                    type="button"
+                                    className="moi-attachment-remove"
+                                    aria-label={t("remove")}
+                                    title={t("remove")}
+                                    onClick={() => {
+                                        cancel_attachment(attachment);
+                                    }}
+                                >
+                                    <Icon name="x" size={12} />
+                                </button>
+                            </div>
+                        ))}
                     </div>
-                ))}
+                )}
                 {upload_errors.map((item) => (
                     <div
                         key={item.id}
