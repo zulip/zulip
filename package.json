@@ -5,6 +5,7 @@
   "dependencies": {
     "@babel/core": "^8.0.1",
     "@babel/preset-env": "^8.0.2",
+    "@babel/preset-react": "^8.1.5",
     "@babel/preset-typescript": "^8.0.1",
     "@date-fns/tz": "^1.4.1",
     "@fontsource-variable/open-sans": "^5.0.9",
@@ -101,7 +102,6 @@
   "devDependencies": {
     "@apidevtools/swagger-parser": "^13.1.0",
     "@babel/plugin-transform-modules-commonjs": "^8.0.1",
-    "@babel/preset-react": "^8.1.5",
     "@babel/register": "^8.0.1",
     "@eslint/eslintrc": "^3.2.0",
     "@eslint/js": "^10.0.1",
