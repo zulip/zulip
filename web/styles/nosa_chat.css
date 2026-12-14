@@ -731,6 +731,20 @@ body.nosa-settings-only {
         display: none;
     }
 
+    /* Links to it within sentences read as plain text, since they
+       have no class of their own. */
+    a[href^="/help/"] {
+        color: inherit;
+        text-decoration: none;
+        pointer-events: none;
+    }
+
+    /* The React app always opens a channel's messages, as the mockup
+       shows, so this setting would have no effect. */
+    .input-group:has(> .setting_web_channel_default_view) {
+        display: none;
+    }
+
     #navbar-fixed-container,
     #navbar_alerts_wrapper,
     .app,

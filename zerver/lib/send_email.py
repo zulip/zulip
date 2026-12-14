@@ -85,6 +85,10 @@ class FromAddress:
             )
 
 
+# Links to Zulip's help center and documentation.
+HELP_LINK_RE = re.compile(r"/help/|^https://zulip\.readthedocs\.io/|^https://zulip\.com/help/")
+
+
 def build_email(
     template_prefix: str,
     to_user_ids: list[int] | None = None,
@@ -157,6 +161,14 @@ def build_email(
         "physical_address": settings.PHYSICAL_ADDRESS,
     }
 
+    def remove_help_links(html: str) -> str:
+        # Uway Chat doesn't show Zulip's documentation, so the links
+        # to it become plain text, keeping the sentences whole.
+        soup = BeautifulSoup(html, "html.parser")
+        for link in soup.find_all("a", href=HELP_LINK_RE):
+            link.unwrap()
+        return str(soup)
+
     def get_inlined_template(template: str) -> str:
         inliner = get_inliner_instance()
         return inliner.inline(template)
@@ -174,7 +186,9 @@ def build_email(
             template_prefix + ".txt", context=context, using="Jinja2_plaintext"
         )
 
-        html_message = loader.render_to_string(template_prefix + ".html", context)
+        html_message = remove_help_links(
+            loader.render_to_string(template_prefix + ".html", context)
+        )
         return (get_inlined_template(html_message), message, email_subject)
 
     # The i18n story for emails is a bit complicated.  For emails

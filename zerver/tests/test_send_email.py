@@ -106,6 +106,32 @@ class TestBuildEmail(ZulipTestCase):
         self.assertNotIn("\n", email.subject)
         self.assertEqual(email.subject, "SubjectBcc: attacker@example.com")
 
+    def test_help_links_become_text(self) -> None:
+        hamlet = self.example_user("hamlet")
+        with mock.patch(
+            "zerver.lib.send_email.loader.render_to_string",
+            side_effect=lambda template_name, *args, **kwargs: (
+                '<p>Read <a href="http://zulip.testserver/help/email-notifications">the guide</a>'
+                ' or <a href="https://zulip.readthedocs.io/en/latest/x.html">help</a>;'
+                ' <a href="http://zulip.testserver/#settings/notifications">settings</a>.</p>'
+                if template_name.endswith(".html")
+                else "Subject"
+            ),
+        ):
+            email = build_email(
+                "zerver/emails/password_reset",
+                to_user_ids=[hamlet.id],
+                from_name="Noreply",
+                from_address=FromAddress.NOREPLY,
+                language="en",
+            )
+        assert isinstance(email.alternatives[0][0], str)
+        html = email.alternatives[0][0]
+        self.assertIn("Read the guide or help;", html)
+        self.assertNotIn("/help/", html)
+        self.assertNotIn("readthedocs", html)
+        self.assertIn('href="http://zulip.testserver/#settings/notifications"', html)
+
 
 class TestSendEmail(ZulipTestCase):
     @override_settings(
