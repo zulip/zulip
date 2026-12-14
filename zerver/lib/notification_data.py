@@ -5,7 +5,7 @@ from typing import Any
 
 from zerver.lib.mention import MentionData
 from zerver.lib.user_groups import get_user_group_member_ids
-from zerver.models import NamedUserGroup, UserProfile, UserTopic
+from zerver.models import NamedUserGroup, Subscription, UserMessage, UserProfile, UserTopic
 from zerver.models.scheduled_jobs import NotificationTriggers
 
 
@@ -317,6 +317,85 @@ def user_allows_notifications_in_StreamTopic(
         return stream_specific_setting
 
     return global_setting
+
+
+def notification_trigger_still_applies(
+    user_profile: UserProfile,
+    trigger: str,
+    *,
+    flags: int,
+    subscription: Subscription | None,
+    visibility_policy: int,
+) -> bool:
+    """
+    Tornado queues each notification with the highest-priority trigger that
+    applied when the message was sent or edited, based on the user's settings
+    and state (subscriptions, muted/followed, mentioned) at that time.
+    These may have changed since, so we re-check if the trigger still applies.
+
+    We only ever drop notifications here. We never send one for a
+    different trigger, even if another one would apply now, because we
+    can't tell whether it applied when the message was sent.
+    """
+    if trigger == NotificationTriggers.DIRECT_MESSAGE:
+        return user_profile.enable_offline_email_notifications
+
+    if subscription is None:
+        return False
+
+    if trigger == NotificationTriggers.STREAM_EMAIL:
+        return user_allows_notifications_in_StreamTopic(
+            subscription.is_muted,
+            visibility_policy,
+            subscription.email_notifications,
+            user_profile.enable_stream_email_notifications,
+            channel_specific_setting_overrides_mute=False,
+        )
+
+    if trigger == NotificationTriggers.FOLLOWED_TOPIC_EMAIL:
+        return (
+            visibility_policy == UserTopic.VisibilityPolicy.FOLLOWED
+            and user_profile.enable_followed_topic_email_notifications
+        )
+
+    # The remaining triggers are mentions.
+    if not user_profile.enable_offline_email_notifications:
+        return False
+
+    if trigger == NotificationTriggers.MENTION:
+        return (flags & UserMessage.flags.mentioned) != 0
+
+    if trigger in (
+        NotificationTriggers.STREAM_WILDCARD_MENTION,
+        NotificationTriggers.STREAM_WILDCARD_MENTION_IN_FOLLOWED_TOPIC,
+    ):
+        wildcard_mention_flag = UserMessage.flags.stream_wildcard_mentioned
+    elif trigger in (
+        NotificationTriggers.TOPIC_WILDCARD_MENTION,
+        NotificationTriggers.TOPIC_WILDCARD_MENTION_IN_FOLLOWED_TOPIC,
+    ):
+        wildcard_mention_flag = UserMessage.flags.topic_wildcard_mentioned
+    else:
+        raise AssertionError(f"Unexpected notification trigger: {trigger}")
+    if (flags & wildcard_mention_flag) == 0:
+        return False
+
+    if trigger in (
+        NotificationTriggers.STREAM_WILDCARD_MENTION,
+        NotificationTriggers.TOPIC_WILDCARD_MENTION,
+    ):
+        return user_allows_notifications_in_StreamTopic(
+            subscription.is_muted,
+            visibility_policy,
+            subscription.wildcard_mentions_notify,
+            user_profile.wildcard_mentions_notify,
+            channel_specific_setting_overrides_mute=True,
+        )
+
+    return (
+        visibility_policy == UserTopic.VisibilityPolicy.FOLLOWED
+        and user_profile.enable_followed_topic_wildcard_mentions_notify
+    )
 
 
 def get_user_group_mentions_data(
