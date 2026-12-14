@@ -214,6 +214,7 @@ function parse_with_options(
             }
 
             let user_id;
+            let display_text: string | undefined;
 
             const id_regex = /^(.+)?\|(\d+)$/; // For @**user|id** and @**|id** syntax
             const match = id_regex.exec(mention);
@@ -245,7 +246,9 @@ function parse_with_options(
                     }
                 } else {
                     // For @**user|id** syntax
-                    if (!helper_config.is_valid_full_name_and_user_id(full_name, user_id)) {
+                    if (helper_config.is_valid_full_name_and_user_id(full_name, user_id)) {
+                        display_text = full_name;
+                    } else {
                         user_id = undefined;
                     }
                 }
@@ -271,7 +274,7 @@ function parse_with_options(
 
             // If I mention "@aLiCe sMITH", I still want "Alice Smith" to
             // show in the pill.
-            let display_text = helper_config.get_actual_name_from_user_id(user_id);
+            display_text ??= helper_config.get_actual_name_from_user_id(user_id);
             let classes;
             if (silently) {
                 classes = "user-mention silent";
