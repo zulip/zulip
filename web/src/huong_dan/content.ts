@@ -262,6 +262,10 @@ export const groups: Group[] = [
                         text: "Mục **Tin nhắn riêng** là các cuộc nhắn tin với một người hoặc một nhóm nhỏ người. Chỉ những người trong cuộc mới đọc được.",
                     },
                     {
+                        type: "text",
+                        text: "Muốn nhắn riêng cho ai, bấm nút xanh **Tin nhắn mới** ở đầu thanh bên trái, rồi bấm vào tên người đó.",
+                    },
+                    {
                         type: "tip",
                         text: "Biểu tượng ổ khóa cạnh tên nhóm (ở thanh bên, hội thoại gần đây và khung chủ đề) nghĩa là nhóm riêng tư, chỉ thành viên mới thấy.",
                     },

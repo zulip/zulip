@@ -111,6 +111,11 @@ Việc chưa rõ thì ghi vào đây, làm các việc rõ trước, rồi quy�
 - **Hộp thoại "Xóa tin nhắn?" và "Di chuyển tin nhắn"**: mockup chưa vẽ, đã
   làm theo màu và bo góc của mockup; cần duyệt.
 
+- **Số trên tab "Chủ đề 6", "Việc 5"** (mockup vẽ ở đầu khung chat): React chưa có. Cần quyết số đó là
+  tổng chủ đề hay số chủ đề chưa đọc, và tổng việc hay việc chưa xong; phải tải thêm dữ liệu mỗi khi mở nhóm.
+- **Nút Tìm trong nhóm, Gọi video, Thông tin nhóm ở đầu khung chat** (mockup vẽ cạnh nút thêm người): React
+  chưa có. Cần quyết mỗi nút làm gì (tìm có sẵn ở ô tìm kiếm, gọi video có ở nút "+" của ô soạn).
+
 ## Tài khoản thử trên máy dev (2026-12-14)
 
 Chỉ có trên máy dev, không dùng trên VPS. Mọi tài khoản đăng nhập được không cần mật khẩu ở
@@ -446,6 +451,9 @@ biến, module, API giữ nguyên.
 ## 7. Điều kiện thay giao diện cũ
 
 - [ ] Mọi màn hình React khớp mockup đã thống nhất (so ảnh chụp từng màn hình với mockup)
+  (2026-12-14: đã so màn chat nhóm có chủ đề mở. Thêm nút "Tin nhắn mới" và dòng "N thành viên · mô tả";
+  thanh bên rộng hơn và chữ to hơn mockup là theo yêu cầu đã chốt. Còn số trên tab và 3 nút đầu khung, xem
+  "Chờ quyết"; chưa so các hộp thoại và tab Việc)
 - [ ] Trang `/cai-dat` chạy đủ, style khớp giao diện React
 - [ ] Mọi dòng ở mục 1–6 đã làm, có test, chạy đúng trên máy tính và điện thoại
 - [ ] So từng luồng với bản cũ: cùng kết quả, cùng quyền
