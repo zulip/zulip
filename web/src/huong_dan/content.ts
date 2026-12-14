@@ -267,6 +267,14 @@ export const groups: Group[] = [
                     },
                     {
                         type: "tip",
+                        text: "Bấm chữ **N thành viên** dưới tên nhóm (ở đầu khung chat) để xem ai đang trong nhóm. Bấm vào một người để xem hồ sơ, và bấm **Xem tin đã gửi** để xem mọi tin người đó đã gửi.",
+                    },
+                    {
+                        type: "tip",
+                        text: "Muốn gửi ai đó đường dẫn tới một tin, một chủ đề hay một nhóm: bấm dấu **⋯** của tin (hoặc của chủ đề, của nhóm ở thanh bên), chọn **Sao chép link**, rồi dán vào tin nhắn. Rê chuột vào giờ của tin để xem ngày giờ đầy đủ.",
+                    },
+                    {
+                        type: "tip",
                         text: "Biểu tượng ổ khóa cạnh tên nhóm (ở thanh bên, hội thoại gần đây và khung chủ đề) nghĩa là nhóm riêng tư, chỉ thành viên mới thấy.",
                     },
                     {

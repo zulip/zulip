@@ -864,6 +864,20 @@ body {
     white-space: nowrap;
 }
 
+.moi-head-members {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover {
+        color: var(--moi-brand);
+        text-decoration: underline;
+    }
+}
+
 .moi-tabs {
     display: flex;
     gap: 8px;
@@ -1538,6 +1552,7 @@ body {
     color: var(--moi-fg);
     font: inherit;
     cursor: pointer;
+    text-decoration: none;
 
     &:disabled {
         opacity: 0.5;
@@ -2264,6 +2279,22 @@ button.moi-edited {
     display: flex;
     gap: 10px;
     align-items: center;
+}
+
+.moi-member-button {
+    width: 100%;
+    padding: 4px 6px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+        background-color: var(--moi-hover);
+    }
 }
 
 .moi-history {

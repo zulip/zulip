@@ -237,6 +237,16 @@ export function UserCard({user_id}: {user_id: number}) {
                         {t(muted ? "unmute_user" : "mute_user")}
                     </button>
                 )}
+                <a
+                    className="moi-compose-notice-button"
+                    href={route_hash({
+                        view: "search",
+                        query: `sender:${user.email}`,
+                    })}
+                    onClick={close_user_card}
+                >
+                    {t("view_messages_by_user")}
+                </a>
                 {!is_me && (
                     <a
                         className="moi-widget-button"

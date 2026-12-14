@@ -267,10 +267,10 @@ Rà 259 trang `starlight_help/` và đối chiếu với code React; các tính 
 có. Trang về app máy tính/điện thoại, thanh toán, nhập dữ liệu, bot, tích hợp, cấu hình tổ chức (đã có ở
 `/cai-dat`) không tính.
 
-- [ ] Sao chép link tới tin, tới chủ đề, tới nhóm (menu ⋯ của tin, menu chủ đề) — link phía giao diện
-- [ ] Rê chuột vào giờ của tin thì hiện ngày giờ đầy đủ
-- [ ] Thẻ hồ sơ có nút "Xem tin của người này" (tìm `sender:`)
-- [ ] Xem danh sách thành viên của nhóm chat — `GET /streams/{id}/members`
+- [x] Sao chép link tới tin, tới chủ đề, tới nhóm (menu ⋯ của tin, menu chủ đề) — link phía giao diện
+- [x] Rê chuột vào giờ của tin thì hiện ngày giờ đầy đủ
+- [x] Thẻ hồ sơ có nút "Xem tin đã gửi" (tìm `sender:`)
+- [x] Xem danh sách thành viên của nhóm chat (bấm "N thành viên" ở đầu khung chat) — `GET /streams/{id}/members`
 - [ ] Chuyển tiếp tin (trích dẫn tin sang cuộc trò chuyện khác)
 - [ ] Phóng to ô soạn tin, kéo đổi chiều cao ô soạn
 - [ ] Tự đổi mặt cười `:)` thành emoji khi gửi, theo cài đặt "Đổi mặt cười" — cài đặt `translate_emoticons`

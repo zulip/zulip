@@ -15,7 +15,7 @@ import {DeleteTopicDialog, can_delete_topic} from "./DeleteTopicDialog.tsx";
 import {Emoji} from "./EmojiPicker.tsx";
 import type {IconName} from "./Icon.tsx";
 import {Icon} from "./Icon.tsx";
-import {Menu} from "./Menu.tsx";
+import {CopyLinkMenuItem, Menu} from "./Menu.tsx";
 import {SearchBox} from "./SearchBox.tsx";
 import {StatusDialog} from "./StatusDialog.tsx";
 import {TaskNotificationsDialog} from "./TaskNotificationsDialog.tsx";
@@ -36,6 +36,7 @@ import {
     can_create_public_channel,
     is_admin,
 } from "./permissions.ts";
+import {conversation_url} from "./quote.ts";
 import * as read_flags from "./read_flags.ts";
 import type {Route} from "./route.ts";
 import {route_hash} from "./route.ts";
@@ -386,6 +387,10 @@ function ChannelRow({
                         }
                     />
                     <ChannelPropertyMenuItems subscription={subscription} />
+                    <CopyLinkMenuItem
+                        label={t("copy_channel_link")}
+                        url={conversation_url(state, subscription.stream_id)}
+                    />
                     <button
                         className="moi-srow moi-menu-item"
                         type="button"
@@ -766,6 +771,14 @@ function ChannelTopics({
                             <TopicPolicyMenuItems
                                 stream_id={stream_id}
                                 topic={topic.name}
+                            />
+                            <CopyLinkMenuItem
+                                label={t("copy_topic_link")}
+                                url={conversation_url(
+                                    state,
+                                    stream_id,
+                                    topic.name,
+                                )}
                             />
                             {can_delete_topic(state, stream_id) && (
                                 <button

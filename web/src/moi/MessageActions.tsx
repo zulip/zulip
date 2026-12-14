@@ -4,7 +4,7 @@ import {CreateTaskDialog, useOpenBoards} from "./CreateTaskDialog.tsx";
 import {DeleteMessageDialog} from "./DeleteMessageDialog.tsx";
 import {EmojiPicker} from "./EmojiPicker.tsx";
 import {Icon} from "./Icon.tsx";
-import {Menu, useDismiss} from "./Menu.tsx";
+import {CopyLinkMenuItem, Menu, useDismiss} from "./Menu.tsx";
 import type {PropagateMode} from "./MoveMessageDialog.tsx";
 import {MoveMessageDialog} from "./MoveMessageDialog.tsx";
 import {toggle_or_report} from "./Reactions.tsx";
@@ -275,6 +275,10 @@ export function MessageActions({
                         <Icon name="bell" />
                         <span className="moi-srow-name">{t("remind_me")}</span>
                     </button>
+                    <CopyLinkMenuItem
+                        label={t("copy_message_link")}
+                        url={message_url(state, message)}
+                    />
                     {state.enable_read_receipts && (
                         <button
                             className="moi-srow moi-menu-item"

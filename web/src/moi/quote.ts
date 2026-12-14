@@ -4,11 +4,25 @@
 import * as z from "zod/mini";
 
 import {get_unused_fence} from "../fenced_code.ts";
-import {by_stream_topic_url} from "../internal_url.ts";
+import {by_stream_topic_url, by_stream_url} from "../internal_url.ts";
 
 import {api_get} from "./api.ts";
 import {t} from "./i18n.ts";
 import type {Message, State} from "./store.ts";
+
+function channel_name_getter(state: State): (stream_id: number) => string | undefined {
+    return (stream_id) => state.subscriptions.find((s) => s.stream_id === stream_id)?.name;
+}
+
+// A link to the channel, or to one of its topics, that works in both
+// web apps.
+export function conversation_url(state: State, stream_id: number, topic?: string): string {
+    const narrow =
+        topic === undefined
+            ? by_stream_url(stream_id, channel_name_getter(state))
+            : by_stream_topic_url(stream_id, topic, channel_name_getter(state));
+    return `${window.location.origin}/${narrow}`;
+}
 
 // A link to the message that works in both web apps.
 export function message_url(state: State, message: Message): string {
@@ -17,7 +31,7 @@ export function message_url(state: State, message: Message): string {
         narrow = by_stream_topic_url(
             message.stream_id,
             message.subject,
-            (stream_id) => state.subscriptions.find((s) => s.stream_id === stream_id)?.name,
+            channel_name_getter(state),
         );
     } else {
         const user_ids = (Array.isArray(message.display_recipient) ? message.display_recipient : [])

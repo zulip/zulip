@@ -19,7 +19,7 @@ import {FollowTopicButton} from "./TopicPolicy.tsx";
 import {ApiError, api_error_message} from "./api.ts";
 import {channel_name, conversation_route, topic_name} from "./conversation.ts";
 import {show_feedback} from "./feedback.ts";
-import {day_key, format_day, format_time} from "./format.ts";
+import {day_key, format_day, format_exact_time, format_time} from "./format.ts";
 import {display_names, useAppState, user_names} from "./hooks.ts";
 import {t} from "./i18n.ts";
 import {
@@ -937,7 +937,16 @@ export function MessageView({
                                                 }}
                                             />
                                         )}
-                                        {format_time(message.timestamp)}
+                                        <time
+                                            dateTime={new Date(
+                                                message.timestamp * 1000,
+                                            ).toISOString()}
+                                            title={format_exact_time(
+                                                message.timestamp,
+                                            )}
+                                        >
+                                            {format_time(message.timestamp)}
+                                        </time>
                                     </div>
                                     {message.reactions.length > 0 &&
                                         !is_hidden && (

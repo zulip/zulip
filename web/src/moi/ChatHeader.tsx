@@ -1,5 +1,7 @@
 import type {ReactNode} from "react";
+import {useState} from "react";
 
+import {ChannelMembersDialog} from "./ChannelMembersDialog.tsx";
 import {Icon} from "./Icon.tsx";
 import {useAppState} from "./hooks.ts";
 import {t} from "./i18n.ts";
@@ -9,8 +11,8 @@ import {route_hash, useRoute} from "./route.ts";
 type ChatHeaderProps = {
     avatar?: ReactNode;
     title: ReactNode;
-    // A channel's header without one shows its member count and
-    // description.
+    // A channel's header without one shows its member count, which
+    // opens its member list, and its description.
     subtitle?: ReactNode;
     // Buttons at the header's end.
     actions?: ReactNode;
@@ -35,17 +37,26 @@ export function ChatHeader({
         tabs?.stream_id === undefined
             ? undefined
             : state.subscriptions.find((s) => s.stream_id === tabs.stream_id);
+    const [showing_members, setShowingMembers] = useState(false);
     const shown_subtitle =
         subtitle ??
-        (subscription &&
-            [
-                t("channel_member_count", {
-                    count: subscription.subscriber_count,
-                }),
-                subscription.description,
-            ]
-                .filter((part) => part !== "")
-                .join(" · "));
+        (subscription && (
+            <>
+                <button
+                    type="button"
+                    className="moi-head-members"
+                    onClick={() => {
+                        setShowingMembers(true);
+                    }}
+                >
+                    {t("channel_member_count", {
+                        count: subscription.subscriber_count,
+                    })}
+                </button>
+                {subscription.description !== "" &&
+                    ` · ${subscription.description}`}
+            </>
+        ));
     return (
         <>
             <header className="moi-head">
@@ -135,6 +146,14 @@ export function ChatHeader({
                         </a>
                     )}
                 </div>
+            )}
+            {showing_members && subscription && (
+                <ChannelMembersDialog
+                    stream_id={subscription.stream_id}
+                    on_close={() => {
+                        setShowingMembers(false);
+                    }}
+                />
             )}
         </>
     );

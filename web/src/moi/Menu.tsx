@@ -3,6 +3,8 @@ import {useEffect, useLayoutEffect, useRef, useState} from "react";
 
 import {Icon} from "./Icon.tsx";
 import type {IconName} from "./Icon.tsx";
+import {show_feedback} from "./feedback.ts";
+import {t} from "./i18n.ts";
 
 // Calls `close` when the user clicks outside `ref`'s element or
 // presses Esc while `open`.
@@ -126,5 +128,32 @@ export function Menu({
                 </div>
             )}
         </div>
+    );
+}
+
+// Copies a link to a message or conversation, saying whether it
+// worked, as the old web app's "Copy link" items do.
+async function copy_link(url: string): Promise<void> {
+    try {
+        await navigator.clipboard.writeText(url);
+        show_feedback({title: t("link_copied"), text: url});
+    } catch {
+        show_feedback({title: t("copy_link_error"), text: url});
+    }
+}
+
+export function CopyLinkMenuItem({label, url}: {label: string; url: string}) {
+    return (
+        <button
+            className="moi-srow moi-menu-item"
+            type="button"
+            role="menuitem"
+            onClick={() => {
+                void copy_link(url);
+            }}
+        >
+            <Icon name="link" />
+            <span className="moi-srow-name">{label}</span>
+        </button>
     );
 }

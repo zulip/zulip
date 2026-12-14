@@ -30,6 +30,24 @@ export function format_full_date_time(timestamp: number): string {
     });
 }
 
+// The exact time a message was sent, shown on hovering its time, as
+// the old web app's timestamp tooltip.
+export function format_exact_time(timestamp: number): string {
+    const date = new Date(timestamp * 1000);
+    const day = date.toLocaleDateString(locale(), {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+    });
+    const time = date.toLocaleTimeString(locale(), {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+    });
+    return `${day}, ${time}`;
+}
+
 // The label of the day separator above a message.
 export function format_day(timestamp: number): string {
     const date = new Date(timestamp * 1000);
