@@ -29,7 +29,10 @@ from zerver.lib.display_recipient import get_display_recipient
 from zerver.lib.markdown.fenced_code import FENCE_RE
 from zerver.lib.message import bulk_access_messages
 from zerver.lib.message_cache import MessageDict
-from zerver.lib.notification_data import get_mentioned_user_group
+from zerver.lib.notification_data import (
+    get_mentioned_user_group,
+    notification_trigger_still_applies,
+)
 from zerver.lib.queue import queue_event_on_commit
 from zerver.lib.send_email import FromAddress, send_future_email
 from zerver.lib.soft_deactivation import soft_reactivate_if_personal_notification
@@ -43,7 +46,8 @@ from zerver.lib.url_encoding import (
     stream_narrow_url,
     topic_narrow_url,
 )
-from zerver.models import Message, Realm, Recipient, Stream, UserMessage, UserProfile
+from zerver.lib.user_topics import build_get_topic_visibility_policy
+from zerver.models import Message, Realm, Recipient, Stream, Subscription, UserMessage, UserProfile
 from zerver.models.messages import get_context_for_message
 from zerver.models.scheduled_jobs import NotificationTriggers
 from zerver.models.users import get_user_profile_by_id
@@ -680,6 +684,40 @@ class MissedMessageData:
     mentioned_user_group_id: int | None = None
 
 
+def get_still_notifiable_messages(
+    user_profile: UserProfile, messages: list[Message], message_id_to_trigger: dict[int, str]
+) -> list[Message]:
+    recipient_id_to_subscription = {
+        subscription.recipient_id: subscription
+        for subscription in Subscription.objects.filter(
+            user_profile=user_profile,
+            active=True,
+            recipient_id__in={
+                message.recipient_id for message in messages if message.is_channel_message
+            },
+        )
+    }
+    message_id_to_flags = dict(
+        UserMessage.objects.filter(
+            user_profile=user_profile, message_id__in=[message.id for message in messages]
+        ).values_list("message_id", "flags")
+    )
+    get_topic_visibility_policy = build_get_topic_visibility_policy(user_profile)
+    return [
+        message
+        for message in messages
+        if notification_trigger_still_applies(
+            user_profile,
+            message_id_to_trigger[message.id],
+            flags=message_id_to_flags.get(message.id, 0),
+            subscription=recipient_id_to_subscription.get(message.recipient_id),
+            visibility_policy=get_topic_visibility_policy(
+                message.recipient_id, message.topic_name()
+            ),
+        )
+    ]
+
+
 def handle_missedmessage_emails(
     user_profile_id: int, message_ids: dict[int, MissedMessageData]
 ) -> None:
@@ -687,10 +725,6 @@ def handle_missedmessage_emails(
     # Bots don't have real email addresses, and should have been
     # filtered previously.
     assert not user_profile.is_bot
-
-    if not user_profile.enable_offline_email_notifications:
-        # BUG: Investigate why it's possible to get here.
-        return  # nocoverage
 
     if user_profile.is_imported_stub:
         # We avoid queuing these emails for imported users who haven't
@@ -712,13 +746,21 @@ def handle_missedmessage_emails(
     # Note: This query structure automatically filters out any
     # messages that were permanently deleted, since those would now be
     # in the ArchivedMessage table, not the Message table.
-    messages = Message.objects.filter(
-        # Uses index: zerver_message_pkey
-        usermessage__user_profile_id=user_profile,
-        id__in=message_ids,
-        usermessage__flags=~UserMessage.flags.read,
-        # Cancel missed-message emails for deleted messages
-    ).exclude(content="(deleted)")
+    messages = list(
+        Message.objects.filter(
+            # Uses index: zerver_message_pkey
+            usermessage__user_profile_id=user_profile,
+            id__in=message_ids,
+            usermessage__flags=~UserMessage.flags.read,
+            # Cancel missed-message emails for deleted messages
+        ).exclude(content="(deleted)")
+    )
+
+    message_id_to_trigger = {
+        message_id: missed_message_data.trigger
+        for message_id, missed_message_data in message_ids.items()
+    }
+    messages = get_still_notifiable_messages(user_profile, messages, message_id_to_trigger)
 
     if not messages:
         return

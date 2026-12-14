@@ -16,7 +16,9 @@ from django_stubs_ext import StrPromise
 
 from zerver.actions.alert_words import do_remove_alert_words
 from zerver.actions.create_user import do_create_user
+from zerver.actions.message_edit import check_update_message
 from zerver.actions.message_send import internal_send_private_message
+from zerver.actions.streams import do_change_subscription_property
 from zerver.actions.user_groups import add_subgroups_to_user_group, check_add_user_group
 from zerver.actions.user_settings import do_change_user_setting
 from zerver.actions.user_topics import do_set_user_topic_visibility_policy
@@ -33,6 +35,8 @@ from zerver.lib.email_notifications import (
 from zerver.lib.emoji import get_emoji_file_name
 from zerver.lib.send_email import FromAddress
 from zerver.lib.test_classes import ZulipTestCase
+from zerver.lib.test_helpers import get_subscription
+from zerver.lib.user_topics import get_topic_visibility_policy
 from zerver.models import Message, UserMessage, UserProfile, UserTopic
 from zerver.models.realm_emoji import get_name_keyed_dict_for_active_realm_emoji
 from zerver.models.realms import get_realm
@@ -138,6 +142,225 @@ class TestMessageNotificationEmails(ZulipTestCase):
                 {message.id: MissedMessageData(trigger=NotificationTriggers.DIRECT_MESSAGE)},
             )
         m.assert_not_called()
+
+    EMAIL_SUBJECTS_FOR_EACH_TRIGGER = {
+        "DMs with Othello, the Moor of Venice",
+        "#Denmark > mention",
+        "#Denmark > channel wildcard",
+        "#Denmark > topic wildcard",
+        "#Denmark > followed channel wildcard",
+        "#Denmark > followed topic wildcard",
+        "#Denmark > followed topic",
+        "#Denmark > channel",
+    }
+
+    def send_message_for_each_email_trigger(self) -> dict[int, MissedMessageData]:
+        """
+        Sends Hamlet a message for each email notification trigger, each
+        in its own topic, with his settings and state set up so that
+        each message gets an email.
+        """
+        hamlet = self.example_user("hamlet")
+        othello = self.example_user("othello")
+        self.set_user_setting(hamlet, "enable_stream_email_notifications", True)
+        for topic_name in [
+            "followed topic",
+            "followed channel wildcard",
+            "followed topic wildcard",
+        ]:
+            self.follow_topic(hamlet, "Denmark", topic_name)
+        # @**topic** only mentions users who have participated in the topic.
+        for topic_name in ["topic wildcard", "followed topic wildcard"]:
+            self.send_stream_message(othello, "Denmark", "Hello", topic_name=topic_name)
+            self.send_stream_message(hamlet, "Denmark", "Hi", topic_name=topic_name)
+
+        direct_message_id = self.send_personal_message(othello, hamlet)
+        mention_message_id = self.send_stream_message(
+            othello, "Denmark", "@**King Hamlet**", topic_name="mention"
+        )
+        stream_wildcard_message_id = self.send_stream_message(
+            othello, "Denmark", "@**all**", topic_name="channel wildcard"
+        )
+        topic_wildcard_message_id = self.send_stream_message(
+            othello, "Denmark", "@**topic**", topic_name="topic wildcard"
+        )
+        stream_wildcard_in_followed_topic_message_id = self.send_stream_message(
+            othello, "Denmark", "@**all**", topic_name="followed channel wildcard"
+        )
+        topic_wildcard_in_followed_topic_message_id = self.send_stream_message(
+            othello, "Denmark", "@**topic**", topic_name="followed topic wildcard"
+        )
+        followed_topic_message_id = self.send_stream_message(
+            othello, "Denmark", topic_name="followed topic"
+        )
+        channel_message_id = self.send_stream_message(othello, "Denmark", topic_name="channel")
+
+        return {
+            direct_message_id: MissedMessageData(trigger=NotificationTriggers.DIRECT_MESSAGE),
+            mention_message_id: MissedMessageData(trigger=NotificationTriggers.MENTION),
+            stream_wildcard_message_id: MissedMessageData(
+                trigger=NotificationTriggers.STREAM_WILDCARD_MENTION
+            ),
+            topic_wildcard_message_id: MissedMessageData(
+                trigger=NotificationTriggers.TOPIC_WILDCARD_MENTION
+            ),
+            stream_wildcard_in_followed_topic_message_id: MissedMessageData(
+                trigger=NotificationTriggers.STREAM_WILDCARD_MENTION_IN_FOLLOWED_TOPIC
+            ),
+            topic_wildcard_in_followed_topic_message_id: MissedMessageData(
+                trigger=NotificationTriggers.TOPIC_WILDCARD_MENTION_IN_FOLLOWED_TOPIC
+            ),
+            followed_topic_message_id: MissedMessageData(
+                trigger=NotificationTriggers.FOLLOWED_TOPIC_EMAIL
+            ),
+            channel_message_id: MissedMessageData(trigger=NotificationTriggers.STREAM_EMAIL),
+        }
+
+    def get_email_subjects(
+        self, user_profile: UserProfile, message_ids: dict[int, MissedMessageData]
+    ) -> set[str]:
+        mail.outbox = []
+        self.handle_missedmessage_emails(user_profile.id, message_ids)
+        return {str(email.subject) for email in mail.outbox}
+
+    def test_email_sent_only_if_settings_for_trigger_are_on(self) -> None:
+        """
+        Notification settings may change while an email is queued, so
+        each email is sent only if the settings behind its trigger are
+        still on, regardless of the settings for other triggers.
+        """
+        hamlet = self.example_user("hamlet")
+        denmark = get_stream("Denmark", hamlet.realm)
+        subscription = get_subscription("Denmark", hamlet)
+        message_ids = self.send_message_for_each_email_trigger()
+        all_subjects = self.EMAIL_SUBJECTS_FOR_EACH_TRIGGER
+        self.assertEqual(self.get_email_subjects(hamlet, message_ids), all_subjects)
+
+        for setting_name, dropped_subjects in [
+            (
+                "enable_offline_email_notifications",
+                {
+                    "DMs with Othello, the Moor of Venice",
+                    "#Denmark > mention",
+                    "#Denmark > channel wildcard",
+                    "#Denmark > topic wildcard",
+                    "#Denmark > followed channel wildcard",
+                    "#Denmark > followed topic wildcard",
+                },
+            ),
+            (
+                "wildcard_mentions_notify",
+                {"#Denmark > channel wildcard", "#Denmark > topic wildcard"},
+            ),
+            (
+                "enable_followed_topic_wildcard_mentions_notify",
+                {"#Denmark > followed channel wildcard", "#Denmark > followed topic wildcard"},
+            ),
+            ("enable_followed_topic_email_notifications", {"#Denmark > followed topic"}),
+            ("enable_stream_email_notifications", {"#Denmark > channel"}),
+        ]:
+            self.set_user_setting(hamlet, setting_name, False)
+            self.assertEqual(
+                self.get_email_subjects(hamlet, message_ids), all_subjects - dropped_subjects
+            )
+            self.set_user_setting(hamlet, setting_name, True)
+
+        # Hamlet's settings for Denmark override his settings for all channels.
+        for property_name, dropped_subjects in [
+            ("email_notifications", {"#Denmark > channel"}),
+            (
+                "wildcard_mentions_notify",
+                {"#Denmark > channel wildcard", "#Denmark > topic wildcard"},
+            ),
+        ]:
+            do_change_subscription_property(
+                hamlet, subscription, denmark, property_name, False, acting_user=hamlet
+            )
+            self.assertEqual(
+                self.get_email_subjects(hamlet, message_ids), all_subjects - dropped_subjects
+            )
+            do_change_subscription_property(
+                hamlet, subscription, denmark, property_name, True, acting_user=hamlet
+            )
+
+    def test_email_sent_only_if_state_for_trigger_still_holds(self) -> None:
+        """
+        Muting, following, subscriptions and mentions may change while an email is queued,
+        so each email is sent only if its trigger still applies.
+        """
+        hamlet = self.example_user("hamlet")
+        othello = self.example_user("othello")
+        denmark = get_stream("Denmark", hamlet.realm)
+        subscription = get_subscription("Denmark", hamlet)
+        message_ids = self.send_message_for_each_email_trigger()
+        all_subjects = self.EMAIL_SUBJECTS_FOR_EACH_TRIGGER
+
+        # Personal mentions and followed topics notify even in muted channels.
+        do_change_subscription_property(
+            hamlet, subscription, denmark, "is_muted", True, acting_user=hamlet
+        )
+        self.assertEqual(
+            self.get_email_subjects(hamlet, message_ids),
+            all_subjects
+            - {"#Denmark > channel wildcard", "#Denmark > topic wildcard", "#Denmark > channel"},
+        )
+        do_change_subscription_property(
+            hamlet, subscription, denmark, "is_muted", False, acting_user=hamlet
+        )
+
+        for topic_name, visibility_policy, dropped_subjects in [
+            ("channel wildcard", UserTopic.VisibilityPolicy.MUTED, {"#Denmark > channel wildcard"}),
+            ("topic wildcard", UserTopic.VisibilityPolicy.MUTED, {"#Denmark > topic wildcard"}),
+            ("channel", UserTopic.VisibilityPolicy.MUTED, {"#Denmark > channel"}),
+            (
+                "followed channel wildcard",
+                UserTopic.VisibilityPolicy.INHERIT,
+                {"#Denmark > followed channel wildcard"},
+            ),
+            (
+                "followed topic wildcard",
+                UserTopic.VisibilityPolicy.INHERIT,
+                {"#Denmark > followed topic wildcard"},
+            ),
+            ("followed topic", UserTopic.VisibilityPolicy.INHERIT, {"#Denmark > followed topic"}),
+        ]:
+            old_visibility_policy = get_topic_visibility_policy(hamlet, denmark.id, topic_name)
+            do_set_user_topic_visibility_policy(
+                hamlet, denmark, topic_name, visibility_policy=visibility_policy
+            )
+            self.assertEqual(
+                self.get_email_subjects(hamlet, message_ids), all_subjects - dropped_subjects
+            )
+            do_set_user_topic_visibility_policy(
+                hamlet, denmark, topic_name, visibility_policy=old_visibility_policy
+            )
+
+        self.unsubscribe(hamlet, "Denmark")
+        self.assertEqual(
+            self.get_email_subjects(hamlet, message_ids), {"DMs with Othello, the Moor of Venice"}
+        )
+        self.subscribe(hamlet, "Denmark")
+
+        for message_id, missed_message_data in message_ids.items():
+            if missed_message_data.trigger in (
+                NotificationTriggers.MENTION,
+                NotificationTriggers.STREAM_WILDCARD_MENTION,
+                NotificationTriggers.TOPIC_WILDCARD_MENTION,
+                NotificationTriggers.STREAM_WILDCARD_MENTION_IN_FOLLOWED_TOPIC,
+                NotificationTriggers.TOPIC_WILDCARD_MENTION_IN_FOLLOWED_TOPIC,
+            ):
+                check_update_message(othello, message_id, content="No mentions here.")
+        self.assertEqual(
+            self.get_email_subjects(hamlet, message_ids),
+            all_subjects
+            - {
+                "#Denmark > mention",
+                "#Denmark > channel wildcard",
+                "#Denmark > topic wildcard",
+                "#Denmark > followed channel wildcard",
+                "#Denmark > followed topic wildcard",
+            },
+        )
 
     def normalize_string(self, s: str | StrPromise) -> str:
         s = s.strip()
