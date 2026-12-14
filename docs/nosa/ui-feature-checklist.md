@@ -111,6 +111,26 @@ Việc chưa rõ thì ghi vào đây, làm các việc rõ trước, rồi quy�
 - **Hộp thoại "Xóa tin nhắn?" và "Di chuyển tin nhắn"**: mockup chưa vẽ, đã
   làm theo màu và bo góc của mockup; cần duyệt.
 
+## Tài khoản thử trên máy dev (2026-12-14)
+
+Chỉ có trên máy dev, không dùng trên VPS. Mọi tài khoản đăng nhập được không cần mật khẩu ở
+`/devlogin/`; các tài khoản có mật khẩu dưới đây dùng để thử trang `/login/`.
+
+| Email | Tên | Vai trò | Mật khẩu |
+| --- | --- | --- | --- |
+| nhatnguyen@uway.asia | Nguyễn Nhật | Chủ sở hữu | (dùng `/devlogin/`) |
+| le.thu.ha@uway.asia | Lê Thu Hà | Chủ sở hữu | (dùng `/devlogin/`) |
+| tran.minh.quan@uway.asia | Trần Minh Quân | Quản trị | (dùng `/devlogin/`) |
+| pham.ngoc.anh@uway.asia | Phạm Ngọc Anh | Điều phối viên | (dùng `/devlogin/`) |
+| dang.mai.linh@uway.asia | Đặng Mai Linh | Thành viên | `MatKhauMoi#2026x` (đổi qua luồng quên mật khẩu) |
+| vo.duc.thang@uway.asia, hoang.gia.bao@uway.asia, bui.thanh.tam@uway.asia | | Thành viên | (dùng `/devlogin/`) |
+| nguoi.moi.thu@uway.asia | Người Mới Thử | Thành viên | `MatKhauMoi#2026x` (tạo khi thử đăng ký) |
+| nguoi.duoc.moi@uway.asia | Người Mới Thử | Thành viên | `MatKhauMoi#2026x` (tạo khi thử link mời) |
+| ngo.quoc.huy@uway.asia | Ngô Quốc Huy | Khách | (dùng `/devlogin/`) |
+
+Ảnh cho `/huong-dan` cần quyền quản trị (xóa chủ đề, mời người) chụp bằng
+`GUIDE_USER=nhatnguyen@uway.asia`.
+
 ## Còn để lại (2026-12-13)
 
 Việc đã biết là chưa làm hoặc chưa kiểm tra xong, ghi lại để không sót:
@@ -129,7 +149,14 @@ Việc đã biết là chưa làm hoặc chưa kiểm tra xong, ghi lại để 
 - **Commit `0f567f23d2`** gộp 3 việc (khóa ô soạn, ổ khóa, nút Tham gia);
   tách ra nếu cần đúng quy tắc mỗi commit một việc.
 
-- **Chưa chạy xong `tsc`** cho các commit `/cai-dat/` (bị treo trong VM), cần chạy lại.
+- **Ảnh `/huong-dan` chưa chụp lại** (2026-12-14): xóa chủ đề, mời người (cần chạy với tài khoản quản
+  trị), lịch sử sửa, xem ảnh, tắt tiếng (script lỗi với dữ liệu dev hiện tại), việc cần làm (tin có
+  danh sách việc đã trôi khỏi 100 tin mới nhất). Đang dùng ảnh cũ.
+- **Hai test backend hỏng sẵn** (có từ trước, không do giao diện mới):
+  `RealmLogoTest.test_upload_limited_plan_type`,
+  `PermissionTest.test_change_guest_user_role_with_manual_license_plan`.
+- **Chủ đề mở ở khung phải khi cửa sổ hẹp**: khung chỉ rộng khoảng 360px, tin ngắt dòng nhiều, hai nút
+  đầu khung rớt dòng. Chờ quyết: cho khung rộng hơn và co thanh bên, hay mở chủ đề thay khung giữa.
 
 Cách dùng: mỗi dòng là một việc, tick `[x]` khi xong và đã kiểm tra
 trên giao diện (máy tính và điện thoại). Dòng ghi **[Không đổi]** là
