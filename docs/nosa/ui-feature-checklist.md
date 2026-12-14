@@ -274,7 +274,7 @@ có. Trang về app máy tính/điện thoại, thanh toán, nhập dữ liệu,
 - [x] Chuyển tiếp tin (trích dẫn tin sang cuộc trò chuyện khác; menu ⋯ → "Chuyển tiếp tin", chọn nhóm/chủ đề hoặc người)
 - [x] Phóng to ô soạn tin (nút cạnh nút xem trước; tự thu lại khi gửi). Kéo đổi chiều cao: không làm, ô soạn tự giãn theo nội dung
 - [x] Tự đổi mặt cười `:)` thành emoji khi gửi, theo cài đặt "Đổi mặt cười" [Không đổi] (server đổi khi hiển thị tin, theo cài đặt của người gửi; đã thử 2026-12-14)
-- [ ] Đổi tên chủ đề ngay trong menu chủ đề (hiện phải qua hộp thoại "Di chuyển tin nhắn")
+- [x] Đổi tên chủ đề ngay trong menu chủ đề (mục "Đổi tên hoặc di chuyển chủ đề" mở hộp thoại di chuyển, chọn sẵn cả chủ đề, như web cũ; hiện theo quyền dời tin trong nhóm)
 - [ ] Đi tới một ngày trong lịch sử tin (bấm vào nhãn ngày)
 - [ ] Màn hình mặc định khi mở app và nơi rơi vào khi mở nhóm, theo cài đặt "Màn hình mặc định" và
   "Khi bấm vào nhóm" — cần kiểm tra React đã áp đủ chưa

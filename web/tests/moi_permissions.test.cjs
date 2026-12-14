@@ -220,6 +220,14 @@ run_test("moving and resolving", () => {
         ),
     );
 
+    // The topic menu leaves the time limit to the server.
+    const can_move_topics = (state) =>
+        permissions.can_move_topics_in_channel(state, state.subscriptions[0]);
+    assert.ok(can_move_topics(move_state()));
+    assert.ok(!can_move_topics(move_state({can_move_messages_between_topics_group: NOBODY})));
+    assert.ok(!can_move_topics(move_state({}, {is_archived: true})));
+    assert.ok(!permissions.can_move_topics_in_channel(move_state(), undefined));
+
     const state = move_state();
     assert.ok(permissions.can_resolve_topics(state, state.subscriptions[0]));
     const archived = move_state({}, {is_archived: true});

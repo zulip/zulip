@@ -283,6 +283,10 @@ export const groups: Group[] = [
                     },
                     {
                         type: "tip",
+                        text: "Muốn đổi tên một chủ đề: bấm dấu **⋮** cạnh tên chủ đề ở thanh bên, chọn **Đổi tên hoặc di chuyển chủ đề**, sửa tên rồi bấm **Xác nhận**. Mọi tin trong chủ đề sẽ sang tên mới.",
+                    },
+                    {
+                        type: "tip",
                         text: "Biểu tượng ổ khóa cạnh tên nhóm (ở thanh bên, hội thoại gần đây và khung chủ đề) nghĩa là nhóm riêng tư, chỉ thành viên mới thấy.",
                     },
                     {

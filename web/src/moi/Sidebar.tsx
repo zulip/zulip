@@ -16,6 +16,7 @@ import {Emoji} from "./EmojiPicker.tsx";
 import type {IconName} from "./Icon.tsx";
 import {Icon} from "./Icon.tsx";
 import {CopyLinkMenuItem, Menu} from "./Menu.tsx";
+import {MoveMessageDialog} from "./MoveMessageDialog.tsx";
 import {SearchBox} from "./SearchBox.tsx";
 import {StatusDialog} from "./StatusDialog.tsx";
 import {TaskNotificationsDialog} from "./TaskNotificationsDialog.tsx";
@@ -34,6 +35,7 @@ import {
     ROLE_GUEST,
     can_create_private_channel,
     can_create_public_channel,
+    can_move_topics_in_channel,
     is_admin,
 } from "./permissions.ts";
 import {conversation_url} from "./quote.ts";
@@ -47,7 +49,7 @@ import {
     user_groups_url,
     users_url,
 } from "./settings_link.ts";
-import type {State, Subscription, Topic} from "./store.ts";
+import type {Message, State, Subscription, Topic} from "./store.ts";
 import * as store from "./store.ts";
 import {status_emoji, status_text} from "./user_status.ts";
 
@@ -692,6 +694,10 @@ function ChannelTopics({
     const state = useAppState();
     const [topics, setTopics] = useState<Topic[]>([]);
     const [deleting_topic, setDeletingTopic] = useState<string>();
+    const [moving_message, setMovingMessage] = useState<Message>();
+    const subscription = state.subscriptions.find(
+        (s) => s.stream_id === stream_id,
+    );
 
     useEffect(() => {
         void (async () => {
@@ -780,6 +786,40 @@ function ChannelTopics({
                                     topic.name,
                                 )}
                             />
+                            {can_move_topics_in_channel(
+                                state,
+                                subscription,
+                            ) && (
+                                <button
+                                    className="moi-srow moi-menu-item"
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                        void (async () => {
+                                            const [latest] =
+                                                await store.fetch_messages(
+                                                    [
+                                                        {
+                                                            operator: "channel",
+                                                            operand: stream_id,
+                                                        },
+                                                        {
+                                                            operator: "topic",
+                                                            operand: topic.name,
+                                                        },
+                                                    ],
+                                                    1,
+                                                );
+                                            setMovingMessage(latest);
+                                        })();
+                                    }}
+                                >
+                                    <Icon name="move" />
+                                    <span className="moi-srow-name">
+                                        {t("move_topic")}
+                                    </span>
+                                </button>
+                            )}
                             {can_delete_topic(state, stream_id) && (
                                 <button
                                     className="moi-srow moi-menu-item"
@@ -821,6 +861,22 @@ function ChannelTopics({
                 >
                     {t("see_all_topics", {count: listed.length})}
                 </a>
+            )}
+            {moving_message !== undefined && (
+                <MoveMessageDialog
+                    message={moving_message}
+                    default_mode="change_all"
+                    on_close={() => {
+                        setMovingMessage(undefined);
+                        void (async () => {
+                            try {
+                                setTopics(await store.fetch_topics(stream_id));
+                            } catch {
+                                setTopics([]);
+                            }
+                        })();
+                    }}
+                />
             )}
             {deleting_topic !== undefined && (
                 <DeleteTopicDialog

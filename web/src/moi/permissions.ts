@@ -136,24 +136,32 @@ function can_administer_channel(state: State, subscription: Subscription): boole
     return has_permission(state, subscription.can_administer_channel_group, false);
 }
 
+// Whether the user may move messages between the channel's topics,
+// leaving aside the time limit, as the old web app's topic menu checks
+// before offering to move or rename a topic.
+export function can_move_topics_in_channel(
+    state: State,
+    subscription: Subscription | undefined,
+): boolean {
+    return (
+        subscription !== undefined &&
+        !subscription.is_archived &&
+        !is_empty_topic_only_channel(state, subscription) &&
+        (can_administer_channel(state, subscription) ||
+            has_permission(
+                state,
+                state.message_permissions.can_move_messages_between_topics_group,
+            ) ||
+            has_permission(state, subscription.can_move_messages_within_channel_group))
+    );
+}
+
 // Whether the user may move the message to another topic.
 export function can_move_to_topic(state: State, message: Message): boolean {
-    const subscription = message_subscription(state, message);
-    if (
-        subscription === undefined ||
-        subscription.is_archived ||
-        is_empty_topic_only_channel(state, subscription)
-    ) {
+    if (!can_move_topics_in_channel(state, message_subscription(state, message))) {
         return false;
     }
     const permissions = state.message_permissions;
-    if (
-        !can_administer_channel(state, subscription) &&
-        !has_permission(state, permissions.can_move_messages_between_topics_group) &&
-        !has_permission(state, subscription.can_move_messages_within_channel_group)
-    ) {
-        return false;
-    }
     // Moderators and above have no time limit.
     return (
         is_moderator(state) ||
