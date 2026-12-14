@@ -379,6 +379,9 @@ class TestMessageNotificationEmails(ZulipTestCase):
         msg_id = self.send_stream_message(self.example_user("othello"), "denmark", "@**topic**")
         trigger = NotificationTriggers.TOPIC_WILDCARD_MENTION
         if not receiver_is_participant:
+            self.set_user_setting(
+                self.example_user("hamlet"), "enable_stream_email_notifications", True
+            )
             trigger = NotificationTriggers.STREAM_EMAIL
 
         if show_message_content:
@@ -463,6 +466,9 @@ class TestMessageNotificationEmails(ZulipTestCase):
         )
 
     def _extra_context_in_missed_stream_messages_email_notify(self) -> None:
+        self.set_user_setting(
+            self.example_user("hamlet"), "enable_stream_email_notifications", True
+        )
         for i in range(11):
             self.send_stream_message(self.example_user("othello"), "Denmark", content=str(i))
         self.send_stream_message(self.example_user("othello"), "Denmark", "11", topic_name="test2")
@@ -503,6 +509,9 @@ class TestMessageNotificationEmails(ZulipTestCase):
         )
 
     def _resolved_topic_missed_stream_messages_thread_friendly(self) -> None:
+        self.set_user_setting(
+            self.example_user("hamlet"), "enable_stream_email_notifications", True
+        )
         topic_name = "threading and so forth"
         othello_user = self.example_user("othello")
         msg_id = -1
@@ -962,6 +971,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
     def test_followed_topic_notify_over_stream_message_notify_priority(self) -> None:
         hamlet = self.example_user("hamlet")
         othello = self.example_user("othello")
+        self.set_user_setting(hamlet, "enable_stream_email_notifications", True)
 
         stream_message_id = self.send_stream_message(othello, "Denmark", "0")
         followed_topic_message_id = self.send_stream_message(othello, "Denmark", "1")
@@ -1326,6 +1336,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
 
     def test_sender_name_in_missed_message(self) -> None:
         hamlet = self.example_user("hamlet")
+        self.set_user_setting(hamlet, "enable_stream_email_notifications", True)
         msg_id_1 = self.send_stream_message(
             self.example_user("iago"), "Denmark", "@**King Hamlet**"
         )
@@ -1492,6 +1503,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
         hamlet = self.example_user("hamlet")
         othello = self.example_user("othello")
         iago = self.example_user("iago")
+        self.set_user_setting(hamlet, "enable_stream_email_notifications", True)
 
         message_ids: dict[int, MissedMessageData] = {}
         for i in range(1, 4):
@@ -1520,6 +1532,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
     def test_multiple_stream_messages_and_mentions(self) -> None:
         """Subject should be stream name and topic as usual."""
         hamlet = self.example_user("hamlet")
+        self.set_user_setting(hamlet, "enable_stream_email_notifications", True)
         msg_id_1 = self.send_stream_message(self.example_user("iago"), "Denmark", "Regular message")
         msg_id_2 = self.send_stream_message(
             self.example_user("othello"), "Denmark", "@**King Hamlet**"
@@ -1569,6 +1582,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
         """Subject should be stream name and topic as usual."""
         hamlet = self.example_user("hamlet")
         cordelia = self.example_user("cordelia")
+        self.set_user_setting(hamlet, "enable_stream_email_notifications", True)
 
         self.subscribe(cordelia, "Denmark")
 
@@ -1595,6 +1609,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
     def test_multiple_stream_messages_different_topics(self) -> None:
         """Should receive separate emails for each topic within a stream."""
         hamlet = self.example_user("hamlet")
+        self.set_user_setting(hamlet, "enable_stream_email_notifications", True)
         msg_id_1 = self.send_stream_message(self.example_user("othello"), "Denmark", "Message1")
         msg_id_2 = self.send_stream_message(
             self.example_user("iago"), "Denmark", "Message2", topic_name="test2"
@@ -1824,6 +1839,9 @@ class TestMessageNotificationEmails(ZulipTestCase):
         self.assertEqual(actual_output, expected_output)
 
     def test_latex_math_formulas_in_email(self) -> None:
+        self.set_user_setting(
+            self.example_user("hamlet"), "enable_stream_email_notifications", True
+        )
         msg_id = self.send_stream_message(
             self.example_user("iago"), "Denmark", "Equation: $$d^* = +\\infty$$ is correct."
         )
