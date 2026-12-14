@@ -267,7 +267,7 @@ Rà 259 trang `starlight_help/` và đối chiếu với code React; các tính 
 có. Trang về app máy tính/điện thoại, thanh toán, nhập dữ liệu, bot, tích hợp, cấu hình tổ chức (đã có ở
 `/cai-dat`) không tính.
 
-- [x] Sao chép link tới tin, tới chủ đề, tới nhóm (menu ⋯ của tin, menu chủ đề) — link phía giao diện
+- [x] Sao chép link tới tin, tới chủ đề, tới nhóm (menu ⋯ của tin, menu chủ đề, menu nhóm ở thanh bên) — link phía giao diện
 - [x] Rê chuột vào giờ của tin thì hiện ngày giờ đầy đủ
 - [x] Thẻ hồ sơ có nút "Xem tin đã gửi" (tìm `sender:`)
 - [x] Xem danh sách thành viên của nhóm chat (bấm "N thành viên" ở đầu khung chat) — `GET /streams/{id}/members`
