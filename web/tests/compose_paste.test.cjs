@@ -8,6 +8,7 @@ const katex_tests = require("../../zerver/tests/fixtures/katex_test_cases.json")
 const {parse} = require("../src/markdown.ts");
 
 const {make_user_group} = require("./lib/example_group.cjs");
+const {make_realm} = require("./lib/example_realm.cjs");
 const {make_stream} = require("./lib/example_stream.cjs");
 const {make_user} = require("./lib/example_user.cjs");
 const {mock_esm, zrequire, set_global} = require("./lib/namespace.cjs");
@@ -24,6 +25,7 @@ const linkifiers = zrequire("linkifiers");
 const markdown = zrequire("markdown");
 const markdown_config = zrequire("markdown_config");
 const people = zrequire("people");
+const {set_current_user, set_realm} = zrequire("state_data");
 const stream_data = zrequire("stream_data");
 const user_groups = zrequire("user_groups");
 const {initialize_user_settings} = zrequire("user_settings");
@@ -856,6 +858,22 @@ run_test("paste_handler_converter", () => {
         '<p><span class="user-mention" data-user-id="9999">' +
         '<span class="mention-content-wrapper">@Unknown</span></span></p>';
     assert.equal(compose_paste.paste_handler_converter(firefox_input), "@**|9999**");
+
+    // The name of a placeholder user isn't known yet, so their mention
+    // uses the id-only syntax too.
+    set_current_user({is_guest: false});
+    set_realm(make_realm());
+    people.add_placeholder_user(14);
+    firefox_input =
+        meta +
+        '<p><span class="user-mention" data-user-id="14">' +
+        '<span class="mention-content-wrapper">@Iago</span></span></p>';
+    assert.equal(compose_paste.paste_handler_converter(firefox_input), "@**|14**");
+    firefox_input =
+        meta +
+        '<p><span class="user-mention silent" data-user-id="14">' +
+        '<span class="mention-content-wrapper">Iago</span></span></p>';
+    assert.equal(compose_paste.paste_handler_converter(firefox_input), "@_**|14**");
 
     // Non-silent user mention.
     let chrome_input = `<html><body><!--StartFragment--><span class="user-mention" data-user-id="10" style="padding: 0px 3px; border-radius: 3px; white-space: nowrap; font-size: 0.95em; color: rgba(255, 255, 255, 0.8); background-color: rgba(100, 100, 206, 0.25); cursor: pointer; font-family: &quot;Source Sans 3 VF&quot;, sans-serif; font-style: normal; font-variant-ligatures: normal; font-variant-caps: normal; font-weight: 400; letter-spacing: normal; orphans: 2; text-align: start; text-indent: 0px; text-transform: none; widows: 2; word-spacing: 0px; -webkit-text-stroke-width: 0px; text-decoration-thickness: initial; text-decoration-style: initial; text-decoration-color: initial;"><span class="mention-content-wrapper" style="font-size: 1.0526em;">@King Hamlet</span></span><span style="color: rgb(222, 222, 222); font-family: &quot;Source Sans 3 VF&quot;, sans-serif; font-size: 16px; font-style: normal; font-variant-ligatures: normal; font-variant-caps: normal; font-weight: 400; letter-spacing: normal; orphans: 2; text-align: start; text-indent: 0px; text-transform: none; widows: 2; word-spacing: 0px; -webkit-text-stroke-width: 0px; white-space: normal; background-color: rgb(31, 40, 40); text-decoration-thickness: initial; text-decoration-style: initial; text-decoration-color: initial; display: inline !important; float: none;">, how are you?</span><!--EndFragment--></body></html>`;
