@@ -104,31 +104,31 @@ export function generate_pill_html(item: CombinedPill): string {
     return stream_pill.generate_pill_html(item);
 }
 
-export function set_up_handlers_for_add_button_state(
+export function set_up_handlers_for_pill_action_button_state(
     pill_widget: CombinedPillContainer | user_group_pill.UserGroupPillWidget,
     $pill_container: JQuery,
     pill_update_callback?: () => void,
 ): void {
     const $pill_widget_input = $pill_container.find(".input");
-    const $pill_widget_button = $pill_container.closest(".add-button-container").find("button");
-    // Disable the add button first time the pill container is created.
+    const $pill_widget_button = $pill_container.closest(".pill-action-container").find("button");
+    // Disable the action button first time the pill container is created.
     $pill_widget_button.prop("disabled", true);
 
-    // If all the pills are removed, disable the add button.
+    // If all the pills are removed, disable the action button.
     pill_widget.onPillRemove(() => {
         $pill_widget_button.prop("disabled", pill_widget.items().length === 0);
         if (pill_update_callback) {
             pill_update_callback();
         }
     });
-    // If a pill is added, enable the add button.
+    // If a pill is added, enable the action button.
     pill_widget.onPillCreate(() => {
         $pill_widget_button.prop("disabled", false);
         if (pill_update_callback) {
             pill_update_callback();
         }
     });
-    // Disable the add button when there is no pending text that can be converted
+    // Disable the action button when there is no pending text that can be converted
     // into a pill and the number of existing pills is zero.
     $pill_widget_input.on("input", () =>
         $pill_widget_button.prop(
@@ -143,20 +143,20 @@ export function create({
     $pill_container,
     get_potential_subscribers,
     get_user_groups,
-    with_add_button,
+    with_action_button,
     onPillCreateAction,
     onPillRemoveAction,
-    add_button_pill_update_callback,
+    action_button_pill_update_callback,
     onTextInputCallback,
 }: {
     $parent_container: JQuery;
     $pill_container: JQuery;
     get_potential_subscribers: () => User[];
     get_user_groups: () => UserGroup[];
-    with_add_button: boolean;
+    with_action_button: boolean;
     onPillCreateAction?: (pill_user_ids: number[]) => void;
     onPillRemoveAction?: (pill_user_ids: number[]) => void;
-    add_button_pill_update_callback?: () => void;
+    action_button_pill_update_callback?: () => void;
     onTextInputCallback?: () => void;
 }): CombinedPillContainer {
     const pill_widget = input_pill.create<CombinedPill>({
@@ -230,11 +230,11 @@ export function create({
         for_stream_subscribers: true,
     });
 
-    if (with_add_button) {
-        set_up_handlers_for_add_button_state(
+    if (with_action_button) {
+        set_up_handlers_for_pill_action_button_state(
             pill_widget,
             $pill_container,
-            add_button_pill_update_callback,
+            action_button_pill_update_callback,
         );
     }
 
@@ -342,15 +342,15 @@ export function set_up_handlers({
     function callback(): void {
         const pill_widget = get_pill_widget();
         const $loading_spinner = $parent_container.find(spinner_selector);
-        const $add_button = $parent_container.find(button_selector);
-        const $add_button_container = $add_button.closest(".add-button-container");
+        const $action_button = $parent_container.find(button_selector);
+        const $pill_action_container = $action_button.closest(".pill-action-container");
         void (async () => {
             loading.make_indicator($loading_spinner, {
                 height: 28, // 2em at 14px / 1em
             });
-            // Lock the input and the Add button until the request finishes.
-            set_pill_input_disabled($add_button_container, disabled_class, true);
-            $add_button.prop("disabled", true);
+            // Lock the input and the action button until the request finishes.
+            set_pill_input_disabled($pill_action_container, disabled_class, true);
+            $action_button.prop("disabled", true);
             const result = await get_pill_user_ids(pill_widget);
             // If we're no longer in the same view after fetching
             // subscriber data, don't update the UI. We don't need
@@ -361,11 +361,11 @@ export function set_up_handlers({
                 return;
             }
             loading.destroy_indicator($loading_spinner);
-            // If action sends a request, it locks the input and the Add
+            // If action sends a request, it locks the input and the action
             // button again. The browser does not repaint in between, so
             // the user never sees them unlocked.
-            set_pill_input_disabled($add_button_container, disabled_class, false);
-            $add_button.prop("disabled", pill_widget.items().length === 0);
+            set_pill_input_disabled($pill_action_container, disabled_class, false);
+            $action_button.prop("disabled", pill_widget.items().length === 0);
             if (result.status === "failed") {
                 return;
             }
