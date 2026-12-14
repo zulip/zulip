@@ -504,6 +504,8 @@ biến, module, API giữ nguyên.
   (2026-12-14: duyệt cả 23 mục cài đặt, không lỗi JS, không còn chữ hay link Zulip; ô "Khi bấm vào nhóm" đã ẩn theo quyết định)
 - [ ] Mọi dòng ở mục 1–6 đã làm, có test, chạy đúng trên máy tính và điện thoại
 - [ ] So từng luồng với bản cũ: cùng kết quả, cùng quyền
+  (2026-12-14, lần 2: mở thử 18 màn ở cả máy tính và điện thoại, tất cả tải xong, không lỗi JS, không lỗi 5xx.
+  Hộp thoại "Tạo nhóm mới" và "Thêm người vào nhóm" khớp mockup; mở hộp thoại thì con trỏ vào ô đầu tiên như mockup)
   (2026-12-14: React gọi đúng API như web cũ; đã chạy thử gửi, gắn sao, thả cảm xúc, sửa, xóa và đối chiếu kết quả trên server, đều đúng. Quyền đã kiểm với 5 vai trò. Chưa chạy hết mọi luồng một lượt)
 - [x] Kiểm tra quyền với cả 5 vai trò
   (2026-12-14, máy dev, mỗi vai trò một tài khoản trong bảng ở đầu file: menu bánh răng, nút tạo nhóm, nút
