@@ -1926,7 +1926,7 @@ test("initialize", ({override, override_rewire, mock_template}) => {
                     caret_called = true;
                     return 7;
                 };
-                let actual_value = options.source("test #s", input_element);
+                let actual_value = options.source("test #s", input_element, {shown: false});
                 assert.deepEqual(sorted_names_from(actual_value), ["Sweden", "The Netherlands"]);
                 assert.ok(caret_called);
 
@@ -2511,10 +2511,11 @@ test("begins_typeahead", ({override, override_rewire}) => {
         type: "input",
     };
 
+    let typeahead_shown = false;
     function get_values(input, rest) {
         // Stub out split_at_cursor that uses $(':focus')
         override_rewire(ct, "split_at_cursor", () => [input, rest]);
-        const values = ct.get_candidates(input, input_element, {shown: false}, "");
+        const values = ct.get_candidates(input, input_element, {shown: typeahead_shown}, "");
         return values;
     }
 
@@ -2997,7 +2998,7 @@ test("begins_typeahead", ({override, override_rewire}) => {
     // topic typeahead, so the user can still pick a topic; selecting one
     // rewrites the link into the partial-then-completed form. Typing after
     // the link filters topics just like the `>` syntax does.
-    compose_ui.compose_textarea_typeahead = {shown: true};
+    typeahead_shown = true;
     assert_typeahead_equals(
         "#**Sweden**",
         typed_topics("Sweden", ["Sweden", ...sweden_topics_to_show]),
@@ -3092,7 +3093,7 @@ test("begins_typeahead", ({override, override_rewire}) => {
     // Text typed after ">" cannot create a named topic; only the empty
     // topic is still offered.
     assert_typeahead_equals("#**Announce>random", announce_empty_topic_suggestion);
-    compose_ui.compose_textarea_typeahead = undefined;
+    typeahead_shown = false;
 
     // time_jump
     const time_jump = [
