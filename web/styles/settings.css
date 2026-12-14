@@ -1635,7 +1635,6 @@ label.preferences-radio-choice-label {
     }
 
     .settings-header {
-        padding-top: 1px;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -1650,16 +1649,27 @@ label.preferences-radio-choice-label {
         }
 
         & h1 {
+            min-width: 0;
+            margin: 0;
             text-align: center;
-            font-size: 1.1em;
-            font-weight: bold;
-            line-height: 1;
-            text-transform: uppercase;
+            font-size: 1em;
+            font-weight: 600;
+            line-height: 1.25;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* In the narrow header, the current section, e.g.
+           " / Profile", reads as a muted breadcrumb after
+           "Settings". */
+        &.mobile h1 .section {
+            font-weight: 400;
+            color: var(--color-text-settings-secondary);
         }
 
         .exit {
-            position: absolute;
-            right: 0.7142em; /* 10px at 14px em */
+            flex-shrink: 0;
         }
     }
 
@@ -1674,7 +1684,17 @@ label.preferences-radio-choice-label {
             width: 100%;
             height: var(--settings-overlay-header-height);
             box-sizing: border-box;
+            justify-content: flex-start;
+            gap: 0.5em;
+            /* The title lines up with the section content below.
+               8px at 16px/1em */
+            padding: 0 0.5em 0 var(--settings-pane-padding-inline);
             border-bottom: 1px solid var(--color-border-modal-bar);
+
+            & h1 {
+                flex: 1 1 auto;
+                text-align: left;
+            }
         }
 
         #settings_content {
@@ -2078,8 +2098,12 @@ label.preferences-radio-choice-label {
                 transition-property: opacity, transform;
             }
 
+            & h1 {
+                flex: 1 1 auto;
+                text-align: left;
+            }
+
             .exit {
-                position: static;
                 margin-right: 10px;
             }
 

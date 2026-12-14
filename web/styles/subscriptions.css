@@ -673,11 +673,18 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        text-transform: uppercase;
-        font-weight: 700;
+        font-weight: 600;
         /* 8px at 16px/1em */
         padding-right: 0.5em;
         border-bottom: 1px solid var(--color-border-modal-bar);
+
+        .subscriptions-title,
+        .user-groups-title {
+            flex: 1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
 
         .exit {
             flex-shrink: 0;

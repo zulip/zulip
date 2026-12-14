@@ -11,13 +11,7 @@
         gap: 5px;
 
         .drafts-header-note {
-            text-align: left;
             margin-left: 25px;
-
-            @media (width < $lg_min) {
-                text-align: center;
-                margin-left: 0;
-            }
         }
 
         .delete-drafts-group {
