@@ -1255,6 +1255,14 @@
             var(--two-pane-settings-pane-inset);
     }
 
+    /* "Created by ... on ...", and the ID, read as quiet secondary
+       text. */
+    .creator_details {
+        font-size: 0.875em; /* 14px at 16px/em */
+        line-height: 1.45;
+        color: var(--color-text-settings-secondary);
+    }
+
     /* A hairline divider and space before each subsection, as in
        the settings overlay. */
     :is(.stream_details_box, .group_detail_box, .settings-subsection-parent)
