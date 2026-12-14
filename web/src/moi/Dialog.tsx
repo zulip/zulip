@@ -24,12 +24,27 @@ export function Dialog({
 }) {
     const dialog_ref = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => {
-        dialog_ref.current?.showModal();
+        const dialog = dialog_ref.current;
+        if (dialog === null) {
+            return;
+        }
+        dialog.showModal();
+        // The browser would focus the "×", the first button; the first
+        // field is where the user starts, as in the mockup's dialogs.
+        const field = dialog.querySelector<HTMLElement>(
+            "input:not([type=hidden]):not(:disabled), textarea:not(:disabled), select:not(:disabled)",
+        );
+        if (field === null) {
+            dialog.focus();
+        } else {
+            field.focus();
+        }
     }, []);
     return (
         <dialog
             ref={dialog_ref}
             className={`moi-dialog ${className}`.trim()}
+            tabIndex={-1}
             aria-label={title}
             onClick={(event) => {
                 const box = event.currentTarget.getBoundingClientRect();

@@ -2144,6 +2144,10 @@ button.moi-edited {
     box-shadow: var(--moi-shadow-lg);
     font: 15px/1.5 var(--moi-font);
 
+    &:focus {
+        outline: none;
+    }
+
     &::backdrop {
         background-color: hsl(222deg 25% 14% / 40%);
     }
