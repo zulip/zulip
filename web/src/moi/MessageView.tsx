@@ -15,6 +15,7 @@ import {MessageEditor} from "./MessageEditor.tsx";
 import {MessageContent} from "./MessageWidget.tsx";
 import type {PropagateMode} from "./MoveMessageDialog.tsx";
 import {Reactions} from "./Reactions.tsx";
+import {ScrollToDateDialog} from "./ScrollToDateDialog.tsx";
 import {FollowTopicButton} from "./TopicPolicy.tsx";
 import {ApiError, api_error_message} from "./api.ts";
 import {channel_name, conversation_route, topic_name} from "./conversation.ts";
@@ -307,6 +308,10 @@ export function MessageView({
     const [reading_prevented, setReadingPrevented] = useState(false);
     // Messages from muted users that the user chose to show.
     const [revealed_ids, setRevealedIds] = useState(new Set<number>());
+    // The day, like "2026-12-03", that the user jumped to; the view then
+    // shows the messages from that day on instead of the newest ones.
+    const [anchor_date, setAnchorDate] = useState<string>();
+    const [choosing_date, setChoosingDate] = useState<number>();
     const preview_size_em = media_preview_size_em(state.media);
     useEffect(() => {
         document.documentElement.style.setProperty(
@@ -319,10 +324,16 @@ export function MessageView({
         void (async () => {
             try {
                 setMessages(
-                    await store.fetch_messages(
-                        api_narrow(route, state.user_id),
-                        MESSAGE_COUNT,
-                    ),
+                    anchor_date === undefined
+                        ? await store.fetch_messages(
+                              api_narrow(route, state.user_id),
+                              MESSAGE_COUNT,
+                          )
+                        : await store.fetch_messages_from_date(
+                              api_narrow(route, state.user_id),
+                              anchor_date,
+                              MESSAGE_COUNT,
+                          ),
                 );
             } catch (error) {
                 // Like the old web app, a narrow the server rejects,
@@ -335,7 +346,11 @@ export function MessageView({
             }
         })();
         const stop_new_messages = store.on_new_message((message) => {
-            if (matches_route(message, route, state)) {
+            // Viewing an earlier day, the newest messages aren't shown.
+            if (
+                anchor_date === undefined &&
+                matches_route(message, route, state)
+            ) {
                 setMessages((current) => current && [...current, message]);
             }
         });
@@ -437,7 +452,7 @@ export function MessageView({
             stop_updates();
         };
         // The route is the component's key, so it never changes.
-    }, []);
+    }, [anchor_date]);
 
     const auto_read =
         !reading_prevented &&
@@ -489,7 +504,7 @@ export function MessageView({
     useLayoutEffect(() => {
         const list = list_ref.current;
         if (list !== null) {
-            list.scrollTop = list.scrollHeight;
+            list.scrollTop = anchor_date === undefined ? list.scrollHeight : 0;
         }
         mark_seen_as_read_ref.current();
     }, [messages]);
@@ -677,6 +692,23 @@ export function MessageView({
                     {...(subtitle !== undefined && {subtitle})}
                 />
             )}
+            {anchor_date !== undefined && (
+                <div className="moi-date-banner">
+                    {t("viewing_from_date", {
+                        date: format_day(Date.parse(anchor_date) / 1000),
+                    })}
+                    <button
+                        type="button"
+                        className="moi-compose-notice-button"
+                        onClick={() => {
+                            setMessages(undefined);
+                            setAnchorDate(undefined);
+                        }}
+                    >
+                        {t("back_to_newest")}
+                    </button>
+                </div>
+            )}
             <div
                 className="moi-stream"
                 ref={list_ref}
@@ -734,9 +766,16 @@ export function MessageView({
                     return (
                         <Fragment key={message.id}>
                             {new_day && (
-                                <span className="moi-day">
+                                <button
+                                    type="button"
+                                    className="moi-day"
+                                    title={t("scroll_to_date")}
+                                    onClick={() => {
+                                        setChoosingDate(message.timestamp);
+                                    }}
+                                >
                                     {format_day(message.timestamp)}
-                                </span>
+                                </button>
                             )}
                             <div className={row_classes.join(" ").trim()}>
                                 {!is_mine &&
@@ -1007,6 +1046,19 @@ export function MessageView({
                     );
                 })}
             </div>
+            {choosing_date !== undefined && (
+                <ScrollToDateDialog
+                    timestamp={choosing_date}
+                    on_choose={(date) => {
+                        setChoosingDate(undefined);
+                        setMessages(undefined);
+                        setAnchorDate(date);
+                    }}
+                    on_close={() => {
+                        setChoosingDate(undefined);
+                    }}
+                />
+            )}
             {history_message !== undefined && (
                 <EditHistoryDialog
                     message={history_message}

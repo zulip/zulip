@@ -287,6 +287,10 @@ export const groups: Group[] = [
                     },
                     {
                         type: "tip",
+                        text: "Muốn xem lại tin của một ngày cũ: bấm vào nhãn ngày (như **Hôm qua**) giữa các tin, chọn **Tuần trước** hoặc chọn một ngày, rồi bấm **Đi tới**. Xem xong, bấm **Về tin mới nhất** ở thanh trên cùng.",
+                    },
+                    {
+                        type: "tip",
                         text: "Biểu tượng ổ khóa cạnh tên nhóm (ở thanh bên, hội thoại gần đây và khung chủ đề) nghĩa là nhóm riêng tư, chỉ thành viên mới thấy.",
                     },
                     {

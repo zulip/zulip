@@ -1018,10 +1018,36 @@ body {
     align-self: center;
     margin: 10px 0 6px;
     padding: 2px 12px;
+    border: 0;
     border-radius: 999px;
     background-color: hsl(220deg 20% 50% / 18%);
+    color: inherit;
+    font: inherit;
     font-size: 12px;
     font-weight: 500;
+    cursor: pointer;
+
+    &:hover {
+        background-color: hsl(220deg 20% 50% / 28%);
+    }
+}
+
+.moi-date-banner {
+    display: flex;
+    flex: none;
+    gap: 10px;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 16px;
+    border-bottom: 1px solid var(--moi-border);
+    background-color: var(--moi-brand-subtle);
+    font-size: 13px;
+}
+
+.moi-date-suggestions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
 }
 
 .moi-row {
