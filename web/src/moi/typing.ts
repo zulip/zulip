@@ -159,16 +159,19 @@ export function clear(): void {
     changed();
 }
 
-// Who is typing in the conversation that the view shows; like the old
-// web app, nobody for views of more than one conversation.
+// Who else is typing in the conversation that the view shows; like
+// the old web app, nobody for views of more than one conversation.
+// The server also sends our own typing, from this or another device.
 export function route_typists(route: Route, my_user_id: number): number[] {
+    let key;
     if (route.view === "dm") {
-        return typists.get(direct_key([...route.user_ids, my_user_id])) ?? [];
+        key = direct_key([...route.user_ids, my_user_id]);
+    } else if (route.view === "channel" && route.topic !== undefined) {
+        key = topic_key(route.stream_id, route.topic);
+    } else {
+        return [];
     }
-    if (route.view === "channel" && route.topic !== undefined) {
-        return typists.get(topic_key(route.stream_id, route.topic)) ?? [];
-    }
-    return [];
+    return (typists.get(key) ?? []).filter((user_id) => user_id !== my_user_id);
 }
 
 export function useTypists(route: Route, my_user_id: number): number[] {

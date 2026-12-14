@@ -35,6 +35,16 @@ run_test("route_typists", ({override}) => {
         15000,
     );
     assert.deepEqual(typing.route_typists(topic, me), [3]);
+    // We are not shown as typing, even from another device.
+    typing.handle_event(
+        {op: "start", sender_id: me, message_type: "stream", stream_id: 9, topic: "logo"},
+        15000,
+    );
+    assert.deepEqual(typing.route_typists(topic, me), [3]);
+    typing.handle_event(
+        {op: "stop", sender_id: me, message_type: "stream", stream_id: 9, topic: "logo"},
+        15000,
+    );
     assert.deepEqual(typing.route_typists({view: "channel", stream_id: 9}, me), []);
 
     typing.handle_event(
