@@ -1269,10 +1269,6 @@ a.moi-newbtn {
     &:focus-visible {
         border-color: var(--moi-brand);
     }
-
-    & > strong:first-child {
-        font-size: 14px;
-    }
 }
 
 #moi-root .moi-topic-label {
