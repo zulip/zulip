@@ -100,6 +100,10 @@ Việc chưa rõ thì ghi vào đây, làm các việc rõ trước, rồi quy�
   (avatar đầu khung chat, viền trái...).
 - **Nút "Mời người vào Uway" trên máy tính**: mockup chưa vẽ. Đã đặt ở đầu
   màn Danh bạ (trên điện thoại sẽ nằm trong menu "+" như thiết kế). Cần duyệt.
+- **Avatar người dùng mới (Jdenticon)**: Zulip mới tạo sẵn ảnh hoa văn cho người chưa có ảnh và lưu như
+  ảnh tải lên, nên React không vẽ chữ cái cho họ được (máy dev: mọi người đều vậy). Đề xuất: đặt
+  "Avatar mặc định" của tổ chức thành Gravatar và đổi người đang dùng hoa văn về mặc định (sửa dữ liệu,
+  cần đồng ý), hoặc chấp nhận ảnh hoa văn.
 - **Ô "Giao diện" (sáng/tối/tự động) trong `/cai-dat/` mục Tùy chọn**: đã chốt chỉ làm giao diện
   sáng, React không đổi theo ô này. Cần quyết: ẩn ô này, hay để nguyên.
 - **Trang `/viec` cũ chỉ có tiếng Việt**: tab Việc của React đã có cả hai ngôn ngữ. Cần quyết: bỏ
@@ -113,8 +117,6 @@ Việc đã biết là chưa làm hoặc chưa kiểm tra xong, ghi lại để 
 
 - **Nút bớt người khỏi nhóm chat** (`can_remove_subscribers_group`): React chưa có, bớt người làm ở
   `/cai-dat` (Quản lý nhóm). Nút thêm người đã có.
-- **Tạo nhóm trên điện thoại**: thanh bên ẩn trên điện thoại nên chưa có chỗ bấm; sẽ nằm trong
-  menu "+" khi làm thanh tab dưới (mục 6).
 - **Nút tạo tổ, emoji, bot**: React chưa có nút (dùng `/cai-dat`). Nút tạo nhóm đã có, ẩn theo
   quyền tạo nhóm công khai/riêng tư.
 - **Chưa xem trên giao diện**: ẩn `@all` trong nhóm hơn 15 người, ẩn tổ
@@ -127,8 +129,6 @@ Việc đã biết là chưa làm hoặc chưa kiểm tra xong, ghi lại để 
 - **Commit `0f567f23d2`** gộp 3 việc (khóa ô soạn, ổ khóa, nút Tham gia);
   tách ra nếu cần đúng quy tắc mỗi commit một việc.
 
-- **`/cai-dat/` trên điện thoại**: vài mục (ví dụ bộ emoji trong Tùy chọn) rộng hơn màn hình
-  390px, phải cuộn ngang. Web cũ ở `/` cũng vậy; cần sửa CSS khi làm mục 6 (giao diện điện thoại).
 - **Chưa chạy xong `tsc`** cho các commit `/cai-dat/` (bị treo trong VM), cần chạy lại.
 
 Cách dùng: mỗi dòng là một việc, tick `[x]` khi xong và đã kiểm tra
@@ -338,7 +338,9 @@ nên không đổi.
 
 ## 6. Tính năng riêng của fork
 
-- [ ] Thương hiệu Uway Chat (logo, tiêu đề trang, link uway.asia)
+- [x] Thương hiệu Uway Chat (logo, tiêu đề trang, link uway.asia)
+  (logo tổ chức đã tải lên hiện ở thanh bên, không có thì chữ cái đầu; tiêu đề tab đổi theo tên tổ chức;
+  menu bánh răng có "Về Uway Chat" tới uway.asia, "Hướng dẫn sử dụng" và "Đăng xuất")
 - [x] Đa ngôn ngữ trong React: tiếng Việt và tiếng Anh, mặc định tiếng Việt; không còn chuỗi viết cứng trong code
   (mọi chuỗi qua `t()` trong `web/src/moi/i18n.ts`; bản tiếng Anh thiếu khóa nào thì `tsc` báo lỗi)
 - [x] Chuỗi tiếng Việt đúng thuật ngữ (Nhóm, Tổ, Chủ đề), chuỗi tiếng Anh tương ứng (channel, user group, topic)
@@ -351,17 +353,25 @@ nên không đổi.
 - [x] Form tạo nhóm mới mặc định chỉ có chat chung (hộp "Tạo nhóm mới" của React chọn sẵn `empty_topic_only` khi người dùng được đổi chính sách chủ đề)
 - [x] Mục "Việc của tôi" thay hàng "Việc" ở sidebar (hàng "Việc của tôi" trong phần Chế độ xem)
 - [x] Sắp nhóm theo tin mới nhất (đọc `NOSA_SIDEBAR_RECENT_FIRST`, `/moi/` truyền qua trang vì API không có)
-- [ ] Mục "Tin nhắn riêng" + nút mở danh bạ thay danh sách người ở sidebar
+- [x] Mục "Tin nhắn riêng" + nút mở danh bạ thay danh sách người ở sidebar (nút hình hai người ở đầu mục)
 - [x] Tab "Việc" của nhóm thay khung "Việc của tôi" bên phải (tab "Việc" ở đầu khung chat, chi tiết việc mở ở khung phải)
 - [x] Link "Cài đặt AI" trong menu (menu bánh răng, chỉ hiện cho Chủ sở hữu, Quản trị)
-- [ ] Ô soạn luôn mở trong hội thoại; không thừa khoảng trống cuối danh sách tin
-- [ ] Nút "+" và "Aa" gom nút ô soạn tin
-- [ ] Revert commit sửa `zerver/lib/avatar.py`; avatar chữ cái do React vẽ
-- [ ] Bộ biến màu, font Be Vietnam Pro dùng chung cho React (chat, `/viec`) và `/cai-dat`
-- [ ] PWA: manifest, biểu tượng, cài lên màn hình điện thoại
-- [ ] Giao diện điện thoại kiểu app: một cột, thanh tab dưới, vuốt quay lại, bàn phím không che ô soạn
-- [ ] Trang hướng dẫn `/huong-dan`: danh sách tính năng bên trái, hướng dẫn có ảnh bên phải, dùng được trên điện thoại; đủ mục cho mọi tính năng đã làm
-- [ ] Tên tiếng Việt cho bot hệ thống vẫn đúng [Không đổi]
+- [x] Ô soạn luôn mở trong hội thoại; không thừa khoảng trống cuối danh sách tin
+- [x] Nút "+" và "Aa" gom nút ô soạn tin (Ảnh, File hiện sẵn như mockup; nút định dạng mở các nút định dạng,
+  "+" mở gọi video, gọi thoại, giờ toàn cầu, mẫu câu; mỗi lần mở một nhóm)
+- [x] Revert commit sửa `zerver/lib/avatar.py`; avatar chữ cái do React vẽ (người dùng Jdenticon vẫn hiện
+  ảnh hoa văn, xem "Chờ quyết")
+- [x] Bộ biến màu, font Be Vietnam Pro dùng chung cho React (chat, `/viec`) và `/cai-dat`
+  (`web/styles/uway_theme.css`, dùng cả cho `/huong-dan` và trang đăng nhập)
+- [x] PWA: manifest, biểu tượng, cài lên màn hình điện thoại (Chrome báo cài được ở `/moi/`; app cài
+  vẫn mở `/` cho tới khi đổi ở mục 7)
+- [x] Giao diện điện thoại kiểu app: một cột, thanh tab dưới, vuốt quay lại, bàn phím không che ô soạn
+  (5 tab, menu "+", lọc Tin nhắn, chủ đề xổ dưới nhóm, tab Tôi; nút ‹ quay lại; vuốt từ mép trái chỉ khi
+  cài lên màn hình, vì trong trình duyệt cử chỉ đó đã là quay lại; `/cai-dat` không còn tràn ngang.
+  Chưa có: ô "Tìm nhóm" ở tab Nhóm, thao tác nhấn giữ vào tin (chờ quyết))
+- [x] Trang hướng dẫn `/huong-dan`: danh sách tính năng bên trái, hướng dẫn có ảnh bên phải, dùng được trên điện thoại; đủ mục cho mọi tính năng đã làm
+  (thêm mục "Dùng trên điện thoại"; ảnh chụp lại 2026-12-14)
+- [x] Tên tiếng Việt cho bot hệ thống vẫn đúng [Không đổi] (Thông báo, Chào mừng, Cổng email, Trợ lý)
 
 ## 6b. Đăng nhập và tài khoản
 
@@ -370,16 +380,21 @@ và luồng, chỉ chỉnh CSS cho giống giao diện React; có tiếng Việt
 tiếng Anh. Mọi cách đăng nhập đang hiện trên trang đăng nhập đều phải
 chạy đúng và không lộ chữ "Zulip" (kể cả trang trung gian của Google).
 
-- [ ] Đăng nhập bằng email và mật khẩu (`EmailAuthBackend`)
+- [x] Đăng nhập bằng email và mật khẩu (`EmailAuthBackend`) (đã thử: đúng, sai mật khẩu, giữ link `next=`)
 - [ ] Đăng nhập bằng Google (`GoogleAuthBackend`), khả năng cao là cách team đang dùng
+  (máy dev chưa cấu hình Google nên chưa thử được; cần thử trên VPS, và xem tên ứng dụng trên màn
+  đồng ý của Google trong Google Cloud Console không phải "Zulip")
 - [ ] Các cách khác nếu có bật: GitHub, GitLab, Apple, Microsoft (Azure AD), Discord, SAML, OpenID Connect, LDAP, Remote user (SSO qua nginx)
-- [ ] Đăng nhập ở máy dev (`DevAuthBackend`): vẫn chạy để test
-- [ ] Đăng ký tài khoản mới, nhận lời mời, xác nhận email, chọn tên khi đăng ký
-- [ ] Quên mật khẩu, đặt lại mật khẩu
-- [ ] Đăng xuất (từ menu React)
-- [ ] Đăng nhập trên app di động (luồng cho app) vẫn chạy [Không đổi]
-- [ ] Trang tìm tài khoản, tổ chức bị ngừng, link hết hạn
-- [ ] Sau khi đăng nhập chuyển đúng vào giao diện React (và giữ link `next=` tới tin/chủ đề)
+  (nút đã theo style mới; cần xem `AUTHENTICATION_BACKENDS` trên VPS để biết cách nào đang bật rồi thử)
+- [x] Đăng nhập ở máy dev (`DevAuthBackend`): vẫn chạy để test
+- [x] Đăng ký tài khoản mới, nhận lời mời, xác nhận email, chọn tên khi đăng ký (đã thử cả đăng ký
+  thường và link mời)
+- [x] Quên mật khẩu, đặt lại mật khẩu (nút "Submit" chưa được dịch, đã sửa)
+- [x] Đăng xuất (từ menu React; trên điện thoại ở tab Tôi)
+- [x] Đăng nhập trên app di động (luồng cho app) vẫn chạy [Không đổi] (code đăng nhập không đổi so với nhánh gốc)
+- [x] Trang tìm tài khoản, tổ chức bị ngừng, link hết hạn
+- [x] Sau khi đăng nhập chuyển đúng vào giao diện React (và giữ link `next=` tới tin/chủ đề)
+  (link `/moi/#…` quay lại đúng chỗ; đăng nhập không có `next=` vào `/`, tức React sau khi đổi ở mục 7)
 
 ## 6c. Bỏ chữ "Zulip" khỏi mọi chỗ người dùng thấy
 

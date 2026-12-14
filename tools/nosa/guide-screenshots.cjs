@@ -153,19 +153,18 @@ async function main() {
     }
     await shot("file-va-link", ".moi-chat", {height: 520});
 
-    // The first channel that has a task board with tasks.
-    if (only === undefined || only.includes("tab-viec")) {
-        await open("#inbox");
-        const channel_hashes = await page.$$eval('.moi-side a[href^="#channel/"]', (links) =>
-            links.map((link) => link.getAttribute("href").split("/").slice(0, 2).join("/")),
-        );
-        const unique_task_hashes = new Set(channel_hashes);
-        for (const hash of unique_task_hashes) {
-            await open(hash.replace("#channel/", "#tasks/"));
-            await page.waitForSelector(".moi-task-card, .moi-empty");
-            if ((await page.$(".moi-task-card")) !== null) {
-                break;
-            }
+    // The first channel that has a task board with tasks, which the
+    // Kanban, Gantt and task screenshots below use too.
+    await open("#inbox");
+    const channel_hashes = await page.$$eval('.moi-side a[href^="#channel/"]', (links) =>
+        links.map((link) => link.getAttribute("href").split("/").slice(0, 2).join("/")),
+    );
+    const unique_task_hashes = new Set(channel_hashes);
+    for (const hash of unique_task_hashes) {
+        await open(hash.replace("#channel/", "#tasks/"));
+        await page.waitForSelector(".moi-task-card, .moi-empty");
+        if ((await page.$(".moi-task-card")) !== null) {
+            break;
         }
     }
     await shot("tab-viec", ".moi-chat", {height: 520});
@@ -377,6 +376,12 @@ async function main() {
             continue;
         }
         await open(channel_hash);
+        // Newer messages can push the widget out of the loaded ones;
+        // the old screenshot then stays.
+        if ((await page.$(selector)) === null) {
+            console.warn(`${name}: no message with ${selector}, skipped`);
+            continue;
+        }
         await page.$eval(selector, (row) => {
             row.scrollIntoView({block: "center"});
         });
@@ -628,6 +633,27 @@ async function main() {
     await shot("gui-file", ".moi-chat", {bottom: 320});
     await page.click(".moi-upload-cancel");
     fs.unlinkSync(file);
+
+    // The phone layout, at an iPhone's size.
+    await page.setViewport({
+        width: 390,
+        height: 844,
+        deviceScaleFactor: 2,
+        isMobile: true,
+        hasTouch: true,
+    });
+    await open("#messages");
+    await shot("dien-thoai-tin-nhan", ".moi-app");
+    await open("#channels");
+    await page.click(".moi-srow-expand");
+    await page.waitForSelector(".moi-subs .moi-sub");
+    await shot("dien-thoai-nhom", ".moi-app");
+    await open("#messages");
+    await page.click(".moi-phone-new .moi-iconbtn");
+    await page.waitForSelector(".moi-phone-new .moi-popover");
+    await shot("dien-thoai-tao-moi", ".moi-app", {height: 420});
+    await open("#me");
+    await shot("dien-thoai-toi", ".moi-app");
 
     await browser.close();
 }

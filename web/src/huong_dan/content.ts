@@ -14,6 +14,10 @@ import chi_tiet_viec from "../../images/huong-dan/chi-tiet-viec.webp";
 import co_chu from "../../images/huong-dan/co-chu.webp";
 import composer from "../../images/huong-dan/composer.webp";
 import danh_ba from "../../images/huong-dan/danh-ba.webp";
+import dien_thoai_nhom from "../../images/huong-dan/dien-thoai-nhom.webp";
+import dien_thoai_tao_moi from "../../images/huong-dan/dien-thoai-tao-moi.webp";
+import dien_thoai_tin_nhan from "../../images/huong-dan/dien-thoai-tin-nhan.webp";
+import dien_thoai_toi from "../../images/huong-dan/dien-thoai-toi.webp";
 import danh_dau_da_doc from "../../images/huong-dan/danh-dau-da-doc.webp";
 import dinh_dang from "../../images/huong-dan/dinh-dang.webp";
 import duyet_nhom from "../../images/huong-dan/duyet-nhom.webp";
@@ -108,6 +112,56 @@ export const groups: Group[] = [
                     {
                         type: "tip",
                         text: "Số màu đỏ cho biết có bao nhiêu tin bạn chưa đọc.",
+                    },
+                ],
+            },
+            {
+                id: "dien-thoai",
+                title: "Dùng trên điện thoại",
+                icon: "phone",
+                summary: "Mở Uway Chat trên điện thoại và cài lên màn hình chính.",
+                blocks: [
+                    {
+                        type: "text",
+                        text: "Trên điện thoại, mở trang Uway Chat bằng trình duyệt (Safari hoặc Chrome) và đăng nhập như trên máy tính. Màn hình hiện từng trang một, với **5 nút ở dưới cùng**:",
+                    },
+                    {
+                        type: "list",
+                        items: [
+                            "**Tin nhắn**: mọi nhóm và tin nhắn riêng, mới nhất ở trên. Bấm **Chưa đọc**, **@ Nhắc** hoặc **Gắn sao** để lọc.",
+                            "**Nhóm**: các nhóm bạn tham gia. Bấm vào một nhóm để xem các chủ đề bên dưới, bấm chủ đề để mở.",
+                            "**Danh bạ**: mọi người trong công ty. Bấm vào một người để nhắn riêng.",
+                            "**Việc**: các việc được giao cho bạn.",
+                            "**Tôi**: đặt trạng thái, mở cài đặt, đăng xuất.",
+                        ],
+                    },
+                    {
+                        type: "image",
+                        src: dien_thoai_tin_nhan,
+                        alt: "Trang Tin nhắn trên điện thoại",
+                    },
+                    {type: "image", src: dien_thoai_nhom, alt: "Trang Nhóm, chủ đề hiện dưới nhóm"},
+                    {
+                        type: "text",
+                        text: "Bấm nút **+** màu xanh ở góc trên để nhắn tin mới, tạo nhóm, giao việc hoặc mời người vào Uway. Bạn chỉ thấy những mục mình được phép làm.",
+                    },
+                    {type: "image", src: dien_thoai_tao_moi, alt: "Menu của nút +"},
+                    {type: "image", src: dien_thoai_toi, alt: "Trang Tôi"},
+                    {
+                        type: "tip",
+                        text: "Trong một cuộc trò chuyện, bấm **mũi tên ‹** ở góc trên bên trái để quay lại.",
+                    },
+                    {
+                        type: "text",
+                        text: "Để mở Uway Chat nhanh như một ứng dụng, hãy cài nó lên màn hình chính:",
+                    },
+                    {
+                        type: "steps",
+                        items: [
+                            "**iPhone (Safari)**: bấm nút **Chia sẻ** ở dưới màn hình, chọn **Thêm vào MH chính**, rồi bấm **Thêm**.",
+                            "**Android (Chrome)**: bấm **⋮** ở góc trên, chọn **Cài đặt ứng dụng** (hoặc **Thêm vào màn hình chính**).",
+                            "Từ nay bấm biểu tượng Uway Chat trên màn hình chính để mở. Khi mở theo cách này, bạn có thể **vuốt từ mép trái sang** để quay lại.",
+                        ],
                     },
                 ],
             },
