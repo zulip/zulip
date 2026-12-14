@@ -648,7 +648,8 @@ export class MessageListData {
         return this._items.filter(
             (msg) =>
                 msg.sender_id === user_id ||
-                people.pm_with_user_ids(msg)?.includes(user_id) === true,
+                people.pm_with_user_ids(msg)?.includes(user_id) === true ||
+                msg.content?.includes(`data-user-id="${user_id}"`),
         );
     }
 
