@@ -736,22 +736,6 @@ body {
     height: 100vh;
 }
 
-/* A topic's messages, beside the channel's. */
-.moi-app.thread-open {
-    grid-template-columns: clamp(300px, 30vw, 500px) minmax(0, 1fr) 360px;
-}
-
-.moi-thread {
-    min-width: 0;
-    border-left: 1px solid var(--moi-border);
-    background-color: var(--moi-chat-bg);
-}
-
-/* The thread is narrow, so the compose buttons show only their icons. */
-.moi-thread .moi-compose-tool span {
-    display: none;
-}
-
 .moi-topic-filters {
     display: flex;
     flex-wrap: wrap;
@@ -2123,25 +2107,11 @@ body {
     .moi-app {
         grid-template-columns: 236px minmax(0, 1fr);
     }
-
-    .moi-app.thread-open {
-        grid-template-columns: 236px minmax(0, 1fr) 320px;
-    }
 }
 
 @media (width < 760px) {
-    .moi-app,
-    .moi-app.thread-open {
+    .moi-app {
         grid-template-columns: 1fr;
-    }
-
-    /* The thread takes the whole screen, as in the phone design. */
-    .moi-app.thread-open .moi-chat {
-        display: none;
-    }
-
-    .moi-thread {
-        border-left: 0;
     }
 
     .moi-side {
@@ -3435,7 +3405,8 @@ button.moi-edited {
     background-color: var(--moi-surface);
 }
 
-.moi-thread-head .moi-task-back {
+.moi-thread-head .moi-task-back,
+.moi-thread-head .moi-topic-back {
     display: grid;
     margin-left: 0;
 }
