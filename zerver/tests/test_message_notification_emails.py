@@ -281,6 +281,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
         *,
         receiver_is_participant: bool,
     ) -> None:
+        self.follow_topic(self.example_user("hamlet"), "Denmark", "test")
         for i in range(1, 3):
             self.send_stream_message(self.example_user("othello"), "Denmark", content=str(i))
         self.send_stream_message(self.example_user("othello"), "Denmark", "11", topic_name="test2")
@@ -291,7 +292,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
         msg_id = self.send_stream_message(self.example_user("othello"), "Denmark", "@**topic**")
         trigger = NotificationTriggers.TOPIC_WILDCARD_MENTION_IN_FOLLOWED_TOPIC
         if not receiver_is_participant:
-            trigger = NotificationTriggers.STREAM_EMAIL
+            trigger = NotificationTriggers.FOLLOWED_TOPIC_EMAIL
 
         if show_message_content:
             # If Hamlet (receiver) is not a topic participant, @topic doesn't mention him,
@@ -304,7 +305,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
             else:
                 verify_body_include = [
                     "Othello, the Moor of Venice: > @**topic** -- ",
-                    "You are receiving this because you have email notifications enabled for #Denmark.",
+                    "You are receiving this because you have email notifications enabled for topics you follow.",
                 ]
             email_subject = "#Denmark > test"
             verify_body_does_not_include: list[str] = []
@@ -336,6 +337,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
     def _extra_context_in_missed_stream_messages_stream_wildcard_mention_in_followed_topic(
         self, show_message_content: bool = True
     ) -> None:
+        self.follow_topic(self.example_user("hamlet"), "Denmark", "test")
         for i in range(1, 6):
             self.send_stream_message(self.example_user("othello"), "Denmark", content=str(i))
         self.send_stream_message(self.example_user("othello"), "Denmark", "11", topic_name="test2")
@@ -836,6 +838,9 @@ class TestMessageNotificationEmails(ZulipTestCase):
         hamlet_and_cordelia = check_add_user_group(
             get_realm("zulip"), "hamlet_and_cordelia", [hamlet, cordelia], acting_user=hamlet
         )
+        self.follow_topic(hamlet, "Denmark", "test")
+        # Hamlet must be a topic participant for @**topic** to mention him.
+        self.send_stream_message(hamlet, "Denmark", "hello")
 
         topic_wildcard_mentioned_in_followed_topic_message_id = self.send_stream_message(
             othello, "Denmark", "@**topic**"
@@ -870,6 +875,9 @@ class TestMessageNotificationEmails(ZulipTestCase):
     ) -> None:
         hamlet = self.example_user("hamlet")
         othello = self.example_user("othello")
+        self.follow_topic(hamlet, "Denmark", "test")
+        # Hamlet must be a topic participant for @**topic** to mention him.
+        self.send_stream_message(hamlet, "Denmark", "hello")
 
         stream_wildcard_mentioned_in_followed_topic_message_id = self.send_stream_message(
             othello, "Denmark", "@**all**"
@@ -901,10 +909,13 @@ class TestMessageNotificationEmails(ZulipTestCase):
     def test_stream_wildcard_in_followed_topic_over_topic_wildcard_mention_priority(self) -> None:
         hamlet = self.example_user("hamlet")
         othello = self.example_user("othello")
+        # Hamlet must be a topic participant for @**topic** to mention him.
+        self.send_stream_message(hamlet, "Denmark", "hello")
 
         topic_wildcard_mentioned_message_id = self.send_stream_message(
             othello, "Denmark", "@**topic**"
         )
+        self.follow_topic(hamlet, "Denmark", "test")
         stream_wildcard_mentioned_in_followed_topic_message_id = self.send_stream_message(
             othello, "Denmark", "@**all**"
         )
@@ -932,6 +943,8 @@ class TestMessageNotificationEmails(ZulipTestCase):
     def test_topic_wildcard_over_stream_wildcard_mention_priority(self) -> None:
         hamlet = self.example_user("hamlet")
         othello = self.example_user("othello")
+        # Hamlet must be a topic participant for @**topic** to mention him.
+        self.send_stream_message(hamlet, "Denmark", "hello")
 
         stream_wildcard_mentioned_message_id = self.send_stream_message(
             othello, "Denmark", "@**all**"
@@ -964,10 +977,11 @@ class TestMessageNotificationEmails(ZulipTestCase):
         hamlet = self.example_user("hamlet")
         othello = self.example_user("othello")
 
-        followed_topic_message_id = self.send_stream_message(othello, "Denmark", "1")
         stream_wildcard_mentioned_message_id = self.send_stream_message(
             othello, "Denmark", "@**all**"
         )
+        self.follow_topic(hamlet, "Denmark", "test")
+        followed_topic_message_id = self.send_stream_message(othello, "Denmark", "1")
 
         self.handle_missedmessage_emails(
             hamlet.id,
@@ -982,7 +996,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
         )
 
         expected_email_include = [
-            "Othello, the Moor of Venice: > 1 > @**all** -- ",
+            "Othello, the Moor of Venice: > @**all** > 1 -- ",
             "You are receiving this because everyone was mentioned in #Denmark.",
         ]
 
@@ -995,6 +1009,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
         self.set_user_setting(hamlet, "enable_stream_email_notifications", True)
 
         stream_message_id = self.send_stream_message(othello, "Denmark", "0")
+        self.follow_topic(hamlet, "Denmark", "test")
         followed_topic_message_id = self.send_stream_message(othello, "Denmark", "1")
 
         self.handle_missedmessage_emails(
@@ -1091,9 +1106,17 @@ class TestMessageNotificationEmails(ZulipTestCase):
             self._realm_name_in_missed_message_email_subject(is_allowed)
 
     def test_message_content_disabled_in_missed_message_notifications(self) -> None:
+        hamlet = self.example_user("hamlet")
+        denmark = get_stream("Denmark", hamlet.realm)
+
+        def unfollow_topic() -> None:
+            do_set_user_topic_visibility_policy(
+                hamlet, denmark, "test", visibility_policy=UserTopic.VisibilityPolicy.INHERIT
+            )
+
         # Test when user disabled message content in email notifications.
         do_change_user_setting(
-            self.example_user("hamlet"),
+            hamlet,
             "message_content_in_email_notifications",
             False,
             acting_user=None,
@@ -1104,10 +1127,12 @@ class TestMessageNotificationEmails(ZulipTestCase):
             show_message_content=False,
             receiver_is_participant=True,
         )
+        unfollow_topic()
         mail.outbox = []
         self._extra_context_in_missed_stream_messages_stream_wildcard_mention_in_followed_topic(
             show_message_content=False
         )
+        unfollow_topic()
         mail.outbox = []
         self._extra_context_in_missed_stream_messages_topic_wildcard_mention(
             show_message_content=False,
@@ -1976,36 +2001,36 @@ class TestMessageNotificationEmails(ZulipTestCase):
         # hamlet should be a topic participant
         self.send_stream_message(hamlet, "Denmark", "test message")
 
-        def send_topic_wildcard_mention() -> None:
+        def send_topic_wildcard_mention(trigger: str) -> None:
             mention = "@**topic**"
             stream_mentioned_message_id = self.send_stream_message(othello, "Denmark", mention)
             self.handle_missedmessage_emails(
-                hamlet.id,
-                {
-                    stream_mentioned_message_id: MissedMessageData(
-                        trigger=NotificationTriggers.TOPIC_WILDCARD_MENTION_IN_FOLLOWED_TOPIC
-                    ),
-                },
+                hamlet.id, {stream_mentioned_message_id: MissedMessageData(trigger=trigger)}
             )
 
         reset_hamlet_as_soft_deactivated_user()
-        self.expect_soft_reactivation(hamlet, send_topic_wildcard_mention)
+        self.expect_soft_reactivation(
+            hamlet,
+            lambda: send_topic_wildcard_mention(
+                NotificationTriggers.TOPIC_WILDCARD_MENTION_IN_FOLLOWED_TOPIC
+            ),
+        )
 
         # Stream wildcard mention in followed topic should NOT soft reactivate the user
-        def send_stream_wildcard_mention() -> None:
+        def send_stream_wildcard_mention(trigger: str) -> None:
             mention = "@**all**"
             stream_mentioned_message_id = self.send_stream_message(othello, "Denmark", mention)
             self.handle_missedmessage_emails(
-                hamlet.id,
-                {
-                    stream_mentioned_message_id: MissedMessageData(
-                        trigger=NotificationTriggers.STREAM_WILDCARD_MENTION_IN_FOLLOWED_TOPIC
-                    ),
-                },
+                hamlet.id, {stream_mentioned_message_id: MissedMessageData(trigger=trigger)}
             )
 
         reset_hamlet_as_soft_deactivated_user()
-        self.expect_to_stay_long_term_idle(hamlet, send_stream_wildcard_mention)
+        self.expect_to_stay_long_term_idle(
+            hamlet,
+            lambda: send_stream_wildcard_mention(
+                NotificationTriggers.STREAM_WILDCARD_MENTION_IN_FOLLOWED_TOPIC
+            ),
+        )
 
         # Reset
         do_set_user_topic_visibility_policy(
@@ -2018,11 +2043,17 @@ class TestMessageNotificationEmails(ZulipTestCase):
 
         # Topic Wildcard mention should soft reactivate the user
         reset_hamlet_as_soft_deactivated_user()
-        self.expect_soft_reactivation(hamlet, send_topic_wildcard_mention)
+        self.expect_soft_reactivation(
+            hamlet,
+            lambda: send_topic_wildcard_mention(NotificationTriggers.TOPIC_WILDCARD_MENTION),
+        )
 
         # Stream Wildcard mention should NOT soft reactivate the user
         reset_hamlet_as_soft_deactivated_user()
-        self.expect_to_stay_long_term_idle(hamlet, send_stream_wildcard_mention)
+        self.expect_to_stay_long_term_idle(
+            hamlet,
+            lambda: send_stream_wildcard_mention(NotificationTriggers.STREAM_WILDCARD_MENTION),
+        )
 
         # Small group mention should soft reactivate the user
         def send_small_group_mention() -> None:
@@ -2061,6 +2092,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
     def test_followed_topic_missed_message(self) -> None:
         hamlet = self.example_user("hamlet")
         othello = self.example_user("othello")
+        self.follow_topic(hamlet, "Denmark", "test")
         msg_id = self.send_stream_message(othello, "Denmark")
 
         self.handle_missedmessage_emails(
@@ -2079,6 +2111,8 @@ class TestMessageNotificationEmails(ZulipTestCase):
     def test_empty_string_topic_missed_message(self) -> None:
         hamlet = self.example_user("hamlet")
         othello = self.example_user("othello")
+        # Hamlet must be a topic participant for @**topic** to mention him.
+        self.send_stream_message(hamlet, "Denmark", "hello", topic_name="")
 
         message_id = self.send_stream_message(
             othello,
