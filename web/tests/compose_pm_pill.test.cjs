@@ -75,13 +75,16 @@ run_test("pills", ({override}) => {
     };
 
     function test_create_item(handler) {
-        (function test_rejection_path() {
-            const item = handler(othello.user_id, pills.items());
-            assert.equal(item, undefined);
+        (function test_duplicate_user_path() {
+            const result = handler(othello.user_id.toString(), pills.items());
+            assert.deepEqual(result, {
+                kind: "error",
+                message: "translated: Othello is already added.",
+            });
         })();
 
         (function test_success_path() {
-            const res = handler(iago.user_id, pills.items());
+            const res = handler(iago.user_id.toString(), pills.items());
             assert.equal(typeof res, "object");
             assert.equal(res.user_id, iago.user_id);
             assert.equal(res.full_name, iago.full_name);
@@ -89,7 +92,7 @@ run_test("pills", ({override}) => {
 
         (function test_deactivated_pill() {
             people.deactivate(iago);
-            const res = handler(iago.user_id, pills.items());
+            const res = handler(iago.user_id.toString(), pills.items());
             assert.equal(typeof res, "object");
             assert.equal(res.user_id, iago.user_id);
             assert.equal(res.full_name, iago.full_name);
