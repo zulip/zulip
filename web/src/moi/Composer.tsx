@@ -412,6 +412,22 @@ export function Composer({target}: {target: ComposeTarget}) {
             ),
         [],
     );
+    const start_call_ref = useRef(start_call);
+    start_call_ref.current = start_call;
+    useEffect(
+        () =>
+            compose_actions.on_call_request((call_stream_id) => {
+                if (
+                    target.type !== "channel" ||
+                    target.stream_id !== call_stream_id
+                ) {
+                    return false;
+                }
+                start_call_ref.current(false);
+                return true;
+            }),
+        [],
+    );
     useEffect(() => {
         const textarea = textarea_ref.current;
         if (textarea !== null && compose_actions.take_focus(target)) {

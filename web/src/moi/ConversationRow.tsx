@@ -6,8 +6,13 @@ import {display_names, useAppState} from "./hooks.ts";
 import {t} from "./i18n.ts";
 import {channel_icon} from "./permissions.ts";
 import * as read_flags from "./read_flags.ts";
+import {is_resolved} from "./resolved_topic.ts";
 import {route_hash} from "./route.ts";
 import type {Conversation, Message} from "./store.ts";
+import {message_text} from "./task_from_message.ts";
+
+// The task app names a task's topic "#17 Title".
+const TASK_TOPIC_RE = /^#\d+ /;
 
 type ConversationRowProps = {
     conversation: Conversation;
@@ -30,18 +35,33 @@ export function ConversationRow({
     let name;
     if (conversation.type === "channel") {
         const channel = channel_name(state, conversation.stream_id);
-        avatar = (
-            <span className="moi-av md moi-av-group">
-                {in_channel ? (
+        if (in_channel) {
+            // As in the mockup, a task's topic, named like "#17 …",
+            // shows the task icon, and a resolved topic a check mark.
+            const is_task = TASK_TOPIC_RE.test(conversation.topic);
+            avatar = (
+                <span
+                    className={
+                        is_task ? "moi-topic-icon is-task" : "moi-topic-icon"
+                    }
+                >
                     <Icon
-                        name={channel_icon(state, conversation.stream_id)}
+                        name={
+                            is_task || is_resolved(conversation.topic)
+                                ? "check"
+                                : channel_icon(state, conversation.stream_id)
+                        }
                         size={18}
                     />
-                ) : (
-                    initials(channel)
-                )}
-            </span>
-        );
+                </span>
+            );
+        } else {
+            avatar = (
+                <span className="moi-av md moi-av-group">
+                    {initials(channel)}
+                </span>
+            );
+        }
         name = in_channel
             ? topic_name(conversation.topic)
             : `#${channel} › ${topic_name(conversation.topic)}`;
@@ -68,7 +88,9 @@ export function ConversationRow({
     // The name links to the conversation and stretches over the row, so
     // that the unread count can be a separate button.
     return (
-        <div className={`moi-conv${unread > 0 ? " unread" : ""}`}>
+        <div
+            className={`moi-conv${in_channel ? " moi-topic-card" : ""}${unread > 0 ? " unread" : ""}`}
+        >
             {avatar}
             <a
                 className="moi-conv-name"
@@ -81,7 +103,9 @@ export function ConversationRow({
             </span>
             <span className="moi-conv-preview">
                 {latest !== undefined &&
-                    display_names(state, [latest.sender_id])}
+                    (in_channel
+                        ? `${display_names(state, [latest.sender_id])}: ${message_text(latest.content)}`
+                        : display_names(state, [latest.sender_id]))}
             </span>
             {unread > 0 && (
                 <button

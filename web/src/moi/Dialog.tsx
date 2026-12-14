@@ -1,7 +1,10 @@
 import type {ReactNode} from "react";
 import {useLayoutEffect, useRef} from "react";
 
-// A modal dialog, closed by its buttons or by Esc.
+import {Icon} from "./Icon.tsx";
+import {t} from "./i18n.ts";
+
+// A modal dialog, closed by its buttons, its "×" or Esc.
 export function Dialog({
     title,
     children,
@@ -25,7 +28,18 @@ export function Dialog({
                 on_close();
             }}
         >
-            <h2 className="moi-dialog-title">{title}</h2>
+            <div className="moi-dialog-head">
+                <h2 className="moi-dialog-title">{title}</h2>
+                <button
+                    type="button"
+                    className="moi-iconbtn"
+                    aria-label={t("close")}
+                    title={t("close")}
+                    onClick={on_close}
+                >
+                    <Icon name="x" size={18} />
+                </button>
+            </div>
             {children}
         </dialog>
     );

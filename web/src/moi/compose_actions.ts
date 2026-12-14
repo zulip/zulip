@@ -70,3 +70,24 @@ export function take_focus(target: ComposeTarget): boolean {
     pending_focus = undefined;
     return true;
 }
+
+type CallListener = (stream_id: number) => boolean;
+
+const call_listeners = new Set<CallListener>();
+
+// Called by each compose box on screen; returns true if the compose
+// box started the call.
+export function on_call_request(listener: CallListener): () => void {
+    call_listeners.add(listener);
+    return () => call_listeners.delete(listener);
+}
+
+// Adds a video call link to the channel's compose box on screen, for
+// the channel header's video call button.
+export function request_video_call(stream_id: number): void {
+    for (const listener of call_listeners) {
+        if (listener(stream_id)) {
+            return;
+        }
+    }
+}

@@ -878,6 +878,20 @@ body {
     }
 }
 
+.moi-tab-count {
+    padding: 0 7px;
+    border-radius: 10px;
+    background-color: var(--moi-hover);
+    color: var(--moi-muted);
+    font-size: 12px;
+    line-height: 18px;
+
+    .moi-tab[aria-selected="true"] & {
+        background-color: hsl(0deg 0% 100% / 25%);
+        color: inherit;
+    }
+}
+
 .moi-tabs {
     display: flex;
     gap: 8px;
@@ -969,6 +983,45 @@ body {
     &.unread .moi-conv-preview {
         color: var(--moi-fg);
         font-weight: 600;
+    }
+}
+
+/* The topics tab's topics, as cards on the chat's background as in
+   the mockup. */
+.moi-topic-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px 20px 20px;
+    background-color: var(--moi-chat-bg);
+}
+
+.moi-topic-card {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    padding: 10px 12px;
+    border: 1px solid var(--moi-border);
+    background-color: var(--moi-surface);
+    box-shadow: var(--moi-shadow);
+
+    &:hover {
+        border-color: var(--moi-brand);
+        background-color: var(--moi-surface);
+    }
+}
+
+.moi-topic-icon {
+    display: grid;
+    grid-row: span 2;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background-color: var(--moi-hover);
+    color: var(--moi-muted);
+
+    &.is-task {
+        background-color: var(--moi-amber-bg);
+        color: var(--moi-amber-fg);
     }
 }
 
@@ -2072,8 +2125,16 @@ button.moi-edited {
     }
 }
 
+.moi-dialog-head {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin: -4px -6px 8px 0;
+}
+
 .moi-dialog-title {
-    margin: 0 0 8px;
+    flex: 1;
+    margin: 0;
     font-size: 17px;
     font-weight: 600;
 }
@@ -2127,20 +2188,21 @@ button.moi-edited {
 .moi-dialog-field {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    color: var(--moi-muted);
-    font-size: 13px;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 500;
 
     input,
     select,
     textarea {
-        padding: 6px 10px;
+        padding: 9px 12px;
         border: 1px solid var(--moi-border);
-        border-radius: 8px;
+        border-radius: 10px;
         background-color: var(--moi-surface);
         color: var(--moi-fg);
         font: inherit;
         font-size: 15px;
+        font-weight: 400;
     }
 }
 
@@ -3614,6 +3676,7 @@ button.moi-edited {
 .moi-dialog-field small {
     color: var(--moi-muted);
     font-size: 12px;
+    font-weight: 400;
 }
 
 .moi-choices {

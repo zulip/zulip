@@ -6,6 +6,23 @@ import type {Route} from "./route.ts";
 import {route_hash} from "./route.ts";
 import {is_mac, is_typing_target} from "./shortcuts.ts";
 
+type PrefillListener = (text: string) => void;
+
+const prefill_listeners = new Set<PrefillListener>();
+
+function on_search_prefill(listener: PrefillListener): () => void {
+    prefill_listeners.add(listener);
+    return () => prefill_listeners.delete(listener);
+}
+
+// Starts a search, like the channel header's "Search in channel"
+// button does with "channel:Name ", for the user to finish typing.
+export function prefill_search(text: string): void {
+    for (const listener of prefill_listeners) {
+        listener(text);
+    }
+}
+
 export function SearchBox({route}: {route: Route}) {
     const route_query = route.view === "search" ? route.query : "";
     const [query, setQuery] = useState(route_query);
@@ -14,6 +31,15 @@ export function SearchBox({route}: {route: Route}) {
     useEffect(() => {
         setQuery(route_query);
     }, [route_query]);
+
+    useEffect(
+        () =>
+            on_search_prefill((text) => {
+                setQuery(text);
+                input_ref.current?.focus();
+            }),
+        [],
+    );
 
     // The old web app's shortcuts for search: "/" and Ctrl+K.
     useEffect(() => {

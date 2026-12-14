@@ -1,5 +1,6 @@
 import {useEffect, useState} from "react";
 
+import {ChannelMembersDialog} from "./ChannelMembersDialog.tsx";
 import {Dialog} from "./Dialog.tsx";
 import {Icon} from "./Icon.tsx";
 import {PeoplePicker} from "./PeoplePicker.tsx";
@@ -25,6 +26,7 @@ function AddSubscribersDialog({
     const [picked, setPicked] = useState<PickedItem[]>([]);
     const [adding, setAdding] = useState(false);
     const [error, setError] = useState<string>();
+    const [showing_members, setShowingMembers] = useState(false);
 
     useEffect(() => {
         void (async () => {
@@ -62,6 +64,17 @@ function AddSubscribersDialog({
         }
     }
 
+    if (showing_members) {
+        return (
+            <ChannelMembersDialog
+                stream_id={subscription.stream_id}
+                on_close={() => {
+                    setShowingMembers(false);
+                }}
+            />
+        );
+    }
+
     return (
         <Dialog
             title={t("add_subscribers_title", {name: subscription.name})}
@@ -94,6 +107,17 @@ function AddSubscribersDialog({
                     </p>
                 )}
                 <div className="moi-dialog-buttons">
+                    <button
+                        type="button"
+                        className="moi-dialog-link moi-link-button"
+                        onClick={() => {
+                            setShowingMembers(true);
+                        }}
+                    >
+                        {t("see_channel_members", {
+                            count: subscription.subscriber_count,
+                        })}
+                    </button>
                     <button
                         type="button"
                         className="moi-compose-notice-button"

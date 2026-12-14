@@ -8,8 +8,8 @@ import {t} from "./i18n.ts";
 import * as store from "./store.ts";
 import {open_user_card} from "./user_card.ts";
 
-// The channel's subscribers, as in the old web app's channel settings
-// "Subscribers" tab; choosing one opens their user card.
+// The channel's description and subscribers, as in the old web app's
+// channel settings; choosing a subscriber opens their user card.
 export function ChannelMembersDialog({
     stream_id,
     on_close,
@@ -31,6 +31,9 @@ export function ChannelMembersDialog({
         })();
     }, [stream_id]);
 
+    const description =
+        state.subscriptions.find((s) => s.stream_id === stream_id)
+            ?.description ?? "";
     const members = (user_ids ?? [])
         .map((user_id) => state.users.get(user_id))
         .filter((user) => user !== undefined)
@@ -43,6 +46,9 @@ export function ChannelMembersDialog({
             })}
             on_close={on_close}
         >
+            {description !== "" && (
+                <p className="moi-dialog-text">{description}</p>
+            )}
             {failed && <p className="moi-dialog-text">{t("load_error")}</p>}
             {!failed && user_ids === undefined && (
                 <p className="moi-dialog-text">{t("loading")}</p>

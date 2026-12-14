@@ -135,7 +135,7 @@ export function TopicsView({stream_id}: {stream_id: number}) {
                 <div className="moi-empty">{t("no_topics")}</div>
             )}
             {rows.length > 0 && (
-                <div className="moi-convs">
+                <div className="moi-convs moi-topic-cards">
                     {rows.map(({topic, unread}) => {
                         const message = latest.get(topic.name);
                         return (
