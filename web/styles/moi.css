@@ -53,6 +53,68 @@ body {
     background-color: var(--moi-surface);
 }
 
+/* The tasks beside the chat, on windows wide enough for three
+   columns. */
+@media (width >= 1280px) {
+    .moi-app.task-panel-open {
+        grid-template-columns: clamp(300px, 30vw, 500px) minmax(0, 1fr) 300px;
+    }
+}
+
+.moi-task-panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-y: auto;
+    border-left: 1px solid var(--moi-border);
+    background-color: var(--moi-surface);
+}
+
+.moi-task-panel-head {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 16px 16px 8px;
+
+    & h2 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+    }
+
+    & a {
+        color: var(--moi-brand);
+        font-size: 13px;
+        text-decoration: none;
+        white-space: nowrap;
+
+        &:hover {
+            text-decoration: underline;
+        }
+    }
+}
+
+.moi-task-panel-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 12px 16px;
+}
+
+.moi-task-panel-empty {
+    margin: 0;
+    padding: 8px 16px;
+    color: var(--moi-muted);
+    font-size: 13px;
+}
+
+@media (width < 1280px) {
+    .moi-task-panel {
+        display: none;
+    }
+}
+
 /* Avatars */
 
 .moi-av {

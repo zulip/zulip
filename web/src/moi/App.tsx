@@ -20,6 +20,7 @@ import {Reminders} from "./Reminders.tsx";
 import {ScheduledMessages} from "./ScheduledMessages.tsx";
 import {Sidebar} from "./Sidebar.tsx";
 import {TaskDetail} from "./TaskDetail.tsx";
+import {TaskPanel} from "./TaskPanel.tsx";
 import {TasksView} from "./TasksView.tsx";
 import {TopicsView} from "./TopicsView.tsx";
 import {UserCard} from "./UserCard.tsx";
@@ -203,8 +204,21 @@ function LoadedApp() {
                   ),
               }
             : undefined;
+    // The task panel shows the channel's tasks beside its views, and
+    // the user's own tasks elsewhere; not beside the tasks themselves.
+    const task_panel_stream_id =
+        route.view === "channel" ||
+        route.view === "topics" ||
+        route.view === "files"
+            ? route.stream_id
+            : undefined;
+    const show_task_panel =
+        !is_phone && route.view !== "tasks" && route.view !== "my-tasks";
+
     return (
-        <div className={`moi-app${tab === undefined ? "" : " phone-tab"}`}>
+        <div
+            className={`moi-app${show_task_panel ? " task-panel-open" : ""}${tab === undefined ? "" : " phone-tab"}`}
+        >
             <DisplaySettings />
             <Notifications />
             <Sidebar route={route} />
@@ -277,6 +291,12 @@ function LoadedApp() {
                     </div>
                 )}
             </main>
+            {show_task_panel && (
+                <TaskPanel
+                    key={task_panel_stream_id ?? "mine"}
+                    stream_id={task_panel_stream_id}
+                />
+            )}
             {tab !== undefined && <PhoneTabBar route={route} />}
             <Lightbox />
         </div>
