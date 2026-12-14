@@ -1,6 +1,6 @@
-# Privacy Policy
+# Zulip Privacy Policy
 
-**Effective date: January 1, 2022.** View [change history][changes-privacy].
+**Effective date: December 31, 2026.** View [change history][changes-privacy].
 
 [changes-privacy]: https://github.com/zulip/zulip/commits/main/templates/corporate/policies/privacy.md
 
@@ -35,11 +35,11 @@ information to third parties.
     - [Categories of Personal Data We Collect](#categories-of-personal-data-we-collect)
     - [Categories of Sources of Personal Data](#categories-of-sources-of-personal-data)
     - [Our Commercial or Business Purposes for Collecting Personal Data](#our-commercial-or-business-purposes-for-collecting-personal-data)
-* [How We Share Your Personal Data](#how-we-share-your-personal-data)
+* [How We Disclose Your Personal Data](#how-we-disclose-your-personal-data)
 * [Tracking Tools and Opt-Out](#tracking-tools-and-opt-out)
 * [Data Security and Retention](#data-security-and-retention)
 * [Personal Data of Children](#personal-data-of-children)
-* [California Resident Rights](#california-resident-rights-under-ccpa)
+* [U.S. State Privacy Rights](#us-state-privacy-rights)
 * [Other State Law Privacy Rights](#other-state-law-privacy-rights)
 * [European Union Data Subject Rights](#european-union-data-subject-rights)
 * [Changes to this Privacy Policy](#changes-to-this-privacy-policy)
@@ -67,11 +67,11 @@ provide them to us:
 | **Category of Personal Data**                                                 | **Examples of Personal Data We Collect**                                                                                                                                                                                                                                                                                                                                                                                   | **Categories of Third Parties With Whom We Share this Personal Data:**                                                                                                                               |
 | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Profile or Contact Data**                                                   | - Display name<br>- Email address<br>- Phone number<br>- Profile photo                                                                                                                                                                                                                                                                                                                                                     | - Service Providers<br>- Parties You Authorize, Access or Authenticate                                                                                                                               |
-| **Payment Data**                                                              | - Payment card type<br>- Payment card number <br>- Billing name, address, phone number, and email                                                                                                                                                                                                                                                                                                                          | - This information is directly processed by our Service Providers (specifically our payment processing partner, currently Stripe, Inc.). We do not process or store your entire payment card number. |
+| **Payment Data**                                                              | - Payment card type and the last four digits of your payment card <br>- Billing name, address, phone number, and email                                                                                                                                                                                                                                                                                                                          | - Service Providers |
 | **Device/IP Data**                                                            | - IP address<br>- Host name<br>- Type of device/operating system/browser used to access the Services                                                                                                                                                                                                                                                                                                                       | - Service Providers<br>- Analytics Partners                                                                                                                                                          |
 | **Web Analytics**                                                             | - Web page interactions<br>- Referring webpage/source through which you accessed the Services<br>- Statistics associated with the interaction between device or browser and the Services                                                                                                                                                                                                                                   | - Service Providers<br>- Analytics Partners                                                                                                                                                          |
 | **Social Network Data**                                                       | - Email address<br>- User name                                                                                                                                                                                                                                                                                                                                                                                             | - Service Providers                                                                                                                                                                                  |
-| **Geolocation Data**                                                          | - IP-address-based coarse location information                                                                                                                                                                                                                                                                                                                                                                             | - Service Providers<br>- Analytics Partners                                                                                                                                                          |
+| **Geolocation Data**                                                          | - IP-address-based approximate location information                                                                                                                                                                                                                                                                                                                                                                             | - Service Providers<br>- Analytics Partners                                                                                                                                                          |
 | **Other Identifying Information that You Voluntarily Choose to Provide**      | - Identifying information in emails, letters, Zulip messages or support communications you send us<br>- Zulip messages, uploaded files, channel descriptions, and other content you provide using our Services (e.g., in a Zulip client) <br>- Values of custom profile fields configured by your Zulip Organization, where you might choose to enter your phone number, job title, birthday, or other biographical details. | - Service Providers<br>- Parties You Authorize, Access or Authenticate                                                                                                                               |
 | **Other Identifying Information that Another User Chooses to Provide to You** | - Messages or other content that other Zulip users may send you. <br>- Messages or content that any Zulip Organization Administrator of a Zulip community that you may join may provide about you.                                                                                                                                                                                                                         | - Service Providers<br>- Parties You Authorize, Access or Authenticate                                                                                                                               |
 
@@ -143,7 +143,20 @@ We collect Personal Data about you from the following categories of sources:
     - Doing fraud protection, security, abuse prevention, and debugging.
     - Carrying out other business purposes stated when collecting your Personal
       Data or as otherwise set forth in applicable data privacy laws, such as
-      the California Consumer Privacy Act (the “CCPA”).
+      the California Consumer Privacy Act, as amended by the California Privacy
+      Rights Act of 2020, the Colorado Privacy Act, the Connecticut Data Privacy
+      Act, the Delaware Personal Data Privacy Act, the Indiana Consumer Data
+      Protection Act, the Iowa Consumer Data Protection Act, the Kentucky
+      Consumer Data Protection Act, the Louisiana Data Privacy Act, the Maryland
+      Online Data Privacy Act, the Minnesota Consumer Data Privacy Act, the
+      Montana Consumer Data Privacy Act, the Nebraska Data Privacy Act, the New
+      Hampshire Privacy Act, the New Jersey Data Privacy Act, the Oklahoma
+      Consumer Data Privacy Act, the Oregon Consumer Privacy Act, the Rhode
+      Island Data Transparency and Privacy Protection Act, the Tennessee
+      Information Protection Act, the Texas Data Privacy and Security Act, the
+      Utah Consumer Privacy Act, the Virginia Consumer Data Protection Act, and
+      any other comprehensive U.S. state consumer privacy law, as amended and
+      including implementing regulations (collectively, "U.S. State Privacy Laws").
 
 - **Marketing the Services**
     - Marketing and selling the Services.
@@ -171,10 +184,10 @@ We will not collect additional categories of Personal Data or use the Personal
 Data we collected for materially different, unrelated or incompatible purposes
 without providing you notice.
 
-### How We Share Your Personal Data
+### How We Disclose Your Personal Data
 
 We disclose your Personal Data to the categories of service providers and other
-parties listed in this section. We do not sell Personal Data.
+parties listed in this section.
 
 - **Service Providers.** These parties help us provide the Services or perform
   business functions on our behalf. They include:
@@ -215,6 +228,10 @@ parties listed in this section. We do not sell Personal Data.
 - **Business Partners.** These parties may include:
     - Businesses that provide third-party services that you or your Zulip
       Organization have integrated with our Services.
+
+- **Affiliates.** Kandra Labs, Inc. is wholly owned by the Zulip Foundation. We
+  may share Personal Data with the Zulip Foundation to help us provide, support
+  and improve the Services, subject to this Privacy Policy.
 
 ### Legal Obligations
 
@@ -264,16 +281,12 @@ available in some browsers. We use the following types of cookies:
   understand how visitors use our Services. They do this by collecting
   information about the number of visitors to the Services, what pages visitors
   view on our Services and how long visitors are viewing pages on the Services.
-  Performance/Analytical cookies also help us measure the performance of our
-  advertising campaigns in order to help us improve our campaigns and the
-  Services’ content for those who engage with our advertising. For example,
-  Google LLC (“Google”) uses cookies in connection with its Google Analytics
-  services. Google’s ability to use and share information collected by Google
-  Analytics about your visits to the Services is subject to the Google Analytics
-  Terms of Service and the Google Privacy Policy. You have the option to opt-out
-  of Google’s use of cookies by visiting the Google advertising opt-out page at
-  <https://www.google.com/privacy_ads.html> or the Google Analytics Opt-out
-  Browser Add-on at <https://tools.google.com/dlpage/gaoptout/>.
+  For example, Google LLC (“Google”) uses cookies in connection with its Google
+  Analytics services. Google’s ability to use and share information collected by
+  Google Analytics about your visits to the Services is subject to the Google
+  Analytics Terms of Service and the Google Privacy Policy. You have the option
+  to opt-out of Google’s use of cookies by visiting Google's My Ad Center at <https://myadcenter.google.com/> or the Google Analytics Opt-out Browser Add-on
+  at <https://tools.google.com/dlpage/gaoptout/>.
 
 You can decide whether or not to accept cookies through your internet browser’s
 settings. Most browsers have an option for turning off the cookie feature, which
@@ -304,75 +317,124 @@ the security of your account and other data that we hold in our records, please
 be aware that no method of transmitting data over the internet or storing data
 is completely secure.
 
-We retain Personal Data about you for as long as you have an open account with
-us or as otherwise necessary to provide you with our Services. In some cases we
-retain Personal Data for longer, if doing so is necessary to comply with our
-legal obligations, resolve disputes or collect fees owed, or is otherwise
-permitted or required by applicable law, rule or regulation. We may further
-retain information in an anonymous or aggregated form where that information
-would not identify you personally.
+We retain Personal Data about you for as long as necessary to provide you with
+our Services or to perform our business or commercial purposes for collecting
+your Personal Data. When establishing a retention period for specific categories
+of data, we consider who we collected the data from, our need for the Personal
+Data, why we collected the Personal Data, and the sensitivity of the Personal
+Data. In some cases we retain Personal Data for longer, if doing so is necessary
+to comply with our legal obligations, resolve disputes or collect fees owed, or
+is otherwise permitted or required by applicable law, rule or regulation. We may
+further retain information in an anonymous or aggregated form where that
+information would not identify you personally.
+
+For example:
+
+- We retain your account information for as long as you have an account with
+  us. If you ask us to delete your account (by emailing support@zulip.com),
+  we delete your account data within 30 days of your request. Messages you
+  sent remain part of your Zulip Organization's content.
+- We retain a Zulip Organization's content, such as messages and files, for
+  as long as the organization exists, subject to any message retention
+  settings its administrators configure. When an administrator deactivates a
+  Zulip Cloud organization, its data is automatically deleted on a date the
+  administrator chooses, between 14 days and one year after deactivation.
+- We retain billing records, such as invoices, plan details and billing contact
+  information, for as long as needed for accounting, tax and audit purposes.
+- We retain device and IP data in server logs for as long as necessary to keep
+  our systems secure and working properly.
 
 ## Personal Data of Children
 
 As noted in the Terms of Service, we do not knowingly collect or solicit
 personally identifiable information from children under thirteen (13) years of
-age and children below the [minimum age of consent in their
-country](/policies/age-of-consent); if you are a
-child under the age of thirteen (13) or below the minimum age of consent in your
-country, please do not attempt to register for or otherwise use the Services or
-send us any personal information. If we learn we have collected personal
+age and children below the minimum age of consent in their country; if you are
+a child under the age of thirteen (13) or below the minimum age of consent in
+your country, please do not attempt to register for or otherwise use the Services
+or send us any personal information. If we learn we have collected personal
 information from a child under thirteen (13) years of age or below the minimum
 age of consent in their country, we will delete that information as quickly as
 possible. If you believe that a child under the age of thirteen (13) or below
 the minimum age of consent in their country may have provided us personal
 information, please contact us at [privacy@zulip.com](mailto:privacy@zulip.com).
 
-## California Resident Rights under CCPA
+## U.S. State Privacy Rights
 
-If you are a California resident, you have the rights set forth in this section.
+If you reside in certain U.S. states such as California, Colorado, Connecticut,
+Delaware, Indiana, Iowa, Kentucky, Louisiana, Maryland, Minnesota, Montana,
+Nebraska, New Hampshire, New Jersey, Oklahoma, Oregon, Rhode Island, Tennessee,
+Texas, Utah, Virginia, or any other state with an applicable U.S. State Privacy
+Law, you may have certain rights afforded to you (as described below) depending
+on your state of residence.
 Please see the “Exercising Your Rights” section below for instructions regarding
 how to exercise these rights. Please note that we may process Personal Data of
 our customers’ end users or employees in connection with our provision of
-certain services to our customers. If we are processing your Personal Data as a
+certain services for our customers. If we are processing your Personal Data as a
 service provider, you should contact the entity that collected your Personal
 Data in the first instance to address your rights with respect to such data.
+Please note that your rights may be subject to certain conditions or exceptions
+in accordance with applicable law.
 
-If there are any conflicts between this section and any other
-provision of this Privacy Policy and you are a California resident,
-the portion that is more protective of Personal Data shall control to
-the extent of such conflict. If you have any questions about this
-section or whether any of the following rights apply to you, please
-contact us at [privacy@zulip.com](mailto:privacy@zulip.com).
+If you have any questions about this section
+or whether any of the following rights apply to you, please contact us at
+[privacy@zulip.com](mailto:privacy@zulip.com).
 
-### Access
+* *Access*: You may have the right to request confirmation of or access to the
+  Personal Data that we process about you. You can also request access to a
+  portable copy of your Personal Data. If you are a Minnesota or Oregon resident,
+  you also have the right to request a list of specific third parties, other than
+  natural persons, to whom we have disclosed your Personal Data (subject to
+  exceptions in accordance with applicable law).
+* *Deletion*: You may have the right to request that we delete the Personal Data
+  that we have collected about you, subject to certain exceptions. Please note that
+  we will not be able to delete messages or other content that you have sent to
+  another Zulip user. If you request deletion of your account, all such messages
+  and content will be associated with a “Deleted User.” In addition, please note
+  that anyone that you send messages or other content to (or who may otherwise have
+  access to such messages or content through a Zulip Organization or channel) may
+  have downloaded or copied such messages or content. Zulip will not be able to
+  delete such downloaded or copied messages or content.
+* *Correction*: You may have the right to request that we correct any inaccurate
+  Personal Data we have collected about you, taking into account the nature of the
+  Personal Data and the purposes for which we process it. You can also correct some
+  of this information directly in your account settings.
+* *Portability*: You may have the right to request a copy of your Personal Data in
+  a machine-readable format, to the extent technically feasible.
 
-You have the right to request certain information about our collection, use, and
-disclosure of your Personal Data over the past 12 months. In response, we will
-provide you with the following information:
 
-- The categories of Personal Data that we have collected about you.
-- The categories of sources from which that Personal Data was collected.
-- The business or commercial purpose for collecting, using, or disclosing your
-  Personal Data.
-- The categories of third parties with whom we have shared your Personal Data,
-  along with a reminder that we do not sell Personal Data.
-- The specific pieces of Personal Data that we have collected about you.
+### "Selling," "Sharing," or "Targeted Advertising"
 
-### Deletion
+Depending on your state of residence, you may have the right to opt out from the
+"sale," "share," or disclosure of your Personal Data for the purposes of targeted
+advertising. These or similar terms may be defined differently under applicable U.S.
+State Privacy Laws.
 
-You have the right to request that we delete the Personal Data that we have
-collected about you. Under the CCPA, this right is subject to certain
-exceptions: for example, we may need to retain your Personal Data to provide you
-with the Services or complete a transaction or other action you have requested.
-If your deletion request is subject to one of these exceptions, we may deny your
-deletion request. Please note that we will not be able to delete messages or
-other content that you have sent to another Zulip user. If you request deletion
-of your account, all such messages and content will be associated with a
-“Deleted User.” In addition, please note that anyone that you send messages or
-other content to (or who may otherwise have access to such messages or content
-through a Zulip Organization or channel) may have downloaded or copied such
-messages or content. Zulip will not be able to delete such downloaded or copied
-messages or content.
+We do not sell, share, or process your Personal Data for the purposes of targeted
+advertising, including the Personal Data of individuals under 18, and have not done
+so over the last 12 months.
+
+### Processing of Sensitive Personal Data
+
+We do not collect Sensitive Personal Data, including Sensitive Personal Data from a
+known child under 13 years of age.
+
+### Automated Decision Making and Profiling
+
+Depending on the state of your residence, you may have the right to opt-out of the
+use of automated decision-making technology or from the processing of your Personal
+Data for the purposes of profiling in furtherance of decisions that produce legal or
+similarly significant effects to you, if applicable. However, we do not process your
+Personal Data in this manner.
+
+### Anti-Discrimination
+
+We will not discriminate against you for exercising your rights under applicable
+privacy laws. We will not deny you our goods or services, charge you different prices
+or rates, or provide you a lower quality of goods and services if you exercise your
+rights under applicable privacy laws. However, we may offer different tiers of our
+Services as allowed by applicable data privacy laws with varying prices, rates or
+levels of quality of the goods or services you receive related to the value of
+Personal Data that we receive from you.
 
 ### Exercising Your Rights
 
@@ -386,39 +448,49 @@ criteria will be considered a “Valid Request.” We may not respond to request
 that do not meet these criteria. We will only use Personal Data provided in a
 Valid Request to verify your identity and complete your request. You do not need
 an account to submit a Valid Request. We will work to respond to your Valid
-Request within 45 days of receipt. We will not charge you a fee for making a
-Valid Request unless your Valid Request(s) is excessive, repetitive or
-manifestly unfounded. If we determine that your Valid Request warrants a fee, we
-will notify you of the fee and explain that decision before completing your
-request. You may submit a Valid Request using the following methods:
+Request within the time period required by applicable privacy laws. We will not
+charge you a fee for making a Valid Request unless your Valid Request(s) is
+excessive, repetitive or manifestly unfounded. If we determine that your Valid
+Request warrants a fee, we will notify you of the fee and explain that decision
+before completing your request. You may submit a Valid Request using the
+following methods:
 
 - Email us at: [privacy@zulip.com](mailto:privacy@zulip.com).
 - Complete this form on our website: <https://zulip.com/support>.
 
-You may also authorize an agent (an “Authorized Agent”) to exercise your rights
-on your behalf. To do this, you must provide your Authorized Agent with written
-permission to exercise your rights on your behalf, and we may require you to
-confirm to us that you did so.
+Where permitted under applicable privacy laws, you may also authorize an agent
+(an "Authorized Agent") to exercise your rights on your behalf. To do this, you
+must provide your Authorized Agent with written permission to exercise your
+rights on your behalf, and we may require you to confirm to us that you did so.
 
-### Personal Data Sales Opt-Out and Opt-In
+### Appealing a Denial
 
-We will not sell your Personal Data, and have not done so over the last 12
-months.
+If you are exercising your data subject rights pursuant to U.S. State Privacy Laws,
+and we refuse to take action on your request within a reasonable period of time
+after receiving your request in accordance with this section, you may appeal our
+decision. In such appeal, you must (1) provide sufficient information to allow us
+to verify that you are the person to whom the original request pertains and to
+identify the original request, and (2) provide a description of the basis of your
+appeal. Please note that your appeal will be subject to your rights and obligations
+afforded to you under the U.S. State Privacy Laws (as applicable). We will respond
+to your appeal within the time period required under the applicable law. You can
+submit a Valid Request to appeal by the following methods:
 
-### We Will Not Discriminate Against You for Exercising Your Rights Under the CCPA
+- Email us at: [privacy@zulip.com](mailto:privacy@zulip.com). Your email subject
+  line must include "[YOUR STATE OF RESIDENCE] Appeal"
+- Complete this form on our website: <https://zulip.com/support>.
 
-We will not discriminate against you for exercising your rights under the CCPA.
-We will not deny you our goods or services, charge you different prices or
-rates, or provide you a lower quality of goods and services if you exercise your
-rights under the CCPA.
+If we deny your appeal, you have the right to contact the Attorney General of your
+state.
+
 
 ## Other State Law Privacy Rights
 
-### California Resident Rights
+### California Shine the Light Disclosures
 
 Under California Civil Code Sections 1798.83-1798.84, California residents are
 entitled to contact us to prevent disclosure of Personal Data to third parties
-for such third parties’ direct marketing purposes In order to submit such a
+for such third parties' direct marketing purposes. In order to submit such a
 request, please contact us at [privacy@zulip.com](mailto:privacy@zulip.com).
 
 Zulip does not disclose Personal Data to any third parties for the purpose of
@@ -442,32 +514,32 @@ the email address associated with your account.
 
 ## European Union Data Subject Rights
 
-### EU Residents
+### EU, EEA and UK Residents
 
-If you are a resident of the European Union (“EU”), United Kingdom,
-Lichtenstein, Norway or Iceland, you may have additional rights under the EU
-General Data Protection Regulation (the “GDPR”) with respect to your Personal
+If you are a resident of the European Union ("EU"), United Kingdom,
+Liechtenstein, Norway or Iceland, you may have additional rights under the EU
+General Data Protection Regulation (the "GDPR") with respect to your Personal
 Data, as outlined below.
 
 For this section, we use the terms “Personal Data” and “processing” as they are
 defined in the GDPR, but “Personal Data” generally means information that can be
 used to individually identify a person, and “processing” generally covers
 actions that can be performed in connection with data such as collection, use,
-storage and disclosure. Zulip will be the controller of your Personal Data
-processed in connection with the Services.
+storage and disclosure. Zulip is the controller of the Personal Data described
+in this Privacy Policy, which we process for our own purposes in connection with
+the Services. Note that we may also process Personal Data of our customers' end
+users or employees in connection with our provision of certain services to
+customers, in which case we are the processor of Personal Data. If we are the
+processor of your Personal Data (i.e., not the controller), please contact the
+controller party in the first instance to address your rights with respect to
+such data.
 
 If there are any conflicts between this section and any other
 provision of this Privacy Policy, the provision or portion that is
 more protective of Personal Data shall control to the extent of such
 conflict. If you have any questions about this section or whether any
 of the following applies to you, please contact us at
-[privacy@zulip.com](mailto:privacy@zulip.com). Note that we may also
-process Personal Data of our customers’ end users or employees in
-connection with our provision of certain services to customers, in
-which case we are the processor of Personal Data. If we are the
-processor of your Personal Data (i.e., not the controller), please
-contact the controller party in the first instance to address your
-rights with respect to such data.
+[privacy@zulip.com](mailto:privacy@zulip.com).
 
 ### Personal Data We Collect
 
@@ -493,15 +565,16 @@ described below.
   require such data.
     - Profile or Contact Data
     - Payment Data
-    - Other Identifying Information You Voluntarily Choose to Provide
-    - Other Identifying Information Another User Chooses to Provide to You
+    - Other Identifying Information that You Voluntarily Choose to Provide
+    - Other Identifying Information that Another User Chooses to Provide to You
 
 - **Legitimate Interest**:  We process the following categories of Personal Data
   when we believe it furthers the legitimate interest of us or third parties:
     - Device/IP Data
     - Web Analytics
     - Geolocation Data
-    - Other Identifying Information Another User Chooses to Provide to You
+    - Other Identifying Information that You Voluntarily Choose to Provide
+    - Other Identifying Information that Another User Chooses to Provide to You
     - We may also de-identify or anonymize Personal Data to further our
       legitimate interests. Examples of these legitimate interests include:
         - Providing, customizing and improving the Services
@@ -523,7 +596,7 @@ described below.
 
 ### Sharing Personal Data
 
-The “How We Share Your Personal Data” section above details how we share your
+The “How We Disclose Your Personal Data” section above details how we share your
 Personal Data with third parties.
 
 ### EU and UK Data Subject Rights
@@ -553,7 +626,7 @@ to verify your identity and the nature of your request.
   deletion of your account, all such messages and content will be associated
   with a “Deleted User.”  In addition, please note that anyone that you send
   messages or other content to (or who may otherwise have access to such
-  messages or content through a Zulip Organization or channel), may have
+  messages or content through a Zulip Organization or channel) may have
   downloaded or copied such messages or content. Zulip will not be able to
   delete such downloaded or copied messages or content.
 - **Withdrawal of Consent**:  If we are processing your Personal Data based on
@@ -584,8 +657,12 @@ and its service providers, and if you do not reside in the U.S., laws in the
 U.S. may differ from the laws where you reside. By using the Services, you
 acknowledge that any Personal Data about you, regardless of whether provided by
 you or obtained from a third party, is being provided to Zulip in the U.S. and
-will be hosted on U.S. servers, and you authorize Zulip to transfer, store and
-process your information to and in the U.S., and possibly other countries.
+will be hosted on servers in the U.S. and possibly other countries. When we
+transfer Personal Data from the EU, the European Economic Area, the United Kingdom,
+or Switzerland to the U.S. or other countries, we rely on the European Commission's
+Standard Contractual Clauses (as supplemented by the UK International Data Transfer
+Addendum for UK transfers) or another transfer mechanism permitted by applicable
+law. You can request more information about these safeguards by contacting us at [privacy@zulip.com](mailto:privacy@zulip.com).
 
 ## Changes to this Privacy Policy
 
@@ -613,7 +690,7 @@ regarding such collection and use, please do not hesitate to contact us at:
 - Kandra Labs, Inc., 584 Castro St #3175, San Francisco, CA 94114
 
 If you are located in the European Union or United Kingdom, you may use our
-contact information above, or contact our European-based representative:
+contact information above, or contact our European-based representative(s):
 
 - European Union Representative: George Barry, 4 St Christopher's Rd, Montenotte, Cork, T23 E9TR, Ireland
-- UK Representative: S. Alec Lawton, Graigwen, Plasycoed road, Pontypool Torfaen, NP4 6QH, UK
+- UK Representative: S. Alec Lawton, Graigwen, Plasycoed Road, Pontypool Torfaen, NP4 6QH, UK
