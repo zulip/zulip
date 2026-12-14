@@ -40,8 +40,11 @@ export function quote_markdown(state: State, message: Message, raw_content: stri
 }
 
 export async function fetch_raw_content(message_id: number): Promise<string> {
-    const data = z
-        .object({message: z.object({content: z.string()})})
-        .parse(await api_get(`messages/${message_id}`, {apply_markdown: false}));
+    const data = z.object({message: z.object({content: z.string()})}).parse(
+        await api_get(`messages/${message_id}`, {
+            apply_markdown: false,
+            allow_empty_topic_name: true,
+        }),
+    );
     return data.message.content;
 }

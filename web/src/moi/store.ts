@@ -1617,6 +1617,10 @@ export async function load(): Promise<State> {
                 notification_settings_null: false,
                 simplified_presence_events: true,
                 bulk_message_deletion: true,
+                // The empty topic comes as "", which topic_name() shows
+                // in the user's language, rather than as the
+                // organization's English display name for it.
+                empty_topic_name: true,
             },
             fetch_event_types: [
                 "realm",
@@ -1883,6 +1887,7 @@ export async function fetch_messages(narrow: object[], num_before: number): Prom
             narrow,
             apply_markdown: true,
             client_gravatar: false,
+            allow_empty_topic_name: true,
         }),
     );
     return data.messages;
@@ -1994,14 +1999,9 @@ export async function leave_channel(name: string): Promise<void> {
 
 export type Topic = {name: string; max_id: number};
 
-// Without `allow_empty_topic_name`, the server names the empty topic
-// ("general chat") with the organization's display name for it.
-export async function fetch_topics(
-    stream_id: number,
-    allow_empty_topic_name = false,
-): Promise<Topic[]> {
+export async function fetch_topics(stream_id: number): Promise<Topic[]> {
     const data = z
         .object({topics: z.array(z.object({name: z.string(), max_id: z.number()}))})
-        .parse(await api_get(`users/me/${stream_id}/topics`, {allow_empty_topic_name}));
+        .parse(await api_get(`users/me/${stream_id}/topics`, {allow_empty_topic_name: true}));
     return data.topics;
 }

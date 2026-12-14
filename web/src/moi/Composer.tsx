@@ -236,7 +236,7 @@ export function Composer({target}: {target: ComposeTarget}) {
         }
         void (async () => {
             try {
-                setTopics(await store.fetch_topics(stream_id, true));
+                setTopics(await store.fetch_topics(stream_id));
             } catch {
                 setTopics(undefined);
             }
