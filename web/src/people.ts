@@ -1337,6 +1337,77 @@ export function get_unique_full_name(full_name: string, user_id: number): string
     return unique_full_name;
 }
 
+export type UserIdentity = Pick<User, "user_id" | "full_name" | "email">;
+
+export function get_user_id_from_text(
+    text: string,
+    existing_users: UserIdentity[] = [],
+): number | undefined {
+    const query = text.trim();
+    const normalized_query = query.toLowerCase();
+
+    const parsed_user_id = Number(query);
+    if (query.length > 0 && Number.isSafeInteger(parsed_user_id)) {
+        const existing_user = existing_users.some((user) => user.user_id === parsed_user_id);
+        if (existing_user || maybe_get_user_by_id(parsed_user_id, true) !== undefined) {
+            return parsed_user_id;
+        }
+    }
+
+    const matching_user_ids = new Set<number>();
+
+    const user_id = maybe_get_user_id_by_email(query);
+
+    if (user_id !== undefined) {
+        matching_user_ids.add(user_id);
+    }
+
+    for (const user of existing_users) {
+        const person = maybe_get_user_by_id(user.user_id, true);
+        const visible_email = person ? get_visible_email(person) : user.email;
+
+        if (
+            user.email.toLowerCase() === normalized_query ||
+            visible_email.toLowerCase() === normalized_query
+        ) {
+            matching_user_ids.add(user.user_id);
+        }
+    }
+
+    const matching_users = filter_all_persons(
+        (user) => get_visible_email(user).toLowerCase() === normalized_query,
+    );
+
+    for (const user of matching_users) {
+        matching_user_ids.add(user.user_id);
+    }
+
+    if (matching_user_ids.size === 1) {
+        return matching_user_ids.values().next().value;
+    }
+
+    if (matching_user_ids.size > 1) {
+        return undefined;
+    }
+
+    const matching_existing_users = existing_users.filter(
+        (user) =>
+            get_unique_full_name(user.full_name, user.user_id).toLowerCase() === normalized_query,
+    );
+
+    const matching_existing_user_ids = new Set(matching_existing_users.map((user) => user.user_id));
+
+    if (matching_existing_user_ids.size === 1) {
+        return matching_existing_user_ids.values().next().value;
+    }
+
+    if (matching_existing_user_ids.size > 1) {
+        return undefined;
+    }
+
+    return get_from_unique_full_name(query)?.user_id ?? get_user_id_from_name(query);
+}
+
 export function get_mention_syntax(
     full_name: string,
     user_id?: number,

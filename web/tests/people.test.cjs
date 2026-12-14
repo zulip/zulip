@@ -74,6 +74,20 @@ const isaac = make_user({
     full_name: "Isaac Newton",
 });
 
+const delivery_email_user1 = make_user({
+    email: "first@example.com",
+    delivery_email: "shared@example.com",
+    user_id: 7001,
+    full_name: "First Person",
+});
+
+const delivery_email_user2 = make_user({
+    email: "second@example.com",
+    delivery_email: "shared@example.com",
+    user_id: 7002,
+    full_name: "Second Person",
+});
+
 const unknown_user = people.make_user(1500, "unknown@example.com", "Unknown user");
 
 function initialize() {
@@ -2495,5 +2509,65 @@ run_test("get_user_mentions_for_display", () => {
     assert.equal(
         people.get_user_mentions_for_display([stephen1, stephen2, maria], true),
         "@_**Maria Athens**, @_**Stephen King|601**, and @_**Stephen King|602**",
+    );
+});
+
+run_test("get_user_id_from_text", () => {
+    initialize();
+
+    people.add_active_user(isaac, "server_events");
+    people.add_active_user(stephen1, "server_events");
+    people.add_active_user(stephen2, "server_events");
+    people.add_active_user(delivery_email_user1, "server_events");
+    people.add_active_user(delivery_email_user2, "server_events");
+
+    // Primary email lookup.
+    assert.equal(people.get_user_id_from_text("  isaac@example.com  "), isaac.user_id);
+
+    // Visible email lookup.
+    assert.equal(people.get_user_id_from_text("ISAAC-DELIVERY@EXAMPLE.COM"), isaac.user_id);
+
+    // Unique full name.
+    assert.equal(people.get_user_id_from_text("Isaac Newton"), isaac.user_id);
+
+    // Disambiguated full name.
+    assert.equal(people.get_user_id_from_text("Stephen King|601"), stephen1.user_id);
+
+    // Ambiguous full name.
+    assert.equal(people.get_user_id_from_text("Stephen King"), undefined);
+
+    // Invalid user ID in disambiguated name.
+    assert.equal(people.get_user_id_from_text("Stephen King|99999"), undefined);
+
+    // Duplicate visible email.
+    assert.equal(people.get_user_id_from_text("shared@example.com"), undefined);
+
+    // Unknown user.
+    assert.equal(people.get_user_id_from_text("unknown-person@example.com"), undefined);
+
+    // Resolve users using existing pill identities, even when
+    // they are not present in the people cache.
+    const existing_user = {
+        user_id: 7003,
+        full_name: "Existing User",
+        email: "existing@example.com",
+    };
+    const existing_users = [existing_user];
+
+    assert.equal(people.get_user_id_from_text("7003", existing_users), 7003);
+
+    assert.equal(people.get_user_id_from_text("existing@example.com", existing_users), 7003);
+
+    assert.equal(people.get_user_id_from_text("Existing User", existing_users), 7003);
+
+    // Ambiguty case
+    const duplicate_existing_users = [
+        {user_id: 7004, full_name: "Duplicate User", email: "first@example.com"},
+        {user_id: 7005, full_name: "Duplicate User", email: "second@example.com"},
+    ];
+
+    assert.equal(
+        people.get_user_id_from_text("Duplicate User", duplicate_existing_users),
+        undefined,
     );
 });

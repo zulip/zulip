@@ -60,7 +60,7 @@ function expand_group_pill($pill_elem: JQuery, pill_widget: CombinedPillContaine
 export function create_item_from_text(
     text: string,
     current_items: CombinedPill[],
-): CombinedPill | undefined {
+): input_pill.InputPillCreationResult<CombinedPill> {
     const stream_item = stream_pill.create_item_from_stream_name(text, current_items);
     if (stream_item) {
         return stream_item;
