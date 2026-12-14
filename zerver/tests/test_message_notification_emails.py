@@ -934,7 +934,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
         hamlet = self.example_user("hamlet")
         othello = self.example_user("othello")
 
-        followed_topic_mentioned_message_id = self.send_stream_message(othello, "Denmark", "1")
+        followed_topic_message_id = self.send_stream_message(othello, "Denmark", "1")
         stream_wildcard_mentioned_message_id = self.send_stream_message(
             othello, "Denmark", "@**all**"
         )
@@ -942,7 +942,7 @@ class TestMessageNotificationEmails(ZulipTestCase):
         self.handle_missedmessage_emails(
             hamlet.id,
             {
-                followed_topic_mentioned_message_id: MissedMessageData(
+                followed_topic_message_id: MissedMessageData(
                     trigger=NotificationTriggers.FOLLOWED_TOPIC_EMAIL
                 ),
                 stream_wildcard_mentioned_message_id: MissedMessageData(
@@ -963,16 +963,14 @@ class TestMessageNotificationEmails(ZulipTestCase):
         hamlet = self.example_user("hamlet")
         othello = self.example_user("othello")
 
-        stream_mentioned_message_id = self.send_stream_message(othello, "Denmark", "0")
-        followed_topic_mentioned_message_id = self.send_stream_message(othello, "Denmark", "1")
+        stream_message_id = self.send_stream_message(othello, "Denmark", "0")
+        followed_topic_message_id = self.send_stream_message(othello, "Denmark", "1")
 
         self.handle_missedmessage_emails(
             hamlet.id,
             {
-                stream_mentioned_message_id: MissedMessageData(
-                    trigger=NotificationTriggers.STREAM_EMAIL
-                ),
-                followed_topic_mentioned_message_id: MissedMessageData(
+                stream_message_id: MissedMessageData(trigger=NotificationTriggers.STREAM_EMAIL),
+                followed_topic_message_id: MissedMessageData(
                     trigger=NotificationTriggers.FOLLOWED_TOPIC_EMAIL
                 ),
             },
