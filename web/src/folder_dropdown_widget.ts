@@ -71,6 +71,7 @@ export function create_folder_filter_dropdown_widget(
         $events_container: config.$events_container,
         unique_id_type: "number",
         default_id: config.default_id,
+        aria_label: $t({defaultMessage: "Folders"}),
     });
 
     return widget;

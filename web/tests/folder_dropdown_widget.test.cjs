@@ -218,6 +218,7 @@ run_test("create_folder_filter_dropdown_widget", () => {
     assert.equal(created_widget_params.$events_container, $events_container);
     assert.equal(created_widget_params.unique_id_type, "number");
     assert.equal(created_widget_params.default_id, default_id);
+    assert.equal(created_widget_params.aria_label, "translated: Folders");
     assert.equal(typeof created_widget_params.get_options, "function");
 
     // Verify get_options function returns correct data

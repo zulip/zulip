@@ -1,5 +1,5 @@
 {{#with item}}
-    <li class="list-item {{#if highlight_value}}highlight_value{{/if}}" role="presentation" data-unique-id="{{unique_id}}" data-name="{{name}}" tabindex="0">
+    <li {{#if id}}id="{{id}}"{{/if}} class="list-item {{#if highlight_value}}highlight_value{{/if}}" role="option" aria-selected="{{#if is_selected}}true{{else}}false{{/if}}" data-unique-id="{{unique_id}}" data-name="{{name}}" tabindex="0">
         {{#if description}}
         <a class="dropdown-list-item-common-styles">
             <span class="dropdown-list-item-name">

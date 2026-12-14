@@ -26,6 +26,7 @@ export const MIN_ITEMS_TO_SHOW_SEARCH_BOX = 3;
 const noop = (): void => {
     // Empty function for default values.
 };
+let dropdown_instance_counter = 0;
 
 export type DataType = "number" | "string";
 export type DropdownTrigger = "keyboard" | "mouse";
@@ -100,6 +101,7 @@ export type DropdownWidgetOptions = {
     // Text to show when there are no options at all, not due to search filtering.
     no_items_text?: string;
     sort_list_by_filter_value?: (items: Option[], filter_value: string) => Option[];
+    aria_label?: string;
 };
 
 export class DropdownWidget {
@@ -152,6 +154,8 @@ export class DropdownWidget {
     search_placeholder_text: string;
     no_items_text: string;
     sort_list_by_filter_value: ((items: Option[], filter_value: string) => Option[]) | undefined;
+    aria_label: string | undefined;
+    listbox_id: string;
 
     constructor(options: DropdownWidgetOptions) {
         this.widget_name = options.widget_name;
@@ -198,6 +202,10 @@ export class DropdownWidget {
         this.search_placeholder_text = options.search_placeholder_text ?? "";
         this.no_items_text = options.no_items_text ?? $t({defaultMessage: "Nothing to show"});
         this.sort_list_by_filter_value = options.sort_list_by_filter_value;
+        this.aria_label = options.aria_label;
+        dropdown_instance_counter += 1;
+        const safe_widget_name = this.widget_name.replaceAll(/[^a-zA-Z0-9_-]/g, "-");
+        this.listbox_id = `${safe_widget_name}-listbox-${dropdown_instance_counter}`;
     }
 
     init(): void {
@@ -306,34 +314,63 @@ export class DropdownWidget {
         }
     }
 
-    update_hover_state($popper: JQuery): void {
-        assert(this.list_widget !== undefined);
-        const list_items = this.list_widget.get_current_list();
+    set_active_option($popper: JQuery, $option: JQuery | undefined): void {
+        const $search_input = $popper.find<HTMLInputElement>("input.dropdown-list-search-input");
         $popper.find(".list-item.current_selection").removeClass("current_selection");
         if (this.sticky_bottom_option) {
             $popper
                 .find(".sticky-bottom-option-button.current_selection")
                 .removeClass("current_selection");
         }
+
+        if ($option !== undefined && $option.length > 0) {
+            $option.addClass("current_selection");
+            const option_id = $option.attr("id");
+            if (!this.hide_search_box && option_id !== undefined) {
+                $search_input.attr("aria-activedescendant", option_id);
+            } else {
+                $search_input.removeAttr("aria-activedescendant");
+            }
+            $option[0]?.scrollIntoView({block: "nearest"});
+        } else {
+            $search_input.removeAttr("aria-activedescendant");
+        }
+    }
+
+    update_hover_state($popper: JQuery): void {
+        assert(this.list_widget !== undefined);
+        const list_items = this.list_widget.get_current_list();
         if (this.current_hover_index === list_items.length && this.sticky_bottom_option) {
-            $popper.find(".sticky-bottom-option-button").addClass("current_selection");
+            this.set_active_option($popper, $popper.find(".sticky-bottom-option-button"));
             return;
         }
         if (list_items.length === 0) {
+            this.set_active_option($popper, undefined);
             return;
+        }
+        if (this.current_hover_index >= list_items.length) {
+            this.current_hover_index = 0;
         }
         const current_hover_item = list_items[this.current_hover_index];
         assert(current_hover_item !== undefined);
-        const $item = $popper
-            .find(`.list-item[data-unique-id="${current_hover_item.unique_id}"]`)
-            .addClass("current_selection");
+        const item_selector = `.list-item[data-unique-id="${CSS.escape(
+            String(current_hover_item.unique_id),
+        )}"]`;
+        let $item = $popper.find(item_selector);
         if ($item.length === 0) {
             this.list_widget.render(this.current_hover_index + 1);
+            $item = $popper.find(item_selector);
         }
-        const element = $item[0];
-        if (element) {
-            element.scrollIntoView({block: "nearest"});
+        this.set_active_option($popper, $item);
+    }
+
+    close_combobox_aria_state($popper: JQuery): void {
+        if (this.hide_search_box) {
+            return;
         }
+        const $search_input = $popper.find<HTMLInputElement>("input.dropdown-list-search-input");
+        $search_input.attr("aria-expanded", "false");
+        $search_input.removeAttr("aria-activedescendant");
     }
 
     setup(): void {
@@ -375,12 +412,22 @@ export class DropdownWidget {
                     const options = this.get_options(this.current_value);
                     this.hide_search_box = options.length <= this.min_items_to_show_search_box;
                 }
+                const raw_aria_label =
+                    this.aria_label ??
+                    $(this.widget_selector).attr("aria-label") ??
+                    $(`label[for="${CSS.escape(this.widget_name)}_widget"]`)
+                        .text()
+                        .trim();
+                const listbox_aria_label = raw_aria_label.length > 0 ? raw_aria_label : undefined;
+
                 instance.setContent(
                     parse_html(
                         render_dropdown_list_container({
                             widget_name: this.widget_name,
                             hide_search_box: this.hide_search_box,
                             sticky_bottom_option: this.sticky_bottom_option,
+                            listbox_id: this.listbox_id,
+                            listbox_aria_label,
                         }),
                     ),
                 );
@@ -394,8 +441,18 @@ export class DropdownWidget {
                     $search_input.attr("placeholder", this.search_placeholder_text);
                 }
 
-                const selected_item_unique_id = this.current_value;
                 const highlight_current_value = this.highlight_current_value;
+                let next_option_index = 0;
+                const option_ids = new Map<string | number, string>();
+                const get_option_id = (unique_id: string | number): string => {
+                    let option_id = option_ids.get(unique_id);
+                    if (option_id === undefined) {
+                        option_id = `${this.listbox_id}-option-${next_option_index}`;
+                        next_option_index += 1;
+                        option_ids.set(unique_id, option_id);
+                    }
+                    return option_id;
+                };
 
                 this.list_widget = ListWidget.create(
                     $dropdown_list_body,
@@ -403,14 +460,17 @@ export class DropdownWidget {
                     {
                         name: `${CSS.escape(this.widget_name)}-list-widget`,
                         get_item: ListWidget.default_get_item,
-                        modifier_html(item) {
+                        modifier_html: (item) => {
+                            const is_selected =
+                                highlight_current_value &&
+                                // Checks if the current item is current_value.
+                                item.unique_id === this.current_value;
                             return render_dropdown_list({
                                 item: {
                                     ...item,
-                                    highlight_value:
-                                        highlight_current_value &&
-                                        // Checks if the current item is current_value.
-                                        item.unique_id === selected_item_unique_id,
+                                    id: get_option_id(item.unique_id),
+                                    highlight_value: is_selected,
+                                    is_selected,
                                 },
                             });
                         },
@@ -433,9 +493,14 @@ export class DropdownWidget {
                     },
                 );
 
+                if (!this.hide_search_box && this.keep_focus_on_search) {
+                    this.current_hover_index = 0;
+                    this.update_hover_state($popper);
+                }
+
                 $search_input.on("input.list_widget_filter", () => {
                     this.show_empty_if_no_items($popper);
-                    if (this.keep_focus_on_search) {
+                    if (!this.hide_search_box && this.keep_focus_on_search) {
                         $search_input.trigger("focus");
                         this.current_hover_index = 0;
                         this.update_hover_state($popper);
@@ -471,7 +536,9 @@ export class DropdownWidget {
                     function get_item_by_index(index: number): JQuery {
                         const item = list_items[index];
                         assert(item !== undefined);
-                        return $popper.find(`.list-item[data-unique-id="${item.unique_id}"]`);
+                        return $popper.find(
+                            `.list-item[data-unique-id="${CSS.escape(String(item.unique_id))}"]`,
+                        );
                     }
 
                     function first_item(): JQuery {
@@ -595,7 +662,16 @@ export class DropdownWidget {
                                     ) {
                                         $sticky_bottom_option.trigger("click");
                                     } else {
-                                        const $item = get_item_by_index(this.current_hover_index);
+                                        const active_descendant_id =
+                                            $search_input.attr("aria-activedescendant");
+                                        const $item =
+                                            active_descendant_id !== undefined
+                                                ? $popper.find(
+                                                      `.list-item[id="${CSS.escape(
+                                                          active_descendant_id,
+                                                      )}"]`,
+                                                  )
+                                                : get_item_by_index(this.current_hover_index);
                                         $item.trigger("click");
                                     }
                                 } else {
@@ -696,6 +772,10 @@ export class DropdownWidget {
                     if (this.unique_id_type === "number") {
                         this.current_value = Number.parseInt(this.current_value, 10);
                     }
+                    if (this.highlight_current_value) {
+                        $popper.find('.list-item[role="option"]').attr("aria-selected", "false");
+                        $(event.currentTarget).attr("aria-selected", "true");
+                    }
                     this.item_click_callback(event, instance, this, false);
                     this.current_hover_index = 0;
                 });
@@ -720,9 +800,14 @@ export class DropdownWidget {
                             assert(this.list_widget !== undefined);
                             let $focus_target = $();
 
-                            if (!this.hide_search_box_focus_first_item_on_keyboard_open) {
+                            if (
+                                !this.hide_search_box_focus_first_item_on_keyboard_open &&
+                                this.current_value !== undefined
+                            ) {
                                 $focus_target = $dropdown_list_body.find(
-                                    `.list-item[data-unique-id="${this.current_value}"]`,
+                                    `.list-item[data-unique-id="${CSS.escape(
+                                        String(this.current_value),
+                                    )}"]`,
                                 );
                             }
 
@@ -730,7 +815,9 @@ export class DropdownWidget {
                                 const first_item = this.list_widget.get_current_list()[0];
                                 if (first_item !== undefined) {
                                     $focus_target = $dropdown_list_body.find(
-                                        `.list-item[data-unique-id="${first_item.unique_id}"]`,
+                                        `.list-item[data-unique-id="${CSS.escape(
+                                            String(first_item.unique_id),
+                                        )}"]`,
                                     );
                                 }
                             }
@@ -750,11 +837,11 @@ export class DropdownWidget {
                             $popper.find(".dropdown-list-container").trigger("focus");
                         }
                     } else {
-                        $search_input.trigger("focus");
                         if (this.keep_focus_on_search) {
                             this.current_hover_index = 0;
                             this.update_hover_state($popper);
                         }
+                        $search_input.trigger("focus");
                     }
                 }, 0);
 
@@ -765,7 +852,11 @@ export class DropdownWidget {
                 this.show_empty_if_no_items($(instance.popper));
                 this.on_mount_callback(instance);
             },
+            onHide: (instance: tippy.Instance) => {
+                this.close_combobox_aria_state($(instance.popper));
+            },
             onHidden: (instance: tippy.Instance) => {
+                this.close_combobox_aria_state($(instance.popper));
                 if (this.focus_target_on_hidden) {
                     $(this.widget_selector).trigger("focus");
                 }
