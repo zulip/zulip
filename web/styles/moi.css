@@ -1732,6 +1732,15 @@ body {
     color: var(--moi-surface);
 }
 
+.moi-assistant-shortcuts {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 16px 0;
+    background-color: var(--moi-chat-bg);
+}
+
 .moi-phone-filter {
     flex: none;
     margin: 4px 16px 8px;
@@ -2182,7 +2191,8 @@ button.moi-edited {
     font-size: 13px;
     cursor: pointer;
 
-    &[aria-pressed="true"] {
+    &[aria-pressed="true"],
+    &.primary {
         border-color: var(--moi-brand);
         background-color: var(--moi-brand);
         color: var(--moi-surface);

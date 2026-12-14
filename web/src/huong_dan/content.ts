@@ -553,6 +553,10 @@ export const groups: Group[] = [
                             "Thả ✅ vào tin, hoặc gõ `xong` trong chủ đề, để báo việc đã xong.",
                         ],
                     },
+                    {
+                        type: "tip",
+                        text: "Khi nhắn riêng với Trợ lý, phía trên ô soạn có sẵn các nút **việc của tôi**, **giao việc…** và **trợ giúp**: bấm là xong, không cần gõ. Khi Trợ lý hỏi bạn xác nhận, các nút đổi thành **đồng ý** và **hủy**.",
+                    },
                 ],
             },
             {

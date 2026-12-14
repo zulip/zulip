@@ -1,6 +1,7 @@
 import {Fragment, useEffect, useLayoutEffect, useRef, useState} from "react";
 
 import {AddSubscribersButton} from "./AddSubscribersDialog.tsx";
+import {AssistantShortcuts} from "./AssistantShortcuts.tsx";
 import {Avatar, initials} from "./Avatar.tsx";
 import {ChatHeader} from "./ChatHeader.tsx";
 import {Composer} from "./Composer.tsx";
@@ -18,6 +19,7 @@ import {Reactions} from "./Reactions.tsx";
 import {ScrollToDateDialog} from "./ScrollToDateDialog.tsx";
 import {FollowTopicButton} from "./TopicPolicy.tsx";
 import {ApiError, api_error_message} from "./api.ts";
+import {is_assistant} from "./assistant.ts";
 import {channel_name, conversation_route, topic_name} from "./conversation.ts";
 import {show_feedback} from "./feedback.ts";
 import {day_key, format_day, format_exact_time, format_time} from "./format.ts";
@@ -595,6 +597,16 @@ export function MessageView({
                 )
             );
         title = display_names(state, route.user_ids);
+        if (route.user_ids.length === 1 && user?.is_bot === true) {
+            title = (
+                <>
+                    {title} <span className="moi-tag">BOT</span>
+                </>
+            );
+            if (is_assistant(user)) {
+                subtitle = t("assistant_description");
+            }
+        }
     } else {
         const channel = channel_name(state, route.stream_id);
         avatar = (
@@ -605,6 +617,13 @@ export function MessageView({
             subtitle = topic_name(route.topic);
         }
     }
+
+    const dm_user =
+        route.view === "dm" && route.user_ids.length === 1
+            ? state.users.get(route.user_ids[0]!)
+            : undefined;
+    const is_bot_chat = dm_user?.is_bot === true;
+    const assistant_id = is_assistant(dm_user) ? dm_user!.user_id : undefined;
 
     let compose_target: ComposeTarget | undefined;
     if (route.view === "channel") {
@@ -633,7 +652,17 @@ export function MessageView({
                             <div className="moi-head-sub">
                                 {`# ${channel_name(state, route.stream_id)}`}
                                 {shown_messages !== undefined &&
-                                    ` · ${t("topic_messages", {count: shown_messages.length})}`}
+                                    ` · ${t("topic_messages", {count: shown_messages.length})} · ${t(
+                                        "topic_people",
+                                        {
+                                            count: new Set(
+                                                shown_messages.map(
+                                                    (message) =>
+                                                        message.sender_id,
+                                                ),
+                                            ).size,
+                                        },
+                                    )}`}
                             </div>
                         </div>
                         <a
@@ -680,7 +709,10 @@ export function MessageView({
                             </>
                         )
                     }
-                    {...((route.view === "dm" || route.view === "channel") && {
+                    // A chat with a bot has only its messages, as the
+                    // phone design's chat with Trợ lý shows.
+                    {...((route.view === "channel" ||
+                        (route.view === "dm" && !is_bot_chat)) && {
                         tabs: {
                             stream_id:
                                 route.view === "channel"
@@ -1081,6 +1113,12 @@ export function MessageView({
                         ))
                     )}
                 </ul>
+            )}
+            {assistant_id !== undefined && compose_blocked === undefined && (
+                <AssistantShortcuts
+                    assistant_id={assistant_id}
+                    latest={messages?.at(-1)}
+                />
             )}
             {compose_target !== undefined &&
                 (compose_blocked === undefined ? (

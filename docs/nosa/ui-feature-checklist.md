@@ -292,9 +292,10 @@ dữ liệu (số việc, ngày) hay do quy tắc của Việc (4 mức ưu tiê
 
 - [x] Menu "+": thiếu "Giao việc mới" và đường kẻ trước "Mời người vào Uway" (mục "Giao việc mới" đã có, hiện khi đã tải xong bảng việc; thêm đường kẻ)
 - [x] Tab Nhóm: thiếu ô "Tìm nhóm" và mục "Nhóm đã ghim" (thêm ô Tìm nhóm; mục "Nhóm đã ghim" đã có, hiện khi có nhóm được ghim)
-- [ ] Chủ đề mở thành màn riêng: dòng phụ thiếu số người; nút "Đang theo dõi" khi đang theo dõi phải là nền xanh đặc
-- [ ] Chat với Trợ lý: thiếu nhãn BOT và dòng mô tả ở đầu màn, thiếu hàng nút lệnh nhanh (việc của tôi, giao việc…, trợ giúp),
-  không nên có hàng tab "Tin nhắn"
+- [x] Chủ đề mở thành màn riêng: dòng phụ thiếu số người; nút "Đang theo dõi" khi đang theo dõi phải là nền xanh đặc (thêm số người; nút theo dõi vốn đã nền xanh khi đang theo dõi)
+- [x] Chat với Trợ lý: nhãn BOT và dòng mô tả ở đầu màn, không có hàng tab; nút "việc của tôi", "giao việc…", "trợ giúp"
+  phía trên ô soạn, đổi thành "đồng ý" / "hủy" khi Trợ lý hỏi xác nhận (có cả trên máy tính). "giao việc…" mở hộp
+  thoại "Việc mới" vì Trợ lý chỉ nhận lệnh giao việc trong nhóm
 - [ ] Việc của tôi: thiếu nút chuyển "Việc của tôi | Bảng việc", hàng lọc "Tôi phụ trách / Đang theo dõi / Đã xong", nhóm
   "Hôm nay" và "Tuần này", nút tìm và nút "+"
 - [ ] Bảng việc (Kanban, Gantt) là màn riêng có nút quay lại như thiết kế; cột bên cạnh ló ra và chấm trang; nút "Việc mới" nổi
