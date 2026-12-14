@@ -1205,6 +1205,12 @@ a.moi-newbtn {
         font-size: inherit;
     }
 
+    /* Mentions of the current user look like other mentions. */
+    .rendered_markdown .user-mention-me {
+        color: var(--color-text-other-mention);
+        font-weight: inherit;
+    }
+
     /* Quotes, including quoted replies, look like the mockup's reply. */
     .rendered_markdown blockquote {
         margin-inline-start: 0;
