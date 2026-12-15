@@ -175,7 +175,7 @@ body {
     }
 
     .moi-side & {
-        border-color: var(--moi-bg);
+        border-color: var(--moi-side-bg);
     }
 }
 
@@ -228,8 +228,8 @@ body {
 }
 
 .moi-count.quiet {
-    background-color: var(--moi-hover);
-    color: var(--moi-muted);
+    background-color: var(--moi-count-quiet);
+    color: var(--moi-fg);
 }
 
 /* Sidebar */
@@ -238,7 +238,7 @@ body {
     display: flex;
     flex-direction: column;
     min-width: 0;
-    background-color: var(--moi-bg);
+    background-color: var(--moi-side-bg);
     border-right: 1px solid var(--moi-border);
 }
 
@@ -546,8 +546,8 @@ body {
     text-align: center;
 
     &.quiet {
-        background-color: var(--moi-hover);
-        color: var(--moi-muted);
+        background-color: var(--moi-count-quiet);
+        color: var(--moi-fg);
     }
 }
 
@@ -4098,6 +4098,9 @@ button.moi-edited {
 
 .moi-photos-filter {
     display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: center;
     padding: 10px 16px;
     border-bottom: 1px solid var(--moi-border);
     background-color: var(--moi-surface);
@@ -4763,6 +4766,11 @@ button.moi-edited {
     .moi-panel {
         height: 100%;
         min-height: 0;
+    }
+
+    /* The phone's lists, like the sidebar. */
+    .moi-app.phone-tab .moi-chat {
+        background-color: var(--moi-surface);
     }
 
     .moi-app.phone-tab {

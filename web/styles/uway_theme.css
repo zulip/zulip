@@ -3,17 +3,19 @@
    (nosa_chat.css). Only the light theme is designed. */
 
 :root {
-    --moi-bg: hsl(216deg 33% 96%);
+    --moi-bg: hsl(40deg 33% 96%);
     --moi-surface: hsl(0deg 0% 100%);
-    --moi-chat-bg: hsl(214deg 35% 92%);
-    --moi-border: hsl(216deg 20% 88%);
+    --moi-chat-bg: hsl(38deg 28% 92%);
+    --moi-border: hsl(38deg 22% 86%);
     --moi-fg: hsl(222deg 25% 14%);
     --moi-muted: hsl(220deg 10% 45%);
-    --moi-hover: hsl(216deg 30% 94%);
-    --moi-brand: hsl(212deg 92% 48%);
-    --moi-brand-subtle: hsl(212deg 100% 95%);
-    --moi-mine: hsl(210deg 100% 91%);
-    --moi-mine-border: hsl(210deg 80% 82%);
+    --moi-hover: hsl(38deg 35% 90%);
+    --moi-brand: hsl(153deg 38% 18%);
+    --moi-brand-subtle: hsl(38deg 40% 88%);
+    --moi-side-bg: hsl(40deg 50% 95%);
+    --moi-count-quiet: hsl(38deg 28% 80%);
+    --moi-mine: hsl(150deg 30% 88%);
+    --moi-mine-border: hsl(150deg 25% 78%);
     --moi-theirs: hsl(0deg 0% 100%);
     --moi-mention: hsl(48deg 100% 90%);
     --moi-online: hsl(145deg 60% 40%);
