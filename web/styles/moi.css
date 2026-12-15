@@ -331,6 +331,41 @@ body {
         }
     }
 
+    .moi-search-scope {
+        display: flex;
+        flex: none;
+        gap: 2px;
+        align-items: center;
+        max-width: 50%;
+        padding: 2px 4px 2px 8px;
+        border-radius: 6px;
+        background-color: var(--moi-brand-subtle);
+        color: var(--moi-brand);
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .moi-search-scope-label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .moi-search-scope-remove {
+        display: flex;
+        padding: 2px;
+        border: 0;
+        border-radius: 4px;
+        background: none;
+        color: inherit;
+        cursor: pointer;
+
+        &:hover {
+            background-color: var(--moi-brand);
+            color: hsl(0deg 0% 100%);
+        }
+    }
+
     .moi-search-key {
         color: var(--moi-muted);
         font: 12px var(--moi-font);
@@ -761,6 +796,7 @@ body {
 }
 
 #moi-root .moi-rail-link,
+#moi-root .moi-rail-tools > .moi-iconbtn,
 #moi-root .moi-rail-settings .moi-iconbtn {
     display: grid;
     place-items: center;
@@ -778,8 +814,69 @@ body {
     }
 }
 
-.moi-rail-settings {
+#moi-root .moi-rail-photos {
     margin-top: auto;
+}
+
+/* Opens beside the button, toward the window's top. */
+.moi-rail .moi-popover.moi-tools {
+    top: auto;
+    bottom: 0;
+    left: calc(100% + 8px);
+    width: 320px;
+    padding: 12px;
+}
+
+.moi-tools-title {
+    margin: 0 4px 8px;
+    color: var(--moi-fg);
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.moi-tools-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+}
+
+#moi-root .moi-tool {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: center;
+    position: relative;
+    padding: 12px 4px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--moi-fg);
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.3;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+
+    .moi-icon {
+        color: var(--moi-brand);
+    }
+
+    .moi-view-count {
+        top: 6px;
+        right: 18px;
+    }
+
+    &:hover,
+    &.active {
+        background-color: var(--moi-brand-subtle);
+    }
+}
+
+.moi-snippets-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
 }
 
 /* The bar is at the window's left edge, so its menu opens to the
@@ -3969,6 +4066,78 @@ button.moi-edited {
     flex: none;
     color: var(--moi-brand);
     font-size: 13px;
+}
+
+/* Photos view */
+
+.moi-photos-filter {
+    display: flex;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--moi-border);
+    background-color: var(--moi-surface);
+}
+
+.moi-photos {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 12px;
+    align-content: start;
+    padding: 16px;
+}
+
+.moi-photo {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    margin: 0;
+
+    & figcaption {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        font-size: 12px;
+    }
+}
+
+.moi-photo-image {
+    aspect-ratio: 1;
+    overflow: hidden;
+    padding: 0;
+    border: 1px solid var(--moi-border);
+    border-radius: 8px;
+    background-color: var(--moi-surface);
+    cursor: zoom-in;
+
+    & img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    &:hover {
+        border-color: var(--moi-brand);
+    }
+}
+
+.moi-photo-place,
+.moi-photo-meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#moi-root .moi-photo-place {
+    color: var(--moi-fg);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.moi-photo-meta {
+    color: var(--moi-muted);
 }
 
 /* Status dialog */

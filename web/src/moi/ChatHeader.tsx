@@ -227,6 +227,29 @@ function useOpenTaskCount(stream_id: number | undefined): number | undefined {
     return count;
 }
 
+// Starts a search of a direct message conversation's messages, like
+// the channel header's search button.
+export function DmSearchButton({user_ids}: {user_ids: number[]}) {
+    const state = useAppState();
+    const emails = user_ids.map((user_id) => state.users.get(user_id)?.email);
+    if (emails.includes(undefined)) {
+        return null;
+    }
+    return (
+        <button
+            type="button"
+            className="moi-iconbtn moi-head-search"
+            aria-label={t("search_in_conversation")}
+            title={t("search_in_conversation")}
+            onClick={() => {
+                prefill_search(`dm:${emails.join(",")}`);
+            }}
+        >
+            <Icon name="search" size={18} />
+        </button>
+    );
+}
+
 // The mockup's buttons at the end of a channel's header.
 function ChannelHeaderButtons({
     stream_id,
@@ -250,7 +273,7 @@ function ChannelHeaderButtons({
                 aria-label={t("search_in_channel")}
                 title={t("search_in_channel")}
                 onClick={() => {
-                    prefill_search(`channel:${name.replaceAll(" ", "+")} `);
+                    prefill_search(`channel:${name.replaceAll(" ", "+")}`);
                 }}
             >
                 <Icon name="search" size={18} />

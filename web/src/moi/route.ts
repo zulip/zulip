@@ -14,6 +14,7 @@ export type Route =
     | {view: "me"}
     | {view: "recent"}
     | {view: "people"}
+    | {view: "photos"}
     | {view: "scheduled"}
     | {view: "reminders"}
     | {view: "search"; query: string}
@@ -62,6 +63,9 @@ export function parse_hash(hash: string): Route {
     }
     if (view === "people") {
         return {view: "people"};
+    }
+    if (view === "photos") {
+        return {view: "photos"};
     }
     if (view === "messages" || view === "channels" || view === "me") {
         return {view};

@@ -15,6 +15,7 @@ import {
     PhoneMe,
     PhoneTabBar,
 } from "./Phone.tsx";
+import {PhotosView} from "./PhotosView.tsx";
 import {RecentConversations} from "./RecentConversations.tsx";
 import {Reminders} from "./Reminders.tsx";
 import {ScheduledMessages} from "./ScheduledMessages.tsx";
@@ -232,6 +233,7 @@ function LoadedApp() {
                 {route.view === "me" && <PhoneMe />}
                 {route.view === "recent" && <RecentConversations />}
                 {route.view === "people" && <People />}
+                {route.view === "photos" && <PhotosView />}
                 {route.view === "scheduled" && <ScheduledMessages />}
                 {route.view === "reminders" && <Reminders />}
                 {route.view === "topics" && (
@@ -268,6 +270,7 @@ function LoadedApp() {
                     route.view !== "me" &&
                     route.view !== "recent" &&
                     route.view !== "people" &&
+                    route.view !== "photos" &&
                     route.view !== "scheduled" &&
                     route.view !== "reminders" &&
                     route.view !== "topics" &&
