@@ -97,13 +97,19 @@
 
 [transforms.loki_endpoint]
   type = "remap"
-  inputs = ["loki_parse"]
+  # vector_loki_alb.toml.template.erb adds another transform with this
+  # prefix.
+  inputs = ["loki_parse*"]
   source = '''
   # Group requests by endpoint, without IDs or file names
   if is_string(.fields.path) {
     endpoint = replace(string!(.fields.path), r'/\d+\b', "/{id}")
-    if starts_with(endpoint, "/user_uploads/") {
-      endpoint = join!(slice!(split(endpoint, "/"), 0, 3), "/") + "/..."
+    # The rest of these paths is a file name, a hash, or an upload ID.
+    # Only the ALBs log the paths which nginx serves without Django,
+    # such as those of camo and tusd.
+    opaque, err = parse_regex(endpoint, r'^(?P<prefix>/user_uploads/[^/]+|/external_content|/api/v1/tus)/')
+    if err == null {
+      endpoint = string!(opaque.prefix) + "/..."
     }
     .fields.endpoint = endpoint
   }

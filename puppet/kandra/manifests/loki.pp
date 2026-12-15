@@ -97,6 +97,18 @@ class kandra::loki {
         order   => '50',
         content => template('kandra/vector_loki.toml.template.erb'),
       }
+
+      # The ALBs write their access logs to another S3 bucket, which
+      # sends a notification of each new file to this SQS queue.  These
+      # lines go to Loki through the sink in vector_loki.toml.
+      $alb_logs_sqs_url = zulipsecret('secrets', 'alb_logs_sqs_url', '')
+      if $alb_logs_sqs_url != '' {
+        concat::fragment { 'vector_loki_alb':
+          target  => $kandra::vector::conf,
+          order   => '50',
+          content => template('kandra/vector_loki_alb.toml.template.erb'),
+        }
+      }
     }
   }
 }

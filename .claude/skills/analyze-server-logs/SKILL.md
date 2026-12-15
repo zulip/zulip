@@ -97,8 +97,11 @@ statement with `?`, and group the statements by the result.
 ## Zulip Cloud: logs in Loki
 
 Loki keeps 30 days of the logs from Zulip Cloud's app frontends and
-database servers; chat.zulip.org is not included. Lines arrive in
-Loki about 30 to 75 seconds after the server writes them.
+database servers, and the access logs of its load balancers (ALBs);
+chat.zulip.org is not included. Lines arrive in Loki about 30 to 75
+seconds after the server writes them. ALB lines arrive 5 to 10
+minutes after the request, since each ALB writes a log file every 5
+minutes.
 
 To query Loki from Claude Code, connect to Grafana's MCP server; see
 `puppet/kandra/manifests/grafana_mcp.pp`. Use `query_loki_logs`, with
@@ -107,9 +110,10 @@ the UID of the Loki data source from `list_datasources`. Always give
 
 Each line has these labels:
 
-- `host`
-- `service`: `server`, `slow_queries`, or `postgresql`
-- `level`: `debug`, `info`, `warning`, `error`, or `critical`
+- `host`: for ALB lines, the name of the ALB
+- `service`: `server`, `slow_queries`, `postgresql`, or `alb`
+- `level`: `debug`, `info`, `warning`, `error`, or `critical`. ALB
+  lines are `error` for 5xx responses, and `info` otherwise.
 
 Loki adds `service_name`, `detected_level`, and `__stream_shard__`;
 ignore them.
@@ -122,6 +126,19 @@ Request lines also have these fields, as structured metadata:
 `query_id`, which is the same for statements that differ only in
 their constants. The database servers replace each string constant
 with `'?'` before they upload the logs.
+
+ALB lines have `duration_ms`, `method`, `status`, `target_status`,
+`error_reason`, `path`, `endpoint`, `domain`, `client_ip`, `target`,
+`user_agent`, `received_bytes`, and `sent_bytes`. `status` is the
+ALB's response to the client, and `target_status` is the app
+frontend's response to the ALB; it is missing if the app frontend
+did not respond. `target` is the app frontend's IP address.
+`duration_ms` is the time from when the ALB got the request to when
+it started to send the response, and is missing if the ALB got no
+response from the app frontend. Unlike in `server.log`, for
+`/json/events` it includes the long-poll wait. The Prometheus host
+removes the query strings from ALB lines, since they can contain API
+keys.
 
 A filter such as `| duration_ms > 1000` compares numbers as numbers.
 Some useful queries:
@@ -150,6 +167,12 @@ sum by (host) (count_over_time({service="server"} [5m]))
 
 # One user's failed requests
 {service="server"} | requester="8@example" | status=~"5.."
+
+# Requests that failed in the ALB, with no response from an app frontend
+sum by (status, error_reason, target) (count_over_time({service="alb", level="error"} | target_status="" [15m]))
+
+# 99th percentile time on each app frontend, as the ALB measures it
+quantile_over_time(0.99, {service="alb"} | endpoint != "/json/events" | duration_ms != "" | unwrap duration_ms [5m]) by (target)
 ```
 
 Avoid these problems:
