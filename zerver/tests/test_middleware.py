@@ -212,3 +212,21 @@ class LogRequestsTest(ZulipTestCase):
         with self.assertLogs("zulip.requests", level="INFO") as m:
             LogRequests(lambda _: HttpResponse())(request)
             self.assertIn(expected_requester, m.output[0])
+
+    def test_request_body_size(self) -> None:
+        def get_log_line(content_length: str) -> str:
+            request = HostRequestMock(
+                meta_data={**self.meta_data, "CONTENT_LENGTH": content_length},
+                path="/json/messages/flags/narrow",
+            )
+            RequestNotes.get_notes(request).log_data = None
+            with self.assertLogs("zulip.requests", level="INFO") as m:
+                LogRequests(lambda _: HttpResponse())(request)
+            self.assert_length(m.output, 1)
+            return m.output[0]
+
+        self.assertNotIn("(body:", get_log_line(""))
+        self.assertNotIn("(body:", get_log_line("²"))
+        self.assertNotIn("(body:", get_log_line("10239"))
+        self.assertIn(" (body: 10KB) /json/messages/flags/narrow ", get_log_line("10240"))
+        self.assertIn(" (body: 10.1MB) /json/messages/flags/narrow ", get_log_line("10591379"))

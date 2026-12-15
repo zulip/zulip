@@ -116,6 +116,12 @@ def format_timedelta(timedelta: float) -> str:
     return f"{timedelta_ms(timedelta):.0f}ms"
 
 
+def format_bytes(num_bytes: int) -> str:
+    if num_bytes >= 1024 * 1024:
+        return f"{num_bytes / (1024 * 1024):.1f}MB"
+    return f"{num_bytes / 1024:.0f}KB"
+
+
 def is_slow_query(time_delta: float, path: str) -> bool:
     if time_delta < 1.2:
         return False
@@ -135,6 +141,7 @@ def write_log_line(
     client_version: str | None = None,
     status_code: int = 200,
     error_content: bytes | None = None,
+    request_body_bytes: int = 0,
 ) -> None:
     time_delta = -1
     # A time duration of -1 means the StartLogRequests middleware
@@ -206,6 +213,10 @@ def write_log_line(
         query_time = sum(float(query.get("time", 0)) for query in queries)
         db_time_output = f" (db: {format_timedelta(query_time)}/{len(queries)}q)"
 
+    request_body_output = ""
+    if request_body_bytes >= 10 * 1024:
+        request_body_output = f" (body: {format_bytes(request_body_bytes)})"
+
     if "extra" in log_data:
         extra_request_data = " {}".format(log_data["extra"])
     else:
@@ -214,7 +225,7 @@ def write_log_line(
         logger_client = f"({requester_for_logs} via {client_name})"
     else:
         logger_client = f"({requester_for_logs} via {client_name}/{client_version})"
-    logger_timing = f"{format_timedelta(time_delta):>5}{optional_orig_delta}{remote_cache_output}{markdown_output}{ai_output}{db_time_output}{startup_output} {path}"
+    logger_timing = f"{format_timedelta(time_delta):>5}{optional_orig_delta}{remote_cache_output}{markdown_output}{ai_output}{db_time_output}{startup_output}{request_body_output} {path}"
     logger_line = f"{remote_ip:<15} {method:<7} {status_code:3} {logger_timing}{extra_request_data} {logger_client}"
     if status_code in [200, 304] and method == "GET" and path.startswith("/static"):
         logger.debug(logger_line)
@@ -359,6 +370,8 @@ class LogRequests(MiddlewareMixin):
                 requester_for_logs = "unauth@{}".format(get_subdomain(request) or "root")
 
         content = response.content if isinstance(response, HttpResponse) else None
+        content_length = request.META.get("CONTENT_LENGTH", "")
+        request_body_bytes = int(content_length) if content_length.isdecimal() else 0
 
         assert request_notes.client_name is not None and request_notes.log_data is not None
         assert request.method is not None
@@ -372,6 +385,7 @@ class LogRequests(MiddlewareMixin):
             client_version=request_notes.client_version,
             status_code=response.status_code,
             error_content=content,
+            request_body_bytes=request_body_bytes,
         )
         return response
 
