@@ -459,6 +459,22 @@ run_test("paste_handler_converter", () => {
         "Check this link https://google.com please",
     );
 
+    // Single links wrapped in <p> (e.g. from quoting or copying a selection)
+    // should preserve their URL instead of hitting the plain-text fast path.
+    input =
+        '<p><a href="https://example.com/docs/my%20file.pdf">https://example.com/docs/my file.pdf</a></p>';
+    assert.equal(
+        compose_paste.paste_handler_converter(input),
+        "[https://example.com/docs/my file.pdf](https://example.com/docs/my%20file.pdf)",
+    );
+    input = '<p><a href="https://example.com">click here</a></p>';
+    assert.equal(
+        compose_paste.paste_handler_converter(input),
+        "[click here](https://example.com/)",
+    );
+    input = '<p><a href="https://google.com">https://google.com</a></p>';
+    assert.equal(compose_paste.paste_handler_converter(input), "https://google.com");
+
     // Case when text equals serialized node.href.
     input = '<a href="https://google.com">https://google.com/</a>';
     assert.equal(compose_paste.paste_handler_converter(input), "https://google.com/");
