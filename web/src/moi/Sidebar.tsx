@@ -920,24 +920,6 @@ function navigation_views(state: State): NavigationView[] {
     const starred_count = state.starred_message_counts ? state.starred.size : 0;
     return [
         {
-            view: "inbox",
-            icon: "home",
-            name: t("inbox"),
-            count: count_unread(state, (c) =>
-                store.is_unmuted_conversation(state, c),
-            ),
-            quiet: false,
-            in_condensed: true,
-        },
-        {
-            view: "recent",
-            icon: "chat",
-            name: t("recent_conversations"),
-            count: 0,
-            quiet: false,
-            in_condensed: true,
-        },
-        {
             view: "feed",
             icon: "feed",
             name: t("combined_feed"),
@@ -961,14 +943,6 @@ function navigation_views(state: State): NavigationView[] {
             count: 0,
             quiet: false,
             in_condensed: true,
-        },
-        {
-            view: "reactions",
-            icon: "smile",
-            name: t("reactions"),
-            count: 0,
-            quiet: false,
-            in_condensed: false,
         },
         {
             view: "starred",
@@ -1470,6 +1444,11 @@ export function Sidebar({route}: {route: Route}) {
 export function Rail({route}: {route: Route}) {
     const state = useAppState();
     const on_tasks = route.view === "my-tasks";
+    const on_inbox = route.view === "inbox";
+    const on_chat = !on_tasks && !on_inbox;
+    const inbox_count = count_unread(state, (c) =>
+        store.is_unmuted_conversation(state, c),
+    );
     const me = state.users.get(state.user_id);
     const [setting_status, setSettingStatus] = useState(false);
     return (
@@ -1493,9 +1472,21 @@ export function Rail({route}: {route: Route}) {
                 </button>
             )}
             <a
-                className={`moi-rail-link${on_tasks ? "" : " active"}`}
-                href="#"
-                {...(!on_tasks && {"aria-current": "page"})}
+                className={`moi-rail-link${on_inbox ? " active" : ""}`}
+                href="#inbox"
+                {...(on_inbox && {"aria-current": "page"})}
+                aria-label={t("inbox")}
+                title={t("inbox")}
+            >
+                <Icon name="home" size={22} />
+                {inbox_count > 0 && (
+                    <span className="moi-view-count">{inbox_count}</span>
+                )}
+            </a>
+            <a
+                className={`moi-rail-link${on_chat ? " active" : ""}`}
+                href="#feed"
+                {...(on_chat && {"aria-current": "page"})}
                 aria-label={t("chat_app")}
                 title={t("chat_app")}
             >

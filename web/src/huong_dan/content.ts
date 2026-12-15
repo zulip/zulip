@@ -104,7 +104,8 @@ export const groups: Group[] = [
                         items: [
                             "Trên cùng thanh bên là **tên công ty** và số người đang hoạt động.",
                             "Ô **Tìm kiếm** để tìm lại tin nhắn cũ.",
-                            "Mục **Chế độ xem**: Hộp thư, Hội thoại gần đây, Lượt nhắc đến…",
+                            "Mục **Chế độ xem**: Bảng tin tổng hợp, Lượt nhắc đến, Tin nhắn gắn sao…",
+                            "Thanh màu xanh ngoài cùng bên trái có biểu tượng **Hộp thư**, kèm số tin chưa đọc.",
                             "Mục **Nhóm**: các nhóm chat bạn đang tham gia.",
                             "Mục **Tin nhắn riêng**: các cuộc nhắn tin với từng người.",
                             "Dưới cùng là **tên và ảnh của bạn**.",
@@ -215,7 +216,7 @@ export const groups: Group[] = [
                     },
                     {
                         type: "text",
-                        text: "**Hội thoại gần đây** liệt kê các cuộc trò chuyện có tin mới nhất ở trên cùng, dù bạn đã đọc hay chưa. Dùng khi muốn quay lại một cuộc trò chuyện vừa nói.",
+                        text: "**Hội thoại gần đây** liệt kê các cuộc trò chuyện có tin mới nhất ở trên cùng, dù bạn đã đọc hay chưa. Dùng khi muốn quay lại một cuộc trò chuyện vừa nói. Mở bằng phím `t`.",
                     },
                     {
                         type: "text",
@@ -238,7 +239,6 @@ export const groups: Group[] = [
                         items: [
                             "**Lượt nhắc đến**: các tin có gọi tên bạn (@tên bạn).",
                             "**Bảng tin tổng hợp**: mọi tin nhắn từ mọi nhóm, xếp theo thời gian.",
-                            "**Cảm xúc**: tin của bạn được người khác thả cảm xúc.",
                             "**Tin nhắn gắn sao**: những tin bạn đã đánh dấu sao để xem lại sau.",
                         ],
                     },

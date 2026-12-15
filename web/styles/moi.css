@@ -766,6 +766,7 @@ body {
     place-items: center;
     width: 44px;
     height: 44px;
+    position: relative;
     border-radius: 10px;
     color: hsl(0deg 0% 100%);
 
