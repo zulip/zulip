@@ -396,19 +396,30 @@ export function get_message_view_header_tippy_options(
         placement: "bottom-start",
         // The reference's data-tippy-* attributes are for its tooltip.
         ignoreAttributes: true,
-        arrow: false,
+        // Position the popover and its arrow relative to the icon in the
+        // navbar, not the whole button, which includes the channel name.
+        getReferenceClientRect() {
+            const reference_rect = reference.getBoundingClientRect();
+            const navbar_icon_rect = util
+                .the($(reference).find(".navbar-icon"))
+                .getBoundingClientRect();
+            return new DOMRect(
+                navbar_icon_rect.left,
+                reference_rect.top,
+                navbar_icon_rect.width,
+                reference_rect.height,
+            );
+        },
         // Line up the popover's icons with the icon in the navbar. We
         // measure their positions, since the popover's padding scales
         // with the font size, but the spacing in the navbar doesn't.
-        offset() {
+        offset({reference: navbar_icon_rect}) {
             const popper = reference._tippy!.popper;
-            const navbar_icon = util.the($(reference).find(".navbar-icon"));
             const popover_icon = [...$(popper).find(".popover-menu-icon")].find(
                 (icon) => icon.getClientRects().length,
             )!;
             return [
-                get_center_x_within(navbar_icon, reference) -
-                    get_center_x_within(popover_icon, popper),
+                navbar_icon_rect.width / 2 - get_center_x_within(popover_icon, popper),
                 NAVBAR_POPOVER_OFFSET[1],
             ];
         },

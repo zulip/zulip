@@ -50,6 +50,12 @@
     border: none;
 }
 
+.tippy-box[data-placement^="bottom"]:has(.color-picker-popover) > .tippy-arrow {
+    /* The color picker has the channel's color in its header, so we
+       customize the arrow to match this color. */
+    color: var(--color-background-color-picker-header);
+}
+
 .color_picker_confirm_button {
     grid-area: controls;
     height: 100%;
