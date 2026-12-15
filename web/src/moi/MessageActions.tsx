@@ -301,13 +301,17 @@ export function MessageActions({
             label={t("mark_unread_from_here")}
             on_click={from_sheet(on_mark_unread)}
         />,
-        <SheetItem
-            key="collapse"
-            icon={collapsed ? "eye" : "chevron"}
-            label={t(collapsed ? "expand_message" : "collapse_message")}
-            on_click={from_sheet(toggle_collapsed)}
-        />,
     ];
+    if (collapsed) {
+        more_sheet_items.push(
+            <SheetItem
+                key="expand"
+                icon="eye"
+                label={t("expand_message")}
+                on_click={from_sheet(toggle_collapsed)}
+            />,
+        );
+    }
     if (on_hide !== undefined) {
         more_sheet_items.push(
             <SheetItem
@@ -531,27 +535,25 @@ export function MessageActions({
                             {t("mark_unread_from_here")}
                         </span>
                     </button>
-                    <button
-                        className="moi-srow moi-menu-item"
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                            void store.update_message_flag(
-                                [message.id],
-                                "collapsed",
-                                collapsed ? "remove" : "add",
-                            );
-                        }}
-                    >
-                        <Icon name={collapsed ? "eye" : "chevron"} />
-                        <span className="moi-srow-name">
-                            {t(
-                                collapsed
-                                    ? "expand_message"
-                                    : "collapse_message",
-                            )}
-                        </span>
-                    </button>
+                    {collapsed && (
+                        <button
+                            className="moi-srow moi-menu-item"
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                                void store.update_message_flag(
+                                    [message.id],
+                                    "collapsed",
+                                    "remove",
+                                );
+                            }}
+                        >
+                            <Icon name="eye" />
+                            <span className="moi-srow-name">
+                                {t("expand_message")}
+                            </span>
+                        </button>
+                    )}
                     {on_hide !== undefined && (
                         <button
                             className="moi-srow moi-menu-item"
