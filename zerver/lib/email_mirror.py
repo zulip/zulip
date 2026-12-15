@@ -20,6 +20,7 @@ from zerver.actions.message_send import (
     internal_send_private_message,
     internal_send_stream_message,
 )
+from zerver.lib.compose_reply import truncate_quote_content
 from zerver.lib.display_recipient import get_display_recipient
 from zerver.lib.email_mirror_helpers import (
     ZulipEmailForwardError,
@@ -29,8 +30,9 @@ from zerver.lib.email_mirror_helpers import (
 )
 from zerver.lib.exceptions import JsonableError, RateLimitedError
 from zerver.lib.markdown import get_markdown_link_for_url
+from zerver.lib.markdown.fenced_code import close_unclosed_fences
 from zerver.lib.markdown.from_html import convert_html_to_markdown
-from zerver.lib.message import normalize_body, truncate_content, truncate_topic
+from zerver.lib.message import normalize_body, truncate_topic
 from zerver.lib.rate_limiter import RateLimitedObject
 from zerver.lib.send_email import FromAddress
 from zerver.lib.streams import access_stream_for_send_message
@@ -180,6 +182,9 @@ def construct_zulip_body(
     body = body.replace("\x00", "")
     if not include_footer:
         body = filter_footer(body)
+    # Close any code block that the body leaves open, so that the
+    # attachment links after it aren't posted inside it.
+    body = close_unclosed_fences(body, realm.default_code_block_language)
 
     if not body.rstrip():
         body = "(No email body)"
@@ -199,11 +204,12 @@ def construct_zulip_body(
         postamble = "\n" + postamble
 
     # Truncate the content ourselves, to ensure that the attachments
-    # all make it into the body-as-posted
-    body = truncate_content(
+    # all make it into the body-as-posted, outside of any code block
+    # that the cut leaves open.
+    body = truncate_quote_content(
         body,
         settings.MAX_MESSAGE_LENGTH - len(preamble) - len(postamble),
-        "\n[message truncated]",
+        default_language=realm.default_code_block_language,
     )
     return preamble + body + postamble
 

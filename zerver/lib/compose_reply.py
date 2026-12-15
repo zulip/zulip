@@ -49,18 +49,22 @@ def get_measurements_for_quote_and_reply_content(
     )
 
 
-def truncate_quote_content(content: str, max_length: int) -> str:
+def truncate_quote_content(
+    content: str, max_length: int, *, default_language: str | None = None
+) -> str:
     """Truncates content like truncate_content does, but closes any fenced
     block the cut leaves open, before the truncation message. The closing
     fences need room too, and cutting shorter to make it can leave a
     different set of blocks open, so this cuts until the result fits.
+    default_language is the realm's default code block language, used
+    for fences that don't name a language.
     """
     if len(content) <= max_length:
         return content
 
     truncation_length = max_length - len(TRUNCATION_MESSAGE)
     while truncation_length > 0:
-        truncated_content = close_unclosed_fences(content[:truncation_length])
+        truncated_content = close_unclosed_fences(content[:truncation_length], default_language)
         overflow = len(truncated_content) + len(TRUNCATION_MESSAGE) - max_length
         if overflow <= 0:
             return truncated_content + TRUNCATION_MESSAGE
