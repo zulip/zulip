@@ -264,19 +264,30 @@ body {
     object-fit: cover;
 }
 
-#moi-root a.moi-newbtn {
+/* The search box and the new message button share a row. */
+.moi-side-search {
     display: flex;
     flex: none;
     gap: 8px;
+    align-items: stretch;
+    margin: 4px 12px 8px;
+
+    .moi-search {
+        flex: 1;
+        min-width: 0;
+        margin: 0;
+    }
+}
+
+#moi-root a.moi-newbtn {
+    display: flex;
+    flex: none;
     align-items: center;
     justify-content: center;
-    margin: 4px 12px 10px;
-    padding: 8px;
-    border-radius: 10px;
+    width: 36px;
+    border-radius: 8px;
     background-color: var(--moi-brand);
     color: hsl(0deg 0% 100%);
-    font-size: 14px;
-    font-weight: 600;
     text-decoration: none;
 
     &:hover {
@@ -1131,7 +1142,7 @@ body {
     flex-direction: column;
     gap: 4px;
     min-height: 0;
-    overflow-y: auto;
+    overflow: hidden auto;
     padding: 12px 20px 16px;
 }
 
@@ -1244,11 +1255,13 @@ body {
 
 /* Message actions, shown over the message's corner on hover. The bar
    is 38px tall: 30px buttons, 3px padding and 1px borders; it sits
-   above the bubble, overlapping it by 4px, to leave its text clickable. */
+   above the bubble, overlapping it by 4px, to leave its text clickable.
+   It grows from the bubble's inner corner toward the middle of the
+   stream, so a short bubble's bar stays inside the stream. */
 .moi-quick {
     position: absolute;
     top: -34px;
-    right: -8px;
+    left: -8px;
     z-index: 1;
     display: none;
     gap: 2px;
@@ -1259,8 +1272,8 @@ body {
     box-shadow: var(--moi-shadow-lg);
 
     .mine & {
-        right: auto;
-        left: -8px;
+        right: -8px;
+        left: auto;
     }
 
     .moi-row:hover &,

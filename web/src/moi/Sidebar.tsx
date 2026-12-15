@@ -1412,11 +1412,17 @@ export function Sidebar({route}: {route: Route}) {
                     </a>
                 </span>
             </div>
-            <a className="moi-newbtn" href="#people">
-                <Icon name="edit" size={18} />
-                {t("new_message")}
-            </a>
-            <SearchBox route={route} />
+            <div className="moi-side-search">
+                <SearchBox route={route} />
+                <a
+                    className="moi-newbtn"
+                    href="#people"
+                    title={t("new_message")}
+                    aria-label={t("new_message")}
+                >
+                    <Icon name="edit" size={18} />
+                </a>
+            </div>
             <nav className="moi-nav">
                 <NavigationViews
                     route={route}
