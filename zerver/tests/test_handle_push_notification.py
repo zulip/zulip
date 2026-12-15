@@ -488,6 +488,7 @@ class HandlePushNotificationTest(PushNotificationTestCase):
         the user doesn't have access to before handling push notifications."""
         user_profile = self.example_user("hamlet")
         realm = user_profile.realm
+        self.set_user_setting(user_profile, "enable_stream_push_notifications", True)
         admin = self.example_user("desdemona")
 
         # Send a message in a public stream where hamlet is subscribed.
@@ -605,6 +606,7 @@ class HandlePushNotificationTest(PushNotificationTestCase):
         iago = self.example_user("iago")
         zoe = self.example_user("ZOE")
         realm = self.user_profile.realm
+        self.set_user_setting(self.user_profile, "enable_stream_push_notifications", True)
 
         self.setup_apns_tokens()
         self.setup_fcm_tokens()
@@ -869,7 +871,7 @@ class HandlePushNotificationTest(PushNotificationTestCase):
         sender = self.example_user("iago")
         self.subscribe(sender, "public_stream")
         message_id = self.send_stream_message(sender, "public_stream", "test")
-        missed_message = {"message_id": message_id}
+        missed_message = {"message_id": message_id, "trigger": NotificationTriggers.STREAM_PUSH}
         with (
             self.assertLogs("zerver.lib.push_notifications", level="ERROR") as logger,
             mock.patch(
@@ -1048,34 +1050,38 @@ class HandlePushNotificationTest(PushNotificationTestCase):
         # user should be a topic participant
         self.send_stream_message(self.user_profile, "Denmark", "topic participant")
 
-        def send_topic_wildcard_mention() -> None:
+        def send_topic_wildcard_mention(trigger: str) -> None:
             mention = "@**topic**"
             stream_mentioned_message_id = self.send_stream_message(othello, "Denmark", mention)
             handle_push_notification(
                 self.user_profile.id,
-                {
-                    "message_id": stream_mentioned_message_id,
-                    "trigger": NotificationTriggers.TOPIC_WILDCARD_MENTION_IN_FOLLOWED_TOPIC,
-                },
+                {"message_id": stream_mentioned_message_id, "trigger": trigger},
             )
 
         self.soft_deactivate_main_user()
-        self.expect_soft_reactivation(self.user_profile, send_topic_wildcard_mention)
+        self.expect_soft_reactivation(
+            self.user_profile,
+            lambda: send_topic_wildcard_mention(
+                NotificationTriggers.TOPIC_WILDCARD_MENTION_IN_FOLLOWED_TOPIC
+            ),
+        )
 
         # Stream wildcard mention in followed topic should NOT soft reactivate the user
-        def send_stream_wildcard_mention() -> None:
+        def send_stream_wildcard_mention(trigger: str) -> None:
             mention = "@**all**"
             stream_mentioned_message_id = self.send_stream_message(othello, "Denmark", mention)
             handle_push_notification(
                 self.user_profile.id,
-                {
-                    "message_id": stream_mentioned_message_id,
-                    "trigger": NotificationTriggers.STREAM_WILDCARD_MENTION_IN_FOLLOWED_TOPIC,
-                },
+                {"message_id": stream_mentioned_message_id, "trigger": trigger},
             )
 
         self.soft_deactivate_main_user()
-        self.expect_to_stay_long_term_idle(self.user_profile, send_stream_wildcard_mention)
+        self.expect_to_stay_long_term_idle(
+            self.user_profile,
+            lambda: send_stream_wildcard_mention(
+                NotificationTriggers.STREAM_WILDCARD_MENTION_IN_FOLLOWED_TOPIC
+            ),
+        )
 
         # Reset
         do_set_user_topic_visibility_policy(
@@ -1089,11 +1095,17 @@ class HandlePushNotificationTest(PushNotificationTestCase):
         )
 
         # Topic Wildcard mention should soft reactivate the user
-        self.expect_soft_reactivation(self.user_profile, send_topic_wildcard_mention)
+        self.expect_soft_reactivation(
+            self.user_profile,
+            lambda: send_topic_wildcard_mention(NotificationTriggers.TOPIC_WILDCARD_MENTION),
+        )
 
         # Stream Wildcard mention should NOT soft reactivate the user
         self.soft_deactivate_main_user()
-        self.expect_to_stay_long_term_idle(self.user_profile, send_stream_wildcard_mention)
+        self.expect_to_stay_long_term_idle(
+            self.user_profile,
+            lambda: send_stream_wildcard_mention(NotificationTriggers.STREAM_WILDCARD_MENTION),
+        )
 
         # Small group mention should soft reactivate the user
         def send_small_group_mention() -> None:

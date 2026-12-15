@@ -45,6 +45,7 @@ class SendPushNotificationTest(E2EEPushNotificationTestCase):
         hamlet = self.example_user("hamlet")
         aaron = self.example_user("aaron")
         iago = self.example_user("iago")
+        self.set_user_setting(hamlet, "enable_stream_push_notifications", True)
 
         registered_device_apple, registered_device_android = (
             self.register_push_devices_for_notification()
