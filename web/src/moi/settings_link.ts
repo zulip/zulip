@@ -3,7 +3,7 @@ import {encodeHashComponent} from "../internal_url.ts";
 // The settings pages, which the old web app still shows at /cai-dat/.
 export type SettingsSection = "profile" | "preferences" | "notifications";
 
-const SETTINGS_URL = "/cai-dat/";
+export const SETTINGS_URL = "/cai-dat/";
 
 export function settings_url(section: SettingsSection): string {
     return `${SETTINGS_URL}#settings/${section}`;

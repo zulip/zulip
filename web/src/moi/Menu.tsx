@@ -147,6 +147,40 @@ export function Menu({
     );
 }
 
+// A menu's less common items, behind a "Show more" item that stays in
+// the menu when chosen.
+export function MenuMore({children}: {children: ReactNode}) {
+    const [shown, setShown] = useState(false);
+    const more_ref = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (shown) {
+            more_ref.current?.lastElementChild?.scrollIntoView({
+                block: "nearest",
+            });
+        }
+    }, [shown]);
+
+    if (shown) {
+        return <div ref={more_ref}>{children}</div>;
+    }
+    return (
+        <button
+            className="moi-srow moi-menu-item"
+            type="button"
+            role="menuitem"
+            aria-expanded={false}
+            onClick={(event) => {
+                event.stopPropagation();
+                setShown(true);
+            }}
+        >
+            <Icon name="more" />
+            <span className="moi-srow-name">{t("show_more")}</span>
+        </button>
+    );
+}
+
 // Copies a link to a message or conversation, saying whether it
 // worked, as the old web app's "Copy link" items do.
 export async function copy_link(url: string): Promise<void> {

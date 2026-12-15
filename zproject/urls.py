@@ -61,7 +61,13 @@ from zerver.views.documentation import MarkdownDirectoryView, integrations_catal
 from zerver.views.drafts import create_drafts, delete_draft, edit_draft, fetch_drafts
 from zerver.views.events_register import events_register_backend
 from zerver.views.health import health
-from zerver.views.home import accounts_accept_terms, desktop_home, doc_permalinks_view, home
+from zerver.views.home import (
+    accounts_accept_terms,
+    desktop_home,
+    doc_permalinks_view,
+    home,
+    react_app,
+)
 from zerver.views.invite import (
     generate_multiuse_invite_backend,
     get_user_invites,
@@ -626,18 +632,11 @@ i18n_urls = [
     # to not log in in the future. We don't want to require a new
     # desktop app build for everyone in that case
     path("desktop_home/", desktop_home),
-    # The React web app, served at a hidden URL while it is being
-    # built; it talks to the server only through the API.
-    path(
-        "moi/",
-        zulip_login_required(
-            TemplateView.as_view(
-                template_name="zerver/moi.html",
-                # A server setting of this fork, which the API lacks.
-                extra_context={"sidebar_recent_first": settings.NOSA_SIDEBAR_RECENT_FIRST},
-            )
-        ),
-    ),
+    # The React web app's address before it moved to "/", which
+    # links people saved still use.
+    path("moi/", zulip_login_required(react_app)),
+    # The old web app, kept to fall back on.
+    path("cu/", home),
     # The old web app, showing only its settings, which the React app
     # links to.
     path("cai-dat/", home),

@@ -368,6 +368,27 @@ class HomeTest(ZulipTestCase):
         ]
         self.assertCountEqual(page_params["state_data"], expected_state_data_keys)
 
+    def test_react_app(self) -> None:
+        self.login("hamlet")
+        for url in ["/", "/moi/"]:
+            result = self.client_get(url)
+            self.assert_in_success_response(['id="moi-root"'], result)
+
+        # The old web app stays at /cu/ and /cai-dat/.
+        queue_data = EventQueueData(queue_id="test-queue-id", idle_queue_timeout_secs=600)
+        with (
+            patch("zerver.lib.events.request_event_queue", return_value=queue_data),
+            patch("zerver.lib.events.get_user_events", return_value=[]),
+        ):
+            for url in ["/cu/", "/cai-dat/"]:
+                result = self.client_get(url)
+                self.assertEqual(self._get_page_params(result)["is_spectator"], False)
+                self.assertNotIn('id="moi-root"', result.content.decode())
+
+        self.logout()
+        result = self.client_get("/moi/")
+        self.assertEqual(result.status_code, 302)
+
     def test_logged_out_home(self) -> None:
         realm = get_realm("zulip")
         do_set_realm_property(realm, "enable_spectator_access", False, acting_user=None)
@@ -430,7 +451,7 @@ class HomeTest(ZulipTestCase):
         realm = get_realm("zulip")
         do_set_realm_property(realm, "enable_spectator_access", True, acting_user=None)
         # Use spectator (logged-out) view to ensure the comment renders in that path.
-        result = self.client_get("/")
+        result = self.client_get("/cu/")
         self.assertEqual(result.status_code, 200)
         html = result.content.decode()
         self.assertIn("AI assistant:", html)
@@ -656,7 +677,7 @@ class HomeTest(ZulipTestCase):
         # call and return state_data=None so the client fetches it
         # via /json/register instead. See #36094.
         self.login("hamlet")
-        result = self.client_get("/", {"state_data": "deferred"})
+        result = self.client_get("/cu/", {"state_data": "deferred"})
         self.check_rendered_logged_in_app(result)
 
         page_params = self._get_page_params(result)
@@ -718,8 +739,8 @@ class HomeTest(ZulipTestCase):
             patch("zerver.lib.events.get_user_events", return_value=[]),
         ):
             if subdomain:
-                return self.client_get("/", dict(**kwargs), subdomain=subdomain)
-            return self.client_get("/", dict(**kwargs))
+                return self.client_get("/cu/", dict(**kwargs), subdomain=subdomain)
+            return self.client_get("/cu/", dict(**kwargs))
 
     def _sanity_check(self, result: "TestHttpResponse") -> None:
         """
@@ -739,7 +760,7 @@ class HomeTest(ZulipTestCase):
             user.save()
 
             with self.settings(TERMS_OF_SERVICE_VERSION="99.99"):
-                result = self.client_get("/", dict(stream="Denmark"))
+                result = self.client_get("/cu/", dict(stream="Denmark"))
 
             html = result.content.decode()
             self.assertIn("Accept the Terms of Service", html)
@@ -748,7 +769,7 @@ class HomeTest(ZulipTestCase):
         user = self.example_user("hamlet")
         self.login_user(user)
 
-        result = self.client_get("/", HTTP_USER_AGENT="ZulipElectron/2.3.82")
+        result = self.client_get("/cu/", HTTP_USER_AGENT="ZulipElectron/2.3.82")
         html = result.content.decode()
         self.assertIn("You are using old version of the Zulip desktop", html)
 
@@ -763,7 +784,7 @@ class HomeTest(ZulipTestCase):
             "Mozilla/4.0 (compatible; MSIE 8.0; Windows NT 6.1; Trident/4.0)",
         ]
         for user_agent in unsupported_user_agents:
-            result = self.client_get("/", HTTP_USER_AGENT=user_agent)
+            result = self.client_get("/cu/", HTTP_USER_AGENT=user_agent)
             html = result.content.decode()
             self.assertIn("Internet Explorer is not supported by Zulip.", html)
 
@@ -856,7 +877,7 @@ class HomeTest(ZulipTestCase):
         user.save()
 
         with self.settings(TERMS_OF_SERVICE_VERSION=None):
-            result = self.client_get("/", dict(stream="Denmark"))
+            result = self.client_get("/cu/", dict(stream="Denmark"))
             self.assertEqual(result.status_code, 200)
             self.assert_in_response(
                 "Administrators of this Zulip organization will be able to see this email address.",
