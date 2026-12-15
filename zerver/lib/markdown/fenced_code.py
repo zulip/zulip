@@ -596,17 +596,27 @@ class FencedBlockPreprocessor(Preprocessor):
 class UnclosedFenceFinder(FencedBlockPreprocessor):
     """Finds the fenced blocks that content leaves open, using the same
     handlers that parse fenced blocks when rendering a message. Blocks
-    that content closes aren't used, so this skips formatting code and
-    math blocks, which is slow.
+    that content closes aren't used, so this skips formatting them.
+    Formatting code and math blocks is slow, and formatting a quote or
+    spoiler block copies the text of every block nested in it, so deeply
+    nested blocks take time that grows faster than the content's length.
     """
 
     @override
     def format_code(self, lang: str | None, text: str) -> str:
-        return text
+        return ""
+
+    @override
+    def format_quote(self, text: str) -> str:
+        return ""
+
+    @override
+    def format_spoiler(self, header: str | None, text: str) -> str:
+        return ""
 
     @override
     def format_tex(self, text: str) -> str:
-        return text
+        return ""
 
     def get_unclosed_fences(self, content: str, default_language: str | None) -> list[str]:
         # Markdown normalizes whitespace before parsing fenced blocks.
