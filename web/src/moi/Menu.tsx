@@ -147,8 +147,8 @@ export function Menu({
     );
 }
 
-// A menu's less common items, behind a "Show more" item that stays in
-// the menu when chosen.
+// A menu's less common items, behind a "Show more" item, with a "Show
+// less" item after them to hide them again.
 export function MenuMore({children}: {children: ReactNode}) {
     const [shown, setShown] = useState(false);
     const more_ref = useRef<HTMLDivElement>(null);
@@ -162,7 +162,24 @@ export function MenuMore({children}: {children: ReactNode}) {
     }, [shown]);
 
     if (shown) {
-        return <div ref={more_ref}>{children}</div>;
+        return (
+            <div ref={more_ref}>
+                {children}
+                <button
+                    className="moi-srow moi-menu-item moi-menu-less"
+                    type="button"
+                    role="menuitem"
+                    aria-expanded
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        setShown(false);
+                    }}
+                >
+                    <Icon name="chevron" />
+                    <span className="moi-srow-name">{t("show_less")}</span>
+                </button>
+            </div>
+        );
     }
     return (
         <button
