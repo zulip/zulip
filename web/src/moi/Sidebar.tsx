@@ -53,6 +53,7 @@ import {
 } from "./settings_link.ts";
 import type {Message, State, Subscription, Topic} from "./store.ts";
 import * as store from "./store.ts";
+import * as tasks from "./tasks.ts";
 
 // The open channel lists only its newest few topics in the sidebar.
 const SIDEBAR_TOPIC_COUNT = 3;
@@ -1515,6 +1516,50 @@ export function Sidebar({route}: {route: Route}) {
     );
 }
 
+// How often the rail's count of due tasks is fetched again, for tasks
+// changed elsewhere and for the day changing.
+const DUE_TASKS_REFRESH_MS = 5 * 60 * 1000;
+
+// The user's tasks that are overdue or due today, for the rail.
+function useDueTaskCount(): number {
+    const [count, setCount] = useState(0);
+    useEffect(() => {
+        let current = true;
+        async function load(): Promise<void> {
+            try {
+                const found = await tasks.get_my_tasks("assigned");
+                const now = new Date();
+                if (current) {
+                    setCount(
+                        found.filter(
+                            (task) =>
+                                !tasks.is_done(task) &&
+                                ["overdue", "today"].includes(
+                                    tasks.due_bucket(task, now),
+                                ),
+                        ).length,
+                    );
+                }
+            } catch {
+                // The rail keeps the last count.
+            }
+        }
+        void load();
+        const stop = tasks.on_task_saved(() => {
+            void load();
+        });
+        const interval = setInterval(() => {
+            void load();
+        }, DUE_TASKS_REFRESH_MS);
+        return () => {
+            current = false;
+            stop();
+            clearInterval(interval);
+        };
+    }, []);
+    return count;
+}
+
 // The narrow bar at the window's left edge: the organization's logo,
 // links to the chat, the user's tasks and the Trợ lý, the settings
 // menu, and the user's avatar, which sets their status.
@@ -1527,6 +1572,7 @@ export function Rail({route}: {route: Route}) {
         store.is_unmuted_conversation(state, c),
     );
     const me = state.users.get(state.user_id);
+    const due_task_count = useDueTaskCount();
     const assistant = state.users.values().find((user) => is_assistant(user));
     const assistant_key =
         assistant &&
@@ -1581,6 +1627,9 @@ export function Rail({route}: {route: Route}) {
             >
                 <Icon name="list" size={22} />
                 <span className="moi-rail-label">{t("rail_my_tasks")}</span>
+                {due_task_count > 0 && (
+                    <span className="moi-view-count">{due_task_count}</span>
+                )}
             </a>
             <a
                 className="moi-rail-link moi-rail-app"
