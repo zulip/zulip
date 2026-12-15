@@ -12,7 +12,6 @@ import {
 import {ChannelSettingsDialog} from "./ChannelSettingsDialog.tsx";
 import {CreateChannelDialog} from "./CreateChannelDialog.tsx";
 import {DeleteTopicDialog, can_delete_topic} from "./DeleteTopicDialog.tsx";
-import {Emoji} from "./EmojiPicker.tsx";
 import type {IconName} from "./Icon.tsx";
 import {Icon} from "./Icon.tsx";
 import {CopyLinkMenuItem, Menu} from "./Menu.tsx";
@@ -51,7 +50,6 @@ import {
 } from "./settings_link.ts";
 import type {Message, State, Subscription, Topic} from "./store.ts";
 import * as store from "./store.ts";
-import {status_emoji, status_text} from "./user_status.ts";
 
 // The open channel lists only its newest few topics in the sidebar.
 const SIDEBAR_TOPIC_COUNT = 3;
@@ -1266,7 +1264,7 @@ function SettingsMenu() {
             <Menu
                 label={t("settings")}
                 icon="settings"
-                className="moi-me-settings"
+                className="moi-rail-settings"
             >
                 {items}
             </Menu>
@@ -1390,11 +1388,7 @@ export function RealmLogo() {
 
 export function Sidebar({route}: {route: Route}) {
     const state = useAppState();
-    const me = state.users.get(state.user_id);
     const [collapsed, toggle_section] = useCollapsedSections();
-    const [setting_status, setSettingStatus] = useState(false);
-    const my_emoji = status_emoji(state, state.user_id);
-    const my_status = status_text(state, state.user_id);
     const active_count = state.users
         .values()
         .filter(
@@ -1460,42 +1454,55 @@ export function Sidebar({route}: {route: Route}) {
                     collapsed={collapsed.has("dms")}
                 />
             </nav>
+        </aside>
+    );
+}
+
+// The narrow bar at the window's left edge: the user's avatar, which
+// sets their status, links to the chat and the Việc app, and the
+// settings menu.
+export function Rail() {
+    const state = useAppState();
+    const me = state.users.get(state.user_id);
+    const [setting_status, setSettingStatus] = useState(false);
+    return (
+        <nav className="moi-rail" aria-label={t("apps")}>
             {me && (
-                <div className="moi-me-bar">
-                    <button
-                        type="button"
-                        className="moi-me"
-                        aria-label={t("set_status")}
-                        title={t("set_status")}
-                        onClick={() => {
-                            setSettingStatus(true);
-                        }}
-                    >
-                        <Avatar
-                            user_id={me.user_id}
-                            name={me.full_name}
-                            url={me.avatar_url}
-                            presence={store.presence_status(state, me.user_id)}
-                        />
-                        <span className="moi-me-text">
-                            <span className="moi-me-name">{me.full_name}</span>
-                            <small>
-                                {my_emoji !== undefined && (
-                                    <Emoji emoji={my_emoji} />
-                                )}{" "}
-                                {my_status !== ""
-                                    ? my_status
-                                    : t(
-                                          state.presence_enabled
-                                              ? "presence_active"
-                                              : "presence_offline",
-                                      )}
-                            </small>
-                        </span>
-                    </button>
-                    <SettingsMenu />
-                </div>
+                <button
+                    type="button"
+                    className="moi-rail-me"
+                    aria-label={t("set_status")}
+                    title={`${me.full_name} · ${t("set_status")}`}
+                    onClick={() => {
+                        setSettingStatus(true);
+                    }}
+                >
+                    <Avatar
+                        user_id={me.user_id}
+                        name={me.full_name}
+                        url={me.avatar_url}
+                        presence={store.presence_status(state, me.user_id)}
+                    />
+                </button>
             )}
+            <a
+                className="moi-rail-link active"
+                href="#"
+                aria-current="page"
+                aria-label={t("chat_app")}
+                title={t("chat_app")}
+            >
+                <Icon name="chat" size={22} />
+            </a>
+            <a
+                className="moi-rail-link"
+                href="/viec/"
+                aria-label={t("tasks_app")}
+                title={t("tasks_app")}
+            >
+                <Icon name="list" size={22} />
+            </a>
+            <SettingsMenu />
             {setting_status && (
                 <StatusDialog
                     on_close={() => {
@@ -1503,6 +1510,6 @@ export function Sidebar({route}: {route: Route}) {
                     }}
                 />
             )}
-        </aside>
+        </nav>
     );
 }

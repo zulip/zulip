@@ -44,13 +44,11 @@ body {
     display: grid;
     /* A fifth of the window, within limits, so the chat gets the most
        room. */
-    grid-template-columns: clamp(260px, 20vw, 340px) minmax(0, 1fr);
+    grid-template-columns: 64px clamp(260px, 20vw, 340px) minmax(0, 1fr);
     /* The row is the window's height, so the sidebar and chat scroll
        inside it instead of growing past it. */
     grid-template-rows: minmax(0, 1fr);
     height: 100vh;
-    max-width: var(--moi-app-max-width, none);
-    margin-inline: auto;
     background-color: var(--moi-surface);
 }
 
@@ -58,7 +56,9 @@ body {
    columns. */
 @media (width >= 1280px) {
     .moi-app.task-panel-open {
-        grid-template-columns: clamp(260px, 20vw, 340px) minmax(0, 1fr) 300px;
+        grid-template-columns:
+            64px clamp(260px, 20vw, 340px) minmax(0, 1fr)
+            300px;
     }
 }
 
@@ -724,36 +724,52 @@ body {
     white-space: nowrap;
 }
 
-.moi-me-bar {
+/* The narrow bar left of the sidebar: the user, the apps and the
+   settings. */
+.moi-rail {
     display: flex;
+    flex-direction: column;
+    gap: 8px;
     align-items: center;
-    padding-right: 12px;
-    border-top: 1px solid var(--moi-border);
+    padding: 14px 0;
+    background-color: var(--moi-brand);
 }
 
-.moi-me-settings {
-    flex: none;
-    color: var(--moi-muted);
-}
-
-.moi-me {
-    display: flex;
-    flex: 1;
-    gap: 10px;
-    align-items: center;
-    min-width: 0;
-    padding: 12px 16px;
+.moi-rail-me {
+    margin-bottom: 8px;
+    padding: 0;
     border: 0;
+    border-radius: 50%;
     background: none;
-    color: inherit;
-    font: inherit;
-    font-size: 14px;
-    text-align: left;
     cursor: pointer;
+}
 
-    &:hover {
-        background-color: var(--moi-hover);
+#moi-root .moi-rail-link,
+#moi-root .moi-rail-settings .moi-iconbtn {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    color: hsl(0deg 0% 100%);
+
+    &:hover,
+    &.active,
+    &[aria-expanded="true"] {
+        background-color: hsl(0deg 0% 0% / 20%);
+        color: hsl(0deg 0% 100%);
     }
+}
+
+.moi-rail-settings {
+    margin-top: auto;
+}
+
+/* The bar is at the window's left edge, so its menu opens to the
+   right. */
+.moi-rail .moi-popover {
+    right: auto;
+    left: 0;
 }
 
 .moi-me-text {
@@ -2182,7 +2198,7 @@ body {
 
 @media (width < 900px) {
     .moi-app {
-        grid-template-columns: 236px minmax(0, 1fr);
+        grid-template-columns: 64px 236px minmax(0, 1fr);
     }
 }
 
@@ -2191,7 +2207,8 @@ body {
         grid-template-columns: 1fr;
     }
 
-    .moi-side {
+    .moi-side,
+    .moi-rail {
         display: none;
     }
 
