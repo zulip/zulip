@@ -1459,10 +1459,11 @@ export function Sidebar({route}: {route: Route}) {
 }
 
 // The narrow bar at the window's left edge: the user's avatar, which
-// sets their status, links to the chat and the Việc app, and the
+// sets their status, links to the chat and the user's tasks, and the
 // settings menu.
-export function Rail() {
+export function Rail({route}: {route: Route}) {
     const state = useAppState();
+    const on_tasks = route.view === "my-tasks";
     const me = state.users.get(state.user_id);
     const [setting_status, setSettingStatus] = useState(false);
     return (
@@ -1486,17 +1487,18 @@ export function Rail() {
                 </button>
             )}
             <a
-                className="moi-rail-link active"
+                className={`moi-rail-link${on_tasks ? "" : " active"}`}
                 href="#"
-                aria-current="page"
+                {...(!on_tasks && {"aria-current": "page"})}
                 aria-label={t("chat_app")}
                 title={t("chat_app")}
             >
                 <Icon name="chat" size={22} />
             </a>
             <a
-                className="moi-rail-link"
-                href="/viec/"
+                className={`moi-rail-link${on_tasks ? " active" : ""}`}
+                href="#my-tasks"
+                {...(on_tasks && {"aria-current": "page"})}
                 aria-label={t("tasks_app")}
                 title={t("tasks_app")}
             >

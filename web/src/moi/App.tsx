@@ -221,7 +221,7 @@ function LoadedApp() {
         >
             <DisplaySettings />
             <Notifications />
-            <Rail />
+            <Rail route={route} />
             <Sidebar route={route} />
             <main className="moi-chat">
                 {route.view === "inbox" && <Inbox />}
