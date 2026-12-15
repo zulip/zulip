@@ -1,0 +1,47 @@
+name: PR Review by OpenHands
+
+on:
+  pull_request_target:
+    types: [opened, ready_for_review, labeled, review_requested]
+
+# One review at a time per PR; a newer trigger supersedes an in-flight one.
+concurrency:
+  group: openhands-pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# Deny everything by default; the job declares exactly what it needs.
+permissions: {}
+
+jobs:
+  pr-review:
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+
+    # pull_request_target exposes secrets, so only review branches of this
+    # repository (never forks). Reviews run when a ready PR is opened, when it
+    # leaves draft, when the `review-this` label is added, or when the
+    # `openhands-agent` account is requested as reviewer.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (
+        (github.event.action == 'opened' && github.event.pull_request.draft == false) ||
+        github.event.action == 'ready_for_review' ||
+        github.event.label.name == 'review-this' ||
+        github.event.requested_reviewer.login == 'openhands-agent'
+      )
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      # Third-party action that receives the LLM key and a write token: pinned
+      # to a reviewed commit, not a moving branch. Update deliberately.
+      - name: Run PR Review
+        uses: OpenHands/extensions/plugins/pr-review@c40a36f7ee8e11f5ad6b3011356b895a2b1d25f8 # main on 2026-12-10
+        with:
+          llm-model: openai/${{ vars.OPENHANDS_LLM_MODEL || 'gpt-5.4-mini' }}
+          llm-base-url: https://api.openai.com/v1
+          llm-api-key: ${{ secrets.LLM_API_KEY }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
