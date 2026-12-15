@@ -55,7 +55,7 @@ class Command(ZulipBaseCommand):
 
         token = options["token"]
         if token is None:
-            raise CommandError("Enter Slack legacy token!")
+            raise CommandError("Enter Slack bot token!")
 
         num_processes = int(options["processes"])
         if num_processes < 1:
