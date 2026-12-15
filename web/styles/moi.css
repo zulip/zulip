@@ -4103,6 +4103,23 @@ button.moi-edited {
     background-color: var(--moi-surface);
 }
 
+.moi-menu-less .moi-icon {
+    transform: rotate(180deg);
+}
+
+.moi-photos-filter input[type="search"] {
+    flex: 1 1 240px;
+}
+
+.moi-photos-day {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    color: var(--moi-muted);
+    font-size: 13px;
+    white-space: nowrap;
+}
+
 .moi-photos {
     flex: 1;
     min-height: 0;

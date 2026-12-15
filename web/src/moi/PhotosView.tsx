@@ -25,6 +25,16 @@ type Photo = {
     place: string;
 };
 
+// The local day of a Unix timestamp, as a date input's value.
+function local_day(timestamp: number): string {
+    const date = new Date(timestamp * 1000);
+    return [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, "0"),
+        String(date.getDate()).padStart(2, "0"),
+    ].join("-");
+}
+
 // The rail's "Ảnh" view: the images in every conversation the user
 // can see, newest first, to find one without remembering where it was
 // sent.
@@ -33,6 +43,9 @@ export function PhotosView() {
     const [photos, setPhotos] = useState<Photo[] | undefined>();
     const [failed, setFailed] = useState(false);
     const [query, setQuery] = useState("");
+    // Days as "YYYY-MM-DD", or "" for no limit.
+    const [from_day, setFromDay] = useState("");
+    const [to_day, setToDay] = useState("");
 
     useEffect(() => {
         void (async () => {
@@ -81,14 +94,22 @@ export function PhotosView() {
     }, []);
 
     const words = query.trim().toLowerCase();
-    const shown = photos?.filter(
-        (photo) =>
-            words === "" ||
-            [photo.media.title, photo.message.sender_full_name, photo.place]
-                .join(" ")
-                .toLowerCase()
-                .includes(words),
-    );
+    const shown = photos?.filter((photo) => {
+        const day = local_day(photo.message.timestamp);
+        return (
+            (from_day === "" || day >= from_day) &&
+            (to_day === "" || day <= to_day) &&
+            (words === "" ||
+                [
+                    photo.media.title,
+                    photo.message.sender_full_name,
+                    photo.place,
+                ]
+                    .join(" ")
+                    .toLowerCase()
+                    .includes(words))
+        );
+    });
 
     return (
         <section className="moi-panel">
@@ -112,6 +133,30 @@ export function PhotosView() {
                         setQuery(event.target.value);
                     }}
                 />
+                <label className="moi-photos-day">
+                    {t("photos_from_day")}
+                    <input
+                        className="moi-widget-input"
+                        type="date"
+                        value={from_day}
+                        max={to_day || undefined}
+                        onChange={(event) => {
+                            setFromDay(event.target.value);
+                        }}
+                    />
+                </label>
+                <label className="moi-photos-day">
+                    {t("photos_to_day")}
+                    <input
+                        className="moi-widget-input"
+                        type="date"
+                        value={to_day}
+                        min={from_day || undefined}
+                        onChange={(event) => {
+                            setToDay(event.target.value);
+                        }}
+                    />
+                </label>
             </div>
             {failed && <div className="moi-empty">{t("load_error")}</div>}
             {!failed && shown === undefined && (

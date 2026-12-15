@@ -214,7 +214,10 @@ function LoadedApp() {
             ? route.stream_id
             : undefined;
     const show_task_panel =
-        !is_phone && route.view !== "tasks" && route.view !== "my-tasks";
+        !is_phone &&
+        route.view !== "tasks" &&
+        route.view !== "my-tasks" &&
+        route.view !== "photos";
 
     return (
         <div
