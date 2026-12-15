@@ -1,5 +1,5 @@
 import type {ReactNode} from "react";
-import {useEffect, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 
 import {AISettingsDialog} from "./AISettingsDialog.tsx";
 import {Avatar, initials} from "./Avatar.tsx";
@@ -12,10 +12,12 @@ import {
 import {ChannelSettingsDialog} from "./ChannelSettingsDialog.tsx";
 import {CreateChannelDialog} from "./CreateChannelDialog.tsx";
 import {DeleteTopicDialog, can_delete_topic} from "./DeleteTopicDialog.tsx";
+import {Dialog} from "./Dialog.tsx";
 import type {IconName} from "./Icon.tsx";
 import {Icon} from "./Icon.tsx";
-import {CopyLinkMenuItem, Menu} from "./Menu.tsx";
+import {CopyLinkMenuItem, Menu, useDismiss} from "./Menu.tsx";
 import {MoveMessageDialog} from "./MoveMessageDialog.tsx";
+import {SnippetsPanel} from "./SavedSnippets.tsx";
 import {SearchBox} from "./SearchBox.tsx";
 import {StatusDialog} from "./StatusDialog.tsx";
 import {TaskNotificationsDialog} from "./TaskNotificationsDialog.tsx";
@@ -902,8 +904,6 @@ type NavigationView = {
         | "recent"
         | "feed"
         | "mentions"
-        | "reactions"
-        | "starred"
         | "scheduled"
         | "reminders"
         | "my-tasks";
@@ -917,7 +917,6 @@ type NavigationView = {
 };
 
 function navigation_views(state: State): NavigationView[] {
-    const starred_count = state.starred_message_counts ? state.starred.size : 0;
     return [
         {
             view: "feed",
@@ -942,14 +941,6 @@ function navigation_views(state: State): NavigationView[] {
             name: t("my_tasks"),
             count: 0,
             quiet: false,
-            in_condensed: true,
-        },
-        {
-            view: "starred",
-            icon: "star",
-            name: t("starred_messages"),
-            count: starred_count,
-            quiet: true,
             in_condensed: true,
         },
         // As in the old web app, only shown while there are some.
@@ -1247,6 +1238,99 @@ function SettingsMenu() {
     );
 }
 
+// The rail's menu of the views and tools used now and then: saved
+// snippets, starred messages, reactions and mentions.
+function ToolsMenu({route}: {route: Route}) {
+    const state = useAppState();
+    const [open, setOpen] = useState(false);
+    const [showing_snippets, setShowingSnippets] = useState(false);
+    const menu_ref = useRef<HTMLDivElement>(null);
+    useDismiss(open, menu_ref, () => {
+        setOpen(false);
+    });
+    const on_tool =
+        route.view === "starred" ||
+        route.view === "reactions" ||
+        route.view === "mentions";
+    const views: {view: string; icon: IconName; name: string}[] = [
+        {view: "starred", icon: "star", name: t("starred_messages")},
+        {view: "reactions", icon: "smile", name: t("reactions")},
+        {view: "mentions", icon: "at", name: t("mentions")},
+    ];
+    const starred_count = state.starred_message_counts ? state.starred.size : 0;
+    return (
+        <div className="moi-menu moi-rail-tools" ref={menu_ref}>
+            <button
+                type="button"
+                className={`moi-iconbtn${on_tool ? " active" : ""}`}
+                aria-label={t("tools")}
+                title={t("tools")}
+                aria-expanded={open}
+                onClick={() => {
+                    setOpen(!open);
+                }}
+            >
+                <Icon name="tools" size={22} />
+            </button>
+            {open && (
+                <div className="moi-popover moi-tools" role="menu">
+                    <div className="moi-tools-title">{t("tools")}</div>
+                    <div className="moi-tools-grid">
+                        <button
+                            type="button"
+                            role="menuitem"
+                            className="moi-tool"
+                            onClick={() => {
+                                setOpen(false);
+                                setShowingSnippets(true);
+                            }}
+                        >
+                            <Icon name="snippet" size={26} />
+                            {t("saved_snippets")}
+                        </button>
+                        {views.map((item) => (
+                            <a
+                                key={item.view}
+                                role="menuitem"
+                                className={`moi-tool${route.view === item.view ? " active" : ""}`}
+                                href={`#${item.view}`}
+                                onClick={() => {
+                                    setOpen(false);
+                                }}
+                            >
+                                <Icon name={item.icon} size={26} />
+                                {item.name}
+                                {item.view === "starred" &&
+                                    starred_count > 0 && (
+                                        <span className="moi-view-count quiet">
+                                            {starred_count}
+                                        </span>
+                                    )}
+                                {item.view === "mentions" &&
+                                    state.unread_mentions.size > 0 && (
+                                        <span className="moi-view-count">
+                                            {state.unread_mentions.size}
+                                        </span>
+                                    )}
+                            </a>
+                        ))}
+                    </div>
+                </div>
+            )}
+            {showing_snippets && (
+                <Dialog
+                    title={t("saved_snippets")}
+                    on_close={() => {
+                        setShowingSnippets(false);
+                    }}
+                >
+                    <SnippetsPanel className="moi-snippets-dialog" />
+                </Dialog>
+            )}
+        </div>
+    );
+}
+
 // The channels, by section, with the buttons to create and browse
 // channels; in the sidebar, and on the phone's "Nhóm" tab.
 export function ChannelNav({
@@ -1509,6 +1593,7 @@ export function Rail({route}: {route: Route}) {
             >
                 <Icon name="kanban" size={22} />
             </a>
+            <ToolsMenu route={route} />
             <SettingsMenu />
             {setting_status && (
                 <StatusDialog
