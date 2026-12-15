@@ -33,7 +33,7 @@ from zerver.lib.email_mirror_helpers import (
 )
 from zerver.lib.exceptions import JsonableError, RateLimitedError
 from zerver.lib.markdown import get_markdown_link_for_url
-from zerver.lib.markdown.fenced_code import close_unclosed_fences
+from zerver.lib.markdown.fenced_code import close_unclosed_fences, wrap_in_quote_block
 from zerver.lib.markdown.from_html import convert_html_to_markdown
 from zerver.lib.message import normalize_body, truncate_topic
 from zerver.lib.rate_limiter import RateLimitedObject
@@ -181,14 +181,16 @@ def construct_zulip_body(
 ) -> str:
     decode_attached_emails(message)
     postamble = extract_and_upload_attachments(message, realm, sender)
-    body = extract_body(message, include_quotes, prefer_text, has_attachments=postamble != "")
-    # Remove null characters, since Zulip will reject
-    body = body.replace("\x00", "")
-    if not include_footer:
-        body = filter_footer(body)
-    # Close any code block that the body leaves open, so that the
-    # attachment links after it aren't posted inside it.
-    body = close_unclosed_fences(body, realm.default_code_block_language)
+    body = extract_email_text(
+        message,
+        realm,
+        include_quotes=include_quotes,
+        prefer_text=prefer_text,
+        include_footer=include_footer,
+        # The attachments are still worth posting, with a placeholder
+        # for the body.
+        allow_empty_body=postamble != "",
+    )
 
     if not body.rstrip():
         body = "(No email body)"
@@ -267,8 +269,7 @@ def iter_non_multipart_parts(part: MIMEPart) -> Iterator[MIMEPart]:
 
 def iter_body_candidates(message: EmailMessage) -> Iterator[MIMEPart]:
     for part in iter_non_multipart_parts(message):
-        # Parts with a filename are uploaded as attachments by
-        # extract_and_upload_attachments.
+        # Parts with a filename are attachments, not this email's body.
         if not part.get_filename():
             yield part
 
@@ -349,30 +350,135 @@ def decode_attached_emails(message: EmailMessage) -> None:
         )
 
 
+def is_inline(part: MIMEPart) -> bool:
+    # Email clients attach an email as a file, such as when forwarding
+    # it as an attachment, while Mailman wraps a mailing list post
+    # inline.
+    return part.get_content_disposition() != "attachment" and part.get_filename() is None
+
+
+def extract_email_text(
+    message: EmailMessage,
+    realm: Realm,
+    *,
+    include_quotes: bool,
+    prefer_text: bool,
+    include_footer: bool,
+    allow_empty_body: bool,
+) -> str:
+    """Returns the text of the email's body and of the emails attached
+    to it. Like extract_body, rejects an email whose body and attached
+    emails are all empty, unless allow_empty_body is set.
+    """
+    attached_emails = [
+        (part, attached_email)
+        for part in iter_non_multipart_parts(message)
+        if (attached_email := get_attached_email(part)) is not None
+    ]
+    body = extract_body(
+        message,
+        include_quotes,
+        prefer_text,
+        allow_empty_body=allow_empty_body or len(attached_emails) > 0,
+    )
+    # Remove null characters, since Zulip will reject
+    body = body.replace("\x00", "")
+    if not include_footer:
+        body = filter_footer(body)
+
+    # A mailing list post that Mailman wrapped for DMARC is an inline
+    # attached email. It's posted unquoted, as the email's text, if the
+    # email has no body of its own.
+    if body.strip() == "" and len(attached_emails) == 1 and is_inline(attached_emails[0][0]):
+        sections = [
+            extract_email_text(
+                attached_emails[0][1],
+                realm,
+                include_quotes=include_quotes,
+                prefer_text=prefer_text,
+                include_footer=include_footer,
+                allow_empty_body=True,
+            )
+        ]
+    else:
+        sections = [
+            body,
+            *(
+                quote_attached_email(
+                    attached_email,
+                    realm,
+                    include_quotes=include_quotes,
+                    prefer_text=prefer_text,
+                    include_footer=include_footer,
+                )
+                for _, attached_email in attached_emails
+            ),
+        ]
+
+    text = "\n\n".join(
+        # Close any code block that a section leaves open, so that what
+        # comes after it, like the next section or the attachment links,
+        # isn't posted inside it.
+        close_unclosed_fences(section.rstrip(), realm.default_code_block_language)
+        for section in sections
+        if section.strip()
+    )
+    if text == "" and len(attached_emails) > 0 and not allow_empty_body:
+        # extract_body allowed an empty body only because of the
+        # attached emails, which turned out to be empty too.
+        raise ZulipEmailForwardUserError("Email has no nonempty body sections; ignoring.")
+    return text
+
+
+def get_header_text(message: EmailMessage, name: str) -> str:
+    for header_name, value in message.raw_items():
+        if header_name.lower() == name.lower():
+            text = str(UNSTRUCTURED_HEADER_POLICY.header_fetch_parse(header_name, value))
+            # A decoded header can contain line breaks, which would let
+            # the rest of its value start a new Markdown block, like a
+            # heading, and null characters, which Zulip rejects.
+            return " ".join(text.replace("\x00", "").split())
+    return ""
+
+
+def quote_attached_email(
+    attached_email: EmailMessage,
+    realm: Realm,
+    *,
+    include_quotes: bool,
+    prefer_text: bool,
+    include_footer: bool,
+) -> str:
+    header_lines = [
+        f"**{header}:** {value}"
+        for header in ["From", "Subject"]
+        if (value := get_header_text(attached_email, header)) != ""
+    ]
+    text = extract_email_text(
+        attached_email,
+        realm,
+        include_quotes=include_quotes,
+        prefer_text=prefer_text,
+        include_footer=include_footer,
+        allow_empty_body=True,
+    )
+    content = "\n\n".join(section for section in ["\n".join(header_lines), text] if section)
+    if content == "":
+        return ""
+    return wrap_in_quote_block(content, default_language=realm.default_code_block_language)
+
+
 def extract_body(
     message: EmailMessage,
     include_quotes: bool = False,
     prefer_text: bool = True,
     *,
-    has_attachments: bool,
+    allow_empty_body: bool,
 ) -> str:
     plaintext_content = extract_plaintext_body(message, include_quotes)
     html_content = extract_html_body(message, include_quotes)
 
-    if not plaintext_content and not html_content:
-        # An email with no body of its own can wrap another email, such
-        # as a forwarded email attached with no message, or a mailing
-        # list post that Mailman wrapped for DMARC.
-        for part in message.walk():
-            attached_email = get_attached_email(part)
-            if attached_email is not None:
-                return extract_body(
-                    attached_email, include_quotes, prefer_text, has_attachments=has_attachments
-                )
-
-    if not plaintext_content and not html_content and has_attachments:
-        # The attachments are still worth posting, with a placeholder
-        # for the body.
+    if not plaintext_content and not html_content and allow_empty_body:
         return ""
     if plaintext_content is None and html_content is None:
         logger.warning("Content types: %s", [part.get_content_type() for part in message.walk()])
@@ -450,7 +556,9 @@ def extract_and_upload_attachments(message: EmailMessage, realm: Realm, sender: 
     for part in message.walk():
         content_type = part.get_content_type()
         filename = part.get_filename()
-        if filename:
+        # Attached emails are posted as text by extract_email_text, not
+        # uploaded.
+        if filename and get_attached_email(part) is None:
             attachment = part.get_payload(decode=True)
             if isinstance(attachment, bytes):
                 upload_url, filename = upload_message_attachment(

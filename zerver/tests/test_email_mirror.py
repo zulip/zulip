@@ -1340,7 +1340,7 @@ class TestEmailMirrorMessagesWithAttachments(ZulipTestCase):
         )
 
         attached_email = EmailMessage()
-        attached_email.set_content("Attached email text that should get skipped.")
+        attached_email.set_content("Attached email text")
         incoming_valid_message.add_attachment(attached_email)
 
         incoming_valid_message["Subject"] = "TestStreamEmailMessages subject"
@@ -1351,7 +1351,311 @@ class TestEmailMirrorMessagesWithAttachments(ZulipTestCase):
         process_message(incoming_valid_message)
         message = most_recent_message(user_profile)
 
-        self.assertEqual(message.content, "**Test html message**")
+        self.assertEqual(
+            message.content, "**Test html message**\n\n```quote\nAttached email text\n```"
+        )
+
+    def test_receive_attached_email(self) -> None:
+        """An email attached as a file, like a forwarded email, is quoted
+        after the body, with its From and Subject headers."""
+        user_profile = self.example_user("hamlet")
+        self.login_user(user_profile)
+        self.subscribe(user_profile, "Denmark")
+        stream = get_stream("Denmark", user_profile.realm)
+        email_token = get_channel_email_token(stream, creator=user_profile, sender=user_profile)
+        stream_to_address = encode_email_address(stream.name, email_token)
+
+        attached_email = EmailMessage()
+        attached_email["From"] = "alice@example.com"
+        attached_email["Subject"] = "Attached email subject"
+        attached_email.set_content("Attached email text")
+        incoming_valid_message = EmailMessage()
+        incoming_valid_message.set_content("Test body")
+        incoming_valid_message.add_attachment(attached_email, filename="Attached email.eml")
+
+        incoming_valid_message["Subject"] = "TestStreamEmailMessages subject"
+        incoming_valid_message["From"] = self.example_email("hamlet")
+        incoming_valid_message["To"] = stream_to_address
+        incoming_valid_message["Reply-to"] = self.example_email("othello")
+
+        with self.assertNoLogs(logger_name, level="WARNING"):
+            process_message(incoming_valid_message)
+        message = most_recent_message(user_profile)
+
+        self.assertEqual(
+            message.content,
+            "Test body\n\n"
+            "```quote\n"
+            "**From:** alice@example.com\n"
+            "**Subject:** Attached email subject\n\n"
+            "Attached email text\n"
+            "```",
+        )
+
+    def test_receive_nested_attached_emails(self) -> None:
+        user_profile = self.example_user("hamlet")
+        self.login_user(user_profile)
+        self.subscribe(user_profile, "Denmark")
+        stream = get_stream("Denmark", user_profile.realm)
+        email_token = get_channel_email_token(stream, creator=user_profile, sender=user_profile)
+        stream_to_address = encode_email_address(stream.name, email_token)
+
+        inner_email = EmailMessage()
+        inner_email["Subject"] = "Inner email subject"
+        inner_email.set_content("Inner email text")
+        outer_email = EmailMessage()
+        outer_email["Subject"] = "Outer email subject"
+        outer_email.set_content("Outer email text")
+        outer_email.add_attachment(inner_email)
+        incoming_valid_message = EmailMessage()
+        incoming_valid_message.set_content("Test body")
+        incoming_valid_message.add_attachment(outer_email)
+
+        incoming_valid_message["Subject"] = "TestStreamEmailMessages subject"
+        incoming_valid_message["From"] = self.example_email("hamlet")
+        incoming_valid_message["To"] = stream_to_address
+        incoming_valid_message["Reply-to"] = self.example_email("othello")
+
+        process_message(incoming_valid_message)
+        message = most_recent_message(user_profile)
+
+        self.assertEqual(
+            message.content,
+            "Test body\n\n"
+            "````quote\n"
+            "**Subject:** Outer email subject\n\n"
+            "Outer email text\n\n"
+            "```quote\n"
+            "**Subject:** Inner email subject\n\n"
+            "Inner email text\n"
+            "```\n"
+            "````",
+        )
+
+    def test_receive_attached_email_with_attachment(self) -> None:
+        user_profile = self.example_user("hamlet")
+        self.login_user(user_profile)
+        self.subscribe(user_profile, "Denmark")
+        stream = get_stream("Denmark", user_profile.realm)
+        email_token = get_channel_email_token(stream, creator=user_profile, sender=user_profile)
+        stream_to_address = encode_email_address(stream.name, email_token)
+
+        attached_email = EmailMessage()
+        attached_email["Subject"] = "Attached email subject"
+        attached_email.set_content("Attached email text")
+        attached_email.add_attachment(
+            b"Attachment text", maintype="text", subtype="plain", filename="attachment.txt"
+        )
+        incoming_valid_message = EmailMessage()
+        incoming_valid_message.set_content("Test body")
+        incoming_valid_message.add_attachment(attached_email)
+
+        incoming_valid_message["Subject"] = "TestStreamEmailMessages subject"
+        incoming_valid_message["From"] = self.example_email("hamlet")
+        incoming_valid_message["To"] = stream_to_address
+        incoming_valid_message["Reply-to"] = self.example_email("othello")
+
+        process_message(incoming_valid_message)
+        message = most_recent_message(user_profile)
+        attachment = Attachment.objects.last()
+        assert attachment is not None
+
+        self.assertEqual(
+            message.content,
+            "Test body\n\n"
+            "```quote\n"
+            "**Subject:** Attached email subject\n\n"
+            "Attached email text\n"
+            "```\n\n"
+            f"[attachment.txt](/user_uploads/{attachment.path_id})",
+        )
+
+    def test_receive_attached_email_options(self) -> None:
+        """The channel email address's options apply to attached emails too."""
+        user_profile = self.example_user("hamlet")
+        self.login_user(user_profile)
+        self.subscribe(user_profile, "Denmark")
+        stream = get_stream("Denmark", user_profile.realm)
+        email_token = get_channel_email_token(stream, creator=user_profile, sender=user_profile)
+
+        attached_email_text = (
+            "Attached email text\n--\nAttached email footer\n\n"
+            "-----Original Message-----\n\nQuoted text"
+        )
+        attached_email = EmailMessage()
+        attached_email.set_content(attached_email_text)
+        attached_email.add_alternative(
+            "<html><body><b>Attached email html</b></body></html>", subtype="html"
+        )
+        incoming_valid_message = EmailMessage()
+        incoming_valid_message.set_content("Test body\n--\nFooter")
+        incoming_valid_message.add_attachment(attached_email, disposition="inline")
+
+        incoming_valid_message["Subject"] = "TestStreamEmailMessages subject"
+        incoming_valid_message["From"] = self.example_email("hamlet")
+        incoming_valid_message["Reply-to"] = self.example_email("othello")
+
+        for options, expected_content in [
+            ("", "Test body\n\n```quote\nAttached email text\n```"),
+            (
+                ".include-footer.include-quotes",
+                f"Test body\n--\nFooter\n\n```quote\n{attached_email_text}\n```",
+            ),
+            (".prefer-html", "Test body\n\n```quote\n**Attached email html**\n```"),
+        ]:
+            del incoming_valid_message["To"]
+            incoming_valid_message["To"] = f"Denmark.{email_token}{options}@testserver"
+
+            process_message(incoming_valid_message)
+            message = most_recent_message(user_profile)
+
+            self.assertEqual(message.content, expected_content)
+
+    def test_receive_attached_email_headers(self) -> None:
+        """An attached email's headers are matched case-insensitively,
+        decoded and kept on one line without null characters, a
+        malformed From header is shown as is, and a header that's empty
+        once decoded is left out."""
+        user_profile = self.example_user("hamlet")
+        self.login_user(user_profile)
+        self.subscribe(user_profile, "Denmark")
+        stream = get_stream("Denmark", user_profile.realm)
+        email_token = get_channel_email_token(stream, creator=user_profile, sender=user_profile)
+        stream_to_address = encode_email_address(stream.name, email_token)
+
+        message_as_string = "\n".join(
+            [
+                f"From: {self.example_email('hamlet')}",
+                f"To: {stream_to_address}",
+                "Subject: TestStreamEmailMessages subject",
+                'Content-Type: multipart/mixed; boundary="boundary"',
+                "",
+                "--boundary",
+                "Content-Type: text/plain",
+                "",
+                "Test body",
+                "--boundary",
+                "Content-Type: message/rfc822",
+                "",
+                "from: <",
+                "SUBJECT: =?utf-8?q?Gr=C3=BC=C3=9Fe=0A=0A=23_Heading=00?=",
+                "",
+                "Attached email text",
+                "--boundary",
+                "Content-Type: message/rfc822",
+                "",
+                "From: =?utf-8?q?=00?=",
+                "Subject: Second attached email subject",
+                "",
+                "Second attached email text",
+                "--boundary--",
+            ]
+        )
+        incoming_message = email.parser.Parser(
+            _class=EmailMessage, policy=email.policy.default
+        ).parsestr(message_as_string)
+
+        process_message(incoming_message)
+        message = most_recent_message(user_profile)
+
+        self.assertEqual(
+            message.content,
+            "Test body\n\n"
+            "```quote\n"
+            "**From:** <\n"
+            "**Subject:** Grüße # Heading\n\n"
+            "Attached email text\n"
+            "```\n\n"
+            "```quote\n"
+            "**Subject:** Second attached email subject\n\n"
+            "Second attached email text\n"
+            "```",
+        )
+
+    def test_receive_mailing_list_digest(self) -> None:
+        user_profile = self.example_user("hamlet")
+        self.login_user(user_profile)
+        self.subscribe(user_profile, "Denmark")
+        stream = get_stream("Denmark", user_profile.realm)
+        email_token = get_channel_email_token(stream, creator=user_profile, sender=user_profile)
+        stream_to_address = encode_email_address(stream.name, email_token)
+
+        quoted_posts = (
+            "```quote\n**Subject:** First post\n\nFirst post text\n```\n\n"
+            "```quote\n**Subject:** Second post\n\nSecond post text\n```"
+        )
+        for table_of_contents, expected_content in [
+            (
+                [
+                    "Content-Type: text/plain",
+                    "",
+                    "Today's topics: First post, Second post",
+                    "--boundary",
+                ],
+                f"Today's topics: First post, Second post\n\n{quoted_posts}",
+            ),
+            # Without a table of contents, the posts are still quoted, since
+            # only a single inline attached email is taken as a wrapped
+            # mailing list post.
+            ([], quoted_posts),
+        ]:
+            message_as_string = "\n".join(
+                [
+                    f"From: {self.example_email('hamlet')}",
+                    f"To: {stream_to_address}",
+                    "Subject: Mailing list digest",
+                    'Content-Type: multipart/mixed; boundary="boundary"',
+                    "",
+                    "--boundary",
+                    *table_of_contents,
+                    'Content-Type: multipart/digest; boundary="digest"',
+                    "",
+                    "--digest",
+                    "",
+                    "Subject: First post",
+                    "",
+                    "First post text",
+                    "--digest",
+                    "",
+                    "Subject: Second post",
+                    "",
+                    "Second post text",
+                    "--digest--",
+                    "--boundary--",
+                ]
+            )
+            incoming_message = email.parser.Parser(
+                _class=EmailMessage, policy=email.policy.default
+            ).parsestr(message_as_string)
+
+            process_message(incoming_message)
+            message = most_recent_message(user_profile)
+
+            self.assertEqual(message.content, expected_content)
+
+    def test_receive_attached_email_after_unclosed_code_block(self) -> None:
+        user_profile = self.example_user("hamlet")
+        self.login_user(user_profile)
+        self.subscribe(user_profile, "Denmark")
+        stream = get_stream("Denmark", user_profile.realm)
+        email_token = get_channel_email_token(stream, creator=user_profile, sender=user_profile)
+        stream_to_address = encode_email_address(stream.name, email_token)
+
+        attached_email = EmailMessage()
+        attached_email.set_content("Attached email text")
+        incoming_valid_message = EmailMessage()
+        incoming_valid_message.set_content("```\ncode")
+        incoming_valid_message.add_attachment(attached_email, disposition="inline")
+
+        incoming_valid_message["Subject"] = "TestStreamEmailMessages subject"
+        incoming_valid_message["From"] = self.example_email("hamlet")
+        incoming_valid_message["To"] = stream_to_address
+        incoming_valid_message["Reply-to"] = self.example_email("othello")
+
+        process_message(incoming_valid_message)
+        message = most_recent_message(user_profile)
+
+        self.assertEqual(message.content, "```\ncode\n```\n\n```quote\nAttached email text\n```")
 
     def test_receive_only_plaintext_attachment(self) -> None:
         user_profile = self.example_user("hamlet")
@@ -1389,7 +1693,7 @@ class TestEmailMirrorMessagesWithAttachments(ZulipTestCase):
         # Mailman's DMARC mitigation can send a mailing list post as an
         # email that consists only of the wrapped post.
         wrapped_post = EmailMessage()
-        wrapped_post.set_content("Mailing list post")
+        wrapped_post.set_content("Mailing list post\n--\nPoster's signature")
         incoming_valid_message = EmailMessage()
         incoming_valid_message.set_content(wrapped_post, disposition="inline")
 
@@ -1403,6 +1707,8 @@ class TestEmailMirrorMessagesWithAttachments(ZulipTestCase):
 
         self.assertEqual(message.content, "Mailing list post")
 
+        # An email attached as a file is quoted, even when the email has
+        # no body of its own.
         forwarded_email = EmailMessage()
         forwarded_email.set_content("Forwarded email text")
         incoming_valid_message = EmailMessage()
@@ -1417,7 +1723,100 @@ class TestEmailMirrorMessagesWithAttachments(ZulipTestCase):
         process_message(incoming_valid_message)
         message = most_recent_message(user_profile)
 
+        self.assertEqual(message.content, "```quote\nForwarded email text\n```")
+
+        # A body of only a footer counts as no body.
+        incoming_valid_message = EmailMessage()
+        incoming_valid_message.set_content("--\nFooter")
+        incoming_valid_message.add_attachment(forwarded_email, disposition="inline")
+
+        incoming_valid_message["Subject"] = "TestStreamEmailMessages subject"
+        incoming_valid_message["From"] = self.example_email("hamlet")
+        incoming_valid_message["To"] = stream_to_address
+        incoming_valid_message["Reply-to"] = self.example_email("othello")
+
+        process_message(incoming_valid_message)
+        message = most_recent_message(user_profile)
+
         self.assertEqual(message.content, "Forwarded email text")
+
+        # A blank body counts as no body even with a "Fwd:" subject,
+        # which keeps quoted text, so the blank lines aren't stripped.
+        incoming_valid_message = EmailMessage()
+        incoming_valid_message.set_content("\n\n")
+        incoming_valid_message.add_attachment(wrapped_post, disposition="inline")
+
+        incoming_valid_message["Subject"] = "Fwd: TestStreamEmailMessages subject"
+        incoming_valid_message["From"] = self.example_email("hamlet")
+        incoming_valid_message["To"] = stream_to_address
+        incoming_valid_message["Reply-to"] = self.example_email("othello")
+
+        process_message(incoming_valid_message)
+        message = most_recent_message(user_profile)
+
+        self.assertEqual(message.content, "Mailing list post")
+
+        # An inline attached email with a filename counts as attached as a
+        # file, so it's quoted.
+        incoming_valid_message = EmailMessage()
+        incoming_valid_message.set_content("")
+        incoming_valid_message.add_attachment(
+            forwarded_email, disposition="inline", filename="Forwarded email.eml"
+        )
+
+        incoming_valid_message["Subject"] = "TestStreamEmailMessages subject"
+        incoming_valid_message["From"] = self.example_email("hamlet")
+        incoming_valid_message["To"] = stream_to_address
+        incoming_valid_message["Reply-to"] = self.example_email("othello")
+
+        process_message(incoming_valid_message)
+        message = most_recent_message(user_profile)
+
+        self.assertEqual(message.content, "```quote\nForwarded email text\n```")
+
+    def test_receive_empty_attached_emails(self) -> None:
+        """An attached email with nothing in it is left out, and the
+        attached emails after it are still posted."""
+        user_profile = self.example_user("hamlet")
+        self.login_user(user_profile)
+        self.subscribe(user_profile, "Denmark")
+        stream = get_stream("Denmark", user_profile.realm)
+        email_token = get_channel_email_token(stream, creator=user_profile, sender=user_profile)
+        stream_to_address = encode_email_address(stream.name, email_token)
+
+        empty_email = EmailMessage()
+        empty_email.set_content("")
+        attached_email = EmailMessage()
+        attached_email.set_content("Attached email text")
+        incoming_valid_message = EmailMessage()
+        incoming_valid_message.set_content("Test body")
+        incoming_valid_message.add_attachment(empty_email)
+        incoming_valid_message.add_attachment(attached_email)
+
+        incoming_valid_message["Subject"] = "TestStreamEmailMessages subject"
+        incoming_valid_message["From"] = self.example_email("hamlet")
+        incoming_valid_message["To"] = stream_to_address
+        incoming_valid_message["Reply-to"] = self.example_email("othello")
+
+        process_message(incoming_valid_message)
+        message = most_recent_message(user_profile)
+
+        self.assertEqual(message.content, "Test body\n\n```quote\nAttached email text\n```")
+
+        incoming_valid_message = EmailMessage()
+        incoming_valid_message.set_content("")
+        incoming_valid_message.add_attachment(empty_email, disposition="inline")
+        incoming_valid_message.add_attachment(attached_email)
+
+        incoming_valid_message["Subject"] = "TestStreamEmailMessages subject"
+        incoming_valid_message["From"] = self.example_email("hamlet")
+        incoming_valid_message["To"] = stream_to_address
+        incoming_valid_message["Reply-to"] = self.example_email("othello")
+
+        process_message(incoming_valid_message)
+        message = most_recent_message(user_profile)
+
+        self.assertEqual(message.content, "```quote\nAttached email text\n```")
 
     def test_receive_encoded_attached_email(self) -> None:
         user_profile = self.example_user("hamlet")
@@ -1622,6 +2021,26 @@ class TestStreamEmailMessagesEmptyBody(ZulipTestCase):
             m.output,
             [f"INFO:{logger_name}:Email has no nonempty body sections; ignoring."],
         )
+
+        # empty body, with an attached email that has an empty body
+        attached_email = EmailMessage()
+        attached_email.set_content("")
+        for disposition in ["attachment", "inline"]:
+            incoming_valid_message = EmailMessage()
+            incoming_valid_message.set_content("")
+            incoming_valid_message.add_attachment(attached_email, disposition=disposition)
+
+            incoming_valid_message["Subject"] = "TestStreamEmailMessages subject"
+            incoming_valid_message["From"] = self.example_email("hamlet")
+            incoming_valid_message["To"] = stream_to_address
+            incoming_valid_message["Reply-to"] = self.example_email("othello")
+
+            with self.assertLogs(logger_name, level="INFO") as m:
+                process_message(incoming_valid_message)
+            self.assertEqual(
+                m.output,
+                [f"INFO:{logger_name}:Email has no nonempty body sections; ignoring."],
+            )
 
     def test_receive_stream_email_messages_no_textual_body(self) -> None:
         user_profile = self.example_user("hamlet")
