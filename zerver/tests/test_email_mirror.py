@@ -1082,7 +1082,8 @@ class TestEmailMirrorMessagesWithAttachments(ZulipTestCase):
             subtype="png",
             filename="image.png",
         )
-        incoming_valid_message.add_attachment(nested_multipart)
+        incoming_valid_message.make_mixed()
+        incoming_valid_message.attach(nested_multipart)
 
         incoming_valid_message["Subject"] = "Subject"
         incoming_valid_message["From"] = self.example_email("hamlet")
