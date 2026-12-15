@@ -1510,6 +1510,14 @@ export function Rail({route}: {route: Route}) {
             >
                 <Icon name="list" size={22} />
             </a>
+            <a
+                className="moi-rail-link"
+                href="/viec/"
+                aria-label={t("task_board_app")}
+                title={t("task_board_app")}
+            >
+                <Icon name="kanban" size={22} />
+            </a>
             <SettingsMenu />
             {setting_status && (
                 <StatusDialog

@@ -559,6 +559,11 @@ body {
     bottom: calc(100% + 4px);
 }
 
+.moi-popover-start {
+    right: auto;
+    left: 0;
+}
+
 .moi-srow-end {
     display: flex;
     flex: none;
