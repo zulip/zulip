@@ -4,8 +4,11 @@ import re
 import secrets
 import sys
 from collections.abc import Iterator
-from email.headerregistry import Address, AddressHeader
+from email.errors import MissingHeaderBodySeparatorDefect
+from email.headerregistry import Address, AddressHeader, HeaderRegistry
 from email.message import EmailMessage, MIMEPart
+from email.parser import BytesParser
+from email.policy import EmailPolicy
 from email.utils import parseaddr
 from re import Match
 
@@ -176,6 +179,7 @@ def construct_zulip_body(
     prefer_text: bool = True,
     subject_in_body: bool = False,
 ) -> str:
+    decode_attached_emails(message)
     postamble = extract_and_upload_attachments(message, realm, sender)
     body = extract_body(message, include_quotes, prefer_text, has_attachments=postamble != "")
     # Remove null characters, since Zulip will reject
@@ -285,13 +289,58 @@ def get_message_part_by_type(message: EmailMessage, content_type: str) -> str | 
     return None
 
 
-def get_attached_email(message: EmailMessage) -> EmailMessage | None:
+# Treats every header as unstructured text, since parsing an address
+# header like From raises on some malformed values.
+UNSTRUCTURED_HEADER_POLICY = EmailPolicy(header_factory=HeaderRegistry(use_default_map=False))
+
+
+def get_attached_email(part: MIMEPart) -> EmailMessage | None:
+    if part.get_content_type() not in ["message/rfc822", "message/global"]:
+        return None
+    attached_email = next(part.iter_parts(), None)
+    if not isinstance(attached_email, EmailMessage):
+        return None
+    return attached_email
+
+
+def decode_attached_emails(message: EmailMessage) -> None:
+    # message/global parts can be encoded (RFC 6532), and some email
+    # clients encode message/rfc822 parts too, though RFC 2046 doesn't
+    # allow it. Python parses the encoded text as the attached email,
+    # so replace that with the email parsed from the decoded text.
     for part in message.walk():
-        if part.get_content_type() == "message/rfc822":
-            attached_email = next(part.iter_parts(), None)
-            if isinstance(attached_email, EmailMessage):
-                return attached_email
-    return None
+        attached_email = get_attached_email(part)
+        content_transfer_encoding = str(part.get("Content-Transfer-Encoding", "7bit")).lower()
+        if attached_email is None or content_transfer_encoding in ["7bit", "8bit", "binary"]:
+            continue
+        if content_transfer_encoding == "base64" and len(attached_email.keys()) > 0:
+            # Base64 text has no colons, so text that Python parsed
+            # headers from isn't actually encoded, despite its label.
+            continue
+
+        encoded_text = attached_email.as_string(policy=UNSTRUCTURED_HEADER_POLICY)
+        if any(
+            isinstance(defect, MissingHeaderBodySeparatorDefect)
+            for defect in attached_email.defects
+        ):
+            # An encoded line break in a header, such as a
+            # quoted-printable soft line break, ended the headers early,
+            # so regenerating the text added a blank line after them.
+            headers, separator, rest = encoded_text.partition("\n\n")
+            if separator:
+                encoded_text = headers + "\n" + rest
+        encoded_email = MIMEPart()
+        encoded_email["Content-Transfer-Encoding"] = content_transfer_encoding
+        encoded_email.set_payload(encoded_text)
+        decoded_text = encoded_email.get_payload(decode=True)
+        assert isinstance(decoded_text, bytes)
+
+        # The decoded email is walked next, so any email attached to
+        # it is decoded too.
+        del part["Content-Transfer-Encoding"]
+        part.set_payload(
+            [BytesParser(_class=EmailMessage, policy=part.policy).parsebytes(decoded_text)]
+        )
 
 
 def extract_body(
@@ -308,11 +357,12 @@ def extract_body(
         # An email with no body of its own can wrap another email, such
         # as a forwarded email attached with no message, or a mailing
         # list post that Mailman wrapped for DMARC.
-        attached_email = get_attached_email(message)
-        if attached_email is not None:
-            return extract_body(
-                attached_email, include_quotes, prefer_text, has_attachments=has_attachments
-            )
+        for part in message.walk():
+            attached_email = get_attached_email(part)
+            if attached_email is not None:
+                return extract_body(
+                    attached_email, include_quotes, prefer_text, has_attachments=has_attachments
+                )
 
     if not plaintext_content and not html_content and has_attachments:
         # The attachments are still worth posting, with a placeholder

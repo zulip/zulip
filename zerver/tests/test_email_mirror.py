@@ -3,6 +3,7 @@ import base64
 import email.parser
 import email.policy
 import os
+import quopri
 from contextlib import suppress
 from datetime import timedelta
 from email.headerregistry import Address
@@ -1417,6 +1418,145 @@ class TestEmailMirrorMessagesWithAttachments(ZulipTestCase):
         message = most_recent_message(user_profile)
 
         self.assertEqual(message.content, "Forwarded email text")
+
+    def test_receive_encoded_attached_email(self) -> None:
+        user_profile = self.example_user("hamlet")
+        self.login_user(user_profile)
+        self.subscribe(user_profile, "Denmark")
+        stream = get_stream("Denmark", user_profile.realm)
+        email_token = get_channel_email_token(stream, creator=user_profile, sender=user_profile)
+        stream_to_address = encode_email_address(stream.name, email_token)
+
+        for content_type, content_transfer_encoding in [
+            ("message/rfc822", "base64"),
+            ("message/global", "base64"),
+            ("message/global", "quoted-printable"),
+            ("message/global", "8bit"),
+        ]:
+            attached_email_text = f"Attached {content_type} email, {content_transfer_encoding} é"
+            attached_email = EmailMessage()
+            # Longer than a quoted-printable line, so it gets a soft line
+            # break.
+            attached_email["Received"] = (
+                "from mail.example.com (mail.example.com [192.0.2.1]) by mx.example.org"
+            )
+            attached_email.set_content(attached_email_text)
+            attached_email.add_attachment(
+                b"Report", maintype="text", subtype="plain", filename="report.txt"
+            )
+            attached_email_bytes = attached_email.as_bytes(
+                policy=email.policy.default.clone(max_line_length=None)
+            )
+            encoded_email = {
+                "base64": base64.encodebytes(attached_email_bytes),
+                "quoted-printable": quopri.encodestring(attached_email_bytes),
+                "8bit": attached_email_bytes,
+            }[content_transfer_encoding]
+            incoming_message = email.parser.BytesParser(
+                _class=EmailMessage, policy=email.policy.default
+            ).parsebytes(
+                "\n".join(
+                    [
+                        f"From: {self.example_email('hamlet')}",
+                        f"To: {stream_to_address}",
+                        "Subject: TestStreamEmailMessages subject",
+                        'Content-Type: multipart/mixed; boundary="boundary"',
+                        "",
+                        "--boundary",
+                        f"Content-Type: {content_type}",
+                        f"Content-Transfer-Encoding: {content_transfer_encoding}",
+                        "",
+                        "",
+                    ]
+                ).encode()
+                + encoded_email
+                + b"\n--boundary--\n"
+            )
+
+            process_message(incoming_message)
+            message = most_recent_message(user_profile)
+            attachment = Attachment.objects.last()
+            assert attachment is not None
+
+            self.assertEqual(
+                message.content,
+                f"{attached_email_text}\n\n[report.txt](/user_uploads/{attachment.path_id})",
+            )
+
+    def test_receive_nested_encoded_attached_emails(self) -> None:
+        """An encoded attached email in an encoded attached email is
+        decoded too."""
+        user_profile = self.example_user("hamlet")
+        self.login_user(user_profile)
+        self.subscribe(user_profile, "Denmark")
+        stream = get_stream("Denmark", user_profile.realm)
+        email_token = get_channel_email_token(stream, creator=user_profile, sender=user_profile)
+        stream_to_address = encode_email_address(stream.name, email_token)
+
+        inner_email = EmailMessage()
+        inner_email.set_content("Inner email text")
+        outer_email = b"Content-Type: message/rfc822\nContent-Transfer-Encoding: base64\n\n"
+        outer_email += base64.encodebytes(inner_email.as_bytes())
+        incoming_message = email.parser.BytesParser(
+            _class=EmailMessage, policy=email.policy.default
+        ).parsebytes(
+            f"From: {self.example_email('hamlet')}\n".encode()
+            + f"To: {stream_to_address}\n".encode()
+            + b"Subject: TestStreamEmailMessages subject\n"
+            + b"Content-Type: message/rfc822\n"
+            + b"Content-Transfer-Encoding: base64\n\n"
+            + base64.encodebytes(outer_email)
+        )
+
+        process_message(incoming_message)
+        message = most_recent_message(user_profile)
+
+        self.assertEqual(message.content, "Inner email text")
+
+    def test_receive_attached_email_labeled_base64(self) -> None:
+        """An attached email labeled as base64 is decoded even with
+        trailing spaces on its lines, which aren't valid base64, and is
+        used as is if it isn't encoded at all."""
+        user_profile = self.example_user("hamlet")
+        self.login_user(user_profile)
+        self.subscribe(user_profile, "Denmark")
+        stream = get_stream("Denmark", user_profile.realm)
+        email_token = get_channel_email_token(stream, creator=user_profile, sender=user_profile)
+        stream_to_address = encode_email_address(stream.name, email_token)
+
+        for attached_email_text, encoded in [
+            ("Encoded attached email text", True),
+            ("Unencoded attached email text", False),
+        ]:
+            attached_email = f"Subject: Attached email subject\n\n{attached_email_text}\n"
+            if encoded:
+                attached_email = (
+                    base64.encodebytes(attached_email.encode()).decode().replace("\n", "  \n")
+                )
+            incoming_message = email.parser.Parser(
+                _class=EmailMessage, policy=email.policy.default
+            ).parsestr(
+                "\n".join(
+                    [
+                        f"From: {self.example_email('hamlet')}",
+                        f"To: {stream_to_address}",
+                        "Subject: TestStreamEmailMessages subject",
+                        'Content-Type: multipart/mixed; boundary="boundary"',
+                        "",
+                        "--boundary",
+                        "Content-Type: message/rfc822",
+                        "Content-Transfer-Encoding: base64",
+                        "",
+                        attached_email,
+                        "--boundary--",
+                    ]
+                )
+            )
+
+            process_message(incoming_message)
+            message = most_recent_message(user_profile)
+
+            self.assertEqual(message.content, attached_email_text)
 
     def test_message_with_valid_attachment_missed_message(self) -> None:
         user_profile = self.example_user("othello")
