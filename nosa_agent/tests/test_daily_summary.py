@@ -190,10 +190,12 @@ def test_without_ai_posts_counts_and_says_ai_is_off(
     assert "💬 **Cập nhật từ nhóm** *(lọc từ 1 tin)*" in content
     assert "cần bật AI" in content
     assert "/viec/#/settings/ai" in content
-    assert "🆕 **Việc mới giao** (1)\n- #**Kinh doanh>#" in content
-    assert "Gửi báo giá** · 👤 chưa giao · ⏰ chưa có hạn" in content
-    assert "```spoiler ✅ Đã xong (1)\n- #**Kinh doanh>#" in content
-    assert "Gọi khách** · 👤 @_**Bob|2**\n```" in content
+    assert "🆕 **Việc mới giao** (1)\n- [#" in content
+    assert "Gửi báo giá](#narrow/" in content
+    assert ") · 👤 chưa giao · ⏰ chưa có hạn" in content
+    assert "```spoiler ✅ Đã xong (1)\n- [#" in content
+    assert "Gọi khách](#narrow/" in content
+    assert ") · 👤 @_**Bob|2**\n```" in content
 
 
 def test_with_ai_posts_the_summary(
@@ -371,9 +373,12 @@ def test_tasks_show_assignee_deadline_and_priority(
     assert content.index("🔴 **Quá hạn** (1)") < content.index("📌 **Hôm nay cần làm** (2)")
     assert content.index("📌 **Hôm nay cần làm** (2)") < content.index("🆕 **Việc mới giao** (1)")
     assert content.index("🆕") < content.index("💬") < content.index("```spoiler")
-    assert "Nộp thuế** · 👤 @_**Bob|2** · ⏰ trễ 3 ngày · 🔥 Khẩn" in content
-    assert "Họp khách** · 👤 @_**Alice|1** · ⏰ hạn 09:30" in content
-    assert "Kiểm kho** · 👤 chưa giao · ▶️ bắt đầu 08:00" in content
+    assert "Nộp thuế](#narrow/" in content
+    assert ") · 👤 @_**Bob|2** · ⏰ trễ 3 ngày · 🔥 Khẩn" in content
+    assert "Họp khách](#narrow/" in content
+    assert ") · 👤 @_**Alice|1** · ⏰ hạn 09:30" in content
+    assert "Kiểm kho](#narrow/" in content
+    assert ") · 👤 chưa giao · ▶️ bắt đầu 08:00" in content
     assert content.count("Họp khách") == 1
     assert (
         "> 1 việc quá hạn cần xử lý ngay · 2 việc cần làm hôm nay · 1 việc mới · 1 việc xong."
@@ -452,7 +457,8 @@ def test_overdue_tasks_are_listed(
         connection, zulip, make_ai(connection, no_ai_call, None), morning_after(day)
     ).send_due()
     [(_, _, content)] = zulip.posted
-    assert "🔴 **Quá hạn** (1)\n- #**Kinh doanh>#" in content
+    assert "🔴 **Quá hạn** (1)\n- [#" in content
+    assert "](#narrow/channel/10-Kinh-doanh/topic/.23" in content
     assert "Nộp hồ sơ" in content
 
 
