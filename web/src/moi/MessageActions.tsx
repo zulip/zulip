@@ -8,7 +8,13 @@ import {Emoji, EmojiPicker} from "./EmojiPicker.tsx";
 import {ForwardDialog} from "./ForwardDialog.tsx";
 import {Icon} from "./Icon.tsx";
 import type {IconName} from "./Icon.tsx";
-import {CopyLinkMenuItem, Menu, copy_link, useDismiss} from "./Menu.tsx";
+import {
+    CopyLinkMenuItem,
+    Menu,
+    MenuMore,
+    copy_link,
+    useDismiss,
+} from "./Menu.tsx";
 import type {PropagateMode} from "./MoveMessageDialog.tsx";
 import {MoveMessageDialog} from "./MoveMessageDialog.tsx";
 import {toggle_or_report} from "./Reactions.tsx";
@@ -535,38 +541,6 @@ export function MessageActions({
                             {t("mark_unread_from_here")}
                         </span>
                     </button>
-                    {collapsed && (
-                        <button
-                            className="moi-srow moi-menu-item"
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                                void store.update_message_flag(
-                                    [message.id],
-                                    "collapsed",
-                                    "remove",
-                                );
-                            }}
-                        >
-                            <Icon name="eye" />
-                            <span className="moi-srow-name">
-                                {t("expand_message")}
-                            </span>
-                        </button>
-                    )}
-                    {on_hide !== undefined && (
-                        <button
-                            className="moi-srow moi-menu-item"
-                            type="button"
-                            role="menuitem"
-                            onClick={on_hide}
-                        >
-                            <Icon name="eye-off" />
-                            <span className="moi-srow-name">
-                                {t("hide_muted_message")}
-                            </span>
-                        </button>
-                    )}
                     <button
                         className="moi-srow moi-menu-item"
                         type="button"
@@ -578,10 +552,6 @@ export function MessageActions({
                         <Icon name="bell" />
                         <span className="moi-srow-name">{t("remind_me")}</span>
                     </button>
-                    <CopyLinkMenuItem
-                        label={t("copy_message_link")}
-                        url={message_url(state, message)}
-                    />
                     <button
                         className="moi-srow moi-menu-item"
                         type="button"
@@ -595,80 +565,120 @@ export function MessageActions({
                             {t("forward_message")}
                         </span>
                     </button>
-                    {state.enable_read_receipts && (
+                    <MenuMore>
+                        {collapsed && (
+                            <button
+                                className="moi-srow moi-menu-item"
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                    void store.update_message_flag(
+                                        [message.id],
+                                        "collapsed",
+                                        "remove",
+                                    );
+                                }}
+                            >
+                                <Icon name="eye" />
+                                <span className="moi-srow-name">
+                                    {t("expand_message")}
+                                </span>
+                            </button>
+                        )}
+                        {on_hide !== undefined && (
+                            <button
+                                className="moi-srow moi-menu-item"
+                                type="button"
+                                role="menuitem"
+                                onClick={on_hide}
+                            >
+                                <Icon name="eye-off" />
+                                <span className="moi-srow-name">
+                                    {t("hide_muted_message")}
+                                </span>
+                            </button>
+                        )}
+                        <CopyLinkMenuItem
+                            label={t("copy_message_link")}
+                            url={message_url(state, message)}
+                        />
+                        {state.enable_read_receipts && (
+                            <button
+                                className="moi-srow moi-menu-item"
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                    setShowingReceipts(true);
+                                }}
+                            >
+                                <Icon name="checks" />
+                                <span className="moi-srow-name">
+                                    {t("view_read_receipts")}
+                                </span>
+                            </button>
+                        )}
+                        <hr className="moi-popover-separator" />
                         <button
                             className="moi-srow moi-menu-item"
                             type="button"
                             role="menuitem"
                             onClick={() => {
-                                setShowingReceipts(true);
+                                on_edit(!can_edit);
                             }}
                         >
-                            <Icon name="checks" />
+                            <Icon name={can_edit ? "edit" : "code"} />
                             <span className="moi-srow-name">
-                                {t("view_read_receipts")}
+                                {can_edit
+                                    ? t("edit_message")
+                                    : t("view_original")}
                             </span>
                         </button>
-                    )}
-                    <hr className="moi-popover-separator" />
-                    <button
-                        className="moi-srow moi-menu-item"
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                            on_edit(!can_edit);
-                        }}
-                    >
-                        <Icon name={can_edit ? "edit" : "code"} />
-                        <span className="moi-srow-name">
-                            {can_edit ? t("edit_message") : t("view_original")}
-                        </span>
-                    </button>
-                    {movable && (
-                        <button
-                            className="moi-srow moi-menu-item"
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                                setMoving(true);
-                            }}
-                        >
-                            <Icon name="move" />
-                            <span className="moi-srow-name">
-                                {t("move_messages")}
-                            </span>
-                        </button>
-                    )}
-                    {deletable && (
-                        <button
-                            className="moi-srow moi-menu-item"
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                                setConfirmDelete(true);
-                            }}
-                        >
-                            <Icon name="trash" />
-                            <span className="moi-srow-name">
-                                {t("delete_message")}
-                            </span>
-                        </button>
-                    )}
-                    {state.moderation_request_channel_id !== -1 && (
-                        <button
-                            className="moi-srow moi-menu-item"
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                                setReporting(true);
-                            }}
-                        >
-                            <Icon name="flag" />
-                            <span className="moi-srow-name">
-                                {t("report_message")}
-                            </span>
-                        </button>
-                    )}
+                        {movable && (
+                            <button
+                                className="moi-srow moi-menu-item"
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                    setMoving(true);
+                                }}
+                            >
+                                <Icon name="move" />
+                                <span className="moi-srow-name">
+                                    {t("move_messages")}
+                                </span>
+                            </button>
+                        )}
+                        {deletable && (
+                            <button
+                                className="moi-srow moi-menu-item"
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                    setConfirmDelete(true);
+                                }}
+                            >
+                                <Icon name="trash" />
+                                <span className="moi-srow-name">
+                                    {t("delete_message")}
+                                </span>
+                            </button>
+                        )}
+                        {state.moderation_request_channel_id !== -1 && (
+                            <button
+                                className="moi-srow moi-menu-item"
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                    setReporting(true);
+                                }}
+                            >
+                                <Icon name="flag" />
+                                <span className="moi-srow-name">
+                                    {t("report_message")}
+                                </span>
+                            </button>
+                        )}
+                    </MenuMore>
                 </Menu>
             </div>
             {/* Outside the bar, which hides when the pointer leaves. */}
