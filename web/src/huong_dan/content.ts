@@ -105,10 +105,10 @@ export const groups: Group[] = [
                             "Trên cùng thanh bên là **tên công ty** và số người đang hoạt động.",
                             "Ô **Tìm kiếm** để tìm lại tin nhắn cũ.",
                             "Mục **Chế độ xem**: Bảng tin tổng hợp, Lượt nhắc đến, Tin nhắn gắn sao…",
-                            "Thanh màu xanh ngoài cùng bên trái có biểu tượng **Hộp thư**, kèm số tin chưa đọc.",
+                            "Thanh màu xanh ngoài cùng bên trái: trên cùng là **logo công ty**, rồi **Hộp thư** (kèm số tin chưa đọc), **Chat**, **Việc tôi** (kèm số việc quá hạn hoặc đến hạn hôm nay), **Bảng việc** và **Trợ lý**. Biểu tượng **Ảnh** ở phía dưới mở mọi ảnh đã gửi, lọc được theo người gửi, nhóm và ngày.",
                             "Mục **Nhóm**: các nhóm chat bạn đang tham gia.",
                             "Mục **Tin nhắn riêng**: các cuộc nhắn tin với từng người.",
-                            "Dưới cùng là **tên và ảnh của bạn**.",
+                            "Dưới cùng thanh màu xanh là **ảnh của bạn**.",
                         ],
                     },
                     {
@@ -841,7 +841,7 @@ export const groups: Group[] = [
                     {
                         type: "steps",
                         items: [
-                            "Bấm vào **tên của bạn** ở góc dưới thanh bên trái.",
+                            "Bấm vào **ảnh của bạn** ở góc dưới thanh màu xanh bên trái.",
                             "Chọn một dòng có sẵn (ví dụ **Đang họp**), hoặc tự gõ vài chữ. Bấm hình mặt cười để chọn biểu tượng.",
                             "Bấm **Lưu**.",
                         ],
@@ -1210,12 +1210,12 @@ export const groups: Group[] = [
                 blocks: [
                     {
                         type: "text",
-                        text: "Đưa chuột vào tin. Bấm nút **ngôi sao** ở góc tin để gắn sao hoặc bỏ sao nhanh. Các việc khác nằm trong nút **⋯**:",
+                        text: "Đưa chuột vào tin. Bấm nút **ngôi sao** ở góc tin để gắn sao hoặc bỏ sao. Các việc khác nằm trong nút **⋯**; bấm **Hiển thị thêm** để thấy thêm mục, **Thu gọn** để ẩn lại.",
                     },
                     {
                         type: "list",
                         items: [
-                            "**Gắn sao**: tin có ngôi sao nhỏ cạnh giờ gửi. Xem lại mọi tin đã gắn sao ở mục **Tin nhắn gắn sao** trên thanh bên. Chỉ mình bạn thấy sao của bạn.",
+                            "**Gắn sao** (nút ngôi sao): tin có ngôi sao nhỏ cạnh giờ gửi. Xem lại mọi tin đã gắn sao ở mục **Tin nhắn gắn sao** trên thanh bên. Chỉ mình bạn thấy sao của bạn.",
                             "**Đánh dấu chưa đọc**: tin này và các tin sau nó trở lại chưa đọc, để nhớ đọc lại sau. Trong lúc bạn còn ở màn đó, các tin không tự đánh dấu đã đọc nữa.",
                             "**Xem xác nhận đã đọc**: xem danh sách những ai đã đọc tin. Danh sách tự cập nhật mỗi phút khi đang mở. Mục này chỉ có khi công ty bật xác nhận đã đọc.",
                             "**Báo cáo**: báo một tin không phù hợp (spam, quấy rối...) cho quản trị viên. Chọn lý do, viết thêm nếu cần, rồi bấm **Gửi báo cáo**. Người gửi tin không biết bạn đã báo cáo. Mục này chỉ có khi công ty đã chọn nhóm nhận báo cáo.",
