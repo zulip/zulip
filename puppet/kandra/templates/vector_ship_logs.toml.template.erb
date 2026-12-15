@@ -6,7 +6,7 @@
   inputs = ["ship_logs_*"]
   region = "us-east-1"
   bucket = "<%= @s3_bucket %>"
-  key_prefix = "%F/{{ host }}/"
+  key_prefix = "uploads/%F/{{ host }}/"
   compression = "gzip"
   encoding.codec = "json"
   framing.method = "newline_delimited"

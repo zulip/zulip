@@ -1,6 +1,6 @@
-# Hosts upload their logs to S3 as JSON lines.  The S3 bucket sends
-# a notification of each new file to the SQS queue, which this host
-# reads from.  We parse each log line, and send it to Loki.
+# Hosts upload logs to S3 as JSON lines.  This host gets SQS
+# notifications for the uploads/ prefix.  It reads each file
+# and sends the log lines to Loki.
 #
 # These component names must not start with "ship_logs_", because
 # the S3 sink in vector_ship_logs.toml.template.erb reads from all

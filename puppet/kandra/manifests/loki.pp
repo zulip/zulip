@@ -1,10 +1,9 @@
 # @summary Stores logs from all hosts, for querying from Grafana
 #
-# The loki_s3_bucket secret turns this on.  Loki keeps its data in
-# that bucket, and only temporary data on the local disk.
+# Set the ship_logs_s3_bucket secret to start Loki.
 #
 class kandra::loki {
-  $s3_bucket = zulipsecret('secrets', 'loki_s3_bucket', '')
+  $s3_bucket = zulipsecret('secrets', 'ship_logs_s3_bucket', '')
   if $s3_bucket != '' {
     include zulip::supervisor
 
@@ -13,7 +12,7 @@ class kandra::loki {
     # directly at the versioned path.
     $bin = "/srv/zulip-loki-${version}"
     $data_dir = '/var/lib/loki'
-    $retention_period = zulipconf('loki', 'retention_period', '30d')
+    $retention_period = zulipconf('loki', 'retention_period', '28d')
 
     zulip::external_dep { 'loki':
       version        => $version,
@@ -87,8 +86,7 @@ class kandra::loki {
       source  => 'puppet:///modules/kandra/nagios_plugins/kandra_loki',
     }
 
-    # Hosts upload their logs to an S3 bucket, which sends a
-    # notification of each new file to this SQS queue.
+    # The bucket sends notifications for the uploads/ prefix to this queue.
     $ship_logs_sqs_url = zulipsecret('secrets', 'ship_logs_sqs_url', '')
     if $ship_logs_sqs_url != '' {
       include kandra::vector
