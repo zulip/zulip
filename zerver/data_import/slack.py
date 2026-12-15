@@ -1947,9 +1947,7 @@ class SlackTokenValidationError(Exception):
 
 
 def check_slack_token_access(token: str, required_scopes: set[str]) -> None:
-    if token.startswith("xoxp-"):
-        logging.info("This is a Slack user token, which grants all rights the user has!")
-    elif not required_scopes:
+    if not required_scopes:
         raise ValueError("required_scopes shouldn't be empty!")
     elif token.startswith("xoxb-"):
         try:
@@ -1976,6 +1974,10 @@ def check_slack_token_access(token: str, required_scopes: set[str]) -> None:
             raise SlackTokenValidationError(
                 f"Slack token is missing the following required scopes: {sorted(missing_scopes)}"
             )
+    elif token.startswith("xoxp-"):
+        raise SlackTokenValidationError(
+            "Slack user tokens are not supported. Please use a Bot User OAuth Token, which starts with xoxb-."
+        )
     else:
         raise SlackTokenValidationError("Invalid token. Valid tokens start with xoxb-.")
 

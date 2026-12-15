@@ -503,6 +503,10 @@ class SlackImporter(ZulipTestCase):
             exception_for("xoxq-unknown"),
             "Invalid token. Valid tokens start with xoxb-.",
         )
+        self.assertEqual(
+            exception_for("xoxp-user-token"),
+            "Slack user tokens are not supported. Please use a Bot User OAuth Token, which starts with xoxb-.",
+        )
 
         with self.assertLogs(level="INFO"):
             self.assertEqual(
