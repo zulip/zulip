@@ -188,7 +188,6 @@ export type NotificationSettings = Record<(typeof NOTIFICATION_SETTING_NAMES)[nu
 export type DisplaySettings = {
     font_size_px: number;
     line_height_percent: number;
-    fluid_layout_width: boolean;
 };
 
 const register_schema = z.object({
@@ -281,7 +280,6 @@ const register_schema = z.object({
         desktop_icon_count_display: z.number(),
         web_font_size_px: z.number(),
         web_line_height_percent: z.number(),
-        fluid_layout_width: z.boolean(),
     }),
     realm_users: z.array(user_schema),
     realm_user_groups: z.array(user_group_schema),
@@ -1098,10 +1096,6 @@ function handle_event(event: z.infer<typeof event_schema>): void {
                 break;
             }
             switch (event.property) {
-                case "fluid_layout_width":
-                    state.display = {...state.display, fluid_layout_width: event.value};
-                    notify();
-                    break;
                 case "enter_sends":
                     state.enter_sends = event.value;
                     notify();
@@ -1753,7 +1747,6 @@ export async function load(): Promise<State> {
         display: {
             font_size_px: data.user_settings.web_font_size_px,
             line_height_percent: data.user_settings.web_line_height_percent,
-            fluid_layout_width: data.user_settings.fluid_layout_width,
         },
         can_invite_others_to_realm: data.can_invite_others_to_realm,
         create_multiuse_invite_group: data.realm_create_multiuse_invite_group,

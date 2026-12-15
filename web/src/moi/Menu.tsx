@@ -54,6 +54,7 @@ export function Menu({
 }) {
     const [open, setOpen] = useState(false);
     const [up, setUp] = useState(false);
+    const [start, setStart] = useState(false);
     const menu_ref = useRef<HTMLDivElement>(null);
     const popover_ref = useRef<HTMLDivElement>(null);
 
@@ -62,7 +63,8 @@ export function Menu({
     });
 
     // Opens above its button when the area that scrolls it, such as
-    // the message list, would clip it below.
+    // the message list, would clip it below, and to the button's right
+    // when that area would clip it on the left.
     useLayoutEffect(() => {
         const popover = popover_ref.current;
         const button = menu_ref.current?.firstElementChild;
@@ -73,19 +75,28 @@ export function Menu({
             button === undefined
         ) {
             setUp(false);
+            setStart(false);
             return;
         }
         let top = 0;
         let bottom = window.innerHeight;
+        let left = 0;
+        let right = window.innerWidth;
         for (
             let parent = popover.parentElement;
             parent !== null;
             parent = parent.parentElement
         ) {
-            if (getComputedStyle(parent).overflowY !== "visible") {
+            const style = getComputedStyle(parent);
+            if (style.overflowY !== "visible") {
                 const rect = parent.getBoundingClientRect();
                 top = Math.max(top, rect.top);
                 bottom = Math.min(bottom, rect.bottom);
+            }
+            if (style.overflowX !== "visible") {
+                const rect = parent.getBoundingClientRect();
+                left = Math.max(left, rect.left);
+                right = Math.min(right, rect.right);
             }
         }
         const button_rect = button.getBoundingClientRect();
@@ -93,6 +104,11 @@ export function Menu({
         setUp(
             button_rect.bottom + height > bottom &&
                 button_rect.top - height >= top,
+        );
+        const width = popover.offsetWidth;
+        setStart(
+            button_rect.right - width < left &&
+                button_rect.left + width <= right,
         );
     }, [open]);
 
@@ -115,9 +131,9 @@ export function Menu({
             </button>
             {open && (
                 <div
-                    className={
-                        up ? "moi-popover moi-popover-up" : "moi-popover"
-                    }
+                    className={`moi-popover${up ? " moi-popover-up" : ""}${
+                        start ? " moi-popover-start" : ""
+                    }`}
                     ref={popover_ref}
                     role="menu"
                     onClick={() => {

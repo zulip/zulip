@@ -1,13 +1,17 @@
 import {useEffect, useState} from "react";
 
 import {TaskCard} from "./TaskCard.tsx";
+import {useAppState} from "./hooks.ts";
 import {t} from "./i18n.ts";
 import {route_hash} from "./route.ts";
-import type {Column, Task} from "./tasks.ts";
+import {FILTER_LABELS} from "./task_labels.ts";
+import type {Column, Task, TaskFilter} from "./tasks.ts";
 import * as tasks from "./tasks.ts";
 
 // Done tasks shown below the open ones, as in the old web app.
 const MAX_DONE_TASKS_SHOWN = 3;
+
+const PANEL_FILTERS = ["mine", "all"] as const satisfies TaskFilter[];
 
 const NOTICES = {
     loading: "loading",
@@ -62,6 +66,9 @@ async function load(stream_id: number | undefined): Promise<Loaded> {
 // on the board of the channel being viewed, or the user's own tasks
 // elsewhere. Clicking a task opens its details in the main pane.
 export function TaskPanel({stream_id}: {stream_id: number | undefined}) {
+    const state = useAppState();
+    const [filter, setFilter] =
+        useState<(typeof PANEL_FILTERS)[number]>("mine");
     const [loaded, setLoaded] = useState<Loaded>({kind: "loading"});
     const [now, setNow] = useState(() => new Date());
     useEffect(() => {
@@ -110,7 +117,12 @@ export function TaskPanel({stream_id}: {stream_id: number | undefined}) {
         );
     } else {
         const sorted = tasks.sort_tasks(
-            loaded.tasks.filter((task) => task.status !== "cancelled"),
+            loaded.tasks.filter(
+                (task) =>
+                    task.status !== "cancelled" &&
+                    (stream_id === undefined ||
+                        tasks.matches_filter(task, filter, state.user_id, now)),
+            ),
         );
         const open = sorted.filter((task) => !tasks.is_done(task));
         const done = sorted
@@ -124,7 +136,9 @@ export function TaskPanel({stream_id}: {stream_id: number | undefined}) {
                     {t(
                         stream_id === undefined
                             ? "my_tasks_empty"
-                            : "tasks_empty",
+                            : filter === "mine"
+                              ? "task_panel_mine_empty"
+                              : "tasks_empty",
                     )}
                 </p>
             ) : (
@@ -166,6 +180,26 @@ export function TaskPanel({stream_id}: {stream_id: number | undefined}) {
                     </a>
                 )}
             </div>
+            {stream_id !== undefined && (
+                <div
+                    className="moi-segmented moi-task-panel-filters"
+                    role="group"
+                    aria-label={t("task_panel_filter")}
+                >
+                    {PANEL_FILTERS.map((id) => (
+                        <button
+                            key={id}
+                            type="button"
+                            aria-pressed={filter === id}
+                            onClick={() => {
+                                setFilter(id);
+                            }}
+                        >
+                            {t(FILTER_LABELS[id])}
+                        </button>
+                    ))}
+                </div>
+            )}
             {body}
         </aside>
     );

@@ -18,7 +18,7 @@ import {
 import {RecentConversations} from "./RecentConversations.tsx";
 import {Reminders} from "./Reminders.tsx";
 import {ScheduledMessages} from "./ScheduledMessages.tsx";
-import {Sidebar} from "./Sidebar.tsx";
+import {Rail, Sidebar} from "./Sidebar.tsx";
 import {TaskDetail} from "./TaskDetail.tsx";
 import {TaskPanel} from "./TaskPanel.tsx";
 import {TasksView} from "./TasksView.tsx";
@@ -221,6 +221,7 @@ function LoadedApp() {
         >
             <DisplaySettings />
             <Notifications />
+            <Rail route={route} />
             <Sidebar route={route} />
             <main className="moi-chat">
                 {route.view === "inbox" && <Inbox />}

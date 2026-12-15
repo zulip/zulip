@@ -104,7 +104,8 @@ export const groups: Group[] = [
                         items: [
                             "Trên cùng thanh bên là **tên công ty** và số người đang hoạt động.",
                             "Ô **Tìm kiếm** để tìm lại tin nhắn cũ.",
-                            "Mục **Chế độ xem**: Hộp thư, Hội thoại gần đây, Lượt nhắc đến…",
+                            "Mục **Chế độ xem**: Bảng tin tổng hợp, Lượt nhắc đến, Tin nhắn gắn sao…",
+                            "Thanh màu xanh ngoài cùng bên trái có biểu tượng **Hộp thư**, kèm số tin chưa đọc.",
                             "Mục **Nhóm**: các nhóm chat bạn đang tham gia.",
                             "Mục **Tin nhắn riêng**: các cuộc nhắn tin với từng người.",
                             "Dưới cùng là **tên và ảnh của bạn**.",
@@ -215,7 +216,7 @@ export const groups: Group[] = [
                     },
                     {
                         type: "text",
-                        text: "**Hội thoại gần đây** liệt kê các cuộc trò chuyện có tin mới nhất ở trên cùng, dù bạn đã đọc hay chưa. Dùng khi muốn quay lại một cuộc trò chuyện vừa nói.",
+                        text: "**Hội thoại gần đây** liệt kê các cuộc trò chuyện có tin mới nhất ở trên cùng, dù bạn đã đọc hay chưa. Dùng khi muốn quay lại một cuộc trò chuyện vừa nói. Mở bằng phím `t`.",
                     },
                     {
                         type: "text",
@@ -238,7 +239,6 @@ export const groups: Group[] = [
                         items: [
                             "**Lượt nhắc đến**: các tin có gọi tên bạn (@tên bạn).",
                             "**Bảng tin tổng hợp**: mọi tin nhắn từ mọi nhóm, xếp theo thời gian.",
-                            "**Cảm xúc**: tin của bạn được người khác thả cảm xúc.",
                             "**Tin nhắn gắn sao**: những tin bạn đã đánh dấu sao để xem lại sau.",
                         ],
                     },
@@ -285,7 +285,7 @@ export const groups: Group[] = [
                     },
                     {
                         type: "tip",
-                        text: "Muốn gửi một tin sang nhóm hoặc người khác: bấm dấu **⋯** của tin, chọn **Chuyển tiếp tin**, chọn nơi gửi rồi bấm **Chuyển tiếp**. Tin hiện sẵn trong ô soạn ở nơi đó để bạn viết thêm trước khi gửi.",
+                        text: "Muốn gửi một tin sang nhóm hoặc người khác: bấm dấu **⋯** của tin, chọn **Chuyển tiếp**, chọn nơi gửi rồi bấm **Chuyển tiếp**. Tin hiện sẵn trong ô soạn ở nơi đó để bạn viết thêm trước khi gửi.",
                     },
                     {
                         type: "tip",
@@ -1216,8 +1216,7 @@ export const groups: Group[] = [
                         type: "list",
                         items: [
                             "**Gắn sao**: tin có ngôi sao nhỏ cạnh giờ gửi. Xem lại mọi tin đã gắn sao ở mục **Tin nhắn gắn sao** trên thanh bên. Chỉ mình bạn thấy sao của bạn.",
-                            "**Đánh dấu chưa đọc từ đây**: tin này và các tin sau nó trở lại chưa đọc, để nhớ đọc lại sau. Trong lúc bạn còn ở màn đó, các tin không tự đánh dấu đã đọc nữa.",
-                            "**Thu gọn**: ẩn nội dung tin, chỉ còn nút **Hiển thị thêm**. Bấm nút đó để xem lại.",
+                            "**Đánh dấu chưa đọc**: tin này và các tin sau nó trở lại chưa đọc, để nhớ đọc lại sau. Trong lúc bạn còn ở màn đó, các tin không tự đánh dấu đã đọc nữa.",
                             "**Xem xác nhận đã đọc**: xem danh sách những ai đã đọc tin. Danh sách tự cập nhật mỗi phút khi đang mở. Mục này chỉ có khi công ty bật xác nhận đã đọc.",
                             "**Báo cáo**: báo một tin không phù hợp (spam, quấy rối...) cho quản trị viên. Chọn lý do, viết thêm nếu cần, rồi bấm **Gửi báo cáo**. Người gửi tin không biết bạn đã báo cáo. Mục này chỉ có khi công ty đã chọn nhóm nhận báo cáo.",
                         ],
@@ -1643,7 +1642,7 @@ export const groups: Group[] = [
                         type: "steps",
                         items: [
                             "Rê chuột vào tin cần nhắc, bấm nút **ba chấm** (Thêm).",
-                            "Chọn **Nhắc tôi về tin này**.",
+                            "Chọn **Nhắc tôi**.",
                             "Chọn giờ nhắc. Muốn giờ khác thì chọn **Tùy chọn thời gian…** rồi chọn ngày giờ. Có thể gõ thêm ghi chú.",
                             "Bấm **Đặt lời nhắc**.",
                         ],

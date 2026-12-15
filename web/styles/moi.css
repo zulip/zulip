@@ -44,13 +44,11 @@ body {
     display: grid;
     /* A fifth of the window, within limits, so the chat gets the most
        room. */
-    grid-template-columns: clamp(260px, 20vw, 340px) minmax(0, 1fr);
+    grid-template-columns: 64px clamp(260px, 20vw, 340px) minmax(0, 1fr);
     /* The row is the window's height, so the sidebar and chat scroll
        inside it instead of growing past it. */
     grid-template-rows: minmax(0, 1fr);
     height: 100vh;
-    max-width: var(--moi-app-max-width, none);
-    margin-inline: auto;
     background-color: var(--moi-surface);
 }
 
@@ -58,7 +56,9 @@ body {
    columns. */
 @media (width >= 1280px) {
     .moi-app.task-panel-open {
-        grid-template-columns: clamp(260px, 20vw, 340px) minmax(0, 1fr) 300px;
+        grid-template-columns:
+            64px clamp(260px, 20vw, 340px) minmax(0, 1fr)
+            300px;
     }
 }
 
@@ -94,6 +94,11 @@ body {
             text-decoration: underline;
         }
     }
+}
+
+.moi-task-panel-filters {
+    align-self: flex-start;
+    margin: 0 16px 8px;
 }
 
 .moi-task-panel-list {
@@ -259,19 +264,30 @@ body {
     object-fit: cover;
 }
 
-#moi-root a.moi-newbtn {
+/* The search box and the new message button share a row. */
+.moi-side-search {
     display: flex;
     flex: none;
     gap: 8px;
+    align-items: stretch;
+    margin: 4px 12px 8px;
+
+    .moi-search {
+        flex: 1;
+        min-width: 0;
+        margin: 0;
+    }
+}
+
+#moi-root a.moi-newbtn {
+    display: flex;
+    flex: none;
     align-items: center;
     justify-content: center;
-    margin: 4px 12px 10px;
-    padding: 8px;
-    border-radius: 10px;
+    width: 36px;
+    border-radius: 8px;
     background-color: var(--moi-brand);
     color: hsl(0deg 0% 100%);
-    font-size: 14px;
-    font-weight: 600;
     text-decoration: none;
 
     &:hover {
@@ -543,6 +559,11 @@ body {
     bottom: calc(100% + 4px);
 }
 
+.moi-popover-start {
+    right: auto;
+    left: 0;
+}
+
 .moi-srow-end {
     display: flex;
     flex: none;
@@ -719,36 +740,53 @@ body {
     white-space: nowrap;
 }
 
-.moi-me-bar {
+/* The narrow bar left of the sidebar: the user, the apps and the
+   settings. */
+.moi-rail {
     display: flex;
+    flex-direction: column;
+    gap: 8px;
     align-items: center;
-    padding-right: 12px;
-    border-top: 1px solid var(--moi-border);
+    padding: 14px 0;
+    background-color: var(--moi-brand);
 }
 
-.moi-me-settings {
-    flex: none;
-    color: var(--moi-muted);
-}
-
-.moi-me {
-    display: flex;
-    flex: 1;
-    gap: 10px;
-    align-items: center;
-    min-width: 0;
-    padding: 12px 16px;
+.moi-rail-me {
+    margin-bottom: 8px;
+    padding: 0;
     border: 0;
+    border-radius: 50%;
     background: none;
-    color: inherit;
-    font: inherit;
-    font-size: 14px;
-    text-align: left;
     cursor: pointer;
+}
 
-    &:hover {
-        background-color: var(--moi-hover);
+#moi-root .moi-rail-link,
+#moi-root .moi-rail-settings .moi-iconbtn {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    position: relative;
+    border-radius: 10px;
+    color: hsl(0deg 0% 100%);
+
+    &:hover,
+    &.active,
+    &[aria-expanded="true"] {
+        background-color: hsl(0deg 0% 0% / 20%);
+        color: hsl(0deg 0% 100%);
     }
+}
+
+.moi-rail-settings {
+    margin-top: auto;
+}
+
+/* The bar is at the window's left edge, so its menu opens to the
+   right. */
+.moi-rail .moi-popover {
+    right: auto;
+    left: 0;
 }
 
 .moi-me-text {
@@ -1110,7 +1148,7 @@ body {
     flex-direction: column;
     gap: 4px;
     min-height: 0;
-    overflow-y: auto;
+    overflow: hidden auto;
     padding: 12px 20px 16px;
 }
 
@@ -1223,11 +1261,13 @@ body {
 
 /* Message actions, shown over the message's corner on hover. The bar
    is 38px tall: 30px buttons, 3px padding and 1px borders; it sits
-   above the bubble, overlapping it by 4px, to leave its text clickable. */
+   above the bubble, overlapping it by 4px, to leave its text clickable.
+   It grows from the bubble's inner corner toward the middle of the
+   stream, so a short bubble's bar stays inside the stream. */
 .moi-quick {
     position: absolute;
     top: -34px;
-    right: -8px;
+    left: -8px;
     z-index: 1;
     display: none;
     gap: 2px;
@@ -1238,8 +1278,8 @@ body {
     box-shadow: var(--moi-shadow-lg);
 
     .mine & {
-        right: auto;
-        left: -8px;
+        right: -8px;
+        left: auto;
     }
 
     .moi-row:hover &,
@@ -2177,7 +2217,7 @@ body {
 
 @media (width < 900px) {
     .moi-app {
-        grid-template-columns: 236px minmax(0, 1fr);
+        grid-template-columns: 64px 236px minmax(0, 1fr);
     }
 }
 
@@ -2186,7 +2226,8 @@ body {
         grid-template-columns: 1fr;
     }
 
-    .moi-side {
+    .moi-side,
+    .moi-rail {
         display: none;
     }
 

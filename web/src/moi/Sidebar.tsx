@@ -12,7 +12,6 @@ import {
 import {ChannelSettingsDialog} from "./ChannelSettingsDialog.tsx";
 import {CreateChannelDialog} from "./CreateChannelDialog.tsx";
 import {DeleteTopicDialog, can_delete_topic} from "./DeleteTopicDialog.tsx";
-import {Emoji} from "./EmojiPicker.tsx";
 import type {IconName} from "./Icon.tsx";
 import {Icon} from "./Icon.tsx";
 import {CopyLinkMenuItem, Menu} from "./Menu.tsx";
@@ -51,7 +50,6 @@ import {
 } from "./settings_link.ts";
 import type {Message, State, Subscription, Topic} from "./store.ts";
 import * as store from "./store.ts";
-import {status_emoji, status_text} from "./user_status.ts";
 
 // The open channel lists only its newest few topics in the sidebar.
 const SIDEBAR_TOPIC_COUNT = 3;
@@ -922,24 +920,6 @@ function navigation_views(state: State): NavigationView[] {
     const starred_count = state.starred_message_counts ? state.starred.size : 0;
     return [
         {
-            view: "inbox",
-            icon: "home",
-            name: t("inbox"),
-            count: count_unread(state, (c) =>
-                store.is_unmuted_conversation(state, c),
-            ),
-            quiet: false,
-            in_condensed: true,
-        },
-        {
-            view: "recent",
-            icon: "chat",
-            name: t("recent_conversations"),
-            count: 0,
-            quiet: false,
-            in_condensed: true,
-        },
-        {
             view: "feed",
             icon: "feed",
             name: t("combined_feed"),
@@ -963,14 +943,6 @@ function navigation_views(state: State): NavigationView[] {
             count: 0,
             quiet: false,
             in_condensed: true,
-        },
-        {
-            view: "reactions",
-            icon: "smile",
-            name: t("reactions"),
-            count: 0,
-            quiet: false,
-            in_condensed: false,
         },
         {
             view: "starred",
@@ -1266,7 +1238,7 @@ function SettingsMenu() {
             <Menu
                 label={t("settings")}
                 icon="settings"
-                className="moi-me-settings"
+                className="moi-rail-settings"
             >
                 {items}
             </Menu>
@@ -1390,11 +1362,7 @@ export function RealmLogo() {
 
 export function Sidebar({route}: {route: Route}) {
     const state = useAppState();
-    const me = state.users.get(state.user_id);
     const [collapsed, toggle_section] = useCollapsedSections();
-    const [setting_status, setSettingStatus] = useState(false);
-    const my_emoji = status_emoji(state, state.user_id);
-    const my_status = status_text(state, state.user_id);
     const active_count = state.users
         .values()
         .filter(
@@ -1418,11 +1386,17 @@ export function Sidebar({route}: {route: Route}) {
                     </a>
                 </span>
             </div>
-            <a className="moi-newbtn" href="#people">
-                <Icon name="edit" size={18} />
-                {t("new_message")}
-            </a>
-            <SearchBox route={route} />
+            <div className="moi-side-search">
+                <SearchBox route={route} />
+                <a
+                    className="moi-newbtn"
+                    href="#people"
+                    title={t("new_message")}
+                    aria-label={t("new_message")}
+                >
+                    <Icon name="edit" size={18} />
+                </a>
+            </div>
             <nav className="moi-nav">
                 <NavigationViews
                     route={route}
@@ -1460,42 +1434,82 @@ export function Sidebar({route}: {route: Route}) {
                     collapsed={collapsed.has("dms")}
                 />
             </nav>
+        </aside>
+    );
+}
+
+// The narrow bar at the window's left edge: the user's avatar, which
+// sets their status, links to the chat and the user's tasks, and the
+// settings menu.
+export function Rail({route}: {route: Route}) {
+    const state = useAppState();
+    const on_tasks = route.view === "my-tasks";
+    const on_inbox = route.view === "inbox";
+    const on_chat = !on_tasks && !on_inbox;
+    const inbox_count = count_unread(state, (c) =>
+        store.is_unmuted_conversation(state, c),
+    );
+    const me = state.users.get(state.user_id);
+    const [setting_status, setSettingStatus] = useState(false);
+    return (
+        <nav className="moi-rail" aria-label={t("apps")}>
             {me && (
-                <div className="moi-me-bar">
-                    <button
-                        type="button"
-                        className="moi-me"
-                        aria-label={t("set_status")}
-                        title={t("set_status")}
-                        onClick={() => {
-                            setSettingStatus(true);
-                        }}
-                    >
-                        <Avatar
-                            user_id={me.user_id}
-                            name={me.full_name}
-                            url={me.avatar_url}
-                            presence={store.presence_status(state, me.user_id)}
-                        />
-                        <span className="moi-me-text">
-                            <span className="moi-me-name">{me.full_name}</span>
-                            <small>
-                                {my_emoji !== undefined && (
-                                    <Emoji emoji={my_emoji} />
-                                )}{" "}
-                                {my_status !== ""
-                                    ? my_status
-                                    : t(
-                                          state.presence_enabled
-                                              ? "presence_active"
-                                              : "presence_offline",
-                                      )}
-                            </small>
-                        </span>
-                    </button>
-                    <SettingsMenu />
-                </div>
+                <button
+                    type="button"
+                    className="moi-rail-me"
+                    aria-label={t("set_status")}
+                    title={`${me.full_name} · ${t("set_status")}`}
+                    onClick={() => {
+                        setSettingStatus(true);
+                    }}
+                >
+                    <Avatar
+                        user_id={me.user_id}
+                        name={me.full_name}
+                        url={me.avatar_url}
+                        presence={store.presence_status(state, me.user_id)}
+                    />
+                </button>
             )}
+            <a
+                className={`moi-rail-link${on_inbox ? " active" : ""}`}
+                href="#inbox"
+                {...(on_inbox && {"aria-current": "page"})}
+                aria-label={t("inbox")}
+                title={t("inbox")}
+            >
+                <Icon name="home" size={22} />
+                {inbox_count > 0 && (
+                    <span className="moi-view-count">{inbox_count}</span>
+                )}
+            </a>
+            <a
+                className={`moi-rail-link${on_chat ? " active" : ""}`}
+                href="#feed"
+                {...(on_chat && {"aria-current": "page"})}
+                aria-label={t("chat_app")}
+                title={t("chat_app")}
+            >
+                <Icon name="chat" size={22} />
+            </a>
+            <a
+                className={`moi-rail-link${on_tasks ? " active" : ""}`}
+                href="#my-tasks"
+                {...(on_tasks && {"aria-current": "page"})}
+                aria-label={t("tasks_app")}
+                title={t("tasks_app")}
+            >
+                <Icon name="list" size={22} />
+            </a>
+            <a
+                className="moi-rail-link"
+                href="/viec/"
+                aria-label={t("task_board_app")}
+                title={t("task_board_app")}
+            >
+                <Icon name="kanban" size={22} />
+            </a>
+            <SettingsMenu />
             {setting_status && (
                 <StatusDialog
                     on_close={() => {
@@ -1503,6 +1517,6 @@ export function Sidebar({route}: {route: Route}) {
                     }}
                 />
             )}
-        </aside>
+        </nav>
     );
 }
