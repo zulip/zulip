@@ -784,6 +784,16 @@ body {
     align-items: center;
     padding: 14px 0;
     background-color: var(--moi-brand);
+
+    > * {
+        flex-shrink: 0;
+    }
+
+    /* The usual focus ring is the rail's own color. */
+    & a:focus-visible,
+    & button:focus-visible {
+        outline-color: hsl(0deg 0% 100%);
+    }
 }
 
 .moi-rail-logo {
@@ -838,6 +848,23 @@ body {
     font-size: 11px;
     line-height: 1.2;
     white-space: nowrap;
+}
+
+/* Short windows fit the rail by leaving out the labels, which the
+   links' tooltips still give. */
+@media (height < 640px) {
+    .moi-rail {
+        gap: 2px;
+        padding: 8px 0;
+    }
+
+    .moi-rail-label {
+        display: none;
+    }
+
+    #moi-root .moi-rail-app {
+        height: 44px;
+    }
 }
 
 #moi-root .moi-rail-photos {

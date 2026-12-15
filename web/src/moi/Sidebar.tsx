@@ -1516,6 +1516,11 @@ export function Sidebar({route}: {route: Route}) {
     );
 }
 
+// A rail link's name for screen readers, which don't read its badge.
+function with_count(name: string, count: number): string {
+    return count > 0 ? `${name} (${count})` : name;
+}
+
 // How often the rail's count of due tasks is fetched again, for tasks
 // changed elsewhere and for the day changing.
 const DUE_TASKS_REFRESH_MS = 5 * 60 * 1000;
@@ -1599,7 +1604,7 @@ export function Rail({route}: {route: Route}) {
                 className={`moi-rail-link moi-rail-app${on_inbox ? " active" : ""}`}
                 href="#inbox"
                 {...(on_inbox && {"aria-current": "page"})}
-                aria-label={t("inbox")}
+                aria-label={with_count(t("inbox"), inbox_count)}
                 title={t("inbox")}
             >
                 <Icon name="home" size={22} />
@@ -1622,7 +1627,7 @@ export function Rail({route}: {route: Route}) {
                 className={`moi-rail-link moi-rail-app${on_tasks ? " active" : ""}`}
                 href="#my-tasks"
                 {...(on_tasks && {"aria-current": "page"})}
-                aria-label={t("tasks_app")}
+                aria-label={with_count(t("tasks_app"), due_task_count)}
                 title={t("tasks_app")}
             >
                 <Icon name="list" size={22} />
@@ -1645,7 +1650,10 @@ export function Rail({route}: {route: Route}) {
                     className={`moi-rail-link moi-rail-app moi-rail-assistant${on_assistant ? " active" : ""}`}
                     href={route_hash({view: "dm", user_ids: [assistant.user_id]})}
                     {...(on_assistant && {"aria-current": "page"})}
-                    aria-label={assistant.full_name}
+                    aria-label={with_count(
+                        assistant.full_name,
+                        assistant_unread,
+                    )}
                     title={assistant.full_name}
                 >
                     <Avatar

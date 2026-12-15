@@ -163,7 +163,11 @@ export function PhotosView() {
                 <div className="moi-empty">{t("loading")}</div>
             )}
             {shown?.length === 0 && (
-                <div className="moi-empty">{t("photos_empty")}</div>
+                <div className="moi-empty">
+                    {photos?.length === 0
+                        ? t("photos_empty")
+                        : t("photos_no_match")}
+                </div>
             )}
             {shown !== undefined && shown.length > 0 && (
                 <div className="moi-photos">
