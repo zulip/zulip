@@ -47,7 +47,7 @@ def mock_slack_api_calls(
 
 
 class SlackWebhookTests(WebhookTestCase):
-    URL_TEMPLATE = "/api/v1/external/slack?stream={stream}&api_key={api_key}&slack_app_token=xoxp-XXXXXXXXXXXXXXXXXXXXX"
+    URL_TEMPLATE = "/api/v1/external/slack?stream={stream}&api_key={api_key}&slack_app_token=xoxb-XXXXXXXXXXXXXXXXXXXXX"
 
     @mock_slack_api_calls
     def test_slack_only_stream_parameter(self) -> None:
@@ -147,19 +147,20 @@ class SlackWebhookTests(WebhookTestCase):
 
     @mock_slack_api_calls
     def test_challenge_handshake_payload(self) -> None:
+        responses.add(
+            responses.GET,
+            "https://slack.com/api/api.test",
+            json={"ok": True},
+            headers={"x-oauth-scopes": "users:read,channels:read,channels:history"},
+        )
         url = self.build_webhook_url(channels_map_to_topics="1")
         payload = self.get_body("challenge_handshake_payload")
-        with self.assertLogs(level="INFO") as info_logs:
-            result = self.client_post(url, payload, content_type="application/json")
+        result = self.client_post(url, payload, content_type="application/json")
         expected_challenge_response = {
             "msg": "",
             "result": "success",
             "challenge": "3eZbrw1aBm2rZgRNFdxV2595E9CY3gmdALWMmHkvFXO7tYXAYM8P",
         }
-        self.assertTrue(
-            "INFO:root:This is a Slack user token, which grants all rights the user has!"
-            in info_logs.output[0]
-        )
         self.assertJSONEqual(result.content.decode("utf-8"), expected_challenge_response)
 
     def test_app_rate_limited(self) -> None:
