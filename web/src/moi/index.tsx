@@ -14,6 +14,19 @@ import "../../styles/moi.css";
 import {createRoot} from "react-dom/client";
 
 import {App} from "./App.tsx";
+import {narrow_link_route} from "./rendered_markdown.ts";
+import {route_hash} from "./route.ts";
+import {SETTINGS_URL} from "./settings_link.ts";
+
+// Links to the old web app, which was at "/", in emails, push
+// notifications and bookmarks: its conversations open here, and its
+// settings in the old web app's settings page.
+const old_route = narrow_link_route(window.location.href);
+if (old_route !== undefined) {
+    window.history.replaceState(null, "", route_hash(old_route));
+} else if (/^#(settings|organization)\//.test(window.location.hash)) {
+    window.location.replace(`${SETTINGS_URL}${window.location.hash}`);
+}
 
 // Stops the browser from opening files dropped outside the compose
 // box, which handles drops while it is shown.

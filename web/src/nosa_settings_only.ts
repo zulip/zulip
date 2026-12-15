@@ -1,11 +1,11 @@
 // At /cai-dat/, the old web app shows only its settings overlays, for
-// the React app at /moi/ to link to; its sidebars and message view
+// the React app at / to link to; its sidebars and message view
 // stay hidden, and closing the overlay returns to the React app.
 
 import * as hash_parser from "./hash_parser.ts";
 
 const DEFAULT_HASH = "#settings/profile";
-const REACT_APP_URL = "/moi/";
+const REACT_APP_URL = "/";
 
 export function is_settings_only(): boolean {
     return window.location.pathname.startsWith("/cai-dat/");

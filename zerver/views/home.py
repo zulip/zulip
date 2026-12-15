@@ -196,6 +196,18 @@ def home(request: HttpRequest) -> HttpResponse:
     return zulip_login_required(home_real)(request)
 
 
+def react_app(request: HttpRequest) -> HttpResponse:
+    # The React web app talks to the server only through the API.
+    response = render(
+        request,
+        "zerver/moi.html",
+        # A server setting of this fork, which the API lacks.
+        context={"sidebar_recent_first": settings.NOSA_SIDEBAR_RECENT_FIRST},
+    )
+    patch_cache_control(response, no_cache=True, no_store=True, must_revalidate=True)
+    return response
+
+
 def home_real(request: HttpRequest) -> HttpResponse:
     # Before we do any real work, check if the app is banned.
     client_user_agent = request.headers.get("User-Agent", "")
@@ -240,6 +252,11 @@ def home_real(request: HttpRequest) -> HttpResponse:
     # If a user hasn't signed the current Terms of Service, send them there
     if need_accept_tos(user_profile):
         return accounts_accept_terms(request)
+
+    # Logged-in users get the React web app at "/". The old web app
+    # stays at /cu/, and shows only its settings at /cai-dat/.
+    if user_profile is not None and request.path == "/":
+        return react_app(request)
 
     narrow, narrow_stream, narrow_topic_name = detect_narrowed_window(request, user_profile)
 
