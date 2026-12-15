@@ -226,6 +226,7 @@ class FencedBlockPreprocessorTest(ZulipTestCase):
             ("code blocks don't nest", "```py\n```quote\ncode", "\n```"),
             ("longer code block fence", "````\n```\ncode", "\n````"),
             ("math blocks don't nest", "```math\n```quote\nx^2\n```", ""),
+            ("closed spoiler", "```spoiler Header\nsecret\n```", ""),
             ("unclosed spoiler", "```spoiler Header\nsecret", "\n```"),
             ("unclosed quote in quote", "````quote\n```quote\nhi", "\n```\n````"),
             ("closed code block in closed quote", "````quote\n```\ncode\n```\n````", ""),
@@ -240,6 +241,12 @@ class FencedBlockPreprocessorTest(ZulipTestCase):
                 self.assertEqual(closed_content, content + closing_fences)
                 rendered_content = markdown_convert_wrapper(closed_content + "\n\nafter")
                 self.assertTrue(rendered_content.endswith("\n<p>after</p>"))
+
+    def test_close_unclosed_fences_deeply_nested(self) -> None:
+        # Finding the unclosed fences takes time linear in the content's
+        # length, even for deeply nested blocks.
+        content = "```quote\n" * 5000 + "text\n" + "```\n" * 5000 + "```quote\nunclosed"
+        self.assertEqual(close_unclosed_fences(content), content + "\n```")
 
     def test_close_unclosed_fences_with_default_code_block_language(self) -> None:
         realm = get_realm("zulip")
