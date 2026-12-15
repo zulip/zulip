@@ -10,10 +10,7 @@ import type {SavedSnippet} from "./store.ts";
 // Like the server's SavedSnippet.MAX_TITLE_LENGTH.
 const MAX_TITLE_LENGTH = 60;
 
-type Panel =
-    | {view: "closed"}
-    | {view: "list"}
-    | {view: "form"; snippet: SavedSnippet | undefined};
+type Panel = {view: "list"} | {view: "form"; snippet: SavedSnippet | undefined};
 
 function SnippetForm({
     snippet,
@@ -101,27 +98,24 @@ function SnippetForm({
     );
 }
 
-// The compose box's saved snippets button: a list of the user's
-// snippets to insert, edit or delete, and a form to create one from
-// the message being typed, as in the old web app.
-export function SavedSnippets({
-    disabled,
-    compose_content,
+// The user's saved snippets to insert, edit or delete, and a form to
+// create one from the message being typed, as in the old web app. In
+// the tools menu's dialog, which has no message to insert into,
+// choosing a snippet edits it.
+export function SnippetsPanel({
+    compose_content = "",
     on_insert,
+    className = "",
 }: {
-    disabled: boolean;
-    compose_content: string;
-    on_insert: (content: string) => void;
+    compose_content?: string;
+    on_insert?: (content: string) => void;
+    className?: string;
 }) {
     const state = useAppState();
-    const [panel, setPanel] = useState<Panel>({view: "closed"});
+    const [panel, setPanel] = useState<Panel>({view: "list"});
     const [query, setQuery] = useState("");
     // The snippet waiting for the user to confirm deleting it.
     const [deleting, setDeleting] = useState<number>();
-    const menu_ref = useRef<HTMLDivElement>(null);
-    useDismiss(panel.view !== "closed", menu_ref, () => {
-        setPanel({view: "closed"});
-    });
 
     const words = query.trim().toLowerCase();
     const snippets = state.saved_snippets
@@ -138,28 +132,12 @@ export function SavedSnippets({
         );
 
     return (
-        <div className="moi-menu moi-compose-menu" ref={menu_ref}>
-            <button
-                type="button"
-                className="moi-compose-tool"
-                aria-label={t("saved_snippets")}
-                title={t("saved_snippets")}
-                aria-expanded={panel.view !== "closed"}
-                disabled={disabled}
-                onClick={() => {
-                    setQuery("");
-                    setDeleting(undefined);
-                    setPanel(
-                        panel.view === "closed"
-                            ? {view: "list"}
-                            : {view: "closed"},
-                    );
-                }}
-            >
-                <Icon name="snippet" />
-            </button>
+        <>
             {panel.view === "list" && (
-                <div className="moi-popover moi-snippets" role="menu">
+                <div
+                    className={`moi-snippets ${className}`}
+                    {...(on_insert !== undefined && {role: "menu"})}
+                >
                     <input
                         className="moi-widget-input"
                         placeholder={t("filter")}
@@ -173,8 +151,10 @@ export function SavedSnippets({
                             if (event.key === "Enter") {
                                 event.preventDefault();
                                 const [first] = snippets;
-                                if (first !== undefined) {
-                                    setPanel({view: "closed"});
+                                if (
+                                    first !== undefined &&
+                                    on_insert !== undefined
+                                ) {
                                     on_insert(first.content);
                                 }
                             }
@@ -223,11 +203,19 @@ export function SavedSnippets({
                                 <div key={snippet.id} className="moi-snippet">
                                     <button
                                         type="button"
-                                        role="menuitem"
+                                        {...(on_insert !== undefined && {
+                                            role: "menuitem",
+                                        })}
                                         className="moi-snippet-text"
                                         onClick={() => {
-                                            setPanel({view: "closed"});
-                                            on_insert(snippet.content);
+                                            if (on_insert === undefined) {
+                                                setPanel({
+                                                    view: "form",
+                                                    snippet,
+                                                });
+                                            } else {
+                                                on_insert(snippet.content);
+                                            }
                                         }}
                                     >
                                         <strong>{snippet.title}</strong>
@@ -262,7 +250,7 @@ export function SavedSnippets({
                     <hr className="moi-popover-separator" />
                     <button
                         type="button"
-                        role="menuitem"
+                        {...(on_insert !== undefined && {role: "menuitem"})}
                         className="moi-srow moi-menu-item"
                         onClick={() => {
                             setPanel({view: "form", snippet: undefined});
@@ -276,7 +264,7 @@ export function SavedSnippets({
                 </div>
             )}
             {panel.view === "form" && (
-                <div className="moi-popover moi-snippets">
+                <div className={`moi-snippets ${className}`}>
                     <div className="moi-popover-head">
                         <button
                             type="button"
@@ -301,6 +289,51 @@ export function SavedSnippets({
                         }}
                     />
                 </div>
+            )}
+        </>
+    );
+}
+
+// The compose box's saved snippets button.
+export function SavedSnippets({
+    disabled,
+    compose_content,
+    on_insert,
+}: {
+    disabled: boolean;
+    compose_content: string;
+    on_insert: (content: string) => void;
+}) {
+    const [open, setOpen] = useState(false);
+    const menu_ref = useRef<HTMLDivElement>(null);
+    useDismiss(open, menu_ref, () => {
+        setOpen(false);
+    });
+
+    return (
+        <div className="moi-menu moi-compose-menu" ref={menu_ref}>
+            <button
+                type="button"
+                className="moi-compose-tool"
+                aria-label={t("saved_snippets")}
+                title={t("saved_snippets")}
+                aria-expanded={open}
+                disabled={disabled}
+                onClick={() => {
+                    setOpen(!open);
+                }}
+            >
+                <Icon name="snippet" />
+            </button>
+            {open && (
+                <SnippetsPanel
+                    compose_content={compose_content}
+                    className="moi-popover"
+                    on_insert={(content) => {
+                        setOpen(false);
+                        on_insert(content);
+                    }}
+                />
             )}
         </div>
     );
