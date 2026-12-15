@@ -331,6 +331,41 @@ body {
         }
     }
 
+    .moi-search-scope {
+        display: flex;
+        flex: none;
+        gap: 2px;
+        align-items: center;
+        max-width: 50%;
+        padding: 2px 4px 2px 8px;
+        border-radius: 6px;
+        background-color: var(--moi-brand-subtle);
+        color: var(--moi-brand);
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .moi-search-scope-label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .moi-search-scope-remove {
+        display: flex;
+        padding: 2px;
+        border: 0;
+        border-radius: 4px;
+        background: none;
+        color: inherit;
+        cursor: pointer;
+
+        &:hover {
+            background-color: var(--moi-brand);
+            color: hsl(0deg 0% 100%);
+        }
+    }
+
     .moi-search-key {
         color: var(--moi-muted);
         font: 12px var(--moi-font);

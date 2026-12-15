@@ -3,7 +3,7 @@ import {Fragment, useEffect, useLayoutEffect, useRef, useState} from "react";
 import {AddSubscribersButton} from "./AddSubscribersDialog.tsx";
 import {AssistantShortcuts} from "./AssistantShortcuts.tsx";
 import {Avatar, initials} from "./Avatar.tsx";
-import {ChatHeader} from "./ChatHeader.tsx";
+import {ChatHeader, DmSearchButton} from "./ChatHeader.tsx";
 import {Composer} from "./Composer.tsx";
 import type {ComposeTarget} from "./Composer.tsx";
 import {
@@ -17,6 +17,7 @@ import {MessageContent} from "./MessageWidget.tsx";
 import type {PropagateMode} from "./MoveMessageDialog.tsx";
 import {Reactions} from "./Reactions.tsx";
 import {ScrollToDateDialog} from "./ScrollToDateDialog.tsx";
+import {split_search_scope} from "./SearchBox.tsx";
 import {FollowTopicButton} from "./TopicPolicy.tsx";
 import {ApiError, api_error_message} from "./api.ts";
 import {is_assistant} from "./assistant.ts";
@@ -568,8 +569,12 @@ export function MessageView({
                 <Icon name="search" size={18} />
             </span>
         );
-        title = route.query;
-        subtitle = t("search_results");
+        const {scope, rest} = split_search_scope(route.query, state);
+        title = rest === "" ? scope?.label : rest;
+        subtitle =
+            scope === undefined
+                ? t("search_results")
+                : t("search_results_in", {name: scope.label});
         empty_text = t("no_search_results");
     } else if (route.view !== "dm" && route.view !== "channel") {
         const header = feed_view_headers[route.view];
@@ -694,19 +699,23 @@ export function MessageView({
                     avatar={avatar}
                     title={title}
                     actions={
-                        route.view === "channel" && (
-                            <>
-                                {route.topic !== undefined && (
-                                    <ResolveTopicButton
+                        route.view === "dm" ? (
+                            <DmSearchButton user_ids={route.user_ids} />
+                        ) : (
+                            route.view === "channel" && (
+                                <>
+                                    {route.topic !== undefined && (
+                                        <ResolveTopicButton
+                                            stream_id={route.stream_id}
+                                            topic={route.topic}
+                                            message_id={messages?.at(-1)?.id}
+                                        />
+                                    )}
+                                    <AddSubscribersButton
                                         stream_id={route.stream_id}
-                                        topic={route.topic}
-                                        message_id={messages?.at(-1)?.id}
                                     />
-                                )}
-                                <AddSubscribersButton
-                                    stream_id={route.stream_id}
-                                />
-                            </>
+                                </>
+                            )
                         )
                     }
                     // A chat with a bot has only its messages, as the
