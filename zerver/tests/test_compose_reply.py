@@ -122,6 +122,13 @@ Thanks!
             "```\n" + "c" * 16 + "\n```\n[message truncated]",
         )
         self.assertEqual(truncate_quote_content("a" * 50, 10), "\n[message truncated]")
+        # With quote as the realm's default code block language, a fence
+        # without a language opens a quote, so the code block in it needs
+        # closing too.
+        self.assertEqual(
+            truncate_quote_content("```\n```python\n" + "c" * 100, 50, default_language="quote"),
+            "```\n```python\n" + "c" * 8 + "\n```\n```\n[message truncated]",
+        )
 
     def test_compose_quote_and_reply_for_channel_message_truncates_long_content(self) -> None:
         max_message_length = 10000

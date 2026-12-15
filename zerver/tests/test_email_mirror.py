@@ -1014,6 +1014,65 @@ class TestEmailMirrorMessagesWithAttachments(ZulipTestCase):
             f"aaaaaa\n[message truncated]\n[image.png](/user_uploads/{attachment.path_id})"
         )
 
+    def test_message_with_attachment_unclosed_code_block(self) -> None:
+        user_profile = self.example_user("hamlet")
+        self.login_user(user_profile)
+        self.subscribe(user_profile, "Denmark")
+        stream = get_stream("Denmark", user_profile.realm)
+        email_token = get_channel_email_token(stream, creator=user_profile, sender=user_profile)
+        stream_to_address = encode_email_address(stream.name, email_token)
+
+        incoming_valid_message = EmailMessage()
+        incoming_valid_message.set_content("```\ncode")
+        incoming_valid_message.add_attachment(
+            b"Attachment text", maintype="text", subtype="plain", filename="attachment.txt"
+        )
+
+        incoming_valid_message["Subject"] = "TestStreamEmailMessages subject"
+        incoming_valid_message["From"] = self.example_email("hamlet")
+        incoming_valid_message["To"] = stream_to_address
+        incoming_valid_message["Reply-to"] = self.example_email("othello")
+
+        process_message(incoming_valid_message)
+
+        message = most_recent_message(user_profile)
+        attachment = Attachment.objects.last()
+        assert attachment is not None
+        self.assertEqual(
+            message.content,
+            f"```\ncode\n```\n\n[attachment.txt](/user_uploads/{attachment.path_id})",
+        )
+
+    def test_message_with_attachment_long_code_block(self) -> None:
+        user_profile = self.example_user("hamlet")
+        self.login_user(user_profile)
+        self.subscribe(user_profile, "Denmark")
+        stream = get_stream("Denmark", user_profile.realm)
+        email_token = get_channel_email_token(stream, creator=user_profile, sender=user_profile)
+        stream_to_address = encode_email_address(stream.name, email_token)
+
+        incoming_valid_message = EmailMessage()
+        incoming_valid_message.set_content("```\n" + "a" * settings.MAX_MESSAGE_LENGTH + "\n```")
+        incoming_valid_message.add_attachment(
+            b"Attachment text", maintype="text", subtype="plain", filename="attachment.txt"
+        )
+
+        incoming_valid_message["Subject"] = "TestStreamEmailMessages subject"
+        incoming_valid_message["From"] = self.example_email("hamlet")
+        incoming_valid_message["To"] = stream_to_address
+        incoming_valid_message["Reply-to"] = self.example_email("othello")
+
+        process_message(incoming_valid_message)
+
+        message = most_recent_message(user_profile)
+        attachment = Attachment.objects.last()
+        assert attachment is not None
+        self.assert_length(message.content, settings.MAX_MESSAGE_LENGTH)
+        assert message.content.endswith(
+            "aaaaaa\n```\n[message truncated]\n"
+            f"[attachment.txt](/user_uploads/{attachment.path_id})"
+        )
+
     def test_message_with_attachment_utf8_filename(self) -> None:
         user_profile = self.example_user("hamlet")
         self.login_user(user_profile)
