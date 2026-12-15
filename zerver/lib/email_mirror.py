@@ -373,13 +373,14 @@ def extract_html_body(message: EmailMessage, include_quotes: bool = False) -> st
 
 def filter_footer(text: str) -> str:
     # Try to filter out obvious footers.
-    possible_footers = [line for line in text.split("\n") if line.strip() == "--"]
-    if len(possible_footers) != 1:
+    lines = text.split("\n")
+    footer_separator_indexes = [i for i, line in enumerate(lines) if line.strip() == "--"]
+    if len(footer_separator_indexes) != 1:
         # Be conservative and don't try to scrub content if there
         # isn't a trivial footer structure.
         return text
 
-    return re.split(r"^\s*--\s*$", text, maxsplit=1, flags=re.MULTILINE)[0].strip()
+    return "\n".join(lines[: footer_separator_indexes[0]]).strip()
 
 
 def extract_and_upload_attachments(message: EmailMessage, realm: Realm, sender: UserProfile) -> str:
