@@ -954,13 +954,6 @@ def get_parent_user_id_from_thread_message(thread_message: ZerverFieldsT, subtyp
             except KeyError:
                 return thread_message["root"]["bot_id"]
         elif is_thread_parent_message(thread_message):
-            # This is the original thread message. We're following the logic recommended
-            # in Slack's documentation here:
-            # https://docs.slack.dev/messaging/retrieving-messages/#finding_threads
-            # - Identify parent messages by comparing the thread_ts and ts values. If they are equal,
-            #   the message is a parent message.
-            # - Threaded replies are also identified by comparing the thread_ts and ts values.
-            #   If they are different, the message is a reply.
             try:
                 ret = thread_message["user"]
             except KeyError:
@@ -1045,8 +1038,16 @@ def is_message_skipped_during_conversion(message: ZerverFieldsT) -> bool:
 
 
 def is_thread_parent_message(message: ZerverFieldsT) -> bool:
-    """The first thread message has a "thread_ts" that matches its
-    "ts" field."""
+    """We're following the logic recommended in Slack's documentation here:
+    https://docs.slack.dev/messaging/retrieving-messages/#finding_threads
+
+    - Detect a threaded message by looking for a thread_ts value in the
+      message object. The existence of such a value indicates that the message
+      is part of a thread.
+
+    - Identify parent messages by comparing the thread_ts and ts values.
+      If they are equal, the message is a parent message.
+    """
     thread_ts = message.get("thread_ts")
     message_ts = message.get("ts")
 
