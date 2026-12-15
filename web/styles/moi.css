@@ -827,6 +827,19 @@ body {
     }
 }
 
+#moi-root .moi-rail-app {
+    gap: 2px;
+    align-content: center;
+    width: 56px;
+    height: 52px;
+}
+
+.moi-rail-label {
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
 #moi-root .moi-rail-photos {
     margin-top: auto;
 }

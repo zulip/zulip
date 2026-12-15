@@ -1550,46 +1550,50 @@ export function Rail({route}: {route: Route}) {
                 <RealmLogo />
             </span>
             <a
-                className={`moi-rail-link${on_inbox ? " active" : ""}`}
+                className={`moi-rail-link moi-rail-app${on_inbox ? " active" : ""}`}
                 href="#inbox"
                 {...(on_inbox && {"aria-current": "page"})}
                 aria-label={t("inbox")}
                 title={t("inbox")}
             >
                 <Icon name="home" size={22} />
+                <span className="moi-rail-label">{t("inbox")}</span>
                 {inbox_count > 0 && (
                     <span className="moi-view-count">{inbox_count}</span>
                 )}
             </a>
             <a
-                className={`moi-rail-link${on_chat ? " active" : ""}`}
+                className={`moi-rail-link moi-rail-app${on_chat ? " active" : ""}`}
                 href="#feed"
                 {...(on_chat && {"aria-current": "page"})}
                 aria-label={t("chat_app")}
                 title={t("chat_app")}
             >
                 <Icon name="chat" size={22} />
+                <span className="moi-rail-label">{t("chat_app")}</span>
             </a>
             <a
-                className={`moi-rail-link${on_tasks ? " active" : ""}`}
+                className={`moi-rail-link moi-rail-app${on_tasks ? " active" : ""}`}
                 href="#my-tasks"
                 {...(on_tasks && {"aria-current": "page"})}
                 aria-label={t("tasks_app")}
                 title={t("tasks_app")}
             >
                 <Icon name="list" size={22} />
+                <span className="moi-rail-label">{t("rail_my_tasks")}</span>
             </a>
             <a
-                className="moi-rail-link"
+                className="moi-rail-link moi-rail-app"
                 href="/viec/"
                 aria-label={t("task_board_app")}
                 title={t("task_board_app")}
             >
                 <Icon name="kanban" size={22} />
+                <span className="moi-rail-label">{t("rail_task_board")}</span>
             </a>
             {assistant && (
                 <a
-                    className={`moi-rail-link moi-rail-assistant${on_assistant ? " active" : ""}`}
+                    className={`moi-rail-link moi-rail-app moi-rail-assistant${on_assistant ? " active" : ""}`}
                     href={route_hash({view: "dm", user_ids: [assistant.user_id]})}
                     {...(on_assistant && {"aria-current": "page"})}
                     aria-label={assistant.full_name}
@@ -1601,6 +1605,7 @@ export function Rail({route}: {route: Route}) {
                         url={assistant.avatar_url}
                         size="sm"
                     />
+                    <span className="moi-rail-label">{t("assistant")}</span>
                     {assistant_unread > 0 && (
                         <span className="moi-view-count">{assistant_unread}</span>
                     )}
