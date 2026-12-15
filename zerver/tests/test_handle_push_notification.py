@@ -488,6 +488,7 @@ class HandlePushNotificationTest(PushNotificationTestCase):
         the user doesn't have access to before handling push notifications."""
         user_profile = self.example_user("hamlet")
         realm = user_profile.realm
+        self.set_user_setting(user_profile, "enable_stream_push_notifications", True)
         admin = self.example_user("desdemona")
 
         # Send a message in a public stream where hamlet is subscribed.
@@ -605,6 +606,7 @@ class HandlePushNotificationTest(PushNotificationTestCase):
         iago = self.example_user("iago")
         zoe = self.example_user("ZOE")
         realm = self.user_profile.realm
+        self.set_user_setting(self.user_profile, "enable_stream_push_notifications", True)
 
         self.setup_apns_tokens()
         self.setup_fcm_tokens()
@@ -869,7 +871,7 @@ class HandlePushNotificationTest(PushNotificationTestCase):
         sender = self.example_user("iago")
         self.subscribe(sender, "public_stream")
         message_id = self.send_stream_message(sender, "public_stream", "test")
-        missed_message = {"message_id": message_id}
+        missed_message = {"message_id": message_id, "trigger": NotificationTriggers.STREAM_PUSH}
         with (
             self.assertLogs("zerver.lib.push_notifications", level="ERROR") as logger,
             mock.patch(
