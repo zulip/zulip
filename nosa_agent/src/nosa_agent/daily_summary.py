@@ -21,6 +21,7 @@ import json
 import logging
 import re
 import time
+import urllib.parse
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -33,7 +34,6 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from nosa_agent import messages
 from nosa_agent.ai import AIMode, AIService
-from nosa_agent.bot import topic_link
 from nosa_agent.commands import TIMEZONE, fold, is_done_message, strip_bot_mention
 from nosa_agent.domain import AccessChecker, ChannelDay, TaskService, TaskSnapshot
 from nosa_agent.store.models import DailySummary
@@ -211,6 +211,16 @@ class Sections:
         )
 
 
+def hash_encode(text: str) -> str:
+    """Zulip's encoding of a narrow URL component."""
+    return urllib.parse.quote(text, safe="").replace(".", "%2E").replace("%", ".")
+
+
+def topic_url(stream_id: int, stream_name: str, topic: str) -> str:
+    slug = hash_encode(stream_name.replace(" ", "-"))
+    return f"#narrow/channel/{stream_id}-{slug}/topic/{hash_encode(topic)}"
+
+
 class DailySummarySender:
     def __init__(
         self,
@@ -351,13 +361,15 @@ class DailySummarySender:
         ):
             if listed:
                 lines = [messages.text(language, key, count=len(listed))]
-                lines += self._task_lines(language, key, stream_name, listed, names, today)
+                lines += self._task_lines(
+                    language, key, stream_id, stream_name, listed, names, today
+                )
                 parts.append("\n".join(lines))
         if chat:
             parts.append(self._chat_section(language, stream_name, chat, signal, filtered))
         if sections.done:
             lines = self._task_lines(
-                language, "summary_done", stream_name, sections.done, names, today
+                language, "summary_done", stream_id, stream_name, sections.done, names, today
             )
             title = messages.text(language, "summary_done", count=len(sections.done))
             parts.append(f"```spoiler {title}\n" + "\n".join(lines) + "\n```")
@@ -404,14 +416,17 @@ class DailySummarySender:
         self,
         language: str,
         key: str,
+        stream_id: int,
         stream_name: str,
         tasks: list[TaskSnapshot],
         names: dict[int, str],
         today: date,
     ) -> list[str]:
+        # The summary is posted in the channel itself, so links omit its name.
         lines = []
         for task in tasks[:MAX_LISTED_TASKS]:
-            parts = [topic_link(stream_name, task.topic_name)]
+            url = topic_url(stream_id, stream_name, task.topic_name)
+            parts = [f"[{task.topic_name}]({url})"]
             if task.assignee_zulip_id is None:
                 parts.append("👤 " + messages.text(language, "summary_unassigned"))
             else:
