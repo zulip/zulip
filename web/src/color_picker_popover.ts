@@ -29,6 +29,10 @@ const color_picker_tippy_options: Partial<tippy.Props> = {
 const update_color_picker_preview = (color: string, $popper: JQuery): void => {
     const $stream_header = $popper.find(".message_header_stream");
     stream_color.update_stream_recipient_color($stream_header, color);
+    $popper.css(
+        "--color-background-color-picker-header",
+        stream_color.get_recipient_bar_color(color),
+    );
 };
 
 const update_stream_color_debounced = _.debounce(
@@ -161,6 +165,7 @@ export function toggle_color_picker_popover(
                     }),
                 ),
             );
+            $(instance.popper).css("--color-background-color-picker-header", recipient_bar_color);
         },
         onMount(instance) {
             const $popper = $(instance.popper);
