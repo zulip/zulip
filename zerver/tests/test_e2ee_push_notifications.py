@@ -143,8 +143,9 @@ class SendPushNotificationTest(E2EEPushNotificationTestCase):
         test_end_to_end(missed_message, db_query_count=9)
 
         # Channel message
-        # 2 extra queries than 1:1 DM
+        # 4 extra queries than 1:1 DM
         # 1 : fetch Stream in `access_message_and_usermessage` codepath
+        # 2 : fetch Subscription + UserTopic to recheck the trigger
         # 1 : query NamedUserGroup in `check_can_access_user` codepath
         # 1 : fetch Stream in `get_message_payload` (TODO: we can avoid this)
         # -1 : `get_display_recipient` not needed
@@ -152,7 +153,7 @@ class SendPushNotificationTest(E2EEPushNotificationTestCase):
             aaron, "Verona", skip_capture_on_commit_callbacks=True
         )
         missed_message = {"message_id": message_id, "trigger": NotificationTriggers.STREAM_PUSH}
-        test_end_to_end(missed_message, db_query_count=11)
+        test_end_to_end(missed_message, db_query_count=13)
 
         # Channel message: private channel + user-group mention
         # 3 extra queries than prev:
@@ -170,7 +171,7 @@ class SendPushNotificationTest(E2EEPushNotificationTestCase):
             "trigger": NotificationTriggers.MENTION,
             "mentioned_user_group_id": user_group.id,
         }
-        test_end_to_end(missed_message, db_query_count=14)
+        test_end_to_end(missed_message, db_query_count=16)
 
     def test_no_registered_device(self) -> None:
         aaron = self.example_user("aaron")

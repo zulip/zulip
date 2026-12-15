@@ -48,7 +48,10 @@ from zerver.lib.message import (
     access_message_and_usermessage,
     direct_message_group_users,
 )
-from zerver.lib.notification_data import get_mentioned_user_group
+from zerver.lib.notification_data import (
+    get_mentioned_user_group,
+    notification_trigger_still_applies,
+)
 from zerver.lib.remote_server import (
     PushNotificationBouncerError,
     PushNotificationBouncerRetryLaterError,
@@ -63,6 +66,7 @@ from zerver.lib.tex import change_katex_to_raw_latex
 from zerver.lib.timestamp import datetime_to_timestamp
 from zerver.lib.topic import get_topic_display_name
 from zerver.lib.url_decoding import is_same_server_message_link
+from zerver.lib.user_topics import get_topic_visibility_policy
 from zerver.lib.users import check_can_access_user
 from zerver.models import (
     AbstractPushDeviceToken,
@@ -73,8 +77,10 @@ from zerver.models import (
     Realm,
     Recipient,
     Stream,
+    Subscription,
     UserMessage,
     UserProfile,
+    UserTopic,
 )
 from zerver.models.realms import get_fake_email_domain
 from zerver.models.scheduled_jobs import NotificationTriggers
@@ -1725,13 +1731,6 @@ def handle_push_notification(user_profile_id: int, missed_message: dict[str, Any
     user_profile = get_user_profile_by_id(user_profile_id)
     assert not user_profile.is_bot
 
-    if not (
-        user_profile.enable_offline_push_notifications
-        or user_profile.enable_online_push_notifications
-    ):
-        # BUG: Investigate why it's possible to get here.
-        return  # nocoverage
-
     trigger = missed_message["trigger"]
 
     # TODO/compatibility: Translation code for the rename of
@@ -1804,6 +1803,37 @@ def handle_push_notification(user_profile_id: int, missed_message: dict[str, Any
         if user_message is not None:
             # If the user has read the message already, don't push-notify.
             if user_message.flags.read or user_message.flags.active_mobile_push_notification:
+                return
+
+            subscription = None
+            visibility_policy: int = UserTopic.VisibilityPolicy.INHERIT
+            if message.is_channel_message:
+                subscription = Subscription.objects.filter(
+                    user_profile=user_profile, recipient_id=message.recipient_id, active=True
+                ).first()
+                visibility_policy = get_topic_visibility_policy(
+                    user_profile, message.recipient.type_id, message.topic_name()
+                )
+            # If the trigger no longer applies, don't push-notify.
+            #
+            # Note: We don't recheck if enable_online_push_notifications
+            # changed, as that would require recalculating whether the
+            # user is idle to determine whether the setting applies.
+            #
+            # The setting only matters for online users, whose
+            # notifications are normally sent within seconds, so there's
+            # little chance the setting changed in between. If this worker
+            # is delayed, e.g. because it was down for a few minutes, an
+            # online user may still get notifications after turning the
+            # setting off. That's rare, so we accept it for now.
+            if not notification_trigger_still_applies(
+                user_profile,
+                trigger,
+                flags=int(user_message.flags),
+                subscription=subscription,
+                visibility_policy=visibility_policy,
+                dm_and_mention_notifications_enabled=user_profile.enable_offline_push_notifications,
+            ):
                 return
 
             # Otherwise, we mark the message as having an active mobile

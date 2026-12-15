@@ -714,6 +714,7 @@ def get_still_notifiable_messages(
             visibility_policy=get_topic_visibility_policy(
                 message.recipient_id, message.topic_name()
             ),
+            dm_and_mention_notifications_enabled=user_profile.enable_offline_email_notifications,
         )
     ]
 
