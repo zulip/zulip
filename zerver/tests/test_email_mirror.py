@@ -1707,6 +1707,14 @@ class TestEmailMirrorMessagesWithAttachments(ZulipTestCase):
 
         self.assertEqual(message.content, "Mailing list post")
 
+        # Mailman adds the list's footer after the wrapped post.
+        incoming_valid_message.add_attachment("Mailing list footer", disposition="inline")
+
+        process_message(incoming_valid_message)
+        message = most_recent_message(user_profile)
+
+        self.assertEqual(message.content, "Mailing list post\n\nMailing list footer")
+
         # An email attached as a file is quoted, even when the email has
         # no body of its own.
         forwarded_email = EmailMessage()

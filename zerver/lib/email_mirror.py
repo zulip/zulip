@@ -370,9 +370,10 @@ def extract_email_text(
     to it. Like extract_body, rejects an email whose body and attached
     emails are all empty, unless allow_empty_body is set.
     """
+    parts = list(iter_non_multipart_parts(message))
     attached_emails = [
         (part, attached_email)
-        for part in iter_non_multipart_parts(message)
+        for part in parts
         if (attached_email := get_attached_email(part)) is not None
     ]
     body = extract_body(
@@ -388,8 +389,13 @@ def extract_email_text(
 
     # A mailing list post that Mailman wrapped for DMARC is an inline
     # attached email. It's posted unquoted, as the email's text, if the
-    # email has no body of its own.
-    if body.strip() == "" and len(attached_emails) == 1 and is_inline(attached_emails[0][0]):
+    # email has no body of its own or starts with the post, which
+    # Mailman follows with the list's footer.
+    if (
+        len(attached_emails) == 1
+        and is_inline(attached_emails[0][0])
+        and (body.strip() == "" or attached_emails[0][0] is parts[0])
+    ):
         sections = [
             extract_email_text(
                 attached_emails[0][1],
@@ -398,7 +404,8 @@ def extract_email_text(
                 prefer_text=prefer_text,
                 include_footer=include_footer,
                 allow_empty_body=True,
-            )
+            ),
+            body,
         ]
     else:
         sections = [
