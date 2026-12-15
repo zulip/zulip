@@ -23,6 +23,7 @@ import {StatusDialog} from "./StatusDialog.tsx";
 import {TaskNotificationsDialog} from "./TaskNotificationsDialog.tsx";
 import {TopicPolicyMenuItems} from "./TopicPolicy.tsx";
 import {get_csrf_token} from "./api.ts";
+import {is_assistant} from "./assistant.ts";
 import type {ChannelSection} from "./channel_sections.ts";
 import {
     COLLAPSED_SECTIONS_KEY,
@@ -52,6 +53,7 @@ import {
 } from "./settings_link.ts";
 import type {Message, State, Subscription, Topic} from "./store.ts";
 import * as store from "./store.ts";
+import * as tasks from "./tasks.ts";
 
 // The open channel lists only its newest few topics in the sidebar.
 const SIDEBAR_TOPIC_COUNT = 3;
@@ -573,6 +575,13 @@ function ChannelSectionList({
     );
 }
 
+// The Trợ lý's own conversation has its button on the rail.
+function is_assistant_dm(state: State, user_ids: number[]): boolean {
+    return (
+        user_ids.length === 1 && is_assistant(state.users.get(user_ids[0]!))
+    );
+}
+
 function DirectMessageList({
     route,
     collapsed,
@@ -597,11 +606,12 @@ function DirectMessageList({
         .entries()
         .filter(
             ([key, {user_ids}]) =>
-                key === open_key ||
+                !is_assistant_dm(state, user_ids) &&
+                (key === open_key ||
                 !store.is_dm_with_only_muted_users(state, {
                     type: "dm",
                     user_ids,
-                }),
+                })),
         )
         .toArray()
         .toSorted(([, a], [, b]) => b.max_message_id - a.max_message_id)
@@ -1444,7 +1454,6 @@ export function Sidebar({route}: {route: Route}) {
     return (
         <aside className="moi-side">
             <div className="moi-ws">
-                <RealmLogo />
                 <span className="moi-ws-text">
                     <span className="moi-ws-name">{state.realm_name}</span>
                     <a
@@ -1507,9 +1516,58 @@ export function Sidebar({route}: {route: Route}) {
     );
 }
 
-// The narrow bar at the window's left edge: the user's avatar, which
-// sets their status, links to the chat and the user's tasks, and the
-// settings menu.
+// A rail link's name for screen readers, which don't read its badge.
+function with_count(name: string, count: number): string {
+    return count > 0 ? `${name} (${count})` : name;
+}
+
+// How often the rail's count of due tasks is fetched again, for tasks
+// changed elsewhere and for the day changing.
+const DUE_TASKS_REFRESH_MS = 5 * 60 * 1000;
+
+// The user's tasks that are overdue or due today, for the rail.
+function useDueTaskCount(): number {
+    const [count, setCount] = useState(0);
+    useEffect(() => {
+        let current = true;
+        async function load(): Promise<void> {
+            try {
+                const found = await tasks.get_my_tasks("assigned");
+                const now = new Date();
+                if (current) {
+                    setCount(
+                        found.filter(
+                            (task) =>
+                                !tasks.is_done(task) &&
+                                ["overdue", "today"].includes(
+                                    tasks.due_bucket(task, now),
+                                ),
+                        ).length,
+                    );
+                }
+            } catch {
+                // The rail keeps the last count.
+            }
+        }
+        void load();
+        const stop = tasks.on_task_saved(() => {
+            void load();
+        });
+        const interval = setInterval(() => {
+            void load();
+        }, DUE_TASKS_REFRESH_MS);
+        return () => {
+            current = false;
+            stop();
+            clearInterval(interval);
+        };
+    }, []);
+    return count;
+}
+
+// The narrow bar at the window's left edge: the organization's logo,
+// links to the chat, the user's tasks and the Trợ lý, the settings
+// menu, and the user's avatar, which sets their status.
 export function Rail({route}: {route: Route}) {
     const state = useAppState();
     const on_tasks = route.view === "my-tasks";
@@ -1519,9 +1577,108 @@ export function Rail({route}: {route: Route}) {
         store.is_unmuted_conversation(state, c),
     );
     const me = state.users.get(state.user_id);
+    const due_task_count = useDueTaskCount();
+    const assistant = state.users.values().find((user) => is_assistant(user));
+    const assistant_key =
+        assistant &&
+        store.conversation_key({type: "dm", user_ids: [assistant.user_id]});
+    const on_assistant =
+        assistant !== undefined &&
+        route.view === "dm" &&
+        route.user_ids.length === 1 &&
+        route.user_ids[0] === assistant.user_id;
+    const assistant_unread =
+        assistant_key === undefined
+            ? 0
+            : count_unread(
+                  state,
+                  (c) => store.conversation_key(c) === assistant_key,
+              );
     const [setting_status, setSettingStatus] = useState(false);
     return (
         <nav className="moi-rail" aria-label={t("apps")}>
+            <span className="moi-rail-logo">
+                <RealmLogo />
+            </span>
+            <a
+                className={`moi-rail-link moi-rail-app${on_inbox ? " active" : ""}`}
+                href="#inbox"
+                {...(on_inbox && {"aria-current": "page"})}
+                aria-label={with_count(t("inbox"), inbox_count)}
+                title={t("inbox")}
+            >
+                <Icon name="home" size={22} />
+                <span className="moi-rail-label">{t("inbox")}</span>
+                {inbox_count > 0 && (
+                    <span className="moi-view-count">{inbox_count}</span>
+                )}
+            </a>
+            <a
+                className={`moi-rail-link moi-rail-app${on_chat ? " active" : ""}`}
+                href="#feed"
+                {...(on_chat && {"aria-current": "page"})}
+                aria-label={t("chat_app")}
+                title={t("chat_app")}
+            >
+                <Icon name="chat" size={22} />
+                <span className="moi-rail-label">{t("chat_app")}</span>
+            </a>
+            <a
+                className={`moi-rail-link moi-rail-app${on_tasks ? " active" : ""}`}
+                href="#my-tasks"
+                {...(on_tasks && {"aria-current": "page"})}
+                aria-label={with_count(t("tasks_app"), due_task_count)}
+                title={t("tasks_app")}
+            >
+                <Icon name="list" size={22} />
+                <span className="moi-rail-label">{t("rail_my_tasks")}</span>
+                {due_task_count > 0 && (
+                    <span className="moi-view-count">{due_task_count}</span>
+                )}
+            </a>
+            <a
+                className="moi-rail-link moi-rail-app"
+                href="/viec/"
+                aria-label={t("task_board_app")}
+                title={t("task_board_app")}
+            >
+                <Icon name="kanban" size={22} />
+                <span className="moi-rail-label">{t("rail_task_board")}</span>
+            </a>
+            {assistant && (
+                <a
+                    className={`moi-rail-link moi-rail-app moi-rail-assistant${on_assistant ? " active" : ""}`}
+                    href={route_hash({view: "dm", user_ids: [assistant.user_id]})}
+                    {...(on_assistant && {"aria-current": "page"})}
+                    aria-label={with_count(
+                        assistant.full_name,
+                        assistant_unread,
+                    )}
+                    title={assistant.full_name}
+                >
+                    <Avatar
+                        user_id={assistant.user_id}
+                        name={assistant.full_name}
+                        url={assistant.avatar_url}
+                        size="sm"
+                    />
+                    <span className="moi-rail-label">{t("assistant")}</span>
+                    {assistant_unread > 0 && (
+                        <span className="moi-view-count">{assistant_unread}</span>
+                    )}
+                </a>
+            )}
+            <a
+                className={`moi-rail-link moi-rail-photos${route.view === "photos" ? " active" : ""}`}
+                href="#photos"
+                {...(route.view === "photos" && {"aria-current": "page"})}
+                aria-label={t("photos")}
+                title={t("photos")}
+            >
+                <Icon name="image" size={22} />
+            </a>
+            <ToolsMenu route={route} />
+            <SettingsMenu />
             {me && (
                 <button
                     type="button"
@@ -1540,55 +1697,6 @@ export function Rail({route}: {route: Route}) {
                     />
                 </button>
             )}
-            <a
-                className={`moi-rail-link${on_inbox ? " active" : ""}`}
-                href="#inbox"
-                {...(on_inbox && {"aria-current": "page"})}
-                aria-label={t("inbox")}
-                title={t("inbox")}
-            >
-                <Icon name="home" size={22} />
-                {inbox_count > 0 && (
-                    <span className="moi-view-count">{inbox_count}</span>
-                )}
-            </a>
-            <a
-                className={`moi-rail-link${on_chat ? " active" : ""}`}
-                href="#feed"
-                {...(on_chat && {"aria-current": "page"})}
-                aria-label={t("chat_app")}
-                title={t("chat_app")}
-            >
-                <Icon name="chat" size={22} />
-            </a>
-            <a
-                className={`moi-rail-link${on_tasks ? " active" : ""}`}
-                href="#my-tasks"
-                {...(on_tasks && {"aria-current": "page"})}
-                aria-label={t("tasks_app")}
-                title={t("tasks_app")}
-            >
-                <Icon name="list" size={22} />
-            </a>
-            <a
-                className="moi-rail-link"
-                href="/viec/"
-                aria-label={t("task_board_app")}
-                title={t("task_board_app")}
-            >
-                <Icon name="kanban" size={22} />
-            </a>
-            <a
-                className={`moi-rail-link moi-rail-photos${route.view === "photos" ? " active" : ""}`}
-                href="#photos"
-                {...(route.view === "photos" && {"aria-current": "page"})}
-                aria-label={t("photos")}
-                title={t("photos")}
-            >
-                <Icon name="image" size={22} />
-            </a>
-            <ToolsMenu route={route} />
-            <SettingsMenu />
             {setting_status && (
                 <StatusDialog
                     on_close={() => {

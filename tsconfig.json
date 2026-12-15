@@ -41,7 +41,8 @@
         "composite": true,
     },
     "exclude": [
-        // This is a separate package with its own TypeScript configuration.
+        // These are separate packages with their own TypeScript configuration.
+        "nosa_agent/web_ui",
         "starlight_help",
 
         // Skip walking large generated directories.

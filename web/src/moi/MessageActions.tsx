@@ -517,23 +517,6 @@ export function MessageActions({
                         className="moi-srow moi-menu-item"
                         type="button"
                         role="menuitem"
-                        onClick={() => {
-                            void store.update_message_flag(
-                                [message.id],
-                                "starred",
-                                starred ? "remove" : "add",
-                            );
-                        }}
-                    >
-                        <Icon name="star" />
-                        <span className="moi-srow-name">
-                            {t(starred ? "unstar_message" : "star_message")}
-                        </span>
-                    </button>
-                    <button
-                        className="moi-srow moi-menu-item"
-                        type="button"
-                        role="menuitem"
                         onClick={on_mark_unread}
                     >
                         <Icon name="mail" />
@@ -565,6 +548,21 @@ export function MessageActions({
                             {t("forward_message")}
                         </span>
                     </button>
+                    {deletable && (
+                        <button
+                            className="moi-srow moi-menu-item"
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                                setConfirmDelete(true);
+                            }}
+                        >
+                            <Icon name="trash" />
+                            <span className="moi-srow-name">
+                                {t("delete_message")}
+                            </span>
+                        </button>
+                    )}
                     <MenuMore>
                         {collapsed && (
                             <button
@@ -645,21 +643,6 @@ export function MessageActions({
                                 <Icon name="move" />
                                 <span className="moi-srow-name">
                                     {t("move_messages")}
-                                </span>
-                            </button>
-                        )}
-                        {deletable && (
-                            <button
-                                className="moi-srow moi-menu-item"
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                    setConfirmDelete(true);
-                                }}
-                            >
-                                <Icon name="trash" />
-                                <span className="moi-srow-name">
-                                    {t("delete_message")}
                                 </span>
                             </button>
                         )}
