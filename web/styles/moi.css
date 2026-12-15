@@ -814,7 +814,7 @@ body {
     }
 }
 
-.moi-rail-tools {
+#moi-root .moi-rail-photos {
     margin-top: auto;
 }
 
@@ -4066,6 +4066,78 @@ button.moi-edited {
     flex: none;
     color: var(--moi-brand);
     font-size: 13px;
+}
+
+/* Photos view */
+
+.moi-photos-filter {
+    display: flex;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--moi-border);
+    background-color: var(--moi-surface);
+}
+
+.moi-photos {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 12px;
+    align-content: start;
+    padding: 16px;
+}
+
+.moi-photo {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    margin: 0;
+
+    & figcaption {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        font-size: 12px;
+    }
+}
+
+.moi-photo-image {
+    aspect-ratio: 1;
+    overflow: hidden;
+    padding: 0;
+    border: 1px solid var(--moi-border);
+    border-radius: 8px;
+    background-color: var(--moi-surface);
+    cursor: zoom-in;
+
+    & img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    &:hover {
+        border-color: var(--moi-brand);
+    }
+}
+
+.moi-photo-place,
+.moi-photo-meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#moi-root .moi-photo-place {
+    color: var(--moi-fg);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.moi-photo-meta {
+    color: var(--moi-muted);
 }
 
 /* Status dialog */

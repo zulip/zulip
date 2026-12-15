@@ -55,6 +55,7 @@ export type MessageListRoute = Exclude<
             | "me"
             | "recent"
             | "people"
+            | "photos"
             | "scheduled"
             | "reminders"
             | "topics"

@@ -899,13 +899,7 @@ function ChannelTopics({
 }
 
 type NavigationView = {
-    view:
-        | "inbox"
-        | "recent"
-        | "feed"
-        | "scheduled"
-        | "reminders"
-        | "my-tasks";
+    view: "inbox" | "recent" | "feed" | "scheduled" | "reminders" | "my-tasks";
     icon: IconName;
     name: string;
     count: number;
@@ -1520,7 +1514,7 @@ export function Rail({route}: {route: Route}) {
     const state = useAppState();
     const on_tasks = route.view === "my-tasks";
     const on_inbox = route.view === "inbox";
-    const on_chat = !on_tasks && !on_inbox;
+    const on_chat = !on_tasks && !on_inbox && route.view !== "photos";
     const inbox_count = count_unread(state, (c) =>
         store.is_unmuted_conversation(state, c),
     );
@@ -1583,6 +1577,15 @@ export function Rail({route}: {route: Route}) {
                 title={t("task_board_app")}
             >
                 <Icon name="kanban" size={22} />
+            </a>
+            <a
+                className={`moi-rail-link moi-rail-photos${route.view === "photos" ? " active" : ""}`}
+                href="#photos"
+                {...(route.view === "photos" && {"aria-current": "page"})}
+                aria-label={t("photos")}
+                title={t("photos")}
+            >
+                <Icon name="image" size={22} />
             </a>
             <ToolsMenu route={route} />
             <SettingsMenu />

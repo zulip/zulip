@@ -140,6 +140,11 @@ export function open_media(media: Element): void {
     });
 }
 
+// Opens a list of media, like the photos view's, at `index`.
+export function open_items(items: Media[], index: number): void {
+    set_lightbox({items, index});
+}
+
 export function show_index(index: number): void {
     if (lightbox !== undefined && index >= 0 && index < lightbox.items.length) {
         set_lightbox({...lightbox, index});
