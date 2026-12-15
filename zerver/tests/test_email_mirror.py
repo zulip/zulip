@@ -253,6 +253,12 @@ class TestFilterFooter(ZulipTestCase):
         # Multiple possible footers, don't strip
         self.assertEqual(result, text)
 
+    def test_filter_footer_many_blank_lines(self) -> None:
+        # Filtering out the footer takes time linear in the text's
+        # length, even when the text has a long run of blank lines.
+        body = "Test message" + "\n" * 100000 + "More message"
+        self.assertEqual(filter_footer(body + "\n \n--\nFooter"), body)
+
 
 class TestStreamEmailMessages(ZulipTestCase):
     def create_incoming_valid_message(
