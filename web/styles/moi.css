@@ -96,6 +96,11 @@ body {
     }
 }
 
+.moi-task-panel-filters {
+    align-self: flex-start;
+    margin: 0 16px 8px;
+}
+
 .moi-task-panel-list {
     display: flex;
     flex-direction: column;
