@@ -58,13 +58,6 @@
           .fields.realm = requester.realm
         }
 
-        # Group requests by endpoint, without IDs or file names
-        endpoint = replace!(request.path, r'/\d+\b', "/{id}")
-        if starts_with(endpoint, "/user_uploads/") {
-          endpoint = join!(slice!(split(endpoint, "/"), 0, 3), "/") + "/..."
-        }
-        .fields.endpoint = endpoint
-
         db, err = parse_regex(request.timings, r'\(db: (?P<time_value>[0-9.]+)(?P<time_unit>m?s)/(?P<queries>\d+)q\)')
         if err == null {
           db_ms = parse_float!(db.time_value)
@@ -102,9 +95,23 @@
   }
   '''
 
+[transforms.loki_endpoint]
+  type = "remap"
+  inputs = ["loki_parse"]
+  source = '''
+  # Group requests by endpoint, without IDs or file names
+  if is_string(.fields.path) {
+    endpoint = replace(string!(.fields.path), r'/\d+\b', "/{id}")
+    if starts_with(endpoint, "/user_uploads/") {
+      endpoint = join!(slice!(split(endpoint, "/"), 0, 3), "/") + "/..."
+    }
+    .fields.endpoint = endpoint
+  }
+  '''
+
 [sinks.loki]
   type = "loki"
-  inputs = ["loki_parse"]
+  inputs = ["loki_endpoint"]
   endpoint = "http://127.0.0.1:3100"
   encoding.codec = "text"
   out_of_order_action = "accept"
