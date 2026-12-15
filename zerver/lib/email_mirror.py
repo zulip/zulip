@@ -254,17 +254,23 @@ def send_mm_reply_to_stream(
         )
 
 
-def iter_body_candidates(part: MIMEPart) -> Iterator[MIMEPart]:
-    # Only multipart containers are searched, so the text of an
-    # attached email (message/rfc822) is not taken as this email's own
-    # body.
+def iter_non_multipart_parts(part: MIMEPart) -> Iterator[MIMEPart]:
+    # Only multipart containers are searched, so the parts of an
+    # attached email (message/rfc822 or message/global) are not taken
+    # as this email's own.
     if part.get_content_maintype() == "multipart":
         for subpart in part.iter_parts():
-            yield from iter_body_candidates(subpart)
-    # Parts with a filename are uploaded as attachments by
-    # extract_and_upload_attachments.
-    elif not part.get_filename():
+            yield from iter_non_multipart_parts(subpart)
+    else:
         yield part
+
+
+def iter_body_candidates(message: EmailMessage) -> Iterator[MIMEPart]:
+    for part in iter_non_multipart_parts(message):
+        # Parts with a filename are uploaded as attachments by
+        # extract_and_upload_attachments.
+        if not part.get_filename():
+            yield part
 
 
 def get_message_part_by_type(message: EmailMessage, content_type: str) -> str | None:
