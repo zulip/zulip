@@ -884,6 +884,29 @@ A trivial change that should probably be ignored.
             expected_message,
         )
 
+    def test_emoji_award_in_commit(self) -> None:
+        expected_topic_name = "sample / commit 0a156ba"
+        expected_message = "Varun Kolanu added the emoji :thumbsup:."
+
+        self.check_webhook("emoji_hook__award__commit", expected_topic_name, expected_message)
+
+    def test_emoji_award_in_commit_with_custom_topic(self) -> None:
+        expected_topic_name = "notifications"
+        expected_message = "[[sample](https://gitlab.com/kolanuvarun/sample)] Varun Kolanu added the emoji :thumbsup: to [commit 0a156ba](https://gitlab.com/kolanuvarun/sample/-/commit/0a156ba5afc84646e6ac9ece810a70b6280c033e)."
+
+        self.url = self.build_webhook_url(topic="notifications")
+        self.check_webhook(
+            "emoji_hook__award__commit",
+            expected_topic_name,
+            expected_message,
+        )
+
+    def test_emoji_award_in_commit_note(self) -> None:
+        expected_topic_name = "sample / commit 0a156ba"
+        expected_message = "Varun Kolanu added the emoji :heart: to [a comment](https://gitlab.com/kolanuvarun/sample/-/commit/0a156ba5afc84646e6ac9ece810a70b6280c033e#note_2431339004)."
+
+        self.check_webhook("emoji_hook__award__commit_note", expected_topic_name, expected_message)
+
     def test_push_event_message_silent_mention(self) -> None:
         realm = get_realm("zulip")
         gitlab_field = try_add_realm_default_custom_profile_field(realm, "gitlab")
