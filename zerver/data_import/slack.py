@@ -926,52 +926,6 @@ def get_messages_iterator(
         yield from sorted(messages_for_one_day, key=get_timestamp_from_message)
 
 
-# This is cached globally so that thread parent lookup works across multiple calls to
-# channel_message_to_zerver_message, and across multiple message JSON files (e.g.
-# for responses posted on a date after the thread root was created).
-# The keys for this map are thread_ts values (timestamps) - as that's what appears to
-# be the most sensible "thread identifier" for our purposes; Slack doesn't provide
-# a thread ID.
-thread_parent_map: dict[str, str] = {}
-
-
-def reset_import_state() -> None:
-    thread_parent_map.clear()
-
-
-def get_parent_user_id_from_thread_message(thread_message: ZerverFieldsT, subtype: str) -> str:
-    """
-    This retrieves the user id of the sender of the original thread
-    message.
-    """
-
-    # Some messages posted by bots don't have a user key, but only a bot_id (namely, ones with
-    # subtype bot_message). For those, use bot_id as fallback when the user field doesn't exist.
-    try:
-        if subtype == "thread_broadcast":
-            try:
-                return thread_message["root"]["user"]
-            except KeyError:
-                return thread_message["root"]["bot_id"]
-        elif is_thread_parent_message(thread_message):
-            try:
-                ret = thread_message["user"]
-            except KeyError:
-                ret = thread_message["bot_id"]
-            # Cache the thread parent's user/bot ID for later use. This will allow us to determine
-            # the parent user id for thread replies.
-            thread_parent_map[thread_message["thread_ts"]] = ret
-            return ret
-        else:
-            try:
-                return thread_message["parent_user_id"]
-            except KeyError:
-                return thread_message["bot_id"]
-    except KeyError:
-        # If Slack doesn't specify the parent user/bot ID in this message, use the cached one.
-        return thread_parent_map[thread_message["thread_ts"]]
-
-
 def get_zulip_thread_topic_name(
     message_content: str, thread_ts: datetime, thread_counter: dict[str, int]
 ) -> str:
@@ -1055,9 +1009,10 @@ def is_thread_parent_message(message: ZerverFieldsT) -> bool:
 
 
 def get_thread_key(message: ZerverFieldsT) -> str:
-    subtype = message.get("subtype", False)
-    parent_user_id = get_parent_user_id_from_thread_message(message, subtype)
-    return f"{message['thread_ts']}-{parent_user_id}"
+    # Slack timestamps are only unique within a channel. Direct messages
+    # have no channel_name, but they don't need a unique key, since their
+    # threads aren't converted into topics.
+    return f"{message.get('channel_name')}-{message['thread_ts']}"
 
 
 def is_slack_thread_message(convert_slack_threads: bool, message: ZerverFieldsT) -> bool:
@@ -1087,12 +1042,8 @@ def count_thread_replies(
         if is_message_skipped_during_conversion(message):
             continue
 
-        # Compute the key on every thread message so the thread parent's
-        # user id is cached in thread_parent_map before its replies (which
-        # may omit parent_user_id) look it up; see get_thread_key.
-        thread_key = get_thread_key(message)
         if not is_thread_parent_message(message):
-            thread_reply_counts[thread_key] += 1
+            thread_reply_counts[get_thread_key(message)] += 1
 
     return thread_reply_counts
 
@@ -1825,10 +1776,6 @@ def do_convert_directory(
     processes: int = 6,
     convert_slack_threads: bool = False,
 ) -> None:
-    # Start from a clean slate: the module-level id maps below persist across
-    # Slack imports in a long-lived worker, so reset them before touching
-    # anything.
-    reset_import_state()
     check_slack_token_access(token, SLACK_IMPORT_TOKEN_SCOPES)
 
     os.makedirs(output_dir, exist_ok=True)

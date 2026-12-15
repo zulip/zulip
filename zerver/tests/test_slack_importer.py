@@ -71,7 +71,6 @@ from zerver.data_import.slack import (
     process_message_files,
     slack_emoji_name_to_codepoint,
     slack_workspace_to_realm,
-    thread_parent_map,
     users_to_zerver_userprofile,
 )
 from zerver.lib.exceptions import InvalidEmailsInImportError, SlackImportInvalidFileError
@@ -1719,6 +1718,154 @@ message body text
         self.assertEqual(conversion_result.zerver_message[1]["content"], "dm thread reply")
         self.assertEqual(conversion_result.zerver_message[1][EXPORT_TOPIC_NAME], Message.DM_TOPIC)
 
+    def test_thread_reply_without_imported_parent_message(self) -> None:
+        # The parent message can be missing, for example when only part of
+        # the chat history is exported.
+        reply_without_parent_message = {
+            "text": "orphaned reply",
+            "user": "U061A5N1G",
+            "ts": "1439868294.000007",
+            "thread_ts": "1434052702.000002",
+            "channel_name": "random",
+        }
+        conversion_result = self.run_channel_message_to_zerver_message_with_fixtures(
+            [], all_messages=[reply_without_parent_message]
+        )
+
+        self.assert_length(conversion_result.zerver_message, 1)
+        self.assertEqual(conversion_result.zerver_message[0]["content"], "orphaned reply")
+        self.assertEqual(
+            conversion_result.zerver_message[0][EXPORT_TOPIC_NAME],
+            "2015/06/11 19:58:22 No channel message",
+        )
+
+    def test_thread_with_parent_message_sent_by_file_user(self) -> None:
+        # Some file_share messages only identify their sender in the
+        # shared file's metadata.
+        parent_message = {
+            "text": "shared a file",
+            "subtype": "file_share",
+            "file": {
+                "user": "U061A5N1G",
+                "title": "notes",
+                "url_private": "https://docs.example.com/notes",
+            },
+            "ts": "1434139102.000002",
+            "thread_ts": "1434139102.000002",
+            "channel_name": "random",
+        }
+        reply_message = {
+            "text": "thanks",
+            "user": "U061A1R2R",
+            "ts": "1439868294.000007",
+            "parent_user_id": "U061A5N1G",
+            "thread_ts": "1434139102.000002",
+            "channel_name": "random",
+        }
+        conversion_result = self.run_channel_message_to_zerver_message_with_fixtures(
+            [], all_messages=[parent_message, reply_message]
+        )
+
+        self.assert_length(conversion_result.zerver_message, 2)
+        self.assertEqual(
+            conversion_result.zerver_message[0][EXPORT_TOPIC_NAME], MAIN_SLACK_IMPORT_TOPIC
+        )
+        self.assertEqual(
+            conversion_result.zerver_message[1][EXPORT_TOPIC_NAME], "2015-06-12 shared a file"
+        )
+
+    def test_thread_replies_to_bot_message(self) -> None:
+        # Messages sent by bots can have a bot_id instead of a user, in
+        # which case the replies to them may not have a parent_user_id.
+        parent_message = {
+            "text": "Vote in this poll",
+            "subtype": "bot_message",
+            "bot_id": "B1",
+            "ts": "1434139102.000002",
+            "thread_ts": "1434139102.000002",
+            "channel_name": "random",
+        }
+        reply_messages = [
+            {
+                "text": "reply by a user",
+                "user": "U061A1R2R",
+                "ts": "1439868294.000007",
+                "thread_ts": "1434139102.000002",
+                "channel_name": "random",
+            },
+            {
+                "text": "reply by another bot",
+                "subtype": "bot_message",
+                "bot_id": "B2",
+                "ts": "1439868295.000007",
+                "thread_ts": "1434139102.000002",
+                "channel_name": "random",
+            },
+            {
+                "text": "reply also sent to the channel",
+                "subtype": "thread_broadcast",
+                "user": "U061A1R2R",
+                "root": parent_message,
+                "ts": "1439868296.000007",
+                "thread_ts": "1434139102.000002",
+                "channel_name": "random",
+            },
+        ]
+        conversion_result = self.run_channel_message_to_zerver_message_with_fixtures(
+            [],
+            all_messages=[parent_message, *reply_messages],
+            slack_user_id_to_zulip_user_id={"U061A1R2R": 43, "B1": 6, "B2": 7},
+        )
+
+        zerver_message = conversion_result.zerver_message
+        self.assert_length(zerver_message, 4)
+        expected_topic_name = "2015-06-12 Vote in this poll"
+        topic_link_syntax = get_stream_topic_link_syntax(2, "random", expected_topic_name)
+        self.assertEqual(
+            zerver_message[0]["content"],
+            f"Vote in this poll\n\n*3 replies in {topic_link_syntax}*",
+        )
+        self.assertEqual(zerver_message[0][EXPORT_TOPIC_NAME], MAIN_SLACK_IMPORT_TOPIC)
+        for message in zerver_message[1:]:
+            self.assertEqual(message[EXPORT_TOPIC_NAME], expected_topic_name)
+
+    def test_threads_with_same_timestamp_in_different_channels(self) -> None:
+        # Slack timestamps are only unique within a channel.
+        messages = [
+            {
+                "text": text,
+                "user": "U061A5N1G",
+                "ts": ts,
+                "thread_ts": "1434139102.000002",
+                "channel_name": channel_name,
+            }
+            for channel_name, text, ts in [
+                ("random", "random thread", "1434139102.000002"),
+                ("general", "general thread", "1434139102.000002"),
+                ("random", "random reply", "1439868294.000007"),
+                ("general", "general reply", "1439868295.000007"),
+            ]
+        ]
+        conversion_result = self.run_channel_message_to_zerver_message_with_fixtures(
+            [], all_messages=messages
+        )
+
+        zerver_message = conversion_result.zerver_message
+        self.assert_length(zerver_message, 4)
+        random_topic_name = "2015-06-12 random thread"
+        random_topic_link = get_stream_topic_link_syntax(2, "random", random_topic_name)
+        self.assertEqual(
+            zerver_message[0]["content"], f"random thread\n\n*1 reply in {random_topic_link}*"
+        )
+        self.assertEqual(zerver_message[2][EXPORT_TOPIC_NAME], random_topic_name)
+
+        general_topic_name = "2015-06-12 general thread"
+        general_topic_link = get_stream_topic_link_syntax(1, "general", general_topic_name)
+        self.assertEqual(
+            zerver_message[1]["content"], f"general thread\n\n*1 reply in {general_topic_link}*"
+        )
+        self.assertEqual(zerver_message[3][EXPORT_TOPIC_NAME], general_topic_name)
+
     def test_convert_thread_topic_name_cut_off(self) -> None:
         slack_recipient_name_to_zulip_recipient_id = {
             "random": 2,
@@ -2439,16 +2586,10 @@ To Do
             status=200,
         )
 
-        # A conversion must not read thread state cached by an earlier
-        # import in the same process; see reset_import_state.
-        thread_parent_map["0000000000.000000"] = "USTALEPARENT"
-
         with self.assertLogs(level="INFO"), self.settings(EXTERNAL_HOST="zulip.example.com"):
             # We need to mock EXTERNAL_HOST to be a valid domain because Slack's importer
             # uses it to generate email addresses for users without an email specified.
             do_convert_zipfile(test_slack_zip_file, output_dir, token, processes=1)
-
-        self.assertNotIn("0000000000.000000", thread_parent_map)
 
         realm_id = 0
         uploads_folder = os.path.join(output_dir, "uploads", str(realm_id))
