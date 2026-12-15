@@ -1732,6 +1732,26 @@ def handle_push_notification(user_profile_id: int, missed_message: dict[str, Any
         # BUG: Investigate why it's possible to get here.
         return  # nocoverage
 
+    trigger = missed_message["trigger"]
+
+    # TODO/compatibility: Translation code for the rename of
+    # `wildcard_mentioned` to `stream_wildcard_mentioned`.
+    # Remove this when one can no longer directly upgrade from 7.x to main.
+    if trigger == "wildcard_mentioned":
+        trigger = NotificationTriggers.STREAM_WILDCARD_MENTION  # nocoverage
+
+    # TODO/compatibility: Translation code for the rename of
+    # `followed_topic_wildcard_mentioned` to `stream_wildcard_mentioned_in_followed_topic`.
+    # Remove this when one can no longer directly upgrade from 7.x to main.
+    if trigger == "followed_topic_wildcard_mentioned":
+        trigger = NotificationTriggers.STREAM_WILDCARD_MENTION_IN_FOLLOWED_TOPIC  # nocoverage
+
+    # TODO/compatibility: Translation code for the rename of
+    # `private_message` to `direct_message`. Remove this when
+    # one can no longer directly upgrade from 7.x to main.
+    if trigger == "private_message":
+        trigger = NotificationTriggers.DIRECT_MESSAGE  # nocoverage
+
     required_message_fields = OnlyMessageFields(
         select_related=["sender", "realm", "recipient"],
         fields=[
@@ -1801,26 +1821,6 @@ def handle_push_notification(user_profile_id: int, missed_message: dict[str, Any
                 user_profile_id,
             )
             return
-
-    trigger = missed_message["trigger"]
-
-    # TODO/compatibility: Translation code for the rename of
-    # `wildcard_mentioned` to `stream_wildcard_mentioned`.
-    # Remove this when one can no longer directly upgrade from 7.x to main.
-    if trigger == "wildcard_mentioned":
-        trigger = NotificationTriggers.STREAM_WILDCARD_MENTION  # nocoverage
-
-    # TODO/compatibility: Translation code for the rename of
-    # `followed_topic_wildcard_mentioned` to `stream_wildcard_mentioned_in_followed_topic`.
-    # Remove this when one can no longer directly upgrade from 7.x to main.
-    if trigger == "followed_topic_wildcard_mentioned":
-        trigger = NotificationTriggers.STREAM_WILDCARD_MENTION_IN_FOLLOWED_TOPIC  # nocoverage
-
-    # TODO/compatibility: Translation code for the rename of
-    # `private_message` to `direct_message`. Remove this when
-    # one can no longer directly upgrade from 7.x to main.
-    if trigger == "private_message":
-        trigger = NotificationTriggers.DIRECT_MESSAGE  # nocoverage
 
     # mentioned_user_group will be None if the user is personally mentioned
     # regardless whether they are a member of the mentioned user group in the
