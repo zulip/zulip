@@ -775,8 +775,8 @@ body {
     white-space: nowrap;
 }
 
-/* The narrow bar left of the sidebar: the user, the apps and the
-   settings. */
+/* The narrow bar left of the sidebar: the organization, the apps,
+   the settings and the user. */
 .moi-rail {
     display: flex;
     flex-direction: column;
@@ -786,8 +786,21 @@ body {
     background-color: var(--moi-brand);
 }
 
-.moi-rail-me {
+.moi-rail-logo {
     margin-bottom: 8px;
+
+    .moi-ws-logo {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        background-color: hsl(0deg 0% 100%);
+        color: var(--moi-brand);
+        font-size: 20px;
+    }
+}
+
+.moi-rail-me {
+    margin-top: 8px;
     padding: 0;
     border: 0;
     border-radius: 50%;

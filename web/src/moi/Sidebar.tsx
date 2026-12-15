@@ -23,6 +23,7 @@ import {StatusDialog} from "./StatusDialog.tsx";
 import {TaskNotificationsDialog} from "./TaskNotificationsDialog.tsx";
 import {TopicPolicyMenuItems} from "./TopicPolicy.tsx";
 import {get_csrf_token} from "./api.ts";
+import {is_assistant} from "./assistant.ts";
 import type {ChannelSection} from "./channel_sections.ts";
 import {
     COLLAPSED_SECTIONS_KEY,
@@ -573,6 +574,13 @@ function ChannelSectionList({
     );
 }
 
+// The Trợ lý's own conversation has its button on the rail.
+function is_assistant_dm(state: State, user_ids: number[]): boolean {
+    return (
+        user_ids.length === 1 && is_assistant(state.users.get(user_ids[0]!))
+    );
+}
+
 function DirectMessageList({
     route,
     collapsed,
@@ -597,11 +605,12 @@ function DirectMessageList({
         .entries()
         .filter(
             ([key, {user_ids}]) =>
-                key === open_key ||
+                !is_assistant_dm(state, user_ids) &&
+                (key === open_key ||
                 !store.is_dm_with_only_muted_users(state, {
                     type: "dm",
                     user_ids,
-                }),
+                })),
         )
         .toArray()
         .toSorted(([, a], [, b]) => b.max_message_id - a.max_message_id)
@@ -1444,7 +1453,6 @@ export function Sidebar({route}: {route: Route}) {
     return (
         <aside className="moi-side">
             <div className="moi-ws">
-                <RealmLogo />
                 <span className="moi-ws-text">
                     <span className="moi-ws-name">{state.realm_name}</span>
                     <a
@@ -1507,9 +1515,9 @@ export function Sidebar({route}: {route: Route}) {
     );
 }
 
-// The narrow bar at the window's left edge: the user's avatar, which
-// sets their status, links to the chat and the user's tasks, and the
-// settings menu.
+// The narrow bar at the window's left edge: the organization's logo,
+// links to the chat, the user's tasks and the Trợ lý, the settings
+// menu, and the user's avatar, which sets their status.
 export function Rail({route}: {route: Route}) {
     const state = useAppState();
     const on_tasks = route.view === "my-tasks";
@@ -1519,27 +1527,28 @@ export function Rail({route}: {route: Route}) {
         store.is_unmuted_conversation(state, c),
     );
     const me = state.users.get(state.user_id);
+    const assistant = state.users.values().find((user) => is_assistant(user));
+    const assistant_key =
+        assistant &&
+        store.conversation_key({type: "dm", user_ids: [assistant.user_id]});
+    const on_assistant =
+        assistant !== undefined &&
+        route.view === "dm" &&
+        route.user_ids.length === 1 &&
+        route.user_ids[0] === assistant.user_id;
+    const assistant_unread =
+        assistant_key === undefined
+            ? 0
+            : count_unread(
+                  state,
+                  (c) => store.conversation_key(c) === assistant_key,
+              );
     const [setting_status, setSettingStatus] = useState(false);
     return (
         <nav className="moi-rail" aria-label={t("apps")}>
-            {me && (
-                <button
-                    type="button"
-                    className="moi-rail-me"
-                    aria-label={t("set_status")}
-                    title={`${me.full_name} · ${t("set_status")}`}
-                    onClick={() => {
-                        setSettingStatus(true);
-                    }}
-                >
-                    <Avatar
-                        user_id={me.user_id}
-                        name={me.full_name}
-                        url={me.avatar_url}
-                        presence={store.presence_status(state, me.user_id)}
-                    />
-                </button>
-            )}
+            <span className="moi-rail-logo">
+                <RealmLogo />
+            </span>
             <a
                 className={`moi-rail-link${on_inbox ? " active" : ""}`}
                 href="#inbox"
@@ -1578,6 +1587,25 @@ export function Rail({route}: {route: Route}) {
             >
                 <Icon name="kanban" size={22} />
             </a>
+            {assistant && (
+                <a
+                    className={`moi-rail-link moi-rail-assistant${on_assistant ? " active" : ""}`}
+                    href={route_hash({view: "dm", user_ids: [assistant.user_id]})}
+                    {...(on_assistant && {"aria-current": "page"})}
+                    aria-label={assistant.full_name}
+                    title={assistant.full_name}
+                >
+                    <Avatar
+                        user_id={assistant.user_id}
+                        name={assistant.full_name}
+                        url={assistant.avatar_url}
+                        size="sm"
+                    />
+                    {assistant_unread > 0 && (
+                        <span className="moi-view-count">{assistant_unread}</span>
+                    )}
+                </a>
+            )}
             <a
                 className={`moi-rail-link moi-rail-photos${route.view === "photos" ? " active" : ""}`}
                 href="#photos"
@@ -1589,6 +1617,24 @@ export function Rail({route}: {route: Route}) {
             </a>
             <ToolsMenu route={route} />
             <SettingsMenu />
+            {me && (
+                <button
+                    type="button"
+                    className="moi-rail-me"
+                    aria-label={t("set_status")}
+                    title={`${me.full_name} · ${t("set_status")}`}
+                    onClick={() => {
+                        setSettingStatus(true);
+                    }}
+                >
+                    <Avatar
+                        user_id={me.user_id}
+                        name={me.full_name}
+                        url={me.avatar_url}
+                        presence={store.presence_status(state, me.user_id)}
+                    />
+                </button>
+            )}
             {setting_status && (
                 <StatusDialog
                     on_close={() => {
