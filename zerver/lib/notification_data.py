@@ -326,6 +326,7 @@ def notification_trigger_still_applies(
     flags: int,
     subscription: Subscription | None,
     visibility_policy: int,
+    dm_and_mention_notifications_enabled: bool,
 ) -> bool:
     """
     Tornado queues each notification with the highest-priority trigger that
@@ -338,7 +339,7 @@ def notification_trigger_still_applies(
     can't tell whether it applied when the message was sent.
     """
     if trigger == NotificationTriggers.DIRECT_MESSAGE:
-        return user_profile.enable_offline_email_notifications
+        return dm_and_mention_notifications_enabled
 
     if subscription is None:
         return False
@@ -352,14 +353,29 @@ def notification_trigger_still_applies(
             channel_specific_setting_overrides_mute=False,
         )
 
+    if trigger == NotificationTriggers.STREAM_PUSH:
+        return user_allows_notifications_in_StreamTopic(
+            subscription.is_muted,
+            visibility_policy,
+            subscription.push_notifications,
+            user_profile.enable_stream_push_notifications,
+            channel_specific_setting_overrides_mute=False,
+        )
+
     if trigger == NotificationTriggers.FOLLOWED_TOPIC_EMAIL:
         return (
             visibility_policy == UserTopic.VisibilityPolicy.FOLLOWED
             and user_profile.enable_followed_topic_email_notifications
         )
 
+    if trigger == NotificationTriggers.FOLLOWED_TOPIC_PUSH:
+        return (
+            visibility_policy == UserTopic.VisibilityPolicy.FOLLOWED
+            and user_profile.enable_followed_topic_push_notifications
+        )
+
     # The remaining triggers are mentions.
-    if not user_profile.enable_offline_email_notifications:
+    if not dm_and_mention_notifications_enabled:
         return False
 
     if trigger == NotificationTriggers.MENTION:
