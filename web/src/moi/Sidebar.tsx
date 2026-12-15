@@ -903,7 +903,6 @@ type NavigationView = {
         | "inbox"
         | "recent"
         | "feed"
-        | "mentions"
         | "scheduled"
         | "reminders"
         | "my-tasks";
@@ -923,14 +922,6 @@ function navigation_views(state: State): NavigationView[] {
             icon: "feed",
             name: t("combined_feed"),
             count: 0,
-            quiet: false,
-            in_condensed: true,
-        },
-        {
-            view: "mentions",
-            icon: "at",
-            name: t("mentions"),
-            count: state.unread_mentions.size,
             quiet: false,
             in_condensed: true,
         },
