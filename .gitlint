@@ -1,5 +1,6 @@
 [general]
 ignore=title-trailing-punctuation, body-min-length, body-is-missing
+regex-style-search=true
 
 extra-path=tools/lib/gitlint_rules.py
 
@@ -11,3 +12,6 @@ line-length=72
 
 [body-max-line-length]
 line-length=76
+
+[ignore-body-lines]
+regex=^(\S+ ){0,3}\S*https?://\S*$|^[A-Za-z-]+-[Bb]y: |^\s
