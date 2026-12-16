@@ -82,7 +82,7 @@ git add locale/
 if git diff-index --quiet --cached HEAD locale/; then
     echo "No changes to PO files to commit!"
 else
-    git commit -m 'i18n: Updated .po files for new strings.'
+    git commit -m 'i18n: Update .po files for new strings.'
 fi
 
 if [ "$(git rev-list HEAD "^upstream/$branch")" == "" ]; then
