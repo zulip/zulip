@@ -1585,7 +1585,7 @@ function enable_or_disable_save_button($subsection_elem: JQuery): void {
     }
 
     if (
-        $subsection_elem.attr("id") === "org-compose-settings" &&
+        $subsection_elem.attr("id") === "org-call-settings" &&
         should_disable_save_button_for_jitsi_server_url_setting()
     ) {
         ui_util.disable_element_and_add_tooltip(

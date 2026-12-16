@@ -36,9 +36,9 @@ source video conferencing solution. You can configure Zulip to use
 1. Restart the Zulip server with
    `/home/zulip/deployments/current/scripts/restart-server`.
 
-{settings_tab|organization-settings}
+{settings_tab|organization-permissions}
 
-1. Under **Compose settings**, select Constructor Groups from the
+1. Under **Call settings**, select Constructor Groups from the
   **Call provider** dropdown.
 
 1. Click **Save changes**.
