@@ -3,16 +3,18 @@
 const assert = require("node:assert/strict");
 
 const {make_realm} = require("./lib/example_realm.cjs");
-const {mock_esm, zrequire} = require("./lib/namespace.cjs");
+const {clock, mock_esm, zrequire} = require("./lib/namespace.cjs");
 const {run_test} = require("./lib/test.cjs");
 const {$} = require("./lib/zjquery.cjs");
 
+const bootstrap_typeahead = zrequire("bootstrap_typeahead");
 const message_edit = zrequire("message_edit");
 const {set_current_user, set_realm} = zrequire("state_data");
 
 const is_content_editable = message_edit.is_content_editable;
 
 const compose_ui = mock_esm("../src/compose_ui");
+const message_lists = mock_esm("../src/message_lists");
 const stream_data = mock_esm("../src/stream_data");
 
 const realm = make_realm();
@@ -376,4 +378,91 @@ run_test("get_edit_time_limit_tooltip", () => {
         message_edit.get_edit_time_limit_tooltip(7 * 24 * 60 * 60),
         "translated: This organization is configured to restrict editing of message content to 7 days after it is sent.",
     );
+});
+
+run_test("handle_inline_topic_edit_keydown ignores IME Escape and Enter", ({override}) => {
+    const $recipient_row = $.create("recipient-row");
+    const $message_header = $.create("message-header");
+    $message_header.addClass("sticky_header");
+    $recipient_row.set_find_results(".message_header", $message_header);
+    const $form = $.create("topic-edit-form");
+    const $inline_input = $.create("inline-topic-edit-input");
+    $form.set_find_results("input.inline_topic_edit", $inline_input);
+    $form.set_closest_results(".recipient_row", $recipient_row);
+    $recipient_row.set_find_results("input.inline_topic_edit", $inline_input);
+    $inline_input.val("existing topic");
+    $inline_input.trigger("focus");
+
+    let ended = false;
+    override(message_lists, "current", {
+        view: {sticky_recipient_message_id: 42},
+        get: () => ({type: "stream", topic: "existing topic"}),
+        hide_edit_topic_on_recipient_row() {
+            ended = true;
+        },
+    });
+
+    const make_keydown = (key, {isComposing = false, keyCode = 13} = {}) => {
+        let prevented = false;
+        let stopped = false;
+        return {
+            key,
+            originalEvent: {isComposing, keyCode},
+            preventDefault() {
+                prevented = true;
+            },
+            stopPropagation() {
+                stopped = true;
+            },
+            is_prevented: () => prevented,
+            is_stopped: () => stopped,
+        };
+    };
+
+    const typeahead = Object.create(bootstrap_typeahead.Typeahead.prototype);
+    typeahead.in_ime_composition = true;
+    typeahead.ignore_next_enter_for_selection = false;
+    typeahead.ignore_enter_timer = undefined;
+    typeahead.shown = false;
+    typeahead.lookup = () => {};
+
+    const ime_escape = make_keydown("Escape", {isComposing: true, keyCode: 27});
+    message_edit.handle_inline_topic_edit_keydown($form, typeahead, ime_escape);
+    assert.ok(ime_escape.is_stopped());
+    assert.ok(!ime_escape.is_prevented());
+
+    typeahead.in_ime_composition = false;
+    const ime_enter_229 = make_keydown("Enter", {isComposing: false, keyCode: 229});
+    message_edit.handle_inline_topic_edit_keydown($form, typeahead, ime_enter_229);
+    assert.ok(ime_enter_229.is_stopped());
+    assert.ok(!ime_enter_229.is_prevented());
+    assert.ok(!ended);
+
+    // Post-compositionend confirming Enter (isComposing: false, keyCode: 13)
+    // must be ignored even when typeahead.shown is false.
+    typeahead.compositionstart();
+    typeahead.compositionend();
+    assert.ok(typeahead.ignore_next_enter_for_selection);
+    const confirming_enter = make_keydown("Enter", {isComposing: false, keyCode: 13});
+    message_edit.handle_inline_topic_edit_keydown($form, typeahead, confirming_enter);
+    assert.ok(confirming_enter.is_stopped());
+    assert.ok(!confirming_enter.is_prevented());
+    assert.ok(!ended);
+
+    // After the immediate turn clears ignore_next_enter_for_selection,
+    // an intentional Enter saves/closes inline topic editing.
+    clock.tick(0);
+    assert.ok(!typeahead.ignore_next_enter_for_selection);
+    const intentional_enter = make_keydown("Enter", {isComposing: false, keyCode: 13});
+    message_edit.handle_inline_topic_edit_keydown($form, typeahead, intentional_enter);
+    assert.ok(intentional_enter.is_stopped());
+    assert.ok(intentional_enter.is_prevented());
+    assert.ok(ended);
+
+    // Outside IME composition, Escape calls preventDefault and exits inline topic edit.
+    $(".topic_edit").set_find_results(":focus", []);
+    const real_escape = make_keydown("Escape", {isComposing: false, keyCode: 27});
+    message_edit.handle_inline_topic_edit_keydown($form, typeahead, real_escape);
+    assert.ok(real_escape.is_stopped());
+    assert.ok(real_escape.is_prevented());
 });
