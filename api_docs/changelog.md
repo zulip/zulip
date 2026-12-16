@@ -20,6 +20,24 @@ format used by the Zulip server that they are interacting with.
 
 ## Changes in Zulip 14.0
 
+**Feature level 533**
+
+* `PATCH /realm`, [`POST /register`](/api/register-queue),
+  [`GET /events`](/api/get-events): Added `can_create_calls_group`
+  realm setting, which is a [group-setting value](/api/group-setting-values)
+  describing the set of users with permission to create voice and video
+  call links in the organization.
+* [`GET /calls/bigbluebutton/create`](/api/create-big-blue-button-video-call),
+  [`POST /calls/google_meet/create`](/api/create-google-meet-video-call),
+  [`POST /calls/nextcloud_talk/create`](/api/create-nextcloud-talk-video-call),
+  [`POST /calls/webex/create`](/api/create-webex-video-call),
+  `POST /calls/zoom/create`,
+  [`POST /calls/constructorgroups/create`](/api/create-constructor-groups-video-call):
+  These endpoints now return an error if the acting user is not in the
+  realm's `can_create_calls_group`. Clients that construct Jitsi Meet call URLs
+  directly are responsible for honoring the `can_create_calls_group` setting when
+  offering Jitsi call-link creation.
+
 **Feature level 532**
 
 * `POST /bots`: Fixed a bug where an outgoing-webhook
