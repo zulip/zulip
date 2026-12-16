@@ -249,10 +249,17 @@ release-tools = [
    "typer",
 ]
 
+# This group is for linting commit messages in CI; see
+# .github/workflows/commit-message-lint.yml
+commit-lint = [
+  "gitlint-core",
+]
+
 dev = [
   { include-group = "prod" },
   { include-group = "docs" },
   { include-group = "release-tools" },
+  { include-group = "commit-lint" },
 
   # moto s3 mock
   "moto[s3]!=5.2.4", # https://github.com/getmoto/moto/issues/10365
@@ -290,9 +297,6 @@ dev = [
 
   # Needed to run tests in parallel
   "tblib",
-
-  # For linting Git commit messages
-  "gitlint-core",
 
   # Needed for visualising cProfile reports
   "snakeviz",

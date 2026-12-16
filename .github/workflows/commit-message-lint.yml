@@ -1,0 +1,55 @@
+name: Commit message lint
+
+on:
+  pull_request:
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.event.pull_request.number }}"
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gitlint:
+    runs-on: ubuntu-slim
+    env:
+      COMMITS: ${{ github.event.pull_request.commits }}
+
+    steps:
+      # The merge commit, the pull request's commits, and the commit
+      # they're based on.
+      - name: Compute fetch depth
+        id: fetch-depth
+        run: echo "depth=$((COMMITS + 2))" >> "$GITHUB_OUTPUT"
+
+      # The merge commit's tree supplies the rules and tools, so a pull
+      # request based on an older main still gets main's. Its second
+      # parent, HEAD^2, is the pull request's head.
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ steps.fetch-depth.outputs.depth }}
+          persist-credentials: false
+
+      - name: Install uv
+        run: ./scripts/lib/install-uv
+
+      - name: Install gitlint
+        run: uv sync --frozen --only-group commit-lint
+
+      - name: Check for merge commits
+        run: |
+          merges="$(git rev-list --merges "HEAD^2~$COMMITS..HEAD^2")"
+          if [ -n "$merges" ]; then
+              git log --oneline --merges "HEAD^2~$COMMITS..HEAD^2"
+              echo "::error::Zulip doesn't use merge commits; see https://zulip.readthedocs.io/en/latest/git/troubleshooting.html#undo-a-merge-commit"
+              exit 1
+          fi
+
+      - name: Run gitlint
+        run: |
+          if ! uv run --no-sync gitlint --commits "HEAD^2~$COMMITS..HEAD^2"; then
+              echo "::error::Some commit messages don't follow Zulip's guidelines; see https://zulip.readthedocs.io/en/latest/contributing/commit-discipline.html#commit-messages"
+              exit 1
+          fi

@@ -56,6 +56,8 @@ Files which define GitHub workflows live in `.github/workflows` directory.
 `production-suite.yml` builds a Zulip release tarball, which is
 then installed in a fresh container. Various Nagios and other
 checks are run to confirm the installation worked.
+`commit-message-lint.yml` runs `gitlint` on a pull request's commits,
+using the rules in `.gitlint`, and rejects merge commits.
 
 `zulip-ci.yml` is designed to run our main test suites on all of our
 supported platforms. Out of them, only one of them runs the frontend

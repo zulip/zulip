@@ -7166,6 +7166,9 @@ version = "0.1.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]
+commit-lint = [
+    { name = "gitlint-core" },
+]
 dev = [
     { name = "aioapns" },
     { name = "aiohttp" },
@@ -7424,6 +7427,7 @@ release-tools = [
 [package.metadata]
 
 [package.metadata.requires-dev]
+commit-lint = [{ name = "gitlint-core" }]
 dev = [
     { name = "aioapns" },
     { name = "aiohttp" },
