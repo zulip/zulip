@@ -104,8 +104,7 @@ export const groups: Group[] = [
                         items: [
                             "Trên cùng thanh bên là **tên công ty** và số người đang hoạt động.",
                             "Ô **Tìm kiếm** để tìm lại tin nhắn cũ.",
-                            "Mục **Chế độ xem**: Bảng tin tổng hợp, Lượt nhắc đến, Tin nhắn gắn sao…",
-                            "Thanh màu xanh ngoài cùng bên trái: trên cùng là **logo công ty**, rồi **Hộp thư** (kèm số tin chưa đọc), **Chat**, **Việc tôi** (kèm số việc quá hạn hoặc đến hạn hôm nay), **Bảng việc** và **Trợ lý**. Biểu tượng **Ảnh** ở phía dưới mở mọi ảnh đã gửi, lọc được theo người gửi, nhóm và ngày.",
+                            "Thanh màu xanh ngoài cùng bên trái: trên cùng là **logo công ty**, rồi **Hộp thư** (kèm số tin chưa đọc), **Chat** (mở Bảng tin tổng hợp: mọi tin nhắn từ mọi nhóm), **Việc tôi** (kèm số việc quá hạn hoặc đến hạn hôm nay), **Bảng việc** và **Trợ lý**. Biểu tượng **Ảnh** ở phía dưới mở mọi ảnh đã gửi, lọc được theo người gửi, nhóm và ngày. Biểu tượng **Công cụ** ngay dưới mở Lượt nhắc đến, Tin nhắn gắn sao và các mục khác.",
                             "Mục **Nhóm**: các nhóm chat bạn đang tham gia.",
                             "Mục **Tin nhắn riêng**: các cuộc nhắn tin với từng người.",
                             "Dưới cùng thanh màu xanh là **ảnh của bạn**.",
@@ -232,13 +231,13 @@ export const groups: Group[] = [
                 blocks: [
                     {
                         type: "text",
-                        text: "Ở mục **Chế độ xem** trên thanh bên còn có:",
+                        text: "Bấm biểu tượng **Công cụ** trên thanh màu xanh bên trái để mở:",
                     },
                     {
                         type: "list",
                         items: [
                             "**Lượt nhắc đến**: các tin có gọi tên bạn (@tên bạn).",
-                            "**Bảng tin tổng hợp**: mọi tin nhắn từ mọi nhóm, xếp theo thời gian.",
+                            "**Cảm xúc**: các tin của bạn được người khác thả cảm xúc.",
                             "**Tin nhắn gắn sao**: những tin bạn đã đánh dấu sao để xem lại sau.",
                         ],
                     },
@@ -1612,7 +1611,7 @@ export const groups: Group[] = [
                     },
                     {
                         type: "text",
-                        text: "Để xem các tin đang chờ, bấm **Tin hẹn giờ** ở thanh bên trái (chỉ hiện khi bạn có tin hẹn giờ). Ở đó bạn có thể:",
+                        text: "Để xem các tin đang chờ, bấm biểu tượng **Công cụ** trên thanh màu xanh bên trái rồi chọn **Tin hẹn giờ** (chỉ hiện khi bạn có tin hẹn giờ). Ở đó bạn có thể:",
                     },
                     {
                         type: "list",
@@ -1649,7 +1648,7 @@ export const groups: Group[] = [
                     },
                     {
                         type: "text",
-                        text: "Đến giờ, Uway Chat gửi cho bạn một tin riêng có link về tin đó. Để xem hoặc xóa các lời nhắc chưa đến giờ, bấm **Lời nhắc** ở thanh bên trái (chỉ hiện khi bạn có lời nhắc). Bấm **hình thùng rác** để xóa.",
+                        text: "Đến giờ, Uway Chat gửi cho bạn một tin riêng có link về tin đó. Để xem hoặc xóa các lời nhắc chưa đến giờ, bấm biểu tượng **Công cụ** trên thanh màu xanh bên trái rồi chọn **Lời nhắc** (chỉ hiện khi bạn có lời nhắc). Bấm **hình thùng rác** để xóa.",
                     },
                 ],
             },

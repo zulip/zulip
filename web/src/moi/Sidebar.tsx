@@ -906,161 +906,10 @@ function ChannelTopics({
     );
 }
 
-type NavigationView = {
-    view: "inbox" | "recent" | "feed" | "scheduled" | "reminders";
-    icon: IconName;
-    name: string;
-    count: number;
-    quiet: boolean;
-    // The condensed views show these as icons; the rest are in the
-    // "Other views" menu, as in the old web app.
-    in_condensed: boolean;
-};
-
-function navigation_views(state: State): NavigationView[] {
-    return [
-        {
-            view: "feed",
-            icon: "feed",
-            name: t("combined_feed"),
-            count: 0,
-            quiet: false,
-            in_condensed: true,
-        },
-        // As in the old web app, only shown while there are some.
-        ...(state.scheduled_messages.size > 0
-            ? [
-                  {
-                      view: "scheduled" as const,
-                      icon: "clock" as const,
-                      name: t("scheduled_messages"),
-                      count: state.scheduled_messages.size,
-                      quiet: true,
-                      in_condensed: false,
-                  },
-              ]
-            : []),
-        ...(state.reminders.size > 0
-            ? [
-                  {
-                      view: "reminders" as const,
-                      icon: "bell" as const,
-                      name: t("reminders"),
-                      count: state.reminders.size,
-                      quiet: true,
-                      in_condensed: false,
-                  },
-              ]
-            : []),
-    ];
-}
-
-function NavigationViewRow({
-    item,
-    active,
-}: {
-    item: NavigationView;
-    active: boolean;
-}) {
-    const classes = [
-        "moi-srow",
-        active ? "active" : "",
-        item.count > 0 && !item.quiet ? "unread" : "",
-    ];
-    return (
-        <a className={classes.join(" ").trim()} href={`#${item.view}`}>
-            <Icon name={item.icon} />
-            <span className="moi-srow-name">{item.name}</span>
-            <UnreadCount count={item.count} quiet={item.quiet} />
-        </a>
-    );
-}
-
-function OtherViewsMenu({items}: {items: NavigationView[]}) {
-    return (
-        <Menu label={t("other_views")}>
-            {items.map((item) => (
-                <NavigationViewRow key={item.view} item={item} active={false} />
-            ))}
-        </Menu>
-    );
-}
-
-// The views at the top of the sidebar, which can be condensed into a
-// row of icons like in the old web app.
-function NavigationViews({
-    route,
-    condensed,
-    onToggle,
-}: {
-    route: Route;
-    condensed: boolean;
-    onToggle: () => void;
-}) {
-    const state = useAppState();
-    const items = navigation_views(state);
-    if (!condensed) {
-        return (
-            <>
-                <SectionHeader
-                    title={t("views")}
-                    collapsed={false}
-                    onToggle={onToggle}
-                />
-                {items.map((item) => (
-                    <NavigationViewRow
-                        key={item.view}
-                        item={item}
-                        active={route.view === item.view}
-                    />
-                ))}
-            </>
-        );
-    }
-    // The active view keeps its row below the icons.
-    const active_item = items.find((item) => item.view === route.view);
-    return (
-        <>
-            <div className="moi-views-condensed">
-                <SectionHeader
-                    title={t("views")}
-                    collapsed
-                    onToggle={onToggle}
-                />
-                <div className="moi-views-icons">
-                    {items
-                        .filter((item) => item.in_condensed)
-                        .map((item) => (
-                            <a
-                                key={item.view}
-                                className={`moi-view-icon${route.view === item.view ? " active" : ""}`}
-                                href={`#${item.view}`}
-                                aria-label={item.name}
-                                title={item.name}
-                            >
-                                <Icon name={item.icon} size={18} />
-                                {item.count > 0 && (
-                                    <span
-                                        className={`moi-view-count${item.quiet ? " quiet" : ""}`}
-                                    >
-                                        {item.count}
-                                    </span>
-                                )}
-                            </a>
-                        ))}
-                    <OtherViewsMenu
-                        items={items.filter((item) => !item.in_condensed)}
-                    />
-                </div>
-            </div>
-            {active_item !== undefined && (
-                <NavigationViewRow item={active_item} active />
-            )}
-        </>
-    );
-}
-
 // Logging out needs a POST with the CSRF token, as in the old web app.
+// The form is submitted from the click handler, because the menu
+// closes on the same click and removes the form before a submit
+// button's default action would run.
 export function LogOutMenuItem() {
     return (
         <form action="/accounts/logout/" method="post">
@@ -1235,16 +1084,60 @@ function ToolsMenu({route}: {route: Route}) {
     useDismiss(open, menu_ref, () => {
         setOpen(false);
     });
-    const on_tool =
-        route.view === "starred" ||
-        route.view === "reactions" ||
-        route.view === "mentions";
-    const views: {view: string; icon: IconName; name: string}[] = [
-        {view: "starred", icon: "star", name: t("starred_messages")},
-        {view: "reactions", icon: "smile", name: t("reactions")},
-        {view: "mentions", icon: "at", name: t("mentions")},
-    ];
     const starred_count = state.starred_message_counts ? state.starred.size : 0;
+    const views: {
+        view: string;
+        icon: IconName;
+        name: string;
+        count: number;
+        quiet: boolean;
+    }[] = [
+        {
+            view: "starred",
+            icon: "star",
+            name: t("starred_messages"),
+            count: starred_count,
+            quiet: true,
+        },
+        {
+            view: "reactions",
+            icon: "smile",
+            name: t("reactions"),
+            count: 0,
+            quiet: false,
+        },
+        {
+            view: "mentions",
+            icon: "at",
+            name: t("mentions"),
+            count: state.unread_mentions.size,
+            quiet: false,
+        },
+        // As in the old web app, only shown while there are some.
+        ...(state.scheduled_messages.size > 0
+            ? [
+                  {
+                      view: "scheduled",
+                      icon: "clock" as const,
+                      name: t("scheduled_messages"),
+                      count: state.scheduled_messages.size,
+                      quiet: true,
+                  },
+              ]
+            : []),
+        ...(state.reminders.size > 0
+            ? [
+                  {
+                      view: "reminders",
+                      icon: "bell" as const,
+                      name: t("reminders"),
+                      count: state.reminders.size,
+                      quiet: true,
+                  },
+              ]
+            : []),
+    ];
+    const on_tool = views.some((item) => route.view === item.view);
     return (
         <div className="moi-menu moi-rail-tools" ref={menu_ref}>
             <button
@@ -1287,18 +1180,13 @@ function ToolsMenu({route}: {route: Route}) {
                             >
                                 <Icon name={item.icon} size={26} />
                                 {item.name}
-                                {item.view === "starred" &&
-                                    starred_count > 0 && (
-                                        <span className="moi-view-count quiet">
-                                            {starred_count}
-                                        </span>
-                                    )}
-                                {item.view === "mentions" &&
-                                    state.unread_mentions.size > 0 && (
-                                        <span className="moi-view-count">
-                                            {state.unread_mentions.size}
-                                        </span>
-                                    )}
+                                {item.count > 0 && (
+                                    <span
+                                        className={`moi-view-count${item.quiet ? " quiet" : ""}`}
+                                    >
+                                        {item.count}
+                                    </span>
+                                )}
                             </a>
                         ))}
                     </div>
@@ -1468,14 +1356,6 @@ export function Sidebar({route}: {route: Route}) {
                 </a>
             </div>
             <nav className="moi-nav">
-                <NavigationViews
-                    route={route}
-                    condensed={collapsed.has("views")}
-                    onToggle={() => {
-                        toggle_section("views");
-                    }}
-                />
-
                 <ChannelNav
                     route={route}
                     collapsed={collapsed}

@@ -481,56 +481,6 @@ body {
     }
 }
 
-.moi-views-condensed {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    margin: 6px 0 4px 10px;
-
-    .moi-section {
-        flex: none;
-        margin: 0;
-    }
-
-    /* The icons need the whole row; screen readers still get the title. */
-    .moi-section-title {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
-    }
-}
-
-.moi-views-icons {
-    display: flex;
-    flex: 1;
-    gap: 2px;
-    align-items: center;
-    justify-content: flex-end;
-}
-
-#moi-root .moi-view-icon {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: 7px;
-    color: var(--moi-muted);
-
-    &:hover {
-        background-color: var(--moi-hover);
-        color: var(--moi-fg);
-    }
-
-    &.active {
-        background-color: var(--moi-brand-subtle);
-        color: var(--moi-brand);
-    }
-}
-
 .moi-view-count {
     position: absolute;
     top: -2px;
