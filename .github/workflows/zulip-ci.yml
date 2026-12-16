@@ -149,7 +149,7 @@ jobs:
         if: ${{ matrix.include_frontend_tests }}
         run: |
           source tools/ci/activate-venv
-          ./tools/lint --groups=frontend --skip=gitlint # gitlint disabled because flaky
+          ./tools/lint --groups=frontend --skip=gitlint # gitlint runs in commit-message-lint.yml
 
       - name: Check schemas
         if: ${{ matrix.include_frontend_tests }}
@@ -185,7 +185,7 @@ jobs:
         run: |
           source tools/ci/activate-venv
           echo "Test suite is running under $(python --version)."
-          ./tools/lint --groups=backend --skip=gitlint,mypy # gitlint disabled because flaky
+          ./tools/lint --groups=backend --skip=gitlint,mypy # gitlint runs in commit-message-lint.yml
 
       - name: Run backend tests
         run: |
