@@ -1219,6 +1219,7 @@
         hsl(0deg 0% 100%)
     );
     --color-background-animated-button-hover: hsl(240deg 96% 68%);
+    --color-text-danger: light-dark(hsl(359deg 93% 39%), hsl(7deg 100% 74%));
     --color-invalid-input-border: light-dark(
         hsl(3deg 57% 33%),
         hsl(3deg 73% 74%)

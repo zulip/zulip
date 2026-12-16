@@ -110,7 +110,7 @@
 #settings-topics-already-exist-error {
     display: none;
     margin-left: 2px;
-    color: hsl(0deg 100% 50%);
+    color: var(--color-text-danger);
 }
 
 .stream_creation_error a,
@@ -123,7 +123,7 @@
 }
 
 #change_stream_name_error {
-    color: hsl(0deg 100% 50%);
+    color: var(--color-text-danger);
 }
 
 .change-stream-name-container,

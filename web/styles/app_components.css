@@ -982,14 +982,8 @@ input.settings_text_input {
 
             .delete-overlay-message {
                 cursor: pointer;
-                color: hsl(357deg 52% 57%);
-                opacity: 0.7;
                 padding: 0;
                 font-size: 1.2em;
-
-                &:hover {
-                    opacity: 1;
-                }
             }
         }
 
@@ -1258,7 +1252,7 @@ div.overlay .flex.overlay-content > .overlay-container,
 }
 
 .text-error {
-    color: hsl(1.06deg 44.66% 50.39%);
+    color: var(--color-text-danger);
 }
 
 .sticky-bottom-option-button {
