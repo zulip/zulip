@@ -22,7 +22,7 @@ import {format_date_time} from "./format.ts";
 import {count_unread, display_names, useAppState} from "./hooks.ts";
 import type {MessageKey} from "./i18n.ts";
 import {t} from "./i18n.ts";
-import {unread_count} from "./notifications.ts";
+import {all_unread_count} from "./notifications.ts";
 import {
     can_create_multiuse_invite,
     can_create_private_channel,
@@ -50,7 +50,7 @@ export function PhoneTabBar({route}: {route: Route}) {
     const state = useAppState();
     const me = state.users.get(state.user_id);
     const active = phone_tab(route);
-    const unread = unread_count(state);
+    const unread = all_unread_count(state);
     return (
         <nav className="moi-tabbar" aria-label={t("phone_tabs")}>
             {tabs.map(({tab, icon, label}) => (
@@ -352,6 +352,9 @@ export function PhoneConversations({route}: {route: Route}) {
                 in_chat(entry.chat, conversation),
             ),
         }))
+        .toArray();
+    const unread_total = rows.reduce((total, {unread}) => total + unread, 0);
+    const shown = rows
         .filter(
             ({chat, unread}) =>
                 filter === "all" ||
@@ -365,14 +368,13 @@ export function PhoneConversations({route}: {route: Route}) {
                         in_chat(chat, conversation),
                     )),
         )
-        .toArray()
         .toSorted((a, b) => b.message.id - a.message.id);
 
     const filters: {id: Filter; label: string}[] = [
         {id: "all", label: t("files_filter_all")},
         {
             id: "unread",
-            label: t("phone_filter_unread", {count: unread_count(state)}),
+            label: t("phone_filter_unread", {count: unread_total}),
         },
         {
             id: "mentions",
@@ -406,12 +408,12 @@ export function PhoneConversations({route}: {route: Route}) {
             {!failed && messages === undefined && (
                 <div className="moi-empty">{t("loading")}</div>
             )}
-            {messages !== undefined && rows.length === 0 && (
+            {messages !== undefined && shown.length === 0 && (
                 <div className="moi-empty">{t("no_messages")}</div>
             )}
-            {rows.length > 0 && (
+            {shown.length > 0 && (
                 <div className="moi-convs">
-                    {rows.map(({key, chat, message, unread}) => (
+                    {shown.map(({key, chat, message, unread}) => (
                         <ChatRow
                             key={key}
                             chat={chat}
