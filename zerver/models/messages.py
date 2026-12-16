@@ -103,7 +103,7 @@ class AbstractMessage(models.Model):
     last_edit_time = models.DateTimeField(null=True)
 
     # A JSON-encoded list of objects describing any past edits to this
-    # message, oldest first.
+    # message, newest first.
     edit_history = models.TextField(null=True)
 
     # Whether the message contains a (link to) an uploaded file.
