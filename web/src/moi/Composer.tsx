@@ -24,13 +24,19 @@ import {
 import * as compose_actions from "./compose_actions.ts";
 import {channel_name, topic_name} from "./conversation.ts";
 import {get_draft, save_draft} from "./drafts.ts";
+import {show_feedback} from "./feedback.ts";
 import {format_full_date_time} from "./format.ts";
 import type {FormatType, TextState} from "./format_text.ts";
 import {format_text, indent_list} from "./format_text.ts";
 import {useAppState, user_names} from "./hooks.ts";
 import {t} from "./i18n.ts";
 import * as lightbox from "./lightbox.ts";
-import {topic_blocked_reason, wildcard_mentions} from "./permissions.ts";
+import {mentioned_user_ids} from "./mentions.ts";
+import {
+    can_add_subscribers,
+    topic_blocked_reason,
+    wildcard_mentions,
+} from "./permissions.ts";
 import {postprocess_content} from "./postprocess_content.ts";
 import {
     add_content_controls,
@@ -165,11 +171,17 @@ export function Composer({target}: {target: ComposeTarget}) {
     const [google_confirm, setGoogleConfirm] = useState<{
         is_voice_call: boolean;
     }>();
+    // Users the message just sent mentioned who are not in its
+    // channel, to suggest adding them; a mention may be a mistake, so
+    // they are only added when the user chooses to.
+    const [unsubscribed_mentions, setUnsubscribedMentions] =
+        useState<number[]>();
     // Undefined while loading, or when loading failed.
     const [topics, setTopics] = useState<store.Topic[]>();
     const [error, setError] = useState<string>();
     const [sending, setSending] = useState(false);
     const textarea_ref = useRef<HTMLTextAreaElement>(null);
+    const topic_input_ref = useRef<HTMLInputElement>(null);
     const [completion, setCompletion] = useState<Completion>();
     const [selected, setSelected] = useState(0);
     const [completion_topics, setCompletionTopics] = useState<string[]>([]);
@@ -436,6 +448,25 @@ export function Composer({target}: {target: ComposeTarget}) {
             }),
         [],
     );
+    useEffect(() => {
+        if (!choose_topic || target.type !== "channel") {
+            return undefined;
+        }
+        function start_new_topic(): void {
+            setTopic("");
+            topic_input_ref.current?.focus();
+        }
+        if (compose_actions.take_new_topic(target.stream_id)) {
+            start_new_topic();
+        }
+        return compose_actions.on_new_topic_request((new_topic_stream_id) => {
+            if (new_topic_stream_id !== target.stream_id) {
+                return false;
+            }
+            start_new_topic();
+            return true;
+        });
+    }, []);
     useEffect(() => {
         const textarea = textarea_ref.current;
         if (textarea !== null && compose_actions.take_focus(target)) {
@@ -767,6 +798,12 @@ export function Composer({target}: {target: ComposeTarget}) {
             typing.stop(state);
             setUnscheduledTimestamp(undefined);
             setScheduled(undefined);
+            if (target.type === "channel") {
+                void suggest_adding_mentioned(
+                    target.stream_id,
+                    message_content,
+                );
+            }
             setExpanded(false);
             if (in_preview) {
                 hide_preview();
@@ -776,6 +813,55 @@ export function Composer({target}: {target: ComposeTarget}) {
         } finally {
             setSending(false);
             textarea_ref.current?.focus();
+        }
+    }
+
+    async function suggest_adding_mentioned(
+        sent_stream_id: number,
+        sent_content: string,
+    ): Promise<void> {
+        const subscription = state.subscriptions.find(
+            (s) => s.stream_id === sent_stream_id,
+        );
+        const user_ids = mentioned_user_ids(state, sent_content);
+        if (
+            subscription === undefined ||
+            user_ids.length === 0 ||
+            !can_add_subscribers(state, subscription)
+        ) {
+            setUnsubscribedMentions(undefined);
+            return;
+        }
+        try {
+            const subscribers = new Set(
+                await store.fetch_subscribers(sent_stream_id),
+            );
+            const missing = user_ids.filter((id) => !subscribers.has(id));
+            setUnsubscribedMentions(missing.length > 0 ? missing : undefined);
+        } catch {
+            setUnsubscribedMentions(undefined);
+        }
+    }
+
+    async function add_mentioned(user_ids: number[]): Promise<void> {
+        const subscription = state.subscriptions.find(
+            (s) =>
+                target.type === "channel" && s.stream_id === target.stream_id,
+        );
+        if (subscription === undefined) {
+            return;
+        }
+        setUnsubscribedMentions(undefined);
+        try {
+            await store.add_subscribers(subscription.name, user_ids);
+            show_feedback({
+                title: t("add_subscribers_title", {name: subscription.name}),
+                text: t("add_subscribers_done", {count: user_ids.length}),
+            });
+        } catch (add_error) {
+            setError(
+                api_error_message(add_error) ?? t("add_subscribers_error"),
+            );
         }
     }
 
@@ -863,6 +949,7 @@ export function Composer({target}: {target: ComposeTarget}) {
                     <label className="moi-compose-topic">
                         <span>{t("topic")}</span>
                         <input
+                            ref={topic_input_ref}
                             type="text"
                             list="moi-compose-topics"
                             value={topic}
@@ -984,6 +1071,33 @@ export function Composer({target}: {target: ComposeTarget}) {
                             }}
                         >
                             {t("undo")}
+                        </button>
+                    </div>
+                )}
+                {unsubscribed_mentions !== undefined && (
+                    <div className="moi-compose-notice" role="status">
+                        <span className="moi-compose-notice-text">
+                            {t("mentioned_not_subscribed", {
+                                names: user_names(state, unsubscribed_mentions),
+                            })}
+                        </span>
+                        <button
+                            type="button"
+                            className="moi-compose-notice-button"
+                            onClick={() => {
+                                setUnsubscribedMentions(undefined);
+                            }}
+                        >
+                            {t("skip")}
+                        </button>
+                        <button
+                            type="button"
+                            className="moi-compose-notice-button primary"
+                            onClick={() => {
+                                void add_mentioned(unsubscribed_mentions);
+                            }}
+                        >
+                            {t("add_mentioned_to_channel")}
                         </button>
                     </div>
                 )}

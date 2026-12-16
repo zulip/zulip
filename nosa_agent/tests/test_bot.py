@@ -161,6 +161,7 @@ def test_assign_creates_task_card_reply_and_dm(connection: Connection, zulip: Fa
     card, created, dm = zulip.sent
     assert card[:2] == ("stream", (STREAM_ID, topic))
     assert "Người phụ trách: @**Lan|2**" in card[2]
+    assert "Người giao: @_**Iago|1**" in card[2]
     assert "Hạn: 05/12/2026 17:00" in card[2]
     assert "Ưu tiên: Cao" in card[2]
     assert created[:2] == ("stream", (STREAM_ID, "chung"))

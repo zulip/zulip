@@ -120,6 +120,57 @@ Việc chưa rõ thì ghi vào đây, làm các việc rõ trước, rồi quy�
   sách chủ đề, hay chủ đề chưa đọc đầu tiên. React luôn mở mọi tin của nhóm (tab "Tin nhắn") theo mockup. Cần
   quyết: theo cài đặt này như web cũ, hay giữ theo mockup và ẩn cài đặt này ở `/cai-dat`.
 
+## Góp ý của anh Pop (2026-12-16)
+
+Anh Pop thử bằng tài khoản thành viên thường mới vào. Bản điện thoại được khen giống Zalo; bản
+máy tính thì chưa. Giữ nguyên các điểm được khen: danh sách hội thoại có tin cuối và giờ, bộ lọc,
+thanh tab dưới, form "Giao việc", tab đầu nhóm, nút lệnh nhanh của Trợ lý, form tạo nhóm, trạng
+thái trong Danh bạ, Cài đặt AI chỉ cho quản trị.
+
+### Lỗi
+
+- [x] Đăng xuất không chạy: menu đóng ngay khi bấm nên form bị gỡ trước khi gửi; nay gửi form
+  ngay trong lúc bấm
+- [x] Màu chữ sai trong `/cai-dat` (chữ xám nhạt, không đọc được): máy bật giao diện tối thì
+  `/cai-dat` lấy màu chữ của giao diện tối trên nền trắng; nay `/cai-dat` luôn dùng giao diện sáng
+- [x] Người giao bị @nhắc bởi chính việc mình giao: thẻ việc ghi "Người giao" bằng nhắc im lặng
+  (`@_**…**`), không còn gắn cờ "được nhắc"
+- [x] Biểu tượng thông báo bị "dính": Pop giao việc cho Thắng, Thắng đánh dấu xong; Pop thấy thông
+  báo, chuyển sang nhóm khác vẫn thấy thông báo ở Chat. Nguyên nhân: React chỉ đóng thông báo của
+  trình duyệt khi bấm vào nó; nay như web cũ, quay lại cửa sổ thì đóng hết, tin đã đọc (ở máy này hay
+  máy khác) thì đóng thông báo của tin đó. Đã chạy thử lại trên máy dev (giao việc, `xong`, xem nhóm,
+  chủ đề, chi tiết việc; máy tính và điện thoại): số chưa đọc đều về đúng
+- [ ] Phân quyền có vấn đề: chưa rõ chỗ nào, cần hỏi lại anh Pop (thành viên thường thấy/làm được
+  gì không nên, hay bị chặn gì lẽ ra được làm)
+
+### Cập nhật
+
+- [x] Giảm cỡ chữ của thanh bên (cột giữa, danh sách nhóm và chủ đề) xuống 1px; tab Nhóm trên điện
+  thoại giữ nguyên
+- [x] Bỏ hẳn mục "Chế độ xem" ở thanh bên: Bảng tin tổng hợp đã có ở nút Chat trên thanh trái; Tin
+  hẹn giờ và Lời nhắc chuyển vào menu Công cụ (chỉ hiện khi có)
+- [x] Làm rõ cách tạo chủ đề trong nhóm: Pop không biết tạo, phải tự đoán là gõ tên vào ô "chủ đề".
+  Nay có dòng "+ Chủ đề mới" dưới các chủ đề của nhóm đang mở ở thanh bên (chỉ hiện khi được tạo chủ
+  đề): mở nhóm, xóa trống ô Chủ đề và đặt con trỏ vào đó
+- [x] Khi @nhắc người chưa ở trong nhóm, nếu người nhắc đủ quyền thêm người thì sau khi gửi, ô soạn
+  gợi ý "… chưa ở trong nhóm này" với nút "Mời vào nhóm" và "Bỏ qua" (chỉ là gợi ý, vì có thể nhắc
+  nhầm). Chủ đề không có thành viên riêng nên chỉ mời vào nhóm. Nhắc im lặng (`@_`) không tính
+- [ ] Thay "mỗi việc một chủ đề" bằng "chủ đề là chuyện gì, việc là thẻ trong chủ đề" (thay đổi
+  lớn, cần lên kế hoạch và thống nhất với anh Pop trước khi làm):
+  - Việc tạo trong chủ đề/luồng nơi nó được giao, không mở chủ đề mới; giao từ "chung" thì nằm ở
+    "chung"
+  - Thẻ việc tự cập nhật (đổi hạn, chuyển cột, "Đang làm", "Xong ✓") ngay trên thẻ, không sinh
+    tin "đã chuyển sang cột…"
+  - Thảo luận về việc mở từ thẻ ("3 bình luận") ở khung bên phải, đồng bộ với bình luận trong
+    ứng dụng Việc; không tạo chủ đề
+  - Danh sách việc chỉ ở tab "Việc" và cột "Việc của nhóm"; thanh bên chỉ còn chủ đề thật
+  - Mỗi nhóm một bản tổng hợp mỗi ngày trong chủ đề "Tóm tắt hằng ngày": việc mới, việc xong, việc
+    quá hạn, thay cho các tin lẻ
+  - Dữ liệu cũ: các chủ đề "#11…", "#19…" tự đánh dấu "đã giải quyết" khi việc xong và mặc định
+    ẩn khỏi thanh bên
+  - Về sau: cùng kiểu thẻ cho đơn hàng, hoá đơn, đề nghị duyệt, gắn chủ đề với khách hàng trong
+    CRM hay đơn trong kho
+
 ## Tài khoản thử trên máy dev (2026-12-14)
 
 Chỉ có trên máy dev, không dùng trên VPS. Mọi tài khoản đăng nhập được không cần mật khẩu ở
