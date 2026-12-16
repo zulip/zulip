@@ -51,16 +51,42 @@ export function PriorityBadge({priority}: {priority: Priority}) {
     );
 }
 
-export function DueLabel({task}: {task: Task}) {
+// In a "Hạn" column, `labeled` is false: the column names the date,
+// and overdue dates say so in their tooltip besides their color.
+export function DueLabel({
+    task,
+    labeled = true,
+}: {
+    task: Task;
+    labeled?: boolean;
+}) {
     if (task.due_at === null) {
         return null;
     }
     const bucket = due_bucket(task);
     return (
-        <span className={`due due-${bucket}`} title="Hạn">
-            {bucket === "overdue" ? "Quá hạn · " : ""}
+        <span
+            className={`due due-${bucket}`}
+            title={bucket === "overdue" ? "Quá hạn" : "Hạn"}
+        >
+            {labeled && bucket === "overdue" ? "Quá hạn · " : ""}
             {format_short(task.due_at)}
         </span>
+    );
+}
+
+// Before a done task's title, so that it reads as done at a glance.
+export function DoneMark() {
+    return (
+        <svg
+            className="done-mark"
+            viewBox="0 0 16 16"
+            role="img"
+            aria-label="Đã xong"
+        >
+            <circle cx="8" cy="8" r="8" />
+            <path d="m4.5 8.2 2.3 2.3 4.7-4.7" />
+        </svg>
     );
 }
 

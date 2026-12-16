@@ -2,9 +2,11 @@ import {useState} from "react";
 
 import type {Column, Person, Task} from "./api";
 import {PRIORITIES} from "./api";
-import {Avatar, DueLabel, PersonName, PriorityBadge} from "./ui";
+import {format_short} from "./format";
+import {Avatar, DoneMark, DueLabel, PersonName, PriorityBadge} from "./ui";
 
-type SortKey = "number" | "title" | "column" | "assignee" | "priority" | "due";
+type SortKey =
+    "number" | "title" | "column" | "assignee" | "priority" | "due" | "created";
 
 type Props = {
     columns: Column[];
@@ -20,6 +22,7 @@ const SORT_LABELS: Record<SortKey, string> = {
     assignee: "Phụ trách",
     priority: "Ưu tiên",
     due: "Hạn",
+    created: "Ngày tạo",
 };
 
 export function TaskList({columns, tasks, people, on_open}: Props) {
@@ -56,6 +59,8 @@ export function TaskList({columns, tasks, people, on_open}: Props) {
             case "due":
                 // Tasks without a deadline go last.
                 return task.due_at ?? "￿";
+            case "created":
+                return task.created_at;
         }
     }
 
@@ -125,6 +130,7 @@ export function TaskList({columns, tasks, people, on_open}: Props) {
                                         on_open(task);
                                     }}
                                 >
+                                    {task.status === "done" && <DoneMark />}
                                     {task.title}
                                 </a>
                             </td>
@@ -152,7 +158,10 @@ export function TaskList({columns, tasks, people, on_open}: Props) {
                                 <PriorityBadge priority={task.priority} />
                             </td>
                             <td className="col-due">
-                                <DueLabel task={task} />
+                                <DueLabel task={task} labeled={false} />
+                            </td>
+                            <td className="col-created">
+                                {format_short(task.created_at)}
                             </td>
                         </tr>
                     ))}

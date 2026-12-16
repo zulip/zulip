@@ -41,6 +41,7 @@ export type Task = {
     done_at: string | null;
     recurrence_rule: Recurrence | null;
     version: number;
+    created_at: string;
 };
 export type HistoryEntry = {
     id: number;

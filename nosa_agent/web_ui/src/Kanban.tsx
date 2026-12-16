@@ -1,7 +1,7 @@
 import {useRef, useState} from "react";
 
 import type {Column, Person, Task} from "./api";
-import {Avatar, DueLabel, PriorityBadge} from "./ui";
+import {Avatar, DoneMark, DueLabel, PriorityBadge} from "./ui";
 
 type Props = {
     columns: Column[];
@@ -202,6 +202,9 @@ export function Kanban({
                                         }}
                                     >
                                         <div className="card-title">
+                                            {task.status === "done" && (
+                                                <DoneMark />
+                                            )}
                                             <span className="task-number">
                                                 #{task.number}
                                             </span>{" "}

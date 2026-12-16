@@ -645,10 +645,6 @@ textarea {
     &.dragging {
         opacity: 0.4;
     }
-
-    &.card-done .card-title {
-        color: var(--text-muted);
-    }
 }
 
 .card-title {
@@ -810,8 +806,9 @@ textarea {
         white-space: nowrap;
     }
 
-    .row-done .col-title a {
-        color: var(--text-muted);
+    .col-due,
+    .col-created {
+        white-space: nowrap;
     }
 }
 
@@ -889,6 +886,25 @@ textarea {
     align-items: center;
     gap: 12px;
     margin-bottom: 16px;
+}
+
+.done-mark {
+    width: 1em;
+    height: 1em;
+    margin-right: 6px;
+    vertical-align: -0.125em;
+
+    circle {
+        fill: var(--success);
+    }
+
+    path {
+        fill: none;
+        stroke: var(--on-brand);
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
 }
 
 .done-label {

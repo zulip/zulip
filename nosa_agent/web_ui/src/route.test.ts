@@ -26,6 +26,7 @@ function task(overrides: Partial<Task> = {}): Task {
         done_at: null,
         recurrence_rule: null,
         version: 1,
+        created_at: "2026-12-01T09:00:00+07:00",
         ...overrides,
     };
 }
