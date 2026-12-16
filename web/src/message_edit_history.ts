@@ -12,6 +12,7 @@ import * as channel from "./channel.ts";
 import {$t, $t_html} from "./i18n.ts";
 import * as loading from "./loading.ts";
 import * as message_lists from "./message_lists.ts";
+import * as message_store from "./message_store.ts";
 import type {Message} from "./message_store.ts";
 import * as messages_overlay_ui from "./messages_overlay_ui.ts";
 import * as overlays from "./overlays.ts";
@@ -63,6 +64,8 @@ const server_message_history_schema = z.object({
         }),
     ),
 });
+
+let latest_history_request_id = 0;
 
 // This will be used to handle up and down keyws
 const keyboard_handling_context: messages_overlay_ui.Context = {
@@ -145,6 +148,12 @@ function fetch_and_render_history_entries(message: Message): void {
     const move_history_only =
         realm.realm_message_edit_history_visibility_policy ===
         message_edit_history_visibility_policy_values.moves_only.code;
+    latest_history_request_id += 1;
+    const request_id = latest_history_request_id;
+    // Only the response to the latest request is rendered, so that a
+    // slow response can't replace a newer history.
+    const is_latest_request = (): boolean =>
+        overlays.message_edit_history_open() && request_id === latest_history_request_id;
     void channel.get({
         url: "/json/messages/" + message.id + "/history",
         data: {
@@ -152,11 +161,7 @@ function fetch_and_render_history_entries(message: Message): void {
             allow_empty_topic_name: true,
         },
         success(raw_data) {
-            if (
-                !overlays.message_edit_history_open() ||
-                $("#message-edit-history-overlay-container").attr("data-message-id") !==
-                    String(message.id)
-            ) {
+            if (!is_latest_request()) {
                 return;
             }
             const data = server_message_history_schema.parse(raw_data);
@@ -300,9 +305,16 @@ function fetch_and_render_history_entries(message: Message): void {
             const rendered_list_html = render_message_edit_history({
                 edited_messages: content_edit_history,
             });
-            $("#message-history-overlay").attr("data-message-id", message.id);
+            const $entries_list = $("#message-history-overlay .overlay-messages-list");
+            const had_entries = $entries_list.children().length > 0;
+            const focused_entry_id = $entries_list
+                .find(":focus")
+                .closest(".message-edit-message-row")
+                .attr("data-message-edit-history-id");
+            $(".message-history-overlay-heading").text(get_overlay_heading(message));
             hide_loading_indicator();
-            $("#message-history-overlay .overlay-messages-list").append($(rendered_list_html));
+            $("#message-history-error").empty().hide();
+            $entries_list.html(rendered_list_html);
 
             // Pass the history through rendered_markdown.ts
             // to update dynamic_elements in the content.
@@ -328,10 +340,20 @@ function fetch_and_render_history_entries(message: Message): void {
                     $img.removeClass("image-loading-placeholder");
                 });
 
-            const first_element_id = keyboard_handling_context.get_items_ids()[0];
-            messages_overlay_ui.set_initial_element(first_element_id, keyboard_handling_context);
+            const entry_ids = keyboard_handling_context.get_items_ids();
+            // Rerendering replaces the entry that had focus, if any, so
+            // focus its replacement, or the first entry if it's gone. On
+            // the first render, focus the first entry.
+            let entry_id_to_focus = had_entries ? focused_entry_id : entry_ids[0];
+            if (entry_id_to_focus !== undefined && !entry_ids.includes(entry_id_to_focus)) {
+                entry_id_to_focus = entry_ids[0];
+            }
+            messages_overlay_ui.set_initial_element(entry_id_to_focus, keyboard_handling_context);
         },
         error(xhr) {
+            if (!is_latest_request()) {
+                return;
+            }
             const error_message = channel.xhr_error_message(
                 $t_html({defaultMessage: "Error fetching message edit history."}),
                 xhr,
@@ -360,6 +382,20 @@ export function fetch_and_render_message_history(message: Message): void {
     open_overlay();
     show_loading_indicator();
     fetch_and_render_history_entries(message);
+}
+
+export function maybe_rerender_overlay(message_ids: number[]): void {
+    if (!overlays.message_edit_history_open()) {
+        return;
+    }
+    const message_id = Number($("#message-edit-history-overlay-container").attr("data-message-id"));
+    if (!message_ids.includes(message_id)) {
+        return;
+    }
+    const message = message_store.get(message_id);
+    if (message !== undefined) {
+        fetch_and_render_history_entries(message);
+    }
 }
 
 export function open_overlay(): void {
