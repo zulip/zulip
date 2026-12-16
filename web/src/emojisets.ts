@@ -21,8 +21,9 @@ const emojisets = new Map<string, EmojiSet>([
     ["twitter", {css: twitter_css, sheet: twitter_sheet}],
 ]);
 
-// For `text` emoji set we fallback to `google` emoji set
-// for displaying emojis in emoji picker and typeahead.
+// For `text` emoji set on portico/login pages, fall back to the `google`
+// emoji set. In the web app, `settings_preferences.get_effective_emojiset`
+// resolves `text` to the organization's default emoji theme first.
 emojisets.set("text", emojisets.get("google")!);
 
 let current_emojiset: EmojiSet | undefined;

@@ -4,13 +4,10 @@ import * as channel from "./channel.ts";
 import * as emoji from "./emoji.ts";
 import type {EmojiRenderingDetails} from "./emoji.ts";
 import type {StateData} from "./state_data.ts";
-import {user_settings} from "./user_settings.ts";
 import {user_status_schema} from "./user_status_types.ts";
 
 export type UserStatus = z.infer<typeof user_status_schema>;
-export type UserStatusEmojiInfo = EmojiRenderingDetails & {
-    emoji_alt_code: boolean;
-};
+export type UserStatusEmojiInfo = EmojiRenderingDetails;
 
 const user_status_event_schema = z.intersection(
     z.object({
@@ -81,14 +78,7 @@ export function set_status_text(opts: {user_id: number; status_text: string}): v
 }
 
 export function get_status_emoji(user_id: number): UserStatusEmojiInfo | undefined {
-    const emoji_info = user_status_emoji_info.get(user_id);
-    if (emoji_info === undefined) {
-        return undefined;
-    }
-    return {
-        ...emoji_info,
-        emoji_alt_code: user_settings.emojiset === "text",
-    };
+    return user_status_emoji_info.get(user_id);
 }
 
 export function set_status_emoji(event: UserStatusEvent): void {
