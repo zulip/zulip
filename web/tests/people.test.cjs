@@ -837,6 +837,29 @@ run_test("merge_loading_user_ids", () => {
     muted_users.remove_muted_user(43);
 });
 
+run_test("get_display_names_with_loading_state", () => {
+    initialize();
+    people.add_active_user(isaac);
+    people.add_active_user(
+        make_user({
+            email: "placeholder42@example.com",
+            user_id: 42,
+            full_name: "Loading…",
+            is_placeholder_user: true,
+        }),
+    );
+
+    assert.deepEqual(people.get_display_names_with_loading_state([42, isaac.user_id]), [
+        {user_id: isaac.user_id, name: isaac.full_name, is_full_name_loading: false},
+        {user_id: 42, name: "Loading…", is_full_name_loading: true},
+    ]);
+
+    assert.deepEqual(
+        people.get_display_names_with_loading_state([isaac.user_id], (user_id) => `#${user_id}`),
+        [{user_id: isaac.user_id, name: `#${isaac.user_id}`, is_full_name_loading: false}],
+    );
+});
+
 run_test("set_custom_profile_field_data", () => {
     initialize();
     const person = people.get_by_email(me.email);
