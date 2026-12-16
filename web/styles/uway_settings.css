@@ -1,0 +1,321 @@
+/* At /cai-dat/ (nosa_settings_only.ts), the old web app shows only
+   its overlays (settings, channels, groups), filling the window with
+   the colors of the React app (web/styles/uway_theme.css); the app behind
+   them stays hidden. */
+body.nosa-settings-only {
+    /* Zulip's color variables, in the React app's colors. They are
+       set again here, rather than through the --nosa-color-* variables
+       of nosa_chat.css, since those resolve once on :root. */
+    --uway-settings-brand-hover: color-mix(
+        in oklch,
+        var(--moi-brand) 85%,
+        hsl(0deg 0% 0%)
+    );
+    --uway-settings-brand-subtle-hover: color-mix(
+        in oklch,
+        var(--moi-brand-subtle) 85%,
+        var(--moi-brand)
+    );
+    --color-text-default: var(--moi-fg);
+    --color-text-link: var(--moi-brand);
+    --color-text-link-hover: var(--uway-settings-brand-hover);
+    --color-text-settings-field-hint: var(--moi-muted);
+    --color-outline-focus: var(--moi-brand);
+    --color-background-modal-confirm-button: var(--moi-brand);
+    --color-background-modal-confirm-button-hover: var(
+        --uway-settings-brand-hover
+    );
+    --color-background-modal-confirm-button-active: var(
+        --uway-settings-brand-hover
+    );
+    --color-text-brand-solid-action-button: var(--moi-surface);
+    --color-background-brand-solid-action-button: var(--moi-brand);
+    --color-background-brand-solid-action-button-hover: var(
+        --uway-settings-brand-hover
+    );
+    --color-background-brand-solid-action-button-active: var(
+        --uway-settings-brand-hover
+    );
+    --color-text-brand-subtle-action-button: var(--moi-brand);
+    --color-background-brand-subtle-action-button: var(--moi-brand-subtle);
+    --color-background-brand-subtle-action-button-hover: var(
+        --uway-settings-brand-subtle-hover
+    );
+    --color-background-brand-subtle-action-button-active: var(
+        --uway-settings-brand-subtle-hover
+    );
+    --color-text-brand-text-action-button: var(--moi-brand);
+    --color-background-brand-text-action-button-hover: var(--moi-brand-subtle);
+    --color-background-brand-text-action-button-active: var(--moi-brand-subtle);
+    --color-text-info-subtle-action-button: var(--moi-brand);
+    --color-background-info-subtle-action-button: var(--moi-brand-subtle);
+    --color-background-info-subtle-action-button-hover: var(
+        --uway-settings-brand-subtle-hover
+    );
+    --color-background-info-subtle-action-button-active: var(
+        --uway-settings-brand-subtle-hover
+    );
+    --color-background-tab-switcher-ind-tab: var(--moi-surface);
+    --color-background-tab-switcher-ind-tab-selected: var(--moi-brand);
+    --color-border-tab-switcher-ind-tab: var(--moi-border);
+    --color-border-tab-switcher-ind-tab-selected: var(--moi-brand);
+    --color-background-tab-picker-container: var(--moi-bg);
+    --color-background-tab-picker-selected-tab: var(--moi-surface);
+    --color-background-table-header: var(--moi-bg);
+    --color-background-tbody-td-even: var(--moi-surface);
+    --color-border-table-striped: var(--moi-border);
+    --color-border-legacy-input: var(--moi-border);
+    --color-background-legacy-input: var(--moi-surface);
+
+    background-color: var(--moi-bg);
+    color: var(--moi-fg);
+    font-family: var(--moi-font);
+    accent-color: var(--moi-brand);
+
+    /* The help links point to Zulip's help center, which Uway Chat
+       does not show; /huong-dan is its user guide. */
+    .help_link_widget {
+        display: none;
+    }
+
+    /* Links to it within sentences read as plain text, since they
+       have no class of their own. */
+    a[href^="/help/"] {
+        color: inherit;
+        text-decoration: none;
+        pointer-events: none;
+    }
+
+    /* The React app always opens a channel's messages, as the mockup
+       shows, so this setting would have no effect. */
+    .input-group:has(> .setting_web_channel_default_view) {
+        display: none;
+    }
+
+    #navbar-fixed-container,
+    #navbar_alerts_wrapper,
+    .app,
+    .alert-box {
+        visibility: hidden;
+    }
+
+    .overlay {
+        background-color: var(--moi-bg);
+        transition: none;
+
+        > .overlay-content {
+            transform: none;
+            transition: none;
+        }
+    }
+
+    .overlay > .overlay-content,
+    .overlay .two-pane-settings-container,
+    #settings_page {
+        width: 100%;
+        max-width: none;
+        height: 100%;
+        max-height: none;
+        margin: 0;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    #settings_page {
+        .sidebar-wrapper .tab-container,
+        .settings-header {
+            background-color: hsl(0deg 0% 100%);
+            border-bottom-color: var(--moi-border);
+        }
+
+        .sidebar {
+            padding: 0.5714em; /* 8px at 14px em */
+            box-sizing: border-box;
+            background-color: var(--moi-bg);
+            border-right-color: var(--moi-border);
+
+            .sidebar-item {
+                border-bottom: none;
+                border-radius: 0.7143em; /* 10px at 14px em */
+
+                &:hover {
+                    background-color: var(--moi-hover);
+                }
+
+                &.active {
+                    background-color: var(--moi-brand-subtle);
+                    color: var(--moi-brand);
+                    font-weight: 600;
+
+                    .sidebar-item-icon {
+                        color: var(--moi-brand);
+                    }
+                }
+            }
+        }
+
+        #settings_content {
+            background-color: hsl(0deg 0% 100%);
+        }
+
+        .settings-header .exit {
+            color: var(--moi-muted);
+
+            &:hover {
+                color: var(--moi-fg);
+            }
+        }
+
+        .sidebar .sidebar-item-icon {
+            color: var(--moi-muted);
+        }
+    }
+
+    .settings-subsection-title,
+    .settings-table-title {
+        font-size: 1.2857em; /* 18px at 14px em */
+        font-weight: 600;
+    }
+
+    /* Pills, like the React app's filters. */
+    .tab-switcher .ind-tab {
+        &.first {
+            border-radius: 999px 0 0 999px;
+        }
+
+        &.last {
+            border-radius: 0 999px 999px 0;
+        }
+
+        &.selected {
+            font-weight: 600;
+        }
+    }
+
+    /* Fields like the React app's dialogs. */
+    .settings_text_input,
+    .settings_url_input,
+    .settings_select,
+    .list_select,
+    .settings-textarea,
+    .modal_text_input,
+    .modal_url_input,
+    .modal_password_input,
+    .modal-textarea,
+    .pill-container,
+    .dropdown-widget-button,
+    .input-element-wrapper .input-element {
+        border-color: var(--moi-border);
+        border-radius: 0.7143em; /* 10px at 14px em */
+        box-shadow: none;
+
+        &:focus,
+        &:focus-within {
+            border-color: var(--moi-brand);
+            box-shadow: 0 0 0 0.1429em var(--moi-brand-subtle); /* 2px at 14px em */
+            outline: none;
+        }
+    }
+
+    .action-button {
+        border-radius: 0.7143em; /* 10px at 14px em */
+    }
+
+    /* White rows divided by lines, rather than gray stripes. */
+    .table-striped tbody > tr > td {
+        background-color: var(--moi-surface);
+        border-top-color: var(--moi-border);
+    }
+
+    .table-striped tbody > tr:hover > td {
+        background-color: var(--moi-hover);
+    }
+
+    .emojiset_choices,
+    .user_list_style_values {
+        border-color: var(--moi-border);
+        border-radius: 0.7143em; /* 10px at 14px em */
+        background-color: var(--moi-surface);
+    }
+
+    /* The channels and groups overlays: the list in the sidebar's
+       colors on the left, the selected item on white on the right. */
+    .two-pane-settings-container {
+        --color-stream-group-row-checked-icon: var(--moi-brand);
+        --color-stream-group-row-checked-icon-hover: var(
+            --uway-settings-brand-hover
+        );
+
+        background-color: hsl(0deg 0% 100%);
+
+        .two-pane-settings-header {
+            background-color: hsl(0deg 0% 100%);
+            border-bottom-color: var(--moi-border);
+        }
+
+        .left {
+            background-color: var(--moi-bg);
+            border-right-color: var(--moi-border);
+        }
+
+        .stream-row,
+        .group-row {
+            border-bottom-color: var(--moi-border);
+
+            &:hover {
+                background-color: var(--moi-hover);
+            }
+
+            &.active {
+                background-color: var(--moi-brand-subtle);
+            }
+        }
+
+        .animated-purple-button {
+            background-color: var(--moi-brand);
+            border-radius: 0.5714em; /* 8px at 14px em */
+
+            &:hover,
+            &:focus {
+                background-color: var(--uway-settings-brand-hover);
+            }
+        }
+    }
+}
+
+/* At /cai-dat/ on phones, the settings fit the screen's width instead
+   of scrolling sideways; only the notification table, which needs
+   its width, scrolls within itself. */
+@media (width < 760px) {
+    body.nosa-settings-only #settings_page {
+        .settings_select,
+        .settings_text_input,
+        .settings_url_input,
+        .settings-textarea,
+        .pill-container,
+        .dropdown-widget-button,
+        .dropdown_widget_with_label_wrapper,
+        .inline-block,
+        .emojiset_choices {
+            box-sizing: border-box;
+            max-width: 100%;
+        }
+
+        .emojiset_choices {
+            width: auto;
+        }
+
+        /* Leaves room for the edit button beside the email. */
+        #email_field_container {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .notification-table {
+            display: block;
+            max-width: 100%;
+            overflow-x: auto;
+        }
+    }
+}
