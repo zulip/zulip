@@ -1334,6 +1334,10 @@ export const groups: Group[] = [
                         text: "Muốn mở chủ đề mới cho nhanh, bấm **+ Chủ đề mới** ngay dưới danh sách chủ đề của nhóm ở thanh bên. Ô **Chủ đề** sẽ được xóa trống và con trỏ nằm sẵn ở đó: gõ tên chủ đề, rồi gõ tin như thường.",
                     },
                     {
+                        type: "tip",
+                        text: "Nếu bạn @nhắc một người chưa ở trong nhóm, họ sẽ không thấy tin. Sau khi gửi, ô soạn hiện dòng báo kèm nút **Mời vào nhóm**. Lỡ nhắc nhầm thì bấm **Bỏ qua**. Dòng này chỉ hiện với người được thêm người vào nhóm.",
+                    },
+                    {
                         type: "text",
                         text: "Đang gõ dở mà cần xem chỗ khác? Cứ chuyển đi. Khi quay lại, chữ bạn gõ dở vẫn còn trong ô soạn. Lưu ý: tải lại trang hoặc đóng trình duyệt thì chữ gõ dở sẽ mất.",
                     },
