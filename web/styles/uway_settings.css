@@ -3,6 +3,10 @@
    the colors of the React app (web/styles/uway_theme.css); the app behind
    them stays hidden. */
 body.nosa-settings-only {
+    /* The text size of the React app and /huong-dan (moi.css), whatever
+       the user's font size setting. */
+    --base-font-size-px: 15px;
+
     /* Zulip's color variables, in the React app's colors. They are
        set again here, rather than through the --nosa-color-* variables
        of nosa_chat.css, since those resolve once on :root. */
