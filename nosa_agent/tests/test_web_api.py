@@ -4,6 +4,7 @@ import re
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import httpx
 import pytest
@@ -185,6 +186,7 @@ def test_get_task(client: TestClient, service: TaskService) -> None:
     assert body["title"] == "Gửi báo giá"
     assert body["topic_name"] == f"#{task.number} Gửi báo giá"
     assert body["version"] == task.version
+    assert datetime.fromisoformat(body["created_at"].replace("Z", "+00:00")) == task.created_at
 
 
 def test_task_reminders(client: TestClient, service: TaskService) -> None:
@@ -470,6 +472,29 @@ def test_pages_are_not_framed(client: TestClient) -> None:
     response = client.get(f"{API_PREFIX}/me")
     assert response.headers["X-Frame-Options"] == "DENY"
     assert response.headers["Content-Security-Policy"] == "frame-ancestors 'none'"
+
+
+def test_ui_page_is_revalidated(connection: Connection, hub: TaskChangeHub, tmp_path: Path) -> None:
+    (tmp_path / "index.html").write_text("<!doctype html>")
+    (tmp_path / "app.js").write_text("")
+
+    @contextmanager
+    def transaction() -> Iterator[Connection]:
+        with connection.begin_nested():
+            yield connection
+
+    app = create_app(
+        ZulipSessionAuthenticator(SITE, httpx.Client(transport=httpx.MockTransport(fake_zulip))),
+        transaction=transaction,
+        access=FakeAccess(),
+        hub=hub,
+        people=lambda: PEOPLE,
+        ui_dir=tmp_path,
+    )
+    client = TestClient(app, base_url="http://chat.test")
+    assert client.get("/viec/").headers["Cache-Control"] == "no-cache"
+    # Each build names its scripts anew, so they may be cached.
+    assert "Cache-Control" not in client.get("/viec/app.js").headers
 
 
 class RecordingChat:

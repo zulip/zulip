@@ -208,7 +208,9 @@ export function MessageActions({
     );
     const bar_ref = useRef<HTMLDivElement>(null);
     const [sheet_open, setSheetOpen] = useState(false);
+    const [sheet_more_shown, setSheetMoreShown] = useState(false);
     useLongPress(bar_ref, () => {
+        setSheetMoreShown(false);
         setSheetOpen(true);
     });
 
@@ -233,6 +235,8 @@ export function MessageActions({
         setSheetOpen(false);
         action();
     };
+    // The same actions as the bar, in the same order: its buttons,
+    // then its "⋯" menu, whose rarer items wait behind "Show more".
     const sheet_items: ReactNode[] = [
         <SheetItem
             key="quote"
@@ -268,20 +272,40 @@ export function MessageActions({
             />,
         );
     }
-    if (movable) {
-        sheet_items.push(
-            <SheetItem
-                key="move"
-                icon="move"
-                label={t("move_messages")}
-                on_click={from_sheet(() => {
-                    setMoving(true);
-                })}
-            />,
-        );
-    }
+    sheet_items.push(
+        <SheetItem
+            key="star"
+            icon="star"
+            label={t(starred ? "unstar_message" : "star_message")}
+            on_click={from_sheet(toggle_star)}
+        />,
+    );
+    const menu_sheet_items: ReactNode[] = [
+        <SheetItem
+            key="unread"
+            icon="mail"
+            label={t("mark_unread_from_here")}
+            on_click={from_sheet(on_mark_unread)}
+        />,
+        <SheetItem
+            key="remind"
+            icon="bell"
+            label={t("remind_me")}
+            on_click={from_sheet(() => {
+                setReminding(true);
+            })}
+        />,
+        <SheetItem
+            key="forward"
+            icon="forward"
+            label={t("forward_message")}
+            on_click={from_sheet(() => {
+                setForwarding(true);
+            })}
+        />,
+    ];
     if (deletable) {
-        sheet_items.push(
+        menu_sheet_items.push(
             <SheetItem
                 key="delete"
                 icon="trash"
@@ -293,21 +317,7 @@ export function MessageActions({
             />,
         );
     }
-    // The rest of the "⋯" menu, which the phone design leaves out.
-    const more_sheet_items: ReactNode[] = [
-        <SheetItem
-            key="star"
-            icon="star"
-            label={t(starred ? "unstar_message" : "star_message")}
-            on_click={from_sheet(toggle_star)}
-        />,
-        <SheetItem
-            key="unread"
-            icon="mail"
-            label={t("mark_unread_from_here")}
-            on_click={from_sheet(on_mark_unread)}
-        />,
-    ];
+    const more_sheet_items: ReactNode[] = [];
     if (collapsed) {
         more_sheet_items.push(
             <SheetItem
@@ -330,27 +340,11 @@ export function MessageActions({
     }
     more_sheet_items.push(
         <SheetItem
-            key="remind"
-            icon="bell"
-            label={t("remind_me")}
-            on_click={from_sheet(() => {
-                setReminding(true);
-            })}
-        />,
-        <SheetItem
             key="link"
             icon="link"
             label={t("copy_message_link")}
             on_click={from_sheet(() => {
                 void copy_link(message_url(state, message));
-            })}
-        />,
-        <SheetItem
-            key="forward"
-            icon="forward"
-            label={t("forward_message")}
-            on_click={from_sheet(() => {
-                setForwarding(true);
             })}
         />,
     );
@@ -378,6 +372,18 @@ export function MessageActions({
             />,
         );
     }
+    if (movable) {
+        more_sheet_items.push(
+            <SheetItem
+                key="move"
+                icon="move"
+                label={t("move_messages")}
+                on_click={from_sheet(() => {
+                    setMoving(true);
+                })}
+            />,
+        );
+    }
     if (state.moderation_request_channel_id !== -1) {
         more_sheet_items.push(
             <SheetItem
@@ -387,6 +393,20 @@ export function MessageActions({
                 on_click={from_sheet(() => {
                     setReporting(true);
                 })}
+            />,
+        );
+    }
+    if (sheet_more_shown) {
+        menu_sheet_items.push(...more_sheet_items);
+    } else {
+        menu_sheet_items.push(
+            <SheetItem
+                key="more"
+                icon="more"
+                label={t("show_more")}
+                on_click={() => {
+                    setSheetMoreShown(true);
+                }}
             />,
         );
     }
@@ -720,7 +740,7 @@ export function MessageActions({
                         </button>
                     </div>
                     <div className="moi-sheet-group">{sheet_items}</div>
-                    <div className="moi-sheet-group">{more_sheet_items}</div>
+                    <div className="moi-sheet-group">{menu_sheet_items}</div>
                 </Dialog>
             )}
             {creating_task && task_boards !== undefined && (

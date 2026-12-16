@@ -114,6 +114,7 @@ class TaskOut(BaseModel):
     done_at: datetime | None
     recurrence_rule: Recurrence | None
     version: int
+    created_at: datetime
 
     @classmethod
     def of(cls, task: TaskSnapshot) -> "TaskOut":
@@ -757,6 +758,10 @@ def create_app(
         # docs/nosa/viec-auth.md: the app must not be framed.
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+        # The page names its hashed scripts and styles, so browsers must
+        # ask for it again to load a new build.
+        if response.headers.get("content-type", "").startswith("text/html"):
+            response.headers["Cache-Control"] = "no-cache"
         return response
 
     @app.exception_handler(ApiError)

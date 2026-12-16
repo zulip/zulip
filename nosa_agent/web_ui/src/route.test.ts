@@ -26,6 +26,7 @@ function task(overrides: Partial<Task> = {}): Task {
         done_at: null,
         recurrence_rule: null,
         version: 1,
+        created_at: "2026-12-01T09:00:00+07:00",
         ...overrides,
     };
 }
@@ -37,6 +38,11 @@ describe("search", () => {
         expect(matches(task(), {...EMPTY_FILTERS, q: "dong  a"}, 5, NOW)).toBe(true);
         expect(matches(task(), {...EMPTY_FILTERS, q: "#12"}, 5, NOW)).toBe(true);
         expect(matches(task(), {...EMPTY_FILTERS, q: "hợp đồng"}, 5, NOW)).toBe(false);
+    });
+
+    it("filters by status", () => {
+        expect(matches(task(), {...EMPTY_FILTERS, status: "7"}, 5, NOW)).toBe(true);
+        expect(matches(task(), {...EMPTY_FILTERS, status: "8"}, 5, NOW)).toBe(false);
     });
 
     it("filters by assignee, priority and deadline", () => {

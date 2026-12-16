@@ -216,20 +216,6 @@ export function TasksView({stream_id}: {stream_id: number}) {
             {is_phone ? (
                 <ChatHeader
                     title={t("task_board_heading", {channel})}
-                    subtitle={
-                        loaded.kind === "board" &&
-                        t(
-                            counts.get("overdue")
-                                ? "task_board_summary_overdue"
-                                : "task_board_summary",
-                            {
-                                count: loaded.tasks.filter(
-                                    (task) => !tasks.is_done(task),
-                                ).length,
-                                overdue: counts.get("overdue") ?? 0,
-                            },
-                        )
-                    }
                     actions={loaded.kind === "board" && mode_switch(true)}
                 />
             ) : (

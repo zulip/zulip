@@ -345,7 +345,7 @@ export function TaskDetail({
 
             <dl className="fields">
                 <dt>
-                    <label htmlFor="task-column">Cột</label>
+                    <label htmlFor="task-column">Trạng thái</label>
                 </dt>
                 <dd>
                     <select

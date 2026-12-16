@@ -1,7 +1,7 @@
 import {useRef, useState} from "react";
 
 import type {Column, Person, Task} from "./api";
-import {Avatar, DueLabel, PriorityBadge} from "./ui";
+import {Avatar, DoneMark, DueLabel, PriorityBadge, status_color} from "./ui";
 
 type Props = {
     columns: Column[];
@@ -124,9 +124,15 @@ export function Kanban({
                         key={column.id}
                         className={`kanban-column${column.is_done_column ? " done-column" : ""}`}
                         aria-label={column.name}
+                        style={{
+                            ["--status" as string]: status_color(
+                                column,
+                                columns,
+                            ),
+                        }}
                     >
                         <header className="column-header">
-                            <h2>{column.name}</h2>
+                            <h2 className="status-pill">{column.name}</h2>
                             <span
                                 className={`count${over_limit ? " over-limit" : ""}`}
                             >
@@ -202,6 +208,9 @@ export function Kanban({
                                         }}
                                     >
                                         <div className="card-title">
+                                            {task.status === "done" && (
+                                                <DoneMark />
+                                            )}
                                             <span className="task-number">
                                                 #{task.number}
                                             </span>{" "}

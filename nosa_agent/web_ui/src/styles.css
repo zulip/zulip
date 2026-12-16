@@ -137,6 +137,82 @@ textarea {
 
 /* Layout */
 
+.shell {
+    display: flex;
+}
+
+.app {
+    flex: 1;
+    min-width: 0;
+}
+
+/* As at /moi/ (web/styles/moi.css). */
+.rail {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+    width: 64px;
+    height: 100vh;
+    padding: 14px 0;
+    box-sizing: border-box;
+    background: hsl(153deg 38% 18%);
+
+    a:focus-visible {
+        outline-color: hsl(0deg 0% 100%);
+    }
+}
+
+.rail-logo {
+    margin-bottom: 8px;
+    border-radius: 10px;
+    background: hsl(0deg 0% 100%);
+}
+
+.rail-link {
+    display: grid;
+    place-items: center;
+    align-content: center;
+    gap: 2px;
+    width: 56px;
+    height: 52px;
+    border-radius: 10px;
+    color: hsl(0deg 0% 100%);
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: nowrap;
+    text-decoration: none;
+
+    &:hover,
+    &[aria-current="page"] {
+        background: hsl(0deg 0% 0% / 20%);
+        color: hsl(0deg 0% 100%);
+    }
+
+    svg {
+        width: 22px;
+        height: 22px;
+        fill: none;
+        stroke: currentcolor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+}
+
+/* The rail replaces the logo and the app switch, and its "Bảng việc"
+   link opens the user's tasks. */
+@media (width > 700px) {
+    .topbar .brand-logo,
+    .topbar .app-switch,
+    .sidebar .my-tasks-item {
+        display: none;
+    }
+}
+
 .topbar {
     display: flex;
     align-items: center;
@@ -498,6 +574,7 @@ textarea {
 .kanban-column {
     flex: 0 0 280px;
     background: var(--surface);
+    border-top: 3px solid var(--status);
     border-radius: var(--radius);
     padding: 8px;
     scroll-snap-align: start;
@@ -513,10 +590,7 @@ textarea {
     padding: 4px 6px 8px;
 
     h2 {
-        font-size: 14px;
-        font-weight: 600;
         margin: 0;
-        overflow-wrap: anywhere;
     }
 
     .count {
@@ -533,9 +607,29 @@ textarea {
     }
 }
 
-.done-column .column-header h2::before {
-    content: "✓ ";
-    color: var(--success);
+/* A status's name on its color, as ClickUp shows statuses. */
+.status-pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: var(--status);
+    color: hsl(0deg 0% 100%);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+}
+
+.status-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 8px;
+    border: 2px solid var(--status);
+    border-radius: 50%;
+    box-sizing: border-box;
+    vertical-align: -0.05em;
 }
 
 .card-list {
@@ -556,28 +650,29 @@ textarea {
 
 .card {
     background: var(--card);
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
     border-radius: var(--radius);
-    padding: 8px 10px;
+    padding: 10px 12px;
     box-shadow: var(--shadow);
     cursor: pointer;
+    transition:
+        box-shadow 0.15s ease,
+        border-color 0.15s ease;
 
     &:hover {
-        border-color: var(--brand);
+        border-color: var(--border);
+        box-shadow: 0 4px 12px hsl(220deg 20% 10% / 12%);
     }
 
     &.dragging {
         opacity: 0.4;
     }
-
-    &.card-done .card-title {
-        color: var(--text-muted);
-    }
 }
 
 .card-title {
     overflow-wrap: anywhere;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
+    font-weight: 500;
 }
 
 .task-number {
@@ -614,7 +709,7 @@ textarea {
 .priority {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: 4px;
     border-radius: 4px;
     padding: 0 6px;
     font-size: 12px;
@@ -627,18 +722,18 @@ textarea {
     font-weight: 600;
 }
 
+/* Red, yellow, green and gray, from the most to the least urgent;
+   the label says the priority too. */
 .priority-high {
-    color: var(--warning);
+    color: light-dark(hsl(45deg 100% 27%), hsl(48deg 95% 62%));
 }
 
 .priority-medium {
-    color: var(--text-muted);
-    border-color: var(--border);
+    color: var(--success);
 }
 
 .priority-low {
     color: var(--text-muted);
-    border-color: transparent;
 }
 
 .due {
@@ -706,13 +801,34 @@ textarea {
         }
     }
 
-    tbody tr:hover {
+    .task-row:hover {
         background: var(--surface);
     }
 
-    .col-number {
+    .group-row th {
+        padding: 14px 10px 6px;
+        background: var(--background);
+        border-bottom: none;
+    }
+
+    .group-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+
+        &[aria-expanded="true"] .group-chevron {
+            transform: rotate(90deg);
+        }
+    }
+
+    .group-chevron {
         color: var(--text-muted);
-        width: 64px;
+        transition: transform 0.15s ease;
+    }
+
+    .group-count {
+        color: var(--text-muted);
+        font-size: 12px;
     }
 
     .col-title {
@@ -734,8 +850,9 @@ textarea {
         white-space: nowrap;
     }
 
-    .row-done .col-title a {
-        color: var(--text-muted);
+    .col-due,
+    .col-created {
+        white-space: nowrap;
     }
 }
 
@@ -759,10 +876,18 @@ textarea {
     }
 }
 
+/* Stays at the top of the panel, so that its close button does too. */
 .detail-header {
+    position: sticky;
+    top: -16px;
+    z-index: 1;
     display: flex;
     align-items: center;
     gap: 12px;
+    margin: -16px -16px 0;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--background);
 
     .chat-link {
         margin-left: auto;
@@ -805,6 +930,25 @@ textarea {
     align-items: center;
     gap: 12px;
     margin-bottom: 16px;
+}
+
+.done-mark {
+    width: 1em;
+    height: 1em;
+    margin-right: 6px;
+    vertical-align: -0.125em;
+
+    circle {
+        fill: var(--success);
+    }
+
+    path {
+        fill: none;
+        stroke: var(--on-brand);
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
 }
 
 .done-label {
@@ -1452,11 +1596,21 @@ textarea {
         flex: 1;
         border-left: none;
         max-height: none;
+        overflow-y: visible;
         position: static;
+    }
+
+    /* The page scrolls instead of the panel. */
+    .detail-header {
+        top: var(--topbar-height);
     }
 }
 
 @media (width <= 700px) {
+    .rail {
+        display: none;
+    }
+
     .topbar .brand-logo,
     .topbar .me,
     .notification-button-label {
@@ -1499,6 +1653,11 @@ textarea {
         padding: 12px;
     }
 
+    .detail-header {
+        margin: -12px -12px 0;
+        padding: 8px 12px;
+    }
+
     .kanban-column {
         flex-basis: calc(100vw - 48px);
         max-height: none;
@@ -1506,5 +1665,12 @@ textarea {
 
     .board-header .new-task-button {
         margin-left: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .card,
+    .group-chevron {
+        transition: none;
     }
 }

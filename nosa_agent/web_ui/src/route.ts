@@ -12,12 +12,14 @@ export type View = "kanban" | "list";
 export type Filters = {
     // "me", "none", a user id, or "" for everyone.
     assignee: string;
+    // A column's id, or "" for every status.
+    status: string;
     priority: Priority | "";
     due: "" | "overdue" | "this_week" | "none";
     q: string;
 };
 
-export const EMPTY_FILTERS: Filters = {assignee: "", priority: "", due: "", q: ""};
+export const EMPTY_FILTERS: Filters = {assignee: "", status: "", priority: "", due: "", q: ""};
 
 export type Route = {
     board_id: number | null;
@@ -46,6 +48,7 @@ export function parse_route(hash: string): Route {
         view: params.get("view") === "list" ? "list" : "kanban",
         filters: {
             assignee: params.get("assignee") ?? "",
+            status: params.get("status") ?? "",
             priority: (params.get("priority") ?? "") as Filters["priority"],
             due: (params.get("due") ?? "") as Filters["due"],
             q: params.get("q") ?? "",
@@ -87,6 +90,9 @@ export function matches(task: Task, filters: Filters, my_id: number, now = new D
         return false;
     }
     if (/^\d+$/.test(filters.assignee) && task.assignee_zulip_id !== Number(filters.assignee)) {
+        return false;
+    }
+    if (filters.status !== "" && task.column_id !== Number(filters.status)) {
         return false;
     }
     if (filters.priority !== "" && task.priority !== filters.priority) {

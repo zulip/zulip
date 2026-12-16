@@ -909,7 +909,7 @@ function ChannelTopics({
 }
 
 type NavigationView = {
-    view: "inbox" | "recent" | "feed" | "scheduled" | "reminders" | "my-tasks";
+    view: "inbox" | "recent" | "feed" | "scheduled" | "reminders";
     icon: IconName;
     name: string;
     count: number;
@@ -925,15 +925,6 @@ function navigation_views(state: State): NavigationView[] {
             view: "feed",
             icon: "feed",
             name: t("combined_feed"),
-            count: 0,
-            quiet: false,
-            in_condensed: true,
-        },
-        // Tasks live in the Việc app; this lists the user's open ones.
-        {
-            view: "my-tasks",
-            icon: "check",
-            name: t("my_tasks"),
             count: 0,
             quiet: false,
             in_condensed: true,
