@@ -149,6 +149,34 @@ function plain_text(html: string): string {
     return text === "" ? t("notification_attachment") : text;
 }
 
+// The notifications on screen by their tag, with the message each one
+// is about, so that they can be closed like in the old web app.
+const open_notifications = new Map<string, {notification: Notification; message_id: number}>();
+
+function close_notification(tag: string): void {
+    open_notifications.get(tag)?.notification.close();
+    open_notifications.delete(tag);
+}
+
+// Like the old web app, coming back to the window closes every
+// notification, and a notification closes once its message is read,
+// here or on another device.
+export function close_notifications_on_focus(): void {
+    window.addEventListener("focus", () => {
+        for (const tag of open_notifications.keys()) {
+            close_notification(tag);
+        }
+    });
+}
+
+export function close_read_notifications(state: State): void {
+    for (const [tag, {message_id}] of open_notifications) {
+        if (!state.unread.has(message_id)) {
+            close_notification(tag);
+        }
+    }
+}
+
 function show_desktop_notification(state: State, message: Message): void {
     const conversation = store.message_conversation(message, state.user_id);
     const channel = message.type === "stream" ? subscription_of(state, message)?.name : undefined;
@@ -161,16 +189,23 @@ function show_desktop_notification(state: State, message: Message): void {
         !state.notification_settings.pm_content_in_desktop_notifications
             ? t("notification_new_dm", {name: message.sender_full_name})
             : plain_text(message.content);
+    // Notifications about one conversation replace each other.
+    const tag = route_hash(conversation_route(conversation));
     const notification = new Notification(title, {
         body,
-        // Notifications about one conversation replace each other.
-        tag: route_hash(conversation_route(conversation)),
+        tag,
         ...(message.avatar_url !== null && {icon: message.avatar_url}),
     });
+    open_notifications.set(tag, {notification, message_id: message.id});
     notification.addEventListener("click", () => {
         window.focus();
-        window.location.hash = route_hash(conversation_route(conversation));
-        notification.close();
+        window.location.hash = tag;
+        close_notification(tag);
+    });
+    notification.addEventListener("close", () => {
+        if (open_notifications.get(tag)?.notification === notification) {
+            open_notifications.delete(tag);
+        }
     });
 }
 
@@ -232,9 +267,12 @@ export function request_permission_on_first_click(get_state: () => State | undef
     document.addEventListener("click", ask, {once: true});
 }
 
-// The number of unread messages the setting says to count.
-export function unread_count(state: State): number {
-    const display = state.notification_settings.desktop_icon_count_display;
+// The number of unread messages that `display`, by default the
+// user's "unread count badge" setting, says to count.
+export function unread_count(
+    state: State,
+    display = state.notification_settings.desktop_icon_count_display,
+): number {
     let count = 0;
     for (const [message_id, conversation] of state.unread) {
         // Unread mentions include direct mentions in muted conversations.
@@ -260,6 +298,12 @@ export function unread_count(state: State): number {
         display === COUNT_DMS_MENTIONS
         ? count
         : 0;
+}
+
+// The phone's tab bar counts every unread message the user would see,
+// like the "Unread" filter, whatever the badge setting.
+export function all_unread_count(state: State): number {
+    return unread_count(state, COUNT_ALL_UNREAD);
 }
 
 export function tab_title(state: State): string {

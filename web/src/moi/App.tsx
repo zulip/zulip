@@ -31,6 +31,8 @@ import {useFeedback} from "./feedback.ts";
 import {useAppState} from "./hooks.ts";
 import {set_language, t} from "./i18n.ts";
 import {
+    close_notifications_on_focus,
+    close_read_notifications,
     notify_about_message,
     request_permission_on_first_click,
     tab_title,
@@ -74,7 +76,11 @@ function Notifications() {
     );
     useEffect(() => {
         request_permission_on_first_click(store.get_state);
+        close_notifications_on_focus();
     }, []);
+    useEffect(() => {
+        close_read_notifications(state);
+    });
     return null;
 }
 

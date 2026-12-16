@@ -207,6 +207,17 @@ export function can_create_private_channel(state: State): boolean {
     return has_permission(state, state.message_permissions.can_create_private_channel_group, false);
 }
 
+// Whether the user may start a topic in the channel, for the
+// sidebar's "new topic" button.
+export function can_create_topic(state: State, subscription: Subscription): boolean {
+    return (
+        !subscription.is_archived &&
+        !is_empty_topic_only_channel(state, subscription) &&
+        has_permission(state, subscription.can_send_message_group) &&
+        has_permission(state, subscription.can_create_topic_group)
+    );
+}
+
 export function can_set_topics_policy(state: State): boolean {
     return has_permission(state, state.message_permissions.can_set_topics_policy_group, false);
 }

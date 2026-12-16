@@ -71,6 +71,40 @@ export function take_focus(target: ComposeTarget): boolean {
     return true;
 }
 
+type NewTopicListener = (stream_id: number) => boolean;
+
+const new_topic_listeners = new Set<NewTopicListener>();
+// The channel whose compose box should start a new topic once shown.
+let pending_new_topic: number | undefined;
+
+// Called by each compose box on screen that lets the user choose the
+// topic; returns true if the compose box took the request.
+export function on_new_topic_request(listener: NewTopicListener): () => void {
+    new_topic_listeners.add(listener);
+    return () => new_topic_listeners.delete(listener);
+}
+
+// Empties the topic of the channel's compose box and focuses it, for
+// the sidebar's "new topic" button. When that compose box is not on
+// screen, the caller opens the channel, whose compose box then does so.
+export function request_new_topic(stream_id: number): void {
+    for (const listener of new_topic_listeners) {
+        if (listener(stream_id)) {
+            return;
+        }
+    }
+    pending_new_topic = stream_id;
+}
+
+// Whether a compose box just shown should start a new topic.
+export function take_new_topic(stream_id: number): boolean {
+    if (pending_new_topic !== stream_id) {
+        return false;
+    }
+    pending_new_topic = undefined;
+    return true;
+}
+
 type CallListener = (stream_id: number) => boolean;
 
 const call_listeners = new Set<CallListener>();
