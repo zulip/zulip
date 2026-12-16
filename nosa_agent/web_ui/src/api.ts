@@ -130,7 +130,8 @@ export const get_task = async (task_id: number): Promise<Task> =>
     request("GET", `/tasks/${task_id}`);
 export const get_history = async (task_id: number): Promise<HistoryEntry[]> =>
     request("GET", `/tasks/${task_id}/history`);
-export const get_my_tasks = async (): Promise<Task[]> => request("GET", "/my-tasks");
+export const get_my_tasks = async (show: "assigned" | "done" = "assigned"): Promise<Task[]> =>
+    request("GET", `/my-tasks?show=${show}`);
 
 export async function get_board_tasks(board_id: number): Promise<Task[]> {
     const tasks: Task[] = [];

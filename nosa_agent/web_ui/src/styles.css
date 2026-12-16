@@ -782,11 +782,6 @@ textarea {
         background: var(--surface);
     }
 
-    .col-number {
-        color: var(--text-muted);
-        width: 64px;
-    }
-
     .col-title {
         min-width: 220px;
         overflow-wrap: anywhere;

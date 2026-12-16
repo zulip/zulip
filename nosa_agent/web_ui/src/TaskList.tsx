@@ -5,8 +5,7 @@ import {PRIORITIES} from "./api";
 import {format_short} from "./format";
 import {Avatar, DoneMark, DueLabel, PersonName, PriorityBadge} from "./ui";
 
-type SortKey =
-    "number" | "title" | "column" | "assignee" | "priority" | "due" | "created";
+type SortKey = "title" | "column" | "assignee" | "priority" | "due" | "created";
 
 type Props = {
     columns: Column[];
@@ -15,14 +14,14 @@ type Props = {
     on_open: (task: Task) => void;
 };
 
+// The task's number stays in the panel that opens from its title.
 const SORT_LABELS: Record<SortKey, string> = {
-    number: "Mã",
     title: "Tiêu đề",
     column: "Trạng thái",
     assignee: "Phụ trách",
     priority: "Ưu tiên",
-    due: "Hạn",
     created: "Ngày tạo",
+    due: "Hạn",
 };
 
 export function TaskList({columns, tasks, people, on_open}: Props) {
@@ -39,8 +38,6 @@ export function TaskList({columns, tasks, people, on_open}: Props) {
 
     function value(task: Task): string | number {
         switch (sort.key) {
-            case "number":
-                return task.number;
             case "title":
                 return task.title.toLocaleLowerCase("vi");
             case "column":
@@ -121,7 +118,6 @@ export function TaskList({columns, tasks, people, on_open}: Props) {
                                 task.status === "done" ? "row-done" : undefined
                             }
                         >
-                            <td className="col-number">#{task.number}</td>
                             <td className="col-title">
                                 <a
                                     href={`#task-${task.id}`}
@@ -157,11 +153,11 @@ export function TaskList({columns, tasks, people, on_open}: Props) {
                             <td className="col-priority">
                                 <PriorityBadge priority={task.priority} />
                             </td>
-                            <td className="col-due">
-                                <DueLabel task={task} labeled={false} />
-                            </td>
                             <td className="col-created">
                                 {format_short(task.created_at)}
+                            </td>
+                            <td className="col-due">
+                                <DueLabel task={task} labeled={false} />
                             </td>
                         </tr>
                     ))}
