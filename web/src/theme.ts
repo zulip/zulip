@@ -2,6 +2,7 @@ import {$} from "jquery";
 
 import {localstorage} from "./localstorage.ts";
 import * as message_lists from "./message_lists.ts";
+import * as nosa_settings_only from "./nosa_settings_only.ts";
 import * as realm_logo from "./realm_logo.ts";
 import * as settings_config from "./settings_config.ts";
 import {user_settings} from "./user_settings.ts";
@@ -21,7 +22,10 @@ function set_automatic_theme(): void {
 }
 
 export function set_theme(color_scheme: number): void {
-    if (color_scheme === settings_config.color_scheme_values.dark.code) {
+    if (nosa_settings_only.is_settings_only()) {
+        // Like the React app, /cai-dat/ has only the light theme.
+        set_light_theme();
+    } else if (color_scheme === settings_config.color_scheme_values.dark.code) {
         set_dark_theme();
     } else if (color_scheme === settings_config.color_scheme_values.light.code) {
         set_light_theme();

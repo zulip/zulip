@@ -20,6 +20,9 @@ export function initialize(): void {
         return;
     }
     document.body.classList.add("nosa-settings-only");
+    // Like the React app, it has only the light theme, whatever the
+    // user's theme setting; the server set the theme's class already.
+    document.documentElement.classList.remove("color-scheme-automatic", "dark-theme");
     if (!hash_parser.is_overlay_hash(window.location.hash)) {
         window.history.replaceState(null, "", DEFAULT_HASH);
     }
