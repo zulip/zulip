@@ -116,14 +116,20 @@ function hide_loading_indicator(): void {
     );
 }
 
+export function shows_content_edit_history(message: Message): boolean {
+    return (
+        realm.realm_message_edit_history_visibility_policy ===
+            message_edit_history_visibility_policy_values.always.code &&
+        !message.edit_history_disabled
+    );
+}
+
 export function can_view_message_history(message: Message): boolean {
     // Poll edits and edits that are still being saved can mark a message
     // as edited without being in its edit history, so this checks the
     // timestamps that the server sends.
     return (
-        (realm.realm_message_edit_history_visibility_policy ===
-            message_edit_history_visibility_policy_values.always.code &&
-            message.last_edit_timestamp !== undefined) ||
+        (shows_content_edit_history(message) && message.last_edit_timestamp !== undefined) ||
         (realm.realm_message_edit_history_visibility_policy !==
             message_edit_history_visibility_policy_values.never.code &&
             message.last_moved_timestamp !== undefined)
@@ -131,11 +137,7 @@ export function can_view_message_history(message: Message): boolean {
 }
 
 function get_overlay_heading(message: Message): string {
-    if (
-        realm.realm_message_edit_history_visibility_policy ===
-            message_edit_history_visibility_policy_values.always.code &&
-        message.last_edit_timestamp !== undefined
-    ) {
+    if (shows_content_edit_history(message) && message.last_edit_timestamp !== undefined) {
         if (message.last_moved_timestamp !== undefined) {
             return $t({defaultMessage: "Message edit and move history"});
         }
@@ -145,9 +147,7 @@ function get_overlay_heading(message: Message): string {
 }
 
 function fetch_and_render_history_entries(message: Message): void {
-    const move_history_only =
-        realm.realm_message_edit_history_visibility_policy ===
-        message_edit_history_visibility_policy_values.moves_only.code;
+    const move_history_only = !shows_content_edit_history(message);
     latest_history_request_id += 1;
     const request_id = latest_history_request_id;
     // Only the response to the latest request is rendered, so that a
