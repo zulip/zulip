@@ -17,6 +17,8 @@ const board_schema = z.object({
     archived: z.boolean(),
 });
 
+const status_kind_schema = z.enum(["todo", "doing", "review", "done", "custom"]);
+
 const column_schema = z.object({
     id: z.number(),
     name: z.string(),
@@ -24,7 +26,7 @@ const column_schema = z.object({
     is_done_column: z.boolean(),
     wip_limit: z.nullable(z.number()),
     // The organization's status for the column; "custom" for one it added.
-    kind: z.enum(["todo", "doing", "review", "done", "custom"]),
+    kind: status_kind_schema,
     color: z.nullable(z.string()),
 });
 
@@ -313,6 +315,43 @@ export async function test_ai_settings(
     return z
         .object({ok: z.boolean(), msg: z.string()})
         .parse(await send_json("POST", "/settings/ai/test", changes));
+}
+
+const status_schema = z.object({
+    id: z.number(),
+    name: z.string(),
+    position: z.number(),
+    kind: status_kind_schema,
+    color: z.nullable(z.string()),
+    // The four built-in statuses, which cannot be changed.
+    locked: z.boolean(),
+});
+
+// The organization's statuses, which every board has as columns.
+export type Status = z.infer<typeof status_schema>;
+
+export async function get_statuses(): Promise<Status[]> {
+    return z.array(status_schema).parse(await get_json("/statuses"));
+}
+
+export async function add_status(status: {
+    name: string;
+    position: number;
+    color: string;
+}): Promise<void> {
+    await send_json("POST", "/statuses", status);
+}
+
+export async function update_status(
+    status_id: number,
+    changes: {name?: string; color?: string; position?: number},
+): Promise<void> {
+    await send_json("PATCH", `/statuses/${status_id}`, changes);
+}
+
+// The status's tasks on every board go to the status `move_to`.
+export async function delete_status(status_id: number, move_to: number): Promise<void> {
+    await send_json("DELETE", `/statuses/${status_id}?move_to=${move_to}`);
 }
 
 // Calls `on_change` with the id of each task on the board that someone

@@ -19,6 +19,7 @@ import {PhotosView} from "./PhotosView.tsx";
 import {RecentConversations} from "./RecentConversations.tsx";
 import {Reminders} from "./Reminders.tsx";
 import {ScheduledMessages} from "./ScheduledMessages.tsx";
+import {SettingsView} from "./SettingsView.tsx";
 import {Rail, Sidebar} from "./Sidebar.tsx";
 import {TaskDetail} from "./TaskDetail.tsx";
 import {TaskPanel} from "./TaskPanel.tsx";
@@ -217,7 +218,8 @@ function LoadedApp() {
         !is_phone &&
         route.view !== "tasks" &&
         route.view !== "my-tasks" &&
-        route.view !== "photos";
+        route.view !== "photos" &&
+        route.view !== "settings";
 
     return (
         <div
@@ -239,6 +241,9 @@ function LoadedApp() {
                 {route.view === "photos" && <PhotosView />}
                 {route.view === "scheduled" && <ScheduledMessages />}
                 {route.view === "reminders" && <Reminders />}
+                {route.view === "settings" && (
+                    <SettingsView section={route.section} />
+                )}
                 {route.view === "topics" && (
                     <TopicsView
                         key={route.stream_id}
@@ -276,6 +281,7 @@ function LoadedApp() {
                     route.view !== "photos" &&
                     route.view !== "scheduled" &&
                     route.view !== "reminders" &&
+                    route.view !== "settings" &&
                     route.view !== "topics" &&
                     route.view !== "files" &&
                     route.view !== "tasks" &&

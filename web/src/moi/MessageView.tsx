@@ -58,6 +58,7 @@ export type MessageListRoute = Exclude<
             | "photos"
             | "scheduled"
             | "reminders"
+            | "settings"
             | "topics"
             | "files"
             | "tasks"

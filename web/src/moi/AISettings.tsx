@@ -1,6 +1,5 @@
 import {useEffect, useState} from "react";
 
-import {Dialog} from "./Dialog.tsx";
 import type {IconName} from "./Icon.tsx";
 import {Icon} from "./Icon.tsx";
 import type {MessageKey} from "./i18n.ts";
@@ -131,7 +130,7 @@ export function ai_form_problem(
 
 // The organization's AI settings from the Việc app. Owners and
 // administrators change them; everyone else sees whether AI is on.
-export function AISettingsDialog({on_close}: {on_close: () => void}) {
+export function AISettingsSection() {
     const [settings, setSettings] = useState<AISettings>();
     const [form, setForm] = useState<AIForm>();
     const [load_error, setLoadError] = useState<string>();
@@ -154,55 +153,39 @@ export function AISettingsDialog({on_close}: {on_close: () => void}) {
         })();
     }, []);
 
-    const close_button = (
-        <button
-            type="button"
-            className="moi-compose-notice-button"
-            onClick={on_close}
-        >
-            {t("close")}
-        </button>
-    );
-
     if (settings === undefined || form === undefined) {
         return (
-            <Dialog title={t("ai_settings")} on_close={on_close}>
-                <div className="moi-dialog-form">
-                    <p
-                        className={
-                            load_error === undefined
-                                ? "moi-dialog-text"
-                                : "moi-dialog-error"
-                        }
-                    >
-                        {load_error ?? t("loading")}
-                    </p>
-                    <div className="moi-dialog-buttons">{close_button}</div>
-                </div>
-            </Dialog>
+            <div className="moi-dialog-form">
+                <p
+                    className={
+                        load_error === undefined
+                            ? "moi-dialog-text"
+                            : "moi-dialog-error"
+                    }
+                >
+                    {load_error ?? t("loading")}
+                </p>
+            </div>
         );
     }
 
     if (!settings.can_edit) {
         const mode = MODES.find((option) => option.id === settings.mode);
         return (
-            <Dialog title={t("ai_settings")} on_close={on_close}>
-                <div className="moi-dialog-form">
-                    <p className="moi-dialog-text">
-                        {settings.mode === "off"
-                            ? t("ai_status_off")
-                            : t("ai_status_on", {
-                                  mode:
-                                      mode === undefined
-                                          ? settings.mode
-                                          : t(mode.label),
-                                  model: settings.model,
-                              })}
-                    </p>
-                    <p className="moi-dialog-text">{t("ai_admins_only")}</p>
-                    <div className="moi-dialog-buttons">{close_button}</div>
-                </div>
-            </Dialog>
+            <div className="moi-dialog-form">
+                <p className="moi-dialog-text">
+                    {settings.mode === "off"
+                        ? t("ai_status_off")
+                        : t("ai_status_on", {
+                              mode:
+                                  mode === undefined
+                                      ? settings.mode
+                                      : t(mode.label),
+                              model: settings.model,
+                          })}
+                </p>
+                <p className="moi-dialog-text">{t("ai_admins_only")}</p>
+            </div>
         );
     }
 
@@ -257,198 +240,192 @@ export function AISettingsDialog({on_close}: {on_close: () => void}) {
     }
 
     return (
-        <Dialog title={t("ai_settings")} on_close={on_close}>
-            <form
-                className="moi-dialog-form"
-                onSubmit={(event) => {
-                    event.preventDefault();
-                    void save();
-                }}
+        <form
+            className="moi-dialog-form"
+            onSubmit={(event) => {
+                event.preventDefault();
+                void save();
+            }}
+        >
+            <p className="moi-dialog-text">{t("ai_settings_intro")}</p>
+            <div className="moi-dialog-field">
+                {t("ai_mode")}
+                <div className="moi-choices" role="radiogroup">
+                    {MODES.map((option) => (
+                        <button
+                            key={option.id}
+                            type="button"
+                            role="radio"
+                            className="moi-choice"
+                            aria-checked={form.mode === option.id}
+                            onClick={() => {
+                                // A cloud provider's address is known; a local one is not.
+                                update({
+                                    mode: option.id,
+                                    base_url:
+                                        option.id === "cloud" &&
+                                        form.base_url.trim() === ""
+                                            ? default_base_url(form.provider)
+                                            : form.base_url,
+                                });
+                            }}
+                        >
+                            <Icon name={option.icon} size={18} />
+                            <b>{t(option.label)}</b>
+                            <small>{t(option.hint)}</small>
+                        </button>
+                    ))}
+                </div>
+            </div>
+            {form.mode !== "off" && (
+                <>
+                    <label className="moi-dialog-field">
+                        {t("ai_provider")}
+                        <select
+                            value={form.provider}
+                            onChange={(event) => {
+                                const provider =
+                                    tasks.AI_PROVIDERS.find(
+                                        (id) => id === event.target.value,
+                                    ) ?? form.provider;
+                                const base_url = form.base_url.trim();
+                                update({
+                                    provider,
+                                    // Keep a URL the admin typed; replace another provider's default.
+                                    base_url:
+                                        base_url === "" ||
+                                        DEFAULT_BASE_URLS.has(base_url)
+                                            ? default_base_url(provider)
+                                            : form.base_url,
+                                });
+                            }}
+                        >
+                            {PROVIDERS.map((option) => (
+                                <option key={option.id} value={option.id}>
+                                    {t(option.label)}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <label className="moi-dialog-field">
+                        Base URL
+                        <input
+                            type="url"
+                            value={form.base_url}
+                            spellCheck={false}
+                            placeholder={
+                                form.mode === "local"
+                                    ? "http://localhost:11434/v1"
+                                    : default_base_url(form.provider)
+                            }
+                            onChange={(event) => {
+                                update({base_url: event.target.value});
+                            }}
+                        />
+                    </label>
+                    <label className="moi-dialog-field">
+                        Model
+                        <input
+                            type="text"
+                            value={form.model}
+                            spellCheck={false}
+                            placeholder={t("ai_model_placeholder")}
+                            onChange={(event) => {
+                                update({model: event.target.value});
+                            }}
+                        />
+                    </label>
+                    <label className="moi-dialog-field">
+                        {form.mode === "local"
+                            ? t("ai_api_key_optional")
+                            : "API key"}
+                        <input
+                            type="password"
+                            value={form.api_key}
+                            autoComplete="off"
+                            placeholder={
+                                has_saved_key && !form.remove_api_key
+                                    ? t("ai_api_key_saved", {
+                                          hint: settings.api_key_hint ?? "",
+                                      })
+                                    : ""
+                            }
+                            onChange={(event) => {
+                                update({api_key: event.target.value});
+                            }}
+                        />
+                    </label>
+                    {has_saved_key && (
+                        <label className="moi-dialog-check">
+                            <input
+                                type="checkbox"
+                                checked={form.remove_api_key}
+                                onChange={(event) => {
+                                    update({
+                                        remove_api_key: event.target.checked,
+                                    });
+                                }}
+                            />
+                            {t("ai_remove_api_key")}
+                        </label>
+                    )}
+                    {needs_key_storage && (
+                        <p className="moi-dialog-error">
+                            {t("ai_no_secret_key")}
+                        </p>
+                    )}
+                    {form.mode === "cloud" && (
+                        <label className="moi-dialog-check">
+                            <input
+                                type="checkbox"
+                                checked={form.cloud_consent}
+                                onChange={(event) => {
+                                    update({
+                                        cloud_consent: event.target.checked,
+                                    });
+                                }}
+                            />
+                            {t("ai_cloud_consent")}
+                        </label>
+                    )}
+                </>
+            )}
+            {problem !== undefined && (
+                <p className="moi-dialog-error">{t(problem)}</p>
+            )}
+            <p
+                className={
+                    status?.ok === false
+                        ? "moi-dialog-error"
+                        : "moi-dialog-text"
+                }
+                role="status"
             >
-                <p className="moi-dialog-text">{t("ai_settings_intro")}</p>
-                <div className="moi-dialog-field">
-                    {t("ai_mode")}
-                    <div className="moi-choices" role="radiogroup">
-                        {MODES.map((option) => (
-                            <button
-                                key={option.id}
-                                type="button"
-                                role="radio"
-                                className="moi-choice"
-                                aria-checked={form.mode === option.id}
-                                onClick={() => {
-                                    // A cloud provider's address is known; a local one is not.
-                                    update({
-                                        mode: option.id,
-                                        base_url:
-                                            option.id === "cloud" &&
-                                            form.base_url.trim() === ""
-                                                ? default_base_url(
-                                                      form.provider,
-                                                  )
-                                                : form.base_url,
-                                    });
-                                }}
-                            >
-                                <Icon name={option.icon} size={18} />
-                                <b>{t(option.label)}</b>
-                                <small>{t(option.hint)}</small>
-                            </button>
-                        ))}
-                    </div>
-                </div>
-                {form.mode !== "off" && (
-                    <>
-                        <label className="moi-dialog-field">
-                            {t("ai_provider")}
-                            <select
-                                value={form.provider}
-                                onChange={(event) => {
-                                    const provider =
-                                        tasks.AI_PROVIDERS.find(
-                                            (id) => id === event.target.value,
-                                        ) ?? form.provider;
-                                    const base_url = form.base_url.trim();
-                                    update({
-                                        provider,
-                                        // Keep a URL the admin typed; replace another provider's default.
-                                        base_url:
-                                            base_url === "" ||
-                                            DEFAULT_BASE_URLS.has(base_url)
-                                                ? default_base_url(provider)
-                                                : form.base_url,
-                                    });
-                                }}
-                            >
-                                {PROVIDERS.map((option) => (
-                                    <option key={option.id} value={option.id}>
-                                        {t(option.label)}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
-                        <label className="moi-dialog-field">
-                            Base URL
-                            <input
-                                type="url"
-                                value={form.base_url}
-                                spellCheck={false}
-                                placeholder={
-                                    form.mode === "local"
-                                        ? "http://localhost:11434/v1"
-                                        : default_base_url(form.provider)
-                                }
-                                onChange={(event) => {
-                                    update({base_url: event.target.value});
-                                }}
-                            />
-                        </label>
-                        <label className="moi-dialog-field">
-                            Model
-                            <input
-                                type="text"
-                                value={form.model}
-                                spellCheck={false}
-                                placeholder={t("ai_model_placeholder")}
-                                onChange={(event) => {
-                                    update({model: event.target.value});
-                                }}
-                            />
-                        </label>
-                        <label className="moi-dialog-field">
-                            {form.mode === "local"
-                                ? t("ai_api_key_optional")
-                                : "API key"}
-                            <input
-                                type="password"
-                                value={form.api_key}
-                                autoComplete="off"
-                                placeholder={
-                                    has_saved_key && !form.remove_api_key
-                                        ? t("ai_api_key_saved", {
-                                              hint: settings.api_key_hint ?? "",
-                                          })
-                                        : ""
-                                }
-                                onChange={(event) => {
-                                    update({api_key: event.target.value});
-                                }}
-                            />
-                        </label>
-                        {has_saved_key && (
-                            <label className="moi-dialog-check">
-                                <input
-                                    type="checkbox"
-                                    checked={form.remove_api_key}
-                                    onChange={(event) => {
-                                        update({
-                                            remove_api_key:
-                                                event.target.checked,
-                                        });
-                                    }}
-                                />
-                                {t("ai_remove_api_key")}
-                            </label>
-                        )}
-                        {needs_key_storage && (
-                            <p className="moi-dialog-error">
-                                {t("ai_no_secret_key")}
-                            </p>
-                        )}
-                        {form.mode === "cloud" && (
-                            <label className="moi-dialog-check">
-                                <input
-                                    type="checkbox"
-                                    checked={form.cloud_consent}
-                                    onChange={(event) => {
-                                        update({
-                                            cloud_consent: event.target.checked,
-                                        });
-                                    }}
-                                />
-                                {t("ai_cloud_consent")}
-                            </label>
-                        )}
-                    </>
-                )}
-                {problem !== undefined && (
-                    <p className="moi-dialog-error">{t(problem)}</p>
-                )}
-                <p
-                    className={
-                        status?.ok === false
-                            ? "moi-dialog-error"
-                            : "moi-dialog-text"
+                {status?.text}
+            </p>
+            <div className="moi-dialog-buttons">
+                <button
+                    type="button"
+                    className="moi-compose-notice-button"
+                    disabled={
+                        busy || problem !== undefined || form.mode === "off"
                     }
-                    role="status"
+                    onClick={() => {
+                        void test();
+                    }}
                 >
-                    {status?.text}
-                </p>
-                <div className="moi-dialog-buttons">
-                    {close_button}
-                    <button
-                        type="button"
-                        className="moi-compose-notice-button"
-                        disabled={
-                            busy || problem !== undefined || form.mode === "off"
-                        }
-                        onClick={() => {
-                            void test();
-                        }}
-                    >
-                        {t("ai_test")}
-                    </button>
-                    <button
-                        type="submit"
-                        className="moi-widget-button"
-                        disabled={
-                            busy || problem !== undefined || needs_key_storage
-                        }
-                    >
-                        {t("save")}
-                    </button>
-                </div>
-            </form>
-        </Dialog>
+                    {t("ai_test")}
+                </button>
+                <button
+                    type="submit"
+                    className="moi-widget-button"
+                    disabled={
+                        busy || problem !== undefined || needs_key_storage
+                    }
+                >
+                    {t("save")}
+                </button>
+            </div>
+        </form>
     );
 }
