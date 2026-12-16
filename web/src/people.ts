@@ -427,6 +427,24 @@ export function get_display_full_names(user_ids: number[]): string[] {
     return user_ids.map((user_id) => get_display_full_name(user_id));
 }
 
+export type DisplayNameWithLoadingState = {
+    user_id: number;
+    name: string;
+    is_full_name_loading: boolean;
+};
+
+export function get_display_names_with_loading_state(
+    user_ids: number[],
+): DisplayNameWithLoadingState[] {
+    return user_ids
+        .map((user_id) => ({
+            user_id,
+            name: get_display_full_name(user_id),
+            is_full_name_loading: is_display_full_name_loading(user_id),
+        }))
+        .toSorted((a, b) => util.strcmp(a.name, b.name));
+}
+
 export function get_full_name(user_id: number): string {
     const person = get_by_user_id(user_id);
     return person.full_name;
