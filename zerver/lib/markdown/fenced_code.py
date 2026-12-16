@@ -79,7 +79,7 @@ Dependencies:
 import logging
 import re
 from collections.abc import Callable, Iterable, Mapping, MutableSequence, Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import lxml.html
 from django.utils.html import escape
@@ -87,7 +87,9 @@ from markdown import Markdown
 from markdown.extensions import Extension, codehilite
 from markdown.extensions.codehilite import CodeHiliteExtension, parse_hl_lines
 from markdown.preprocessors import NormalizeWhitespace, Preprocessor
+from pygments.formatters import HtmlFormatter
 from pygments.lexers import find_lexer_class_by_name
+from pygments.token import Error
 from pygments.util import ClassNotFound
 from typing_extensions import override
 
@@ -95,6 +97,10 @@ from zerver.lib.exceptions import MarkdownRenderingError
 from zerver.lib.markdown.priorities import PREPROCESSOR_PRIORITIES
 from zerver.lib.tex import render_tex
 from zerver.models.realm_playgrounds import PLAYGROUND_LANGUAGE_REGEX
+
+if TYPE_CHECKING:
+    from _typeshed import SupportsWrite
+    from pygments.token import _TokenType
 
 # Global vars
 FENCE_RE = re.compile(
@@ -380,6 +386,24 @@ class TexHandler(ZulipBaseHandler):
         return self.processor.format_tex(text)
 
 
+class ZulipHtmlFormatter(HtmlFormatter[str]):
+    PLAIN_NAME_RE = re.compile(r"[A-Za-z0-9_]+")
+
+    @override
+    def format(
+        self, tokensource: "Iterable[tuple[_TokenType, str]]", outfile: "SupportsWrite[str]"
+    ) -> None:
+        # The names in a token type become CSS classes in the HTML, so
+        # only plain names are allowed.
+        super().format(
+            (
+                (ttype if all(map(self.PLAIN_NAME_RE.fullmatch, ttype)) else Error, value)
+                for ttype, value in tokensource
+            ),
+            outfile,
+        )
+
+
 class CodeHilite(codehilite.CodeHilite):
     def _parseHeader(self) -> None:
         # Python-Markdown has a feature to parse-and-hide shebang
@@ -500,6 +524,7 @@ class FencedBlockPreprocessor(Preprocessor):
                 css_class=self.codehilite_conf["css_class"][0],
                 style=self.codehilite_conf["pygments_style"][0],
                 use_pygments=self.codehilite_conf["use_pygments"][0],
+                pygments_formatter=self.codehilite_conf["pygments_formatter"][0],
                 lang=lang or None,
                 noclasses=self.codehilite_conf["noclasses"][0],
                 # By default, the Pygments PHP lexers won't highlight
