@@ -203,13 +203,26 @@ export function notify_about_message(state: State, message: Message): void {
     }
 }
 
+// Whether any setting may show a desktop notification: besides the
+// general one, followed topics and channels have their own.
+function wants_desktop_notifications(state: State): boolean {
+    const settings = state.notification_settings;
+    return (
+        settings.enable_desktop_notifications ||
+        settings.enable_followed_topic_desktop_notifications ||
+        settings.enable_stream_desktop_notifications ||
+        state.subscriptions.some(({desktop_notifications}) => desktop_notifications === true)
+    );
+}
+
 // Browsers only allow asking for permission after a user's action, so
 // it is asked at the first click if the user wants notifications.
 export function request_permission_on_first_click(get_state: () => State | undefined): void {
     function ask(): void {
         const state = get_state();
         if (
-            state?.notification_settings.enable_desktop_notifications === true &&
+            state !== undefined &&
+            wants_desktop_notifications(state) &&
             typeof Notification !== "undefined" &&
             Notification.permission === "default"
         ) {
@@ -224,10 +237,11 @@ export function unread_count(state: State): number {
     const display = state.notification_settings.desktop_icon_count_display;
     let count = 0;
     for (const [message_id, conversation] of state.unread) {
-        if (!store.is_unmuted_conversation(state, conversation)) {
+        // Unread mentions include direct mentions in muted conversations.
+        const mentioned = state.unread_mentions.has(message_id);
+        if (!mentioned && !store.is_unmuted_conversation(state, conversation)) {
             continue;
         }
-        const mentioned = state.unread_mentions.has(message_id);
         const followed =
             conversation.type === "channel" &&
             store.topic_visibility_policy(state, conversation.stream_id, conversation.topic) ===
