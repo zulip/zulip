@@ -7,7 +7,6 @@ const {make_stream} = require("./lib/example_stream.cjs");
 const {make_user} = require("./lib/example_user.cjs");
 const {mock_esm, zrequire} = require("./lib/namespace.cjs");
 const {run_test, noop} = require("./lib/test.cjs");
-const {$} = require("./lib/zjquery.cjs");
 
 const message_edit = mock_esm("../src/message_edit");
 const message_lists = mock_esm("../src/message_lists");
@@ -138,10 +137,6 @@ run_test("update_messages", ({override, override_rewire}) => {
         settings_config.message_edit_history_visibility_policy_values.never.code,
     );
 
-    const $message_edit_history_modal = $.create("#message-edit-history");
-    const $modal = $.create("micromodal").addClass("modal--open");
-    $message_edit_history_modal.set_parents_result(".micromodal", $modal);
-
     // TEST THIS:
     message_events.update_messages(events);
 
@@ -240,9 +235,6 @@ run_test(
             },
         ];
 
-        const $message_edit_history_modal = $.create("#message-edit-history");
-        $message_edit_history_modal.set_parents_result(".micromodal", $.create("micromodal"));
-
         message_events.update_messages(events);
 
         assert.equal(original_message.topic, new_topic);
@@ -261,10 +253,6 @@ run_test(
         });
         message_store.clear_topic_links_for_testing();
         message_lists.current.view = {rerender_messages: noop};
-        // update_messages checks whether the edit history modal is open.
-        const $message_edit_history_modal = $.create("#message-edit-history");
-        $message_edit_history_modal.set_parents_result(".micromodal", $.create("micromodal"));
-
         const old_topic = "weekend plans";
         const new_topic = "Weekend plans";
         const link = {

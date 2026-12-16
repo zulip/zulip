@@ -1,4 +1,3 @@
-import {$} from "jquery";
 import _ from "lodash";
 import assert from "minimalistic-assert";
 import * as z from "zod/mini";
@@ -952,15 +951,7 @@ export function update_messages(events: UpdateMessageEvent[]): void {
             );
         }
 
-        // Rerender "Message edit history" if it was open to the edited message.
-        if (
-            anchor_message !== undefined &&
-            $("#message-edit-history").parents(".micromodal").hasClass("modal--open") &&
-            anchor_message.id ===
-                Number.parseInt($("#message-history").attr("data-message-id")!, 10)
-        ) {
-            message_edit_history.fetch_and_render_message_history(anchor_message);
-        }
+        message_edit_history.maybe_rerender_overlay(event.message_ids);
 
         if (event.rendered_content !== undefined) {
             // It is fine to call this in a loop since most of the time we are

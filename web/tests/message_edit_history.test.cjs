@@ -5,12 +5,14 @@ const assert = require("node:assert/strict");
 const {make_realm} = require("./lib/example_realm.cjs");
 const {mock_esm, zrequire} = require("./lib/namespace.cjs");
 const {run_test, noop} = require("./lib/test.cjs");
+const {$} = require("./lib/zjquery.cjs");
 
 const channel = mock_esm("../src/channel");
 const loading = mock_esm("../src/loading");
 const overlays = mock_esm("../src/overlays");
 
 const message_edit_history = zrequire("message_edit_history");
+const message_store = zrequire("message_store");
 const settings_config = zrequire("settings_config");
 const {set_realm} = zrequire("state_data");
 
@@ -73,4 +75,54 @@ run_test("fetch_and_render_message_history", ({mock_template, override}) => {
         assert.equal(heading, `translated: ${expected_heading}`);
         assert.equal(requested_url, `/json/messages/${message.id}/history`);
     }
+});
+
+run_test("maybe_rerender_overlay", ({override}) => {
+    const policy_values = settings_config.message_edit_history_visibility_policy_values;
+    override(realm, "realm_message_edit_history_visibility_policy", policy_values.always.code);
+    message_store.update_message_cache({
+        type: "server_message",
+        message: {id: 10, last_edit_timestamp: 123},
+    });
+    $("#message-edit-history-overlay-container").attr("data-message-id", "10");
+    const requests = [];
+    channel.get = (opts) => {
+        requests.push(opts);
+    };
+
+    override(overlays, "message_edit_history_open", () => false);
+    message_edit_history.maybe_rerender_overlay([10]);
+    assert.equal(requests.length, 0);
+
+    override(overlays, "message_edit_history_open", () => true);
+    message_edit_history.maybe_rerender_overlay([11]);
+    assert.equal(requests.length, 0);
+
+    message_edit_history.maybe_rerender_overlay([9, 10]);
+    message_edit_history.maybe_rerender_overlay([10]);
+    assert.deepEqual(
+        requests.map((request) => request.url),
+        ["/json/messages/10/history", "/json/messages/10/history"],
+    );
+
+    // Responses to the earlier request are ignored, and so are any
+    // responses after the overlay is closed; rendering them would fail
+    // with these empty responses.
+    requests[0].success({});
+    requests[0].error({});
+    override(overlays, "message_edit_history_open", () => false);
+    requests[1].success({});
+    requests[1].error({});
+
+    // The overlay closes if the message's history can't be viewed
+    // anymore.
+    let closed_overlay;
+    override(overlays, "message_edit_history_open", () => true);
+    override(overlays, "close_overlay", (name) => {
+        closed_overlay = name;
+    });
+    override(realm, "realm_message_edit_history_visibility_policy", policy_values.moves_only.code);
+    message_edit_history.maybe_rerender_overlay([10]);
+    assert.equal(closed_overlay, "message_edit_history");
+    assert.equal(requests.length, 2);
 });
