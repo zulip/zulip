@@ -114,6 +114,7 @@ class TaskOut(BaseModel):
     done_at: datetime | None
     recurrence_rule: Recurrence | None
     version: int
+    created_at: datetime
 
     @classmethod
     def of(cls, task: TaskSnapshot) -> "TaskOut":

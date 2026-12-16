@@ -185,6 +185,7 @@ def test_get_task(client: TestClient, service: TaskService) -> None:
     assert body["title"] == "Gửi báo giá"
     assert body["topic_name"] == f"#{task.number} Gửi báo giá"
     assert body["version"] == task.version
+    assert datetime.fromisoformat(body["created_at"].replace("Z", "+00:00")) == task.created_at
 
 
 def test_task_reminders(client: TestClient, service: TaskService) -> None:

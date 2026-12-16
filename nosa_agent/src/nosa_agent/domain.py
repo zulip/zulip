@@ -177,6 +177,7 @@ class TaskSnapshot:
     card_message_id: int | None
     recurrence_rule: str | None
     version: int
+    created_at: datetime
 
 
 @dataclass(frozen=True)
@@ -261,6 +262,7 @@ _SNAPSHOT_COLUMNS = (
     Task.card_message_id,
     Task.recurrence_rule,
     Task.version,
+    Task.created_at,
 )
 
 _PRIORITY_ORDER = case(
