@@ -86,14 +86,29 @@ async function test_invalid_playground_parameters(page: Page): Promise<void> {
 }
 
 async function test_successful_playground_deletion(page: Page): Promise<void> {
-    await page.waitForSelector(".playground_row button.delete", {visible: true});
-    await page.click(".playground_row button.delete");
+    const organization_settings = "li[data-section='organization-settings']";
+    const widget = "#realm_default_code_block_language_widget";
+    await page.click(organization_settings);
+    await page.waitForSelector(widget, {visible: true});
+    const saved_language = await common.get_text_from_selector(page, widget);
+    await page.click(widget);
+    const option = '.dropdown-list-container .list-item[data-unique-id="Python"]';
+    await page.waitForSelector(option, {visible: true});
+    await page.click(option);
+    await page.waitForSelector(option, {hidden: true});
+    assert.strictEqual(await common.get_text_from_selector(page, widget), "Python");
+
+    await page.click("li[data-section='playground-settings']");
+    await page.locator(".playground_row button.delete").click();
 
     await common.wait_for_micromodal_to_open(page);
     await page.click("#confirm_delete_code_playgrounds_modal .dialog_submit_button");
     await common.wait_for_micromodal_to_close(page);
 
     await page.waitForSelector(".playground_row", {hidden: true});
+
+    await page.click(organization_settings);
+    assert.strictEqual(await common.get_text_from_selector(page, widget), saved_language);
 }
 
 async function playground_test(page: Page): Promise<void> {
