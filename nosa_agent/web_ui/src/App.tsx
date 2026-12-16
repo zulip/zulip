@@ -218,7 +218,7 @@ export function App() {
                         aria-label="Bảng việc"
                     >
                         <ul>
-                            <li>
+                            <li className="my-tasks-item">
                                 <a
                                     href="#/"
                                     className="my-tasks-link"

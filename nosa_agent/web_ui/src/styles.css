@@ -203,10 +203,12 @@ textarea {
     }
 }
 
-/* The rail replaces the logo and the app switch. */
+/* The rail replaces the logo and the app switch, and its "Bảng việc"
+   link opens the user's tasks. */
 @media (width > 700px) {
     .topbar .brand-logo,
-    .topbar .app-switch {
+    .topbar .app-switch,
+    .sidebar .my-tasks-item {
         display: none;
     }
 }
