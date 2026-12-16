@@ -577,9 +577,7 @@ function ChannelSectionList({
 
 // The Trợ lý's own conversation has its button on the rail.
 function is_assistant_dm(state: State, user_ids: number[]): boolean {
-    return (
-        user_ids.length === 1 && is_assistant(state.users.get(user_ids[0]!))
-    );
+    return user_ids.length === 1 && is_assistant(state.users.get(user_ids[0]!));
 }
 
 function DirectMessageList({
@@ -608,10 +606,10 @@ function DirectMessageList({
             ([key, {user_ids}]) =>
                 !is_assistant_dm(state, user_ids) &&
                 (key === open_key ||
-                !store.is_dm_with_only_muted_users(state, {
-                    type: "dm",
-                    user_ids,
-                })),
+                    !store.is_dm_with_only_muted_users(state, {
+                        type: "dm",
+                        user_ids,
+                    })),
         )
         .toArray()
         .toSorted(([, a], [, b]) => b.max_message_id - a.max_message_id)
@@ -1639,7 +1637,10 @@ export function Rail({route}: {route: Route}) {
             {assistant && (
                 <a
                     className={`moi-rail-link moi-rail-app moi-rail-assistant${on_assistant ? " active" : ""}`}
-                    href={route_hash({view: "dm", user_ids: [assistant.user_id]})}
+                    href={route_hash({
+                        view: "dm",
+                        user_ids: [assistant.user_id],
+                    })}
                     {...(on_assistant && {"aria-current": "page"})}
                     aria-label={with_count(
                         assistant.full_name,
@@ -1655,7 +1656,9 @@ export function Rail({route}: {route: Route}) {
                     />
                     <span className="moi-rail-label">{t("assistant")}</span>
                     {assistant_unread > 0 && (
-                        <span className="moi-view-count">{assistant_unread}</span>
+                        <span className="moi-view-count">
+                            {assistant_unread}
+                        </span>
                     )}
                 </a>
             )}
