@@ -1435,6 +1435,12 @@ body {
     .moi-row:hover &,
     &:focus-within {
         display: flex;
+
+        /* Touch screens open the actions by holding the message
+           instead, since a tap leaves the message hovered. */
+        @media (hover: none) {
+            display: none;
+        }
     }
 }
 
@@ -2373,7 +2379,9 @@ body {
 
 @media (width < 760px) {
     .moi-app {
-        grid-template-columns: 1fr;
+        /* Not 1fr, which grows to fit wide content and makes the
+           page scroll sideways. */
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .moi-side,
@@ -2387,6 +2395,18 @@ body {
 
     .moi-compose-tool span {
         display: none;
+    }
+
+    .moi-compose-topic input {
+        flex: 1;
+    }
+}
+
+/* iOS zooms into any field whose text is under 16px when it gets the
+   focus, which leaves the page wider than the screen. */
+@media (hover: none) {
+    #moi-root :is(input, textarea, select) {
+        font-size: max(16px, 1em);
     }
 }
 
@@ -3648,6 +3668,15 @@ button.moi-edited {
     }
 }
 
+/* Overrides the app's link color. */
+#moi-root a.moi-gantt-bar {
+    color: hsl(0deg 0% 100%);
+
+    &.todo {
+        color: hsl(36deg 81% 17%);
+    }
+}
+
 .moi-gantt-undated {
     padding: 12px 20px 20px;
     color: var(--moi-muted);
@@ -4061,6 +4090,15 @@ button.moi-edited {
         grid-template-columns: minmax(0, 1fr);
         padding: 0 10px;
         font-size: 13px;
+        line-height: 1.3;
+
+        /* The column is narrow, so titles get two lines. */
+        & > .moi-gantt-title {
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
+            white-space: normal;
+        }
     }
 
     .moi-gantt-assignee {
