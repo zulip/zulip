@@ -165,7 +165,7 @@ export function MyTasks() {
                             <Icon name="check" size={18} />
                         </span>
                     }
-                    title={t("my_tasks")}
+                    title={t("tasks_app")}
                     actions={header_buttons}
                 />
             )}
