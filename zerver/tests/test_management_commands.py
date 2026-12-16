@@ -28,6 +28,7 @@ from zerver.actions.user_settings import do_change_user_setting
 from zerver.lib.management import ZulipBaseCommand, skip_unless_locked
 from zerver.lib.test_classes import ZulipTestCase
 from zerver.lib.test_helpers import most_recent_message, stdout_suppressed
+from zerver.management.commands.email_mirror import get_imap_messages
 from zerver.models import (
     IdempotentRequest,
     Realm,
@@ -443,6 +444,64 @@ class TestRealmReactivationEmail(ZulipTestCase):
         realm = get_realm("zulip")
         with self.assertRaisesRegex(CommandError, f"The realm {realm.name} is already active."):
             call_command(self.COMMAND_NAME, "--realm=zulip")
+
+
+class TestEmailMirror(ZulipTestCase):
+    @override_settings(
+        EMAIL_GATEWAY_LOGIN="emailgateway@example.com",
+        EMAIL_GATEWAY_PASSWORD="secret",
+        EMAIL_GATEWAY_IMAP_SERVER="imap.example.com",
+        EMAIL_GATEWAY_IMAP_PORT=993,
+        EMAIL_GATEWAY_IMAP_FOLDER="INBOX",
+        EMAIL_GATEWAY_IMAP_TIMEOUT_SECONDS=17,
+    )
+    def test_get_imap_messages_sets_timeout(self) -> None:
+        raw_email = (
+            b"From: Alice <alice@example.com>\r\n"
+            b"To: stream+Denmark@example.com\r\n"
+            b"Subject: Polled message\r\n"
+            b"\r\n"
+            b"Hello from IMAP.\r\n"
+        )
+        with patch("zerver.management.commands.email_mirror.IMAP4_SSL") as imap_ssl:
+            mbox = imap_ssl.return_value
+            mbox.search.return_value = ("OK", [b"1"])
+            mbox.fetch.return_value = ("OK", [(b"1 (RFC822 {148}", raw_email)])
+
+            messages = list(get_imap_messages())
+
+        imap_ssl.assert_called_once_with("imap.example.com", 993, timeout=17)
+        mbox.login.assert_called_once_with("emailgateway@example.com", "secret")
+        mbox.select.assert_called_once_with("INBOX")
+        mbox.search.assert_called_once_with(None, "ALL")
+        mbox.fetch.assert_called_once_with(b"1", "(RFC822)")
+        mbox.store.assert_called_once_with(b"1", "+FLAGS", "\\Deleted")
+        mbox.expunge.assert_called_once_with()
+        mbox.close.assert_called_once_with()
+        mbox.logout.assert_called_once_with()
+
+        self.assert_length(messages, 1)
+        self.assertEqual(messages[0]["Subject"], "Polled message")
+        self.assertEqual(messages[0].get_content().strip(), "Hello from IMAP.")
+
+    @override_settings(
+        EMAIL_GATEWAY_LOGIN="emailgateway@example.com",
+        EMAIL_GATEWAY_PASSWORD="secret",
+        EMAIL_GATEWAY_IMAP_SERVER="imap.example.com",
+        EMAIL_GATEWAY_IMAP_PORT=993,
+        EMAIL_GATEWAY_IMAP_FOLDER="INBOX",
+        EMAIL_GATEWAY_IMAP_TIMEOUT_SECONDS=17,
+    )
+    def test_get_imap_messages_cleans_up_after_timeout(self) -> None:
+        with patch("zerver.management.commands.email_mirror.IMAP4_SSL") as imap_ssl:
+            mbox = imap_ssl.return_value
+            mbox.search.side_effect = TimeoutError("IMAP operation timed out")
+
+            with self.assertRaisesRegex(TimeoutError, "IMAP operation timed out"):
+                list(get_imap_messages())
+
+        mbox.close.assert_called_once_with()
+        mbox.logout.assert_called_once_with()
 
 
 class TestSendToEmailMirror(ZulipTestCase):

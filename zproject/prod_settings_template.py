@@ -143,6 +143,8 @@ EMAIL_GATEWAY_IMAP_PORT = 993
 ## The IMAP folder name to check for emails. All emails sent to EMAIL_GATEWAY_PATTERN above
 ## must be delivered to this folder
 EMAIL_GATEWAY_IMAP_FOLDER = "INBOX"
+## How long IMAP operations time out after, in seconds
+# EMAIL_GATEWAY_IMAP_TIMEOUT_SECONDS = 30
 
 
 ################

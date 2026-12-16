@@ -149,6 +149,8 @@ EMAIL_GATEWAY_LOGIN: str | None = None
 EMAIL_GATEWAY_IMAP_SERVER: str | None = None
 EMAIL_GATEWAY_IMAP_PORT: int | None = None
 EMAIL_GATEWAY_IMAP_FOLDER: str | None = None
+# How long IMAP operations may take before timing out.
+EMAIL_GATEWAY_IMAP_TIMEOUT_SECONDS = 30
 # Not documented for in /etc/zulip/settings.py, since it's rarely needed.
 EMAIL_GATEWAY_EXTRA_PATTERN_HACK: str | None = None
 
