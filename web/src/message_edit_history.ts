@@ -141,16 +141,10 @@ function get_overlay_heading(message: Message): string {
     return $t({defaultMessage: "Message move history"});
 }
 
-export function fetch_and_render_message_history(message: Message): void {
+function fetch_and_render_history_entries(message: Message): void {
     const move_history_only =
         realm.realm_message_edit_history_visibility_policy ===
         message_edit_history_visibility_policy_values.moves_only.code;
-    $("#message-edit-history-overlay-container").html(
-        render_message_history_overlay({heading: get_overlay_heading(message)}),
-    );
-    $("#message-edit-history-overlay-container").attr("data-message-id", message.id);
-    open_overlay();
-    show_loading_indicator();
     void channel.get({
         url: "/json/messages/" + message.id + "/history",
         data: {
@@ -356,6 +350,16 @@ export function fetch_and_render_message_history(message: Message): void {
             $banner_container.show();
         },
     });
+}
+
+export function fetch_and_render_message_history(message: Message): void {
+    $("#message-edit-history-overlay-container").html(
+        render_message_history_overlay({heading: get_overlay_heading(message)}),
+    );
+    $("#message-edit-history-overlay-container").attr("data-message-id", message.id);
+    open_overlay();
+    show_loading_indicator();
+    fetch_and_render_history_entries(message);
 }
 
 export function open_overlay(): void {
