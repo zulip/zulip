@@ -17,11 +17,7 @@ import * as message_lists from "./message_lists.ts";
 import * as popover_menus from "./popover_menus.ts";
 import * as reactions from "./reactions.ts";
 import * as rows from "./rows.ts";
-import {
-    message_edit_history_visibility_policy_values,
-    web_channel_default_view_values,
-} from "./settings_config.ts";
-import {realm} from "./state_data.ts";
+import {web_channel_default_view_values} from "./settings_config.ts";
 import * as timerender from "./timerender.ts";
 import {
     INTERACTIVE_HOVER_DELAY,
@@ -531,9 +527,9 @@ export function initialize(): void {
             const can_view_history = message_edit_history.can_view_message_history(
                 message_container.msg,
             );
-            const shows_content_edits =
-                realm.realm_message_edit_history_visibility_policy ===
-                message_edit_history_visibility_policy_values.always.code;
+            const shows_content_edits = message_edit_history.shows_content_edit_history(
+                message_container.msg,
+            );
             const edit_history_access = can_view_history && shows_content_edits;
             const message_moved_and_move_history_access = can_view_history && !shows_content_edits;
             instance.setContent(
