@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const {zrequire} = require("./lib/namespace.cjs");
 const {run_test} = require("./lib/test.cjs");
 
-const {unread_count} = zrequire("moi/notifications");
+const {all_unread_count, unread_count} = zrequire("moi/notifications");
 
 const TOPIC_MUTED = 1;
 
@@ -55,4 +55,7 @@ run_test("unread_count", () => {
     assert.equal(unread_count(make_state({...options, display: COUNT_ALL_UNREAD})), 4);
     assert.equal(unread_count(make_state({...options, display: COUNT_DMS_MENTIONS})), 3);
     assert.equal(unread_count(make_state({...options, display: COUNT_NONE})), 0);
+
+    // The phone's tab bar ignores the badge setting.
+    assert.equal(all_unread_count(make_state({...options, display: COUNT_NONE})), 4);
 });

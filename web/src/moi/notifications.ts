@@ -232,9 +232,12 @@ export function request_permission_on_first_click(get_state: () => State | undef
     document.addEventListener("click", ask, {once: true});
 }
 
-// The number of unread messages the setting says to count.
-export function unread_count(state: State): number {
-    const display = state.notification_settings.desktop_icon_count_display;
+// The number of unread messages that `display`, by default the
+// user's "unread count badge" setting, says to count.
+export function unread_count(
+    state: State,
+    display = state.notification_settings.desktop_icon_count_display,
+): number {
     let count = 0;
     for (const [message_id, conversation] of state.unread) {
         // Unread mentions include direct mentions in muted conversations.
@@ -260,6 +263,12 @@ export function unread_count(state: State): number {
         display === COUNT_DMS_MENTIONS
         ? count
         : 0;
+}
+
+// The phone's tab bar counts every unread message the user would see,
+// like the "Unread" filter, whatever the badge setting.
+export function all_unread_count(state: State): number {
+    return unread_count(state, COUNT_ALL_UNREAD);
 }
 
 export function tab_title(state: State): string {
