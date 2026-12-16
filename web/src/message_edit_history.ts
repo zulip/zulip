@@ -127,19 +127,26 @@ export function can_view_message_history(message: Message): boolean {
     );
 }
 
+function get_overlay_heading(message: Message): string {
+    if (
+        realm.realm_message_edit_history_visibility_policy ===
+            message_edit_history_visibility_policy_values.always.code &&
+        message.last_edit_timestamp !== undefined
+    ) {
+        if (message.last_moved_timestamp !== undefined) {
+            return $t({defaultMessage: "Message edit and move history"});
+        }
+        return $t({defaultMessage: "Message edit history"});
+    }
+    return $t({defaultMessage: "Message move history"});
+}
+
 export function fetch_and_render_message_history(message: Message): void {
-    assert(message_lists.current !== undefined);
-    const message_container = message_lists.current.view.message_containers.get(message.id);
-    assert(message_container !== undefined);
     const move_history_only =
         realm.realm_message_edit_history_visibility_policy ===
         message_edit_history_visibility_policy_values.moves_only.code;
     $("#message-edit-history-overlay-container").html(
-        render_message_history_overlay({
-            moved: message_container.moved,
-            edited: message_container.edited,
-            move_history_only,
-        }),
+        render_message_history_overlay({heading: get_overlay_heading(message)}),
     );
     $("#message-edit-history-overlay-container").attr("data-message-id", message.id);
     open_overlay();
