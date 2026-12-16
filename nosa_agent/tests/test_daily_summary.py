@@ -189,7 +189,7 @@ def test_without_ai_posts_counts_and_says_ai_is_off(
     # The bot's own messages and the day before are not counted.
     assert "💬 **Cập nhật từ nhóm** *(lọc từ 1 tin)*" in content
     assert "cần bật AI" in content
-    assert "/viec/#/settings/ai" in content
+    assert "/moi/#cai-dat/ai" in content
     assert "🆕 **Việc mới giao** (1)\n- [#" in content
     assert "Gửi báo giá](#narrow/" in content
     assert ") · 👤 chưa giao · ⏰ chưa có hạn" in content

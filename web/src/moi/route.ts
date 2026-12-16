@@ -7,6 +7,9 @@ import {fetch_topics} from "./store.ts";
 // Views that list messages from every conversation, like the old web
 // app's views in the top of its left sidebar.
 const message_feed_views = ["feed", "mentions", "reactions", "starred"] as const;
+// The sections of the settings page, by their name in the URL.
+export const SETTINGS_SECTIONS = ["trang-thai", "ai"] as const;
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 export type Route =
     | {view: "inbox"}
     // The phone's tabs besides "people" and "my-tasks": every
@@ -30,6 +33,9 @@ export type Route =
     // task_id opens the task's details in place of the channel's tasks.
     | {view: "tasks"; stream_id: number; task_id?: number}
     | {view: "my-tasks"; task_id?: number}
+    // Without a section, phones list the sections, and computers show
+    // the first one.
+    | {view: "settings"; section?: SettingsSection}
     | {view: "dm"; user_ids: number[]};
 
 // A task's topic is named "#<number> <title>", so its links use only
@@ -90,6 +96,9 @@ export function route_hash(route: Route): string {
     }
     if (route.view === "my-tasks") {
         return route.task_id === undefined ? "#my-tasks" : `#my-tasks/${route.task_id}`;
+    }
+    if (route.view === "settings") {
+        return route.section === undefined ? "#cai-dat" : `#cai-dat/${route.section}`;
     }
     if (route.view === "dm") {
         return `#dm/${route.user_ids.join(",")}`;
@@ -155,6 +164,10 @@ export function parse_hash(hash: string): Route {
         return first !== undefined && Number(first) > 0
             ? {view: "my-tasks", task_id: Number(first)}
             : {view: "my-tasks"};
+    }
+    if (view === "cai-dat") {
+        const section = SETTINGS_SECTIONS.find((name) => name === first);
+        return section === undefined ? {view: "settings"} : {view: "settings", section};
     }
     if (view === "dm" && first !== undefined) {
         const user_ids = first.split(",").map(Number);

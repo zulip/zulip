@@ -38,6 +38,15 @@ run_test("other topics keep their name", () => {
     });
 });
 
+run_test("settings sections", () => {
+    assert.equal(route_hash({view: "settings"}), "#cai-dat");
+    assert.deepEqual(parse_hash("#cai-dat"), {view: "settings"});
+    const route = {view: "settings", section: "trang-thai"};
+    assert.equal(route_hash(route), "#cai-dat/trang-thai");
+    assert.deepEqual(parse_hash("#cai-dat/trang-thai"), route);
+    assert.deepEqual(parse_hash("#cai-dat/khong-co"), {view: "settings"});
+});
+
 run_test("short links opened fresh are resolved", async () => {
     assert.deepEqual(parse_hash("#channel/41/viec/6"), {view: "channel", stream_id: 41});
     await fetching;

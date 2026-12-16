@@ -1,15 +1,18 @@
 import {useCallback, useEffect, useRef, useState} from "react";
 
 import type {Board, Me, Person} from "./api";
-import {AISettingsPage} from "./AISettingsPage";
 import {ApiError, get_boards, get_me, get_people} from "./api";
 import {BoardPage} from "./BoardPage";
 import {MyTasks} from "./MyTasks";
 import {NotificationSettings} from "./NotificationSettings";
-import {StatusSettingsPage} from "./StatusSettingsPage";
 import {Avatar} from "./ui";
 import type {Route} from "./route";
-import {EMPTY_FILTERS, parse_route, route_hash} from "./route";
+import {
+    EMPTY_FILTERS,
+    moved_settings_url,
+    parse_route,
+    route_hash,
+} from "./route";
 
 function use_route(): [Route, (route: Route) => void] {
     const [route, set_route] = useState(() =>
@@ -17,6 +20,11 @@ function use_route(): [Route, (route: Route) => void] {
     );
     useEffect(() => {
         function on_hash_change(): void {
+            const moved = moved_settings_url(window.location.hash);
+            if (moved !== undefined) {
+                window.location.replace(moved);
+                return;
+            }
             set_route(parse_route(window.location.hash));
         }
         window.addEventListener("hashchange", on_hash_change);
@@ -68,16 +76,38 @@ const RAIL_LINKS = [
 const SETTINGS_ICON =
     "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z";
 
+// Zulip's roles for administrators and guests; owners have a lower one.
+const ADMIN_ROLE = 200;
+const GUEST_ROLE = 600;
+
+// The settings menu of Uway Chat at /moi/, with the same links.
+function settings_links(role: number): {href: string; label: string}[] {
+    const links = [
+        {href: "/cai-dat/#settings/profile", label: "Cài đặt cá nhân"},
+    ];
+    if (role !== GUEST_ROLE) {
+        links.push(
+            {href: "/cai-dat/#channels/subscribed", label: "Quản lý nhóm"},
+            {href: "/cai-dat/#groups/your", label: "Quản lý tổ"},
+        );
+    }
+    if (role <= ADMIN_ROLE) {
+        links.push(
+            {href: "/cai-dat/#organization/users", label: "Người dùng"},
+            {
+                href: "/cai-dat/#organization/organization-profile",
+                label: "Cài đặt tổ chức",
+            },
+        );
+    }
+    links.push({href: "/moi/#cai-dat", label: "Mở rộng"});
+    return links;
+}
+
 // The green bar at the left edge of Uway Chat at /moi/, so that
 // moving between the chat and the task boards keeps it in place: the
-// apps, then the organization's settings and the user's avatar.
-function Rail({
-    me,
-    navigate,
-}: {
-    me: Person | undefined;
-    navigate: (route: Route) => void;
-}) {
+// apps, then the settings menu and the user's avatar.
+function Rail({me, person}: {me: Me; person: Person | undefined}) {
     const [settings_open, set_settings_open] = useState(false);
     const settings_ref = useRef<HTMLDivElement>(null);
     useEffect(() => {
@@ -97,17 +127,6 @@ function Rail({
             document.removeEventListener("keydown", on_key);
         };
     }, [settings_open]);
-
-    function open_settings(page: "ai_settings" | "status_settings"): void {
-        set_settings_open(false);
-        navigate({
-            board_id: null,
-            view: "kanban",
-            filters: EMPTY_FILTERS,
-            task_id: null,
-            [page]: true,
-        });
-    }
 
     return (
         <nav className="rail" aria-label="Ứng dụng">
@@ -148,36 +167,58 @@ function Rail({
                 </button>
                 {settings_open && (
                     <div className="rail-menu" role="menu">
-                        <button
-                            type="button"
+                        {settings_links(me.role).map((link) => (
+                            <a
+                                key={link.href}
+                                href={link.href}
+                                className="rail-menu-item"
+                                role="menuitem"
+                            >
+                                {link.label}
+                            </a>
+                        ))}
+                        <hr className="rail-menu-separator" />
+                        <a
+                            href="/huong-dan"
+                            target="_blank"
+                            rel="noopener"
+                            className="rail-menu-item"
                             role="menuitem"
-                            onClick={() => {
-                                open_settings("status_settings");
-                            }}
                         >
-                            Trạng thái công việc
-                        </button>
-                        <button
-                            type="button"
+                            Hướng dẫn sử dụng
+                        </a>
+                        <a
+                            href="https://uway.asia"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="rail-menu-item"
                             role="menuitem"
-                            onClick={() => {
-                                open_settings("ai_settings");
-                            }}
                         >
-                            Cài đặt AI
-                        </button>
+                            Về Uway Chat
+                        </a>
+                        <form action="/accounts/logout/" method="post">
+                            <input
+                                type="hidden"
+                                name="csrfmiddlewaretoken"
+                                value={me.csrf_token}
+                            />
+                            <button
+                                type="submit"
+                                className="rail-menu-item"
+                                role="menuitem"
+                            >
+                                Đăng xuất
+                            </button>
+                        </form>
                     </div>
                 )}
             </div>
-            <a className="rail-me" href="/moi/#me" title={me?.full_name}>
-                <Avatar person={me} size={36} />
+            <a className="rail-me" href="/moi/#me" title={person?.full_name}>
+                <Avatar person={person} size={36} />
             </a>
         </nav>
     );
 }
-
-// Zulip's role for moderators; owners and administrators have lower ones.
-const MODERATOR_ROLE = 300;
 
 export function App() {
     const [route, navigate] = use_route();
@@ -213,7 +254,7 @@ export function App() {
 
     useEffect(() => {
         set_menu_open(false);
-    }, [route.board_id, route.ai_settings, route.status_settings]);
+    }, [route.board_id]);
 
     if (error) return <p className="page-error">{error}</p>;
     if (me === null) return <p className="loading">Đang tải…</p>;
@@ -248,7 +289,7 @@ export function App() {
 
     return (
         <div className="shell">
-            <Rail me={people.get(me.user_id)} navigate={navigate} />
+            <Rail me={me} person={people.get(me.user_id)} />
             <div className="app">
                 <header className="topbar">
                     <img
@@ -290,11 +331,7 @@ export function App() {
                     >
                         {current_board
                             ? `# ${current_board.name}`
-                            : route.ai_settings
-                              ? "Cài đặt AI"
-                              : route.status_settings
-                                ? "Trạng thái công việc"
-                                : "Việc của tôi"}{" "}
+                            : "Việc của tôi"}{" "}
                         ▾
                     </button>
                     <span className="me">{me.full_name}</span>
@@ -312,9 +349,7 @@ export function App() {
                                     href="#/"
                                     className="my-tasks-link"
                                     aria-current={
-                                        route.board_id === null &&
-                                        !route.ai_settings &&
-                                        !route.status_settings
+                                        route.board_id === null
                                             ? "page"
                                             : undefined
                                     }
@@ -350,57 +385,17 @@ export function App() {
                         <h2 className="phone-only">Tổ chức</h2>
                         <ul className="phone-only">
                             <li>
-                                <a
-                                    href="#/settings/ai"
-                                    aria-current={
-                                        route.ai_settings ? "page" : undefined
-                                    }
-                                    onClick={(event) => {
-                                        event.preventDefault();
-                                        navigate({
-                                            board_id: null,
-                                            view: "kanban",
-                                            filters: EMPTY_FILTERS,
-                                            task_id: null,
-                                            ai_settings: true,
-                                        });
-                                    }}
-                                >
-                                    Cài đặt AI
+                                <a href="/moi/#cai-dat/trang-thai">
+                                    Trạng thái công việc
                                 </a>
                             </li>
                             <li>
-                                <a
-                                    href="#/settings/statuses"
-                                    aria-current={
-                                        route.status_settings
-                                            ? "page"
-                                            : undefined
-                                    }
-                                    onClick={(event) => {
-                                        event.preventDefault();
-                                        navigate({
-                                            board_id: null,
-                                            view: "kanban",
-                                            filters: EMPTY_FILTERS,
-                                            task_id: null,
-                                            status_settings: true,
-                                        });
-                                    }}
-                                >
-                                    Trạng thái công việc
-                                </a>
+                                <a href="/moi/#cai-dat/ai">Cài đặt AI</a>
                             </li>
                         </ul>
                     </nav>
                     <main className="content">
-                        {route.ai_settings ? (
-                            <AISettingsPage />
-                        ) : route.status_settings ? (
-                            <StatusSettingsPage
-                                can_edit={me.role <= MODERATOR_ROLE}
-                            />
-                        ) : route.board_id === null ? (
+                        {route.board_id === null ? (
                             <MyTasks
                                 boards={boards}
                                 people={people}

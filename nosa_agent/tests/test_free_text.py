@@ -223,7 +223,7 @@ def test_without_ai_the_bot_says_how_to_turn_it_on(
     bot.handle(direct_event("gia hạn #1 qua tuần sau"))
     [(_, _, reply)] = zulip.sent
     assert "chưa hiểu câu nói tự do" in reply
-    assert "cần bật AI ở [Cài đặt AI](/viec/#/settings/ai)" in reply
+    assert "cần bật AI ở [Cài đặt AI](/moi/#cai-dat/ai)" in reply
 
 
 @pytest.mark.parametrize(

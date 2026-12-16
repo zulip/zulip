@@ -1,7 +1,6 @@
 import type {ReactNode} from "react";
 import {useEffect, useRef, useState} from "react";
 
-import {AISettingsDialog} from "./AISettingsDialog.tsx";
 import {Avatar, initials} from "./Avatar.tsx";
 import {
     BrowseChannelsDialog,
@@ -949,14 +948,12 @@ export function LogOutMenuItem() {
 }
 
 // The settings menu's items: links to the settings pages at
-// /cai-dat/ and the Việc app's settings, the organization's pages and
-// AI settings only for administrators, who may change them. The
-// dialogs they open stay open after the menu closes.
+// /cai-dat/, the organization's pages only for administrators, who may
+// change them, and to the settings written in this app. The dialogs
+// they open stay open after the menu closes.
 export function useSettingsItems(): {items: ReactNode; dialogs: ReactNode} {
     const state = useAppState();
-    const [dialog, setDialog] = useState<
-        "task_notifications" | "ai_settings"
-    >();
+    const [dialog, setDialog] = useState<"task_notifications">();
     const links: {href: string; icon: IconName; label: string}[] = [
         {
             href: settings_url("profile"),
@@ -1011,21 +1008,14 @@ export function useSettingsItems(): {items: ReactNode; dialogs: ReactNode} {
                         {t("task_notifications")}
                     </span>
                 </button>
-                {is_admin(state) && (
-                    <button
-                        className="moi-srow moi-menu-item"
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                            setDialog("ai_settings");
-                        }}
-                    >
-                        <Icon name="settings" />
-                        <span className="moi-srow-name">
-                            {t("ai_settings")}
-                        </span>
-                    </button>
-                )}
+                <a
+                    className="moi-srow moi-menu-item"
+                    href={route_hash({view: "settings"})}
+                    role="menuitem"
+                >
+                    <Icon name="more" />
+                    <span className="moi-srow-name">{t("settings_more")}</span>
+                </a>
                 <div className="moi-menu-sep" role="separator" />
                 <a
                     className="moi-srow moi-menu-item"
@@ -1056,13 +1046,6 @@ export function useSettingsItems(): {items: ReactNode; dialogs: ReactNode} {
             <>
                 {dialog === "task_notifications" && (
                     <TaskNotificationsDialog
-                        on_close={() => {
-                            setDialog(undefined);
-                        }}
-                    />
-                )}
-                {dialog === "ai_settings" && (
-                    <AISettingsDialog
                         on_close={() => {
                             setDialog(undefined);
                         }}

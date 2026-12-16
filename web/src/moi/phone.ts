@@ -47,9 +47,10 @@ export function remember_tab(tab: PhoneTab): void {
 }
 
 // Goes back to the screen `route` was opened from: a topic to its
-// channel, a task to its board, anything else to the last tab. Going
-// back through the browser's history instead could leave the app when
-// it was opened from a link.
+// channel, a task to its board, a settings section to the list of
+// sections, anything else to the last tab. Going back through the
+// browser's history instead could leave the app when it was opened
+// from a link.
 export function go_back(route: Route): void {
     let parent: Route = {view: last_tab};
     if (route.view === "channel" && route.topic !== undefined) {
@@ -58,6 +59,8 @@ export function go_back(route: Route): void {
         parent = {view: "tasks", stream_id: route.stream_id};
     } else if (route.view === "my-tasks") {
         parent = {view: "my-tasks"};
+    } else if (route.view === "settings" && route.section !== undefined) {
+        parent = {view: "settings"};
     }
     window.location.hash = route_hash(parent);
 }
