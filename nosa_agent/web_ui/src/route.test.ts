@@ -2,7 +2,7 @@ import {describe, expect, it} from "vitest";
 
 import type {Task} from "./api";
 import {due_bucket, from_input_value, to_input_value, unaccent} from "./format";
-import {EMPTY_FILTERS, matches, parse_route, route_hash} from "./route";
+import {EMPTY_FILTERS, matches, moved_settings_url, parse_route, route_hash} from "./route";
 
 const NOW = new Date("2026-12-09T10:00:00+07:00"); // a Wednesday
 
@@ -120,12 +120,10 @@ describe("with_emoji", () => {
     });
 });
 
-describe("AI settings route", () => {
-    it("round-trips", () => {
-        const route = parse_route("#/settings/ai");
-        expect(route.ai_settings).toBe(true);
-        expect(route.board_id).toBeNull();
-        expect(route_hash(route)).toBe("#/settings/ai");
-        expect(parse_route("#/").ai_settings).toBeUndefined();
+describe("moved settings", () => {
+    it("go to Uway Chat's settings", () => {
+        expect(moved_settings_url("#/settings/ai")).toBe("/moi/#cai-dat/ai");
+        expect(moved_settings_url("#/settings/statuses")).toBe("/moi/#cai-dat/trang-thai");
+        expect(moved_settings_url("#/")).toBeUndefined();
     });
 });

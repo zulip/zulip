@@ -76,7 +76,7 @@ TEXTS = {
         "not_understood_ai_off": (
             "Mình chưa hiểu tin này: mình chỉ hiểu các lệnh, chưa hiểu câu nói tự do. "
             "Gõ `trợ giúp` để xem các lệnh.\n"
-            "*Hiểu câu nói tự do cần bật AI ở [Cài đặt AI](/viec/#/settings/ai).*"
+            "*Hiểu câu nói tự do cần bật AI ở [Cài đặt AI](/moi/#cai-dat/ai).*"
         ),
         "free_text_confirm": (
             "Mình hiểu là:\n{actions}\n\nTrả lời `đồng ý` để làm, hoặc `hủy` để bỏ."
@@ -138,7 +138,7 @@ TEXTS = {
         "summary_chat": "💬 **Cập nhật từ nhóm** *(lọc từ {count} tin)*",
         "summary_done": "✅ Đã xong ({count})",
         "summary_no_highlights": "Không có trao đổi cần chú ý.",
-        "summary_ai_off": ("*Lọc trao đổi cần bật AI ở [Cài đặt AI](/viec/#/settings/ai).*"),
+        "summary_ai_off": ("*Lọc trao đổi cần bật AI ở [Cài đặt AI](/moi/#cai-dat/ai).*"),
         "summary_ai_failed": "*AI không trả lời được nên hôm nay chưa lọc được trao đổi.*",
         "summary_report": "📣 Báo cáo",
         "summary_request": "❓ Cần quyết định",
@@ -237,7 +237,7 @@ TEXTS = {
         "not_understood_ai_off": (
             "I didn't understand that: I only understand commands, not free text. "
             "Type `trợ giúp` to see the commands.\n"
-            "*Understanding free text needs AI, turned on in [AI settings](/viec/#/settings/ai).*"
+            "*Understanding free text needs AI, turned on in [AI settings](/moi/#cai-dat/ai).*"
         ),
         "free_text_confirm": (
             "Here is what I understood:\n{actions}\n\nReply `ok` to do it, or `cancel`."
@@ -298,7 +298,7 @@ TEXTS = {
         "summary_done": "✅ Done ({count})",
         "summary_no_highlights": "Nothing that needs attention.",
         "summary_ai_off": (
-            "*Filtering the conversation needs AI, set up in [AI settings](/viec/#/settings/ai).*"
+            "*Filtering the conversation needs AI, set up in [AI settings](/moi/#cai-dat/ai).*"
         ),
         "summary_ai_failed": "*The AI did not answer, so the conversation is not filtered today.*",
         "summary_report": "📣 Report",

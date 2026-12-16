@@ -26,15 +26,6 @@ export type Column = {
     kind: StatusKind;
     color: string | null;
 };
-// The organization's statuses, which every board has as columns.
-export type Status = {
-    id: number;
-    name: string;
-    position: number;
-    kind: StatusKind;
-    color: string | null;
-    locked: boolean;
-};
 export type Task = {
     id: number;
     number: number;
@@ -134,18 +125,6 @@ export async function get_me(): Promise<Me> {
 }
 
 export const get_people = async (): Promise<Person[]> => request("GET", "/people");
-export const get_statuses = async (): Promise<Status[]> => request("GET", "/statuses");
-export const add_status = async (status: {
-    name: string;
-    position: number;
-    color: string | null;
-}): Promise<Status> => request("POST", "/statuses", status);
-export const update_status = async (
-    status_id: number,
-    changes: {name?: string; color?: string; clear_color?: boolean; position?: number},
-): Promise<Status> => request("PATCH", `/statuses/${status_id}`, changes);
-export const delete_status = async (status_id: number, move_to: number): Promise<Status[]> =>
-    request("DELETE", `/statuses/${status_id}?move_to=${move_to}`);
 export const get_boards = async (): Promise<Board[]> => request("GET", "/boards");
 export const get_board = async (board_id: number): Promise<{board: Board; columns: Column[]}> =>
     request("GET", `/boards/${board_id}`);
@@ -231,35 +210,6 @@ export type Settings = {notification_level: NotificationLevel};
 export const get_settings = async (): Promise<Settings> => request("GET", "/settings");
 export const put_settings = async (settings: Settings): Promise<Settings> =>
     request("PUT", "/settings", settings);
-
-export type AIMode = "off" | "local" | "cloud";
-export type AIProvider = "openai" | "anthropic";
-export type AISettings = {
-    mode: AIMode;
-    provider: AIProvider;
-    model: string;
-    base_url: string | null;
-    api_key_hint: string | null;
-    cloud_consent: boolean;
-    can_edit: boolean;
-    can_save_api_key: boolean;
-};
-export type AISettingsChanges = {
-    mode: AIMode;
-    provider: AIProvider;
-    base_url: string;
-    model: string;
-    // null keeps the saved key; "" removes it.
-    api_key: string | null;
-    cloud_consent: boolean;
-};
-
-export const get_ai_settings = async (): Promise<AISettings> => request("GET", "/settings/ai");
-export const put_ai_settings = async (changes: AISettingsChanges): Promise<AISettings> =>
-    request("PUT", "/settings/ai", changes);
-export const test_ai_settings = async (
-    changes: AISettingsChanges,
-): Promise<{ok: boolean; msg: string}> => request("POST", "/settings/ai/test", changes);
 
 export type TaskEvent = {task_id: number; board_id: number; version: number};
 
