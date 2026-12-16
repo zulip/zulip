@@ -3,8 +3,12 @@
 const assert = require("node:assert/strict");
 
 const {make_realm} = require("./lib/example_realm.cjs");
-const {zrequire} = require("./lib/namespace.cjs");
-const {run_test} = require("./lib/test.cjs");
+const {mock_esm, zrequire} = require("./lib/namespace.cjs");
+const {run_test, noop} = require("./lib/test.cjs");
+
+const channel = mock_esm("../src/channel");
+const loading = mock_esm("../src/loading");
+const overlays = mock_esm("../src/overlays");
 
 const message_edit_history = zrequire("message_edit_history");
 const settings_config = zrequire("settings_config");
@@ -33,5 +37,40 @@ run_test("can_view_message_history", ({override}) => {
             can_view_edited,
         );
         assert.equal(message_edit_history.can_view_message_history(moved_message), can_view_moved);
+    }
+});
+
+run_test("fetch_and_render_message_history", ({mock_template, override}) => {
+    const policy_values = settings_config.message_edit_history_visibility_policy_values;
+    override(loading, "make_indicator", noop);
+    override(overlays, "any_active", () => true);
+    let requested_url;
+    channel.get = (opts) => {
+        requested_url = opts.url;
+    };
+    let heading;
+    mock_template("message_history_overlay.hbs", true, (data, html) => {
+        heading = data.heading;
+        return html;
+    });
+
+    for (const [policy, message, expected_heading] of [
+        [policy_values.always, {id: 1, last_edit_timestamp: 123}, "Message edit history"],
+        [policy_values.always, {id: 2, last_moved_timestamp: 123}, "Message move history"],
+        [
+            policy_values.always,
+            {id: 3, last_edit_timestamp: 123, last_moved_timestamp: 456},
+            "Message edit and move history",
+        ],
+        [
+            policy_values.moves_only,
+            {id: 4, last_edit_timestamp: 123, last_moved_timestamp: 456},
+            "Message move history",
+        ],
+    ]) {
+        override(realm, "realm_message_edit_history_visibility_policy", policy.code);
+        message_edit_history.fetch_and_render_message_history(message);
+        assert.equal(heading, `translated: ${expected_heading}`);
+        assert.equal(requested_url, `/json/messages/${message.id}/history`);
     }
 });
