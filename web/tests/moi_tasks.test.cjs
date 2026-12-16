@@ -44,9 +44,10 @@ function make_task(overrides) {
 }
 
 const columns = [
-    {id: 10, name: "Cần làm", position: 0, is_done_column: false},
-    {id: 11, name: "Đang làm", position: 1, is_done_column: false},
-    {id: 12, name: "Xong", position: 2, is_done_column: true},
+    {id: 9, name: "Backlog", position: 0, is_done_column: false, kind: "custom"},
+    {id: 10, name: "Cần làm", position: 1, is_done_column: false, kind: "todo"},
+    {id: 11, name: "Đang làm", position: 2, is_done_column: false, kind: "doing"},
+    {id: 12, name: "Xong", position: 3, is_done_column: true, kind: "done"},
 ];
 
 run_test("is_overdue", () => {
@@ -92,6 +93,8 @@ run_test("sort_tasks", () => {
 
 run_test("task_stage", () => {
     assert.equal(task_stage(make_task({number: 1, column_id: 10}), columns), "todo");
+    // A status before "Cần làm" is still to do.
+    assert.equal(task_stage(make_task({number: 5, column_id: 9}), columns), "todo");
     assert.equal(task_stage(make_task({number: 2, column_id: 11}), columns), "doing");
     assert.equal(task_stage(make_task({number: 3, column_id: 12}), columns), "done");
     assert.equal(

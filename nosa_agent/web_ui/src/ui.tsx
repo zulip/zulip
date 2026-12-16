@@ -1,4 +1,4 @@
-import type {Column, Person, Priority, Task} from "./api";
+import type {Person, Priority, StatusKind, Task} from "./api";
 import {due_bucket, format_short, PRIORITY_LABELS} from "./format";
 
 export function Avatar({
@@ -51,15 +51,8 @@ export function PriorityBadge({priority}: {priority: Priority}) {
     );
 }
 
-// In a "Hạn" column, `labeled` is false: the column names the date,
-// and overdue dates say so in their tooltip besides their color.
-export function DueLabel({
-    task,
-    labeled = true,
-}: {
-    task: Task;
-    labeled?: boolean;
-}) {
+// Overdue dates are red, and say so in their tooltip.
+export function DueLabel({task}: {task: Task}) {
     if (task.due_at === null) {
         return null;
     }
@@ -69,7 +62,6 @@ export function DueLabel({
             className={`due due-${bucket}`}
             title={bucket === "overdue" ? "Quá hạn" : "Hạn"}
         >
-            {labeled && bucket === "overdue" ? "Quá hạn · " : ""}
             {format_short(task.due_at)}
         </span>
     );
@@ -94,24 +86,23 @@ export function PersonName({person}: {person: Person | undefined}) {
     return <>{person?.full_name ?? "Chưa giao"}</>;
 }
 
-// Open statuses after the first take these colors in turn.
-const STATUS_COLORS = [
-    "hsl(214deg 80% 44%)",
-    "hsl(266deg 55% 48%)",
-    "hsl(24deg 90% 38%)",
-];
+const KIND_COLORS: Record<StatusKind, string> = {
+    todo: "var(--text-muted)",
+    doing: "hsl(214deg 80% 44%)",
+    review: "hsl(266deg 55% 48%)",
+    done: "var(--success)",
+    custom: "hsl(24deg 90% 38%)",
+};
 
 /**
- * A status's color, as ClickUp colors its statuses: gray for the first
- * column, where tasks start, green for the done column, and others in
- * between.
+ * A status's color, as ClickUp colors its statuses: its own if it has
+ * one, else gray for "Cần làm", green for "Xong", and others between.
  */
-export function status_color(column: Column, columns: Column[]): string {
-    if (column.is_done_column) return "var(--success)";
-    const open = columns.filter((other) => !other.is_done_column);
-    const index = open.findIndex((other) => other.id === column.id);
-    if (index <= 0) return "var(--text-muted)";
-    return STATUS_COLORS[(index - 1) % STATUS_COLORS.length]!;
+export function status_color(status: {
+    kind: StatusKind;
+    color: string | null;
+}): string {
+    return status.color ?? KIND_COLORS[status.kind];
 }
 
 // Before an open task's title, in its status's color (`--status`).

@@ -4,9 +4,36 @@ import type {Column, HistoryEntry, Me, Person, Task} from "./api";
 import {can_complete, describe_group, group_history} from "./history";
 
 const columns: Column[] = [
-    {id: 1, name: "Cần làm", position: 0, is_done_column: false, wip_limit: null},
-    {id: 2, name: "Đang làm", position: 1, is_done_column: false, wip_limit: null},
-    {id: 4, name: "Xong", position: 3, is_done_column: true, wip_limit: null},
+    {
+        id: 1,
+        name: "Cần làm",
+        position: 0,
+        is_done_column: false,
+        wip_limit: null,
+        status_id: 1,
+        kind: "todo",
+        color: null,
+    },
+    {
+        id: 2,
+        name: "Đang làm",
+        position: 1,
+        is_done_column: false,
+        wip_limit: null,
+        status_id: 2,
+        kind: "doing",
+        color: null,
+    },
+    {
+        id: 4,
+        name: "Xong",
+        position: 3,
+        is_done_column: true,
+        wip_limit: null,
+        status_id: 4,
+        kind: "done",
+        color: null,
+    },
 ];
 const people = new Map<number, Person>([[5, {user_id: 5, full_name: "Lan", avatar_url: null}]]);
 let next_id = 1;

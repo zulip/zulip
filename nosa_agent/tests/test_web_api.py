@@ -25,7 +25,12 @@ ALICE = 1
 BOB = 2
 ADMIN = 3
 MODERATOR = 5
-SESSIONS = {"alice-session": ALICE, "bob-session": BOB, "admin-session": ADMIN}
+SESSIONS = {
+    "alice-session": ALICE,
+    "bob-session": BOB,
+    "admin-session": ADMIN,
+    "moderator-session": MODERATOR,
+}
 ROLES = {ADMIN: 200}
 CSRF = "csrf-secret"
 AI_KEY = "sk-test-0123456789abcd"
@@ -472,6 +477,49 @@ def test_pages_are_not_framed(client: TestClient) -> None:
     response = client.get(f"{API_PREFIX}/me")
     assert response.headers["X-Frame-Options"] == "DENY"
     assert response.headers["Content-Security-Policy"] == "frame-ancestors 'none'"
+
+
+def patch(client: TestClient, path: str, body: dict[str, object]) -> httpx.Response:
+    response: httpx.Response = client.patch(
+        f"{API_PREFIX}{path}", json=body, headers={"X-CSRFToken": CSRF}
+    )
+    return response
+
+
+def test_statuses(client: TestClient, service: TaskService) -> None:
+    board = make_task(service, STREAM).board_id
+    log_in(client)
+    statuses = client.get(f"{API_PREFIX}/statuses").json()
+    assert [(s["name"], s["kind"], s["locked"]) for s in statuses] == [
+        ("Cần làm", "todo", True),
+        ("Đang làm", "doing", True),
+        ("Chờ duyệt", "review", True),
+        ("Xong", "done", True),
+    ]
+    assert post(client, "/statuses", {"name": "Đang test", "position": 2}).status_code == 403
+
+    log_in(client, "moderator-session")
+    added = post(client, "/statuses", {"name": "Đang test", "position": 2, "color": "#2357c6"})
+    assert (added.json()["name"], added.json()["locked"]) == ("Đang test", False)
+    response = patch(client, f"/statuses/{statuses[0]['id']}", {"name": "Mới"})
+    assert response.status_code == 400
+    moved = patch(client, f"/statuses/{added.json()['id']}", {"position": 0})
+    assert moved.json()["position"] == 0
+
+    log_in(client)
+    columns = client.get(f"{API_PREFIX}/boards/{board}").json()["columns"]
+    assert [(c["name"], c["kind"], c["color"]) for c in columns][:2] == [
+        ("Đang test", "custom", "#2357c6"),
+        ("Cần làm", "todo", None),
+    ]
+
+    log_in(client, "moderator-session")
+    response = client.delete(
+        f"{API_PREFIX}/statuses/{added.json()['id']}",
+        params={"move_to": statuses[0]["id"]},
+        headers={"X-CSRFToken": CSRF},
+    )
+    assert [s["name"] for s in response.json()] == ["Cần làm", "Đang làm", "Chờ duyệt", "Xong"]
 
 
 def test_ui_page_is_revalidated(connection: Connection, hub: TaskChangeHub, tmp_path: Path) -> None:

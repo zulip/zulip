@@ -7,7 +7,6 @@ import pytest
 from sqlalchemy import Connection, func, select
 
 from nosa_agent.domain import (
-    DEFAULT_COLUMNS,
     MAX_TOPIC_LENGTH,
     InvalidChangeError,
     NotVisibleError,
@@ -30,6 +29,7 @@ OUTSIDER = 3
 CAROL = 4
 MODERATOR = 5
 VN = timezone(timedelta(hours=7))
+BUILT_IN = ["Cần làm", "Đang làm", "Chờ duyệt", "Xong"]
 
 
 class FakeAccess:
@@ -106,7 +106,7 @@ def test_stream_board_is_created_once_with_default_columns(
         .where(BoardColumn.board_id == board_id)
         .order_by(BoardColumn.position)
     ).all()
-    assert [name for name, _ in names] == list(DEFAULT_COLUMNS)
+    assert [name for name, _ in names] == BUILT_IN
     assert [is_done for _, is_done in names] == [False, False, False, True]
 
 
@@ -447,7 +447,7 @@ def test_visible_boards_and_board_columns(service: TaskService, board_id: int) -
     info, columns = service.get_board(BOB, board_id)
     assert info.name == "Bảng kênh"
     assert info.stream_id == STREAM
-    assert [column.name for column in columns] == list(DEFAULT_COLUMNS)
+    assert [column.name for column in columns] == BUILT_IN
     assert [column.is_done_column for column in columns] == [False, False, False, True]
     with pytest.raises(NotVisibleError):
         service.get_board(BOB, secret)
@@ -706,3 +706,75 @@ def test_edit_recurrence(service: TaskService, board_id: int) -> None:
         ALICE, task.id, expected_version=task.version, changes={"recurrence_rule": None}
     )
     assert task.recurrence_rule is None
+
+
+def board_column_names(service: TaskService, board_id: int) -> list[str]:
+    return [column.name for column in service.get_board(ALICE, board_id)[1]]
+
+
+def test_add_status_to_every_board(service: TaskService, board_id: int) -> None:
+    with pytest.raises(PermissionDeniedError):
+        service.add_status(ALICE, name="Backlog", position=0)
+    backlog = service.add_status(MODERATOR, name=" Backlog ", position=0)
+    service.add_status(MODERATOR, name="Đang test", position=3, color="#1a7f37")
+    expected = ["Backlog", "Cần làm", "Đang làm", "Đang test", "Chờ duyệt", "Xong"]
+    assert [status.name for status in service.statuses()] == expected
+    assert board_column_names(service, board_id) == expected
+    # Boards made later get them too.
+    other = service.get_or_create_stream_board(ALICE, OTHER_STREAM, "Bảng khác")
+    assert board_column_names(service, other) == expected
+    assert not backlog.locked
+    # New tasks still start in "Cần làm", not in the first column.
+    task = create(service, board_id)
+    todo = service.get_board(ALICE, board_id)[1][1]
+    assert (todo.name, task.column_id) == ("Cần làm", todo.id)
+
+
+def test_status_rules(service: TaskService, board_id: int) -> None:
+    with pytest.raises(InvalidChangeError):
+        service.add_status(MODERATOR, name="Sau cùng", position=4)
+    with pytest.raises(InvalidChangeError):
+        service.add_status(MODERATOR, name="can lam", position=0)
+    with pytest.raises(InvalidChangeError):
+        service.add_status(MODERATOR, name="Đẹp", position=0, color="red")
+    todo = service.statuses()[0]
+    assert todo.locked
+    with pytest.raises(InvalidChangeError):
+        service.update_status(MODERATOR, todo.id, name="Việc mới")
+    with pytest.raises(InvalidChangeError):
+        service.delete_status(MODERATOR, todo.id, move_to=service.statuses()[1].id)
+
+
+def test_update_status(service: TaskService, board_id: int) -> None:
+    testing = service.add_status(MODERATOR, name="Đang test", position=2)
+    with pytest.raises(PermissionDeniedError):
+        service.update_status(ALICE, testing.id, name="Kiểm thử")
+    testing = service.update_status(
+        MODERATOR, testing.id, name="Kiểm thử", color="#cf222e", position=0
+    )
+    assert (testing.name, testing.color, testing.position) == ("Kiểm thử", "#cf222e", 0)
+    assert board_column_names(service, board_id) == ["Kiểm thử", *BUILT_IN]
+    with pytest.raises(InvalidChangeError):
+        # After "Xong".
+        service.update_status(MODERATOR, testing.id, position=4)
+    testing = service.update_status(MODERATOR, testing.id, clear_color=True, position=3)
+    assert testing.color is None
+    assert board_column_names(service, board_id) == [*BUILT_IN[:3], "Kiểm thử", "Xong"]
+
+
+def test_delete_status_moves_its_tasks(service: TaskService, board_id: int) -> None:
+    testing = service.add_status(MODERATOR, name="Đang test", position=2)
+    testing_column = service.get_board(ALICE, board_id)[1][2]
+    task = create(service, board_id)
+    task = service.move_task(
+        ALICE, task.id, expected_version=task.version, column_id=testing_column.id
+    )
+    done = service.statuses()[-1]
+    with pytest.raises(InvalidChangeError):
+        service.delete_status(MODERATOR, testing.id, move_to=testing.id)
+    service.delete_status(MODERATOR, testing.id, move_to=done.id)
+    assert [status.name for status in service.statuses()] == BUILT_IN
+    assert board_column_names(service, board_id) == BUILT_IN
+    moved = service.get_task(ALICE, task.id)
+    assert moved.column_id == service.get_board(ALICE, board_id)[1][-1].id
+    assert (moved.status, moved.done_at is not None) == ("done", True)

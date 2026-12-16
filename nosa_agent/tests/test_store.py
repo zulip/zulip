@@ -18,7 +18,7 @@ from sqlalchemy import (
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from nosa_agent.store import db
-from nosa_agent.store.models import Base, Board, BoardColumn, Task, TaskEvent
+from nosa_agent.store.models import Base, Board, BoardColumn, Status, StatusKind, Task, TaskEvent
 
 NOW = datetime(2026, 12, 5, 9, 0, tzinfo=timezone(timedelta(hours=7)))
 
@@ -46,7 +46,14 @@ def make_board(connection: Connection, stream_id: int = 10) -> tuple[int, int]:
     ).scalar_one()
     column_id = connection.execute(
         insert(BoardColumn)
-        .values(board_id=board_id, name="Cần làm", position=0)
+        .values(
+            board_id=board_id,
+            name="Cần làm",
+            position=0,
+            status_id=select(Status.id)
+            .where(Status.kind == StatusKind.TODO.value)
+            .scalar_subquery(),
+        )
         .returning(BoardColumn.id)
     ).scalar_one()
     return board_id, column_id

@@ -2,6 +2,7 @@
 //   #/                      Việc của tôi
 //   #/board/<id>?view=…     a board as kanban or list, with filters
 //   #/settings/ai           the organization's AI settings
+//   #/settings/statuses     the organization's task statuses
 // Any route may add task=<id> to open that task's detail panel.
 
 import type {Priority, Task} from "./api";
@@ -27,6 +28,7 @@ export type Route = {
     filters: Filters;
     task_id: number | null;
     ai_settings?: true;
+    status_settings?: true;
 };
 
 export function parse_route(hash: string): Route {
@@ -34,6 +36,15 @@ export function parse_route(hash: string): Route {
     const params = new URLSearchParams(query);
     const board = /^\/board\/(\d+)$/.exec(path);
     const task = params.get("task");
+    if (path === "/settings/statuses") {
+        return {
+            board_id: null,
+            view: "kanban",
+            filters: EMPTY_FILTERS,
+            task_id: null,
+            status_settings: true,
+        };
+    }
     if (path === "/settings/ai") {
         return {
             board_id: null,
@@ -60,6 +71,9 @@ export function parse_route(hash: string): Route {
 export function route_hash(route: Route): string {
     if (route.ai_settings) {
         return "#/settings/ai";
+    }
+    if (route.status_settings) {
+        return "#/settings/statuses";
     }
     const params = new URLSearchParams();
     if (route.board_id !== null && route.view === "list") {

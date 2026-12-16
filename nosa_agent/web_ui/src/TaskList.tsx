@@ -128,10 +128,7 @@ export function TaskList({columns, tasks, people, on_open}: Props) {
                         <tbody
                             key={column.id}
                             style={{
-                                ["--status" as string]: status_color(
-                                    column,
-                                    columns,
-                                ),
+                                ["--status" as string]: status_color(column),
                             }}
                         >
                             <tr className="group-row">
@@ -211,10 +208,7 @@ export function TaskList({columns, tasks, people, on_open}: Props) {
                                             {format_short(task.created_at)}
                                         </td>
                                         <td className="col-due">
-                                            <DueLabel
-                                                task={task}
-                                                labeled={false}
-                                            />
+                                            <DueLabel task={task} />
                                         </td>
                                     </tr>
                                 ))}

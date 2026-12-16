@@ -15,12 +15,25 @@ export type Person = {
     is_bot?: boolean;
 };
 export type Board = {id: number; name: string; stream_id: number | null; archived: boolean};
+export type StatusKind = "todo" | "doing" | "review" | "done" | "custom";
 export type Column = {
     id: number;
     name: string;
     position: number;
     is_done_column: boolean;
     wip_limit: number | null;
+    status_id: number;
+    kind: StatusKind;
+    color: string | null;
+};
+// The organization's statuses, which every board has as columns.
+export type Status = {
+    id: number;
+    name: string;
+    position: number;
+    kind: StatusKind;
+    color: string | null;
+    locked: boolean;
 };
 export type Task = {
     id: number;
@@ -121,6 +134,18 @@ export async function get_me(): Promise<Me> {
 }
 
 export const get_people = async (): Promise<Person[]> => request("GET", "/people");
+export const get_statuses = async (): Promise<Status[]> => request("GET", "/statuses");
+export const add_status = async (status: {
+    name: string;
+    position: number;
+    color: string | null;
+}): Promise<Status> => request("POST", "/statuses", status);
+export const update_status = async (
+    status_id: number,
+    changes: {name?: string; color?: string; clear_color?: boolean; position?: number},
+): Promise<Status> => request("PATCH", `/statuses/${status_id}`, changes);
+export const delete_status = async (status_id: number, move_to: number): Promise<Status[]> =>
+    request("DELETE", `/statuses/${status_id}?move_to=${move_to}`);
 export const get_boards = async (): Promise<Board[]> => request("GET", "/boards");
 export const get_board = async (board_id: number): Promise<{board: Board; columns: Column[]}> =>
     request("GET", `/boards/${board_id}`);

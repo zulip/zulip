@@ -202,7 +202,11 @@ class DigestSender:
                 language, "digest_assigned", actors=actors, user=self._name(int(new))
             )
         if field == "column_id":
-            before, after = columns[int(old)], columns[int(new)]
+            # A deleted status takes its columns with it.
+            before = columns.get(int(old), ColumnName("", is_done_column=False))
+            after = columns.get(int(new))
+            if after is None:
+                return None
             if after.is_done_column and not before.is_done_column:
                 return messages.text(language, "digest_completed", actors=actors)
             if before.is_done_column and not after.is_done_column:

@@ -13,6 +13,7 @@ This is the only module that writes to `tasks` and `task_events`
 """
 
 import calendar
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -33,13 +34,15 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from nosa_agent.commands import DEFAULT_DUE_TIME, TIMEZONE
+from nosa_agent.commands import DEFAULT_DUE_TIME, TIMEZONE, fold
 from nosa_agent.events import TaskChange, notify_task_changed
 from nosa_agent.store.models import (
     Board,
     BoardColumn,
     Notification,
     Recurrence,
+    Status,
+    StatusKind,
     Task,
     TaskEvent,
     TaskPriority,
@@ -63,6 +66,23 @@ class ColumnInfo:
     position: int
     is_done_column: bool
     wip_limit: int | None
+    status_id: int
+    # A StatusKind's value.
+    kind: str
+    color: str | None
+
+
+@dataclass(frozen=True)
+class StatusInfo:
+    id: int
+    name: str
+    position: int
+    kind: str
+    color: str | None
+
+    @property
+    def locked(self) -> bool:
+        return self.kind != StatusKind.CUSTOM.value
 
 
 @dataclass(frozen=True)
@@ -82,7 +102,8 @@ EDITABLE_FIELDS = ("title", "description", "priority", "start_at", "due_at", "re
 # Changes that the task's people hear about in their digest (E2-T18).
 NOTIFIED_FIELDS = ("assignee_zulip_id", "due_at", "column_id")
 
-DEFAULT_COLUMNS = ("Cần làm", "Đang làm", "Chờ duyệt", "Xong")
+# A custom status's color, as the Việc app's color picker gives it.
+STATUS_COLOR = re.compile(r"#[0-9a-f]{6}")
 # Zulip's default max_topic_length.
 MAX_TOPIC_LENGTH = 60
 
@@ -297,6 +318,17 @@ class TaskService:
         ).all()
         return [(row.id, row.is_done_column) for row in rows]
 
+    def _todo_column(self, board_id: int) -> int:
+        """The column where new and reopened tasks go."""
+        column_id = self.connection.execute(
+            select(BoardColumn.id)
+            .join(Status, Status.id == BoardColumn.status_id)
+            .where(BoardColumn.board_id == board_id, Status.kind == StatusKind.TODO.value)
+        ).scalar_one_or_none()
+        if column_id is None:
+            raise NotFoundError(f"Board {board_id} has no to-do column")
+        return column_id
+
     def _next_position(self, column_id: int) -> int:
         current = self.connection.execute(
             select(func.max(Task.position)).where(Task.column_id == column_id)
@@ -331,6 +363,175 @@ class TaskService:
         ).scalars()
         return [stream_id for stream_id in stream_ids if stream_id is not None]
 
+    # Statuses: the columns every board has, in the same order.
+
+    def statuses(self) -> list[StatusInfo]:
+        rows = self.connection.execute(
+            select(Status.id, Status.name, Status.position, Status.kind, Status.color).order_by(
+                Status.position
+            )
+        ).all()
+        return [StatusInfo(**row._asdict()) for row in rows]
+
+    def _custom_status(self, actor_id: int, status_id: int) -> tuple[StatusInfo, list[StatusInfo]]:
+        """Checks that the actor may change this status, and returns it with every status."""
+        if not self.access.is_moderator(actor_id):
+            raise PermissionDeniedError(f"User {actor_id} cannot manage statuses")
+        statuses = self.statuses()
+        status = next((status for status in statuses if status.id == status_id), None)
+        if status is None:
+            raise NotFoundError(f"No status {status_id}")
+        if status.locked:
+            raise InvalidChangeError(f"Status {status_id} is built in")
+        return status, statuses
+
+    def _status_name(self, name: str, statuses: list[StatusInfo], except_id: int | None) -> str:
+        clean = " ".join(name.split())
+        if not clean:
+            raise InvalidChangeError("A status needs a name")
+        # The bot finds a column by its name typed without diacritics.
+        if any(fold(status.name) == fold(clean) and status.id != except_id for status in statuses):
+            raise InvalidChangeError(f"There is already a status named {clean!r}")
+        return clean
+
+    @staticmethod
+    def _status_color(color: str | None) -> str | None:
+        if color is not None and STATUS_COLOR.fullmatch(color) is None:
+            raise InvalidChangeError(f"{color!r} is not a color")
+        return color
+
+    def _order_statuses(self, order: list[int]) -> None:
+        """Puts the statuses, and every board's columns, in this order."""
+        # Out of the way of the unique positions first.
+        self.connection.execute(update(Status).values(position=-Status.position - 1))
+        self.connection.execute(update(BoardColumn).values(position=-BoardColumn.position - 1))
+        for position, status_id in enumerate(order):
+            self.connection.execute(
+                update(Status).where(Status.id == status_id).values(position=position)
+            )
+            self.connection.execute(
+                update(BoardColumn)
+                .where(BoardColumn.status_id == status_id)
+                .values(position=position)
+            )
+
+    @staticmethod
+    def _check_position(position: int, statuses: list[StatusInfo]) -> None:
+        # "Xong" stays last, so the new list must leave it there.
+        if not 0 <= position < len(statuses):
+            raise InvalidChangeError(f"A status can't go at position {position}")
+
+    def add_status(
+        self, actor_id: int, *, name: str, position: int, color: str | None = None
+    ) -> StatusInfo:
+        """Adds a status at `position`, before "Xong", to every board."""
+        if not self.access.is_moderator(actor_id):
+            raise PermissionDeniedError(f"User {actor_id} cannot manage statuses")
+        with self.connection.begin_nested():
+            statuses = self.statuses()
+            clean = self._status_name(name, statuses, None)
+            self._check_position(position, statuses)
+            status_id = self.connection.execute(
+                insert(Status)
+                .values(name=clean, position=len(statuses), color=self._status_color(color))
+                .returning(Status.id)
+            ).scalar_one()
+            board_ids = self.connection.execute(select(Board.id)).scalars().all()
+            if board_ids:
+                self.connection.execute(
+                    insert(BoardColumn),
+                    [
+                        {
+                            "board_id": board_id,
+                            "name": clean,
+                            "position": len(statuses),
+                            "status_id": status_id,
+                        }
+                        for board_id in board_ids
+                    ],
+                )
+            order = [status.id for status in statuses]
+            order.insert(position, status_id)
+            self._order_statuses(order)
+        return next(status for status in self.statuses() if status.id == status_id)
+
+    def update_status(
+        self,
+        actor_id: int,
+        status_id: int,
+        *,
+        name: str | None = None,
+        color: str | None = None,
+        clear_color: bool = False,
+        position: int | None = None,
+    ) -> StatusInfo:
+        """Renames, recolors or moves a custom status, on every board."""
+        with self.connection.begin_nested():
+            status, statuses = self._custom_status(actor_id, status_id)
+            if name is not None:
+                clean = self._status_name(name, statuses, status_id)
+                self.connection.execute(
+                    update(Status).where(Status.id == status_id).values(name=clean)
+                )
+                self.connection.execute(
+                    update(BoardColumn).where(BoardColumn.status_id == status_id).values(name=clean)
+                )
+            if color is not None or clear_color:
+                self.connection.execute(
+                    update(Status)
+                    .where(Status.id == status_id)
+                    .values(color=None if clear_color else self._status_color(color))
+                )
+            if position is not None and position != status.position:
+                # Its old place no longer counts, so "Xong" is one place nearer.
+                self._check_position(position, statuses[:-1])
+                order = [other.id for other in statuses if other.id != status_id]
+                order.insert(position, status_id)
+                self._order_statuses(order)
+        return next(status for status in self.statuses() if status.id == status_id)
+
+    def delete_status(self, actor_id: int, status_id: int, *, move_to: int) -> None:
+        """Deletes a custom status, moving its tasks on every board to `move_to`."""
+        with self.connection.begin_nested():
+            _status, statuses = self._custom_status(actor_id, status_id)
+            if move_to == status_id or all(status.id != move_to for status in statuses):
+                raise InvalidChangeError(f"Can't move the status's tasks to {move_to}")
+            columns = self.connection.execute(
+                select(BoardColumn.board_id, BoardColumn.id, BoardColumn.status_id).where(
+                    BoardColumn.status_id.in_((status_id, move_to))
+                )
+            ).all()
+            targets = {row.board_id: row.id for row in columns if row.status_id == move_to}
+            for row in columns:
+                if row.status_id != status_id:
+                    continue
+                task_ids = (
+                    self.connection.execute(
+                        select(Task.id).where(Task.column_id == row.id).order_by(Task.position)
+                    )
+                    .scalars()
+                    .all()
+                )
+                target = targets[row.board_id]
+                into_done = next(status for status in statuses if status.id == move_to).kind
+                for task_id in task_ids:
+                    # Without move_task's checks: the actor manages the
+                    # statuses, not necessarily the channels.
+                    task = _snapshot(self.connection, task_id, for_update=True)
+                    changes: dict[str, Any] = {
+                        "column_id": target,
+                        "position": self._next_position(target),
+                    }
+                    if into_done == StatusKind.DONE.value and task.status != TaskStatus.DONE.value:
+                        changes |= {
+                            "status": TaskStatus.DONE.value,
+                            "done_at": datetime.now(timezone.utc),
+                        }
+                    self._apply(actor_id, task, task.version, changes)
+            self.connection.execute(delete(BoardColumn).where(BoardColumn.status_id == status_id))
+            self.connection.execute(delete(Status).where(Status.id == status_id))
+            self._order_statuses([status.id for status in statuses if status.id != status_id])
+
     def get_board(self, actor_id: int, board_id: int) -> tuple[BoardInfo, list[ColumnInfo]]:
         self.require_board_view(actor_id, board_id)
         row = self.connection.execute(
@@ -345,7 +546,11 @@ class TaskService:
                 BoardColumn.position,
                 BoardColumn.is_done_column,
                 BoardColumn.wip_limit,
+                BoardColumn.status_id,
+                Status.kind,
+                Status.color,
             )
+            .join(Status, Status.id == BoardColumn.status_id)
             .where(BoardColumn.board_id == board_id)
             .order_by(BoardColumn.position)
         ).all()
@@ -553,11 +758,12 @@ class TaskService:
                 [
                     {
                         "board_id": board_id,
-                        "name": column_name,
-                        "position": position,
-                        "is_done_column": position == len(DEFAULT_COLUMNS) - 1,
+                        "name": status.name,
+                        "position": status.position,
+                        "is_done_column": status.kind == StatusKind.DONE.value,
+                        "status_id": status.id,
                     }
-                    for position, column_name in enumerate(DEFAULT_COLUMNS)
+                    for status in self.statuses()
                 ],
             )
             return board_id
@@ -578,7 +784,7 @@ class TaskService:
         recurrence_rule: Recurrence | None = None,
         parent_task_id: int | None = None,
     ) -> tuple[TaskSnapshot, bool]:
-        """Creates a task in the board's first column.
+        """Creates a task in the board's "Cần làm" column.
 
         Returns the task and whether it was created now.  If a task
         already exists for `source_message_id`, returns it unchanged, so
@@ -601,14 +807,11 @@ class TaskService:
                 if existing is not None:
                     return _snapshot(self.connection, existing), False
 
-            columns = self._columns(board_id)
-            if not columns:
-                raise NotFoundError(f"Board {board_id} has no columns")
-            first_column_id = columns[0][0]
+            todo_column_id = self._todo_column(board_id)
             values = {
                 "board_id": board_id,
-                "column_id": first_column_id,
-                "position": self._next_position(first_column_id),
+                "column_id": todo_column_id,
+                "position": self._next_position(todo_column_id),
                 "title": clean_title,
                 "description": description,
                 "assignee_zulip_id": assignee_zulip_id,
@@ -1081,7 +1284,7 @@ class TaskService:
                 .order_by(TaskEvent.id.desc())
                 .limit(1)
             ).scalar_one_or_none()
-            column_id = previous if previous in open_columns else columns[0][0]
+            column_id = previous if previous in open_columns else self._todo_column(task.board_id)
             return self._apply(
                 actor_id,
                 task,

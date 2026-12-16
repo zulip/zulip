@@ -125,10 +125,7 @@ export function Kanban({
                         className={`kanban-column${column.is_done_column ? " done-column" : ""}`}
                         aria-label={column.name}
                         style={{
-                            ["--status" as string]: status_color(
-                                column,
-                                columns,
-                            ),
+                            ["--status" as string]: status_color(column),
                         }}
                     >
                         <header className="column-header">
