@@ -519,3 +519,49 @@ biến, module, API giữ nguyên.
   (2026-12-14: chuỗi trong template đều qua bản dịch đã đổi tên; chân trang "© Kandra Labs" có trong HTML nhưng bị ẩn; `/devtools/` chỉ có ở máy dev)
 - [x] Rà 259 trang help center (`starlight_help/`), bổ sung tính năng nhỏ còn thiếu vào checklist này
   (2026-12-14: thêm mục "Bổ sung sau khi rà help center" ở phần 1)
+
+## 8. Mã hóa dữ liệu khi lưu (GDPR, làm sau)
+
+Hiện trạng (2026-12-16): tin nhắn, thông tin người dùng và file đính kèm lưu dạng rõ trong PostgreSQL và
+`/home/zulip/uploads`. Mật khẩu đã băm bằng Argon2, đường truyền đã có TLS. GDPR (Điều 32) không bắt buộc
+chuẩn mã hóa cụ thể; cách đơn giản nhất mà vẫn đủ là mã hóa ổ chứa dữ liệu (LUKS2, AES-256-XTS) và mã hóa
+file backup. Không sửa code.
+
+Lưu ý: cần downtime 15–60 phút và backup trước (`manage.py backup`). Sau mỗi lần VPS khởi động lại phải SSH
+vào gõ passphrase (không để file khóa trên VPS). Cách này chống lộ ổ đĩa, snapshot, backup; không chống nhà
+cung cấp VPS khi server đang chạy.
+
+- [ ] Mã hóa dữ liệu Postgres và uploads trên VPS bằng LUKS (chạy bằng root):
+
+  ```bash
+  apt install cryptsetup
+  # Ưu tiên volume rời của nhà cung cấp (vd DEV=/dev/vdb); không có thì dùng file:
+  fallocate -l 50G /encrypted.img && DEV=/encrypted.img   # ≥ 2 lần dữ liệu hiện tại
+  cryptsetup luksFormat --type luks2 $DEV                 # passphrase mạnh, cất trong trình quản lý mật khẩu
+  cryptsetup open $DEV securedata
+  mkfs.ext4 /dev/mapper/securedata
+  mkdir /secure && mount /dev/mapper/securedata /secure
+
+  /home/zulip/deployments/current/scripts/stop-server
+  systemctl stop postgresql
+  rsync -aHAX /var/lib/postgresql/ /secure/postgresql/
+  rsync -aHAX /home/zulip/uploads/ /secure/uploads/
+  mv /var/lib/postgresql /var/lib/postgresql.old
+  mv /home/zulip/uploads /home/zulip/uploads.old
+  ln -s /secure/postgresql /var/lib/postgresql
+  ln -s /secure/uploads /home/zulip/uploads
+  systemctl start postgresql
+  /home/zulip/deployments/current/scripts/start-server
+  ```
+
+  Chạy ổn thì xóa `*.old` và `systemctl disable postgresql` (chưa mở khóa thì không có dữ liệu).
+- [ ] Script `/root/unlock.sh` chạy sau mỗi lần reboot:
+
+  ```bash
+  cryptsetup open /encrypted.img securedata && mount /dev/mapper/securedata /secure
+  systemctl start postgresql && /home/zulip/deployments/current/scripts/start-server
+  ```
+- [ ] Mã hóa backup trước khi đưa ra khỏi VPS: `gpg --symmetric --cipher-algo AES256 file.tar.gz`
+  (hoặc `WALG_LIBSODIUM_KEY` nếu dùng wal-g, SSE nếu lưu S3)
+- [ ] Phần GDPR còn lại: bật chính sách lưu tin (message retention), ghi quy trình xóa và xuất dữ liệu người
+  dùng (Zulip có sẵn), chính sách quyền riêng tư, hợp đồng DPA với nhà cung cấp VPS
