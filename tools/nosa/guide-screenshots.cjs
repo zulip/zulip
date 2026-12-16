@@ -244,8 +244,7 @@ async function main() {
         await shot("tin-tro-ly", "#guide-bot-message", {margin: 12});
     }
 
-    // The Việc app's settings, from the gear menu; "Cài đặt AI" is
-    // only there for administrators (GUIDE_USER=tran.minh.quan@uway.asia).
+    // The Việc app's notification setting, from the gear menu.
     async function open_settings_item(label) {
         await open("#inbox");
         await page.click(".moi-me-settings > button");
@@ -267,8 +266,15 @@ async function main() {
     await open_settings_item("Thông báo của Việc");
     await page.waitForSelector(".moi-dialog[open] .moi-choices");
     await shot("thong-bao-viec", ".moi-dialog", {margin: 12});
-    if (await open_settings_item("Cài đặt AI")) {
-        await shot("cai-dat-ai", ".moi-dialog", {margin: 12});
+    // The settings page that the menu's "Mở rộng" opens; only
+    // moderators and administrators see its forms
+    // (GUIDE_USER=tran.minh.quan@uway.asia).
+    for (const [name, hash] of [
+        ["trang-thai-cong-viec", "#cai-dat/trang-thai"],
+        ["cai-dat-ai", "#cai-dat/ai"],
+    ]) {
+        await open(hash);
+        await shot(name, ".moi-settings");
     }
     await open("#inbox");
 

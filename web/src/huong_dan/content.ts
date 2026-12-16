@@ -57,6 +57,7 @@ import tim_kiem from "../../images/huong-dan/tim-kiem.webp";
 import tin_tro_ly from "../../images/huong-dan/tin-tro-ly.webp";
 import tong_quan from "../../images/huong-dan/tong-quan.webp";
 import trang_thai from "../../images/huong-dan/trang-thai.webp";
+import trang_thai_cong_viec from "../../images/huong-dan/trang-thai-cong-viec.webp";
 import trao_doi_viec from "../../images/huong-dan/trao-doi-viec.webp";
 import trich_dan from "../../images/huong-dan/trich-dan.webp";
 import viec_can_lam from "../../images/huong-dan/viec-can-lam.webp";
@@ -598,11 +599,11 @@ export const groups: Group[] = [
                 icon: "settings",
                 summary: "Bật, tắt và chọn nhà cung cấp AI cho cả công ty.",
                 blocks: [
-                    {type: "image", src: cai_dat_ai, alt: "Hộp Cài đặt AI"},
+                    {type: "image", src: cai_dat_ai, alt: "Trang Cài đặt AI"},
                     {
                         type: "steps",
                         items: [
-                            "Bấm hình bánh răng ở góc dưới thanh bên trái, chọn **Cài đặt AI**. Mục này chỉ có với chủ sở hữu và quản trị viên.",
+                            "Bấm hình bánh răng ở góc dưới thanh bên trái, chọn **Mở rộng**, rồi chọn **Cài đặt AI** ở cột bên trái. Mọi người xem được AI đang bật hay tắt; chỉ chủ sở hữu và quản trị viên sửa được.",
                             "Chọn **Tắt**, **Nội bộ** hoặc **Cloud**.",
                             "Với Nội bộ hoặc Cloud: điền Base URL, tên model và API key mà nhà cung cấp đưa cho bạn.",
                             "Bấm **Kiểm tra kết nối** để thử, rồi bấm **Lưu**.",
@@ -611,6 +612,32 @@ export const groups: Group[] = [
                     {
                         type: "tip",
                         text: "Khi AI tắt hoặc bị lỗi, Trợ lý và Việc vẫn chạy bình thường.",
+                    },
+                ],
+            },
+            {
+                id: "trang-thai-cong-viec",
+                title: "Trạng thái công việc (điều phối viên)",
+                icon: "list",
+                summary: "Thêm, đổi tên, đổi màu và sắp xếp các cột của mọi bảng việc.",
+                blocks: [
+                    {
+                        type: "image",
+                        src: trang_thai_cong_viec,
+                        alt: "Trang Trạng thái công việc",
+                    },
+                    {
+                        type: "steps",
+                        items: [
+                            "Bấm hình bánh răng ở góc dưới thanh bên trái, chọn **Mở rộng**, rồi chọn **Trạng thái công việc**. Mọi người xem được; chỉ quản trị viên và điều phối viên sửa được.",
+                            "Để thêm: gõ tên ở **Thêm trạng thái**, chọn vị trí và màu, rồi bấm **Thêm trạng thái**.",
+                            "Bấm **Đổi tên**, các nút mũi tên hoặc một ô màu để sửa một trạng thái.",
+                            "Bấm **Xóa** và chọn trạng thái sẽ nhận các việc đang ở đó, rồi bấm **Xóa trạng thái**.",
+                        ],
+                    },
+                    {
+                        type: "tip",
+                        text: "Bốn trạng thái gốc (Cần làm, Đang làm, Chờ duyệt, Xong) không đổi được. Việc mới luôn vào Cần làm.",
                     },
                 ],
             },
