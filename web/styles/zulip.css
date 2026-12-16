@@ -1632,20 +1632,13 @@ div.topic_edit_spinner .loading_indicator_spinner {
 
 #about-zulip {
     .exit {
-        font-size: 1.5rem;
-        font-weight: 600;
-        font-family: inherit;
-        background-color: transparent;
-        border: none;
         position: absolute;
         right: 8px;
         z-index: 1;
-        color: var(--color-text-overlay-header-control);
     }
 
     .overlay-content {
         width: 440px;
-        border-radius: 4px;
     }
 
     .zulip-version-info,

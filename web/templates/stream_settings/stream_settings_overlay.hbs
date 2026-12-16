@@ -4,9 +4,7 @@
             <div class="two-pane-settings-header">
                 <div class="fa fa-chevron-left"></div>
                 <span class="subscriptions-title">{{t 'Channels' }}</span>
-                <div class="exit">
-                    <span class="exit-sign">&times;</span>
-                </div>
+                {{> ../components/icon_button icon="close" custom_classes="exit" intent="neutral" squared=true aria-label=(t "Close") }}
             </div>
             <div class="two-pane-settings-content">
                 <div class="left">
@@ -14,7 +12,7 @@
                         <div class="list-toggler-container">
                             <div id="add_new_subscription">
                                 {{#if can_create_streams}}
-                                <button class="create_stream_button two-pane-settings-plus-button tippy-zulip-delayed-tooltip" data-tooltip-template-id="create-new-stream-tooltip-template" data-tippy-placement="bottom">
+                                <button class="create_stream_button two-pane-settings-plus-button action-button action-button-subtle-brand tippy-zulip-delayed-tooltip" data-tooltip-template-id="create-new-stream-tooltip-template" data-tippy-placement="bottom">
                                     <i class="create_button_plus_sign zulip-icon zulip-icon-square-plus" aria-hidden="true"></i>
                                 </button>
                                 {{/if}}

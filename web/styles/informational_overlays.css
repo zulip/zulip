@@ -4,10 +4,7 @@
         margin: 0 auto;
         position: relative;
         top: calc((30vh - 50px) / 2);
-        border-radius: 4px;
         overflow: hidden;
-
-        background-color: var(--color-background-modal);
     }
 
     .overlay-tabs {
@@ -20,11 +17,7 @@
 
         .exit {
             float: right;
-            font-size: 1.5rem;
-            color: var(--color-text-overlay-header-control);
-            font-weight: 600;
             margin: 0 15px;
-            cursor: pointer;
         }
     }
 
