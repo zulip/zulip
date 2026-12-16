@@ -625,7 +625,7 @@ export const groups: Group[] = [
                     {
                         type: "steps",
                         items: [
-                            "Bấm **Việc của tôi** ở thanh bên trái (trên điện thoại: tab **Việc** ở dưới cùng).",
+                            "Bấm **Việc tôi** ở thanh xanh bên trái (trên điện thoại: tab **Việc** ở dưới cùng).",
                             "Bấm **Tôi phụ trách** để xem việc giao cho bạn, **Đang theo dõi** để xem việc bạn theo dõi, **Đã xong** để xem việc bạn vừa làm xong.",
                             "Việc đang làm được xếp theo hạn: Quá hạn, Hôm nay, Tuần này, Sau này và Không có hạn.",
                             "Bấm kính lúp để tìm việc theo tên hoặc số. Bấm dấu **+** để giao việc mới.",

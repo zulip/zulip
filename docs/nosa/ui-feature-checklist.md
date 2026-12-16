@@ -427,7 +427,7 @@ nên không đổi.
 - [x] Ngôn ngữ của tổ chức ưu tiên hơn trình duyệt, đọc từ `/register` (React không đọc ngôn ngữ
   trình duyệt; trang chưa đăng nhập dùng ngôn ngữ tổ chức nhờ `LocaleMiddleware` của fork)
 - [x] Form tạo nhóm mới mặc định chỉ có chat chung (hộp "Tạo nhóm mới" của React chọn sẵn `empty_topic_only` khi người dùng được đổi chính sách chủ đề)
-- [x] Mục "Việc của tôi" thay hàng "Việc" ở sidebar (hàng "Việc của tôi" trong phần Chế độ xem)
+- [x] "Việc của tôi" mở từ nút "Việc tôi" ở thanh xanh; sidebar không lặp lại mục này
 - [x] Sắp nhóm theo tin mới nhất (đọc `NOSA_SIDEBAR_RECENT_FIRST`, `/moi/` truyền qua trang vì API không có)
 - [x] Mục "Tin nhắn riêng" + nút mở danh bạ thay danh sách người ở sidebar (nút hình hai người ở đầu mục)
 - [x] Tab "Việc" của nhóm thay khung "Việc của tôi" bên phải (tab "Việc" ở đầu khung chat, chi tiết việc mở ở khung phải)
