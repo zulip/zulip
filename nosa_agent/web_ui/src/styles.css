@@ -690,7 +690,7 @@ textarea {
 .priority {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: 4px;
     border-radius: 4px;
     padding: 0 6px;
     font-size: 12px;
@@ -703,18 +703,17 @@ textarea {
     font-weight: 600;
 }
 
+/* Red, yellow, green and gray, from the most to the least urgent. */
 .priority-high {
-    color: var(--warning);
+    color: light-dark(hsl(45deg 100% 27%), hsl(48deg 95% 62%));
 }
 
 .priority-medium {
-    color: var(--text-muted);
-    border-color: var(--border);
+    color: var(--success);
 }
 
 .priority-low {
     color: var(--text-muted);
-    border-color: transparent;
 }
 
 .due {

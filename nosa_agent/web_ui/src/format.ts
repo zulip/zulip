@@ -16,11 +16,11 @@ export const RECURRENCE_LABELS: Record<Recurrence, string> = {
 };
 
 // Shown next to the priority's color, so that it does not rely on
-// color alone (E2-T12).
-export const PRIORITY_ICONS: Record<Priority, string> = {
+// color alone (E2-T12). The usual priority needs no mark.
+export const PRIORITY_ICONS: Record<Priority, string | undefined> = {
     urgent: "‼",
     high: "↑",
-    medium: "=",
+    medium: undefined,
     low: "↓",
 };
 

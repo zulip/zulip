@@ -51,7 +51,9 @@ export function PriorityBadge({priority}: {priority: Priority}) {
             className={`priority priority-${priority}`}
             title={`Ưu tiên: ${PRIORITY_LABELS[priority]}`}
         >
-            <span aria-hidden="true">{PRIORITY_ICONS[priority]}</span>{" "}
+            {PRIORITY_ICONS[priority] !== undefined && (
+                <span aria-hidden="true">{PRIORITY_ICONS[priority]}</span>
+            )}
             {PRIORITY_LABELS[priority]}
         </span>
     );
