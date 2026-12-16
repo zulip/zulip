@@ -6,6 +6,7 @@ import {api_patch} from "./api.ts";
 import {format_full_date_time, format_time} from "./format.ts";
 import {useAppState} from "./hooks.ts";
 import {t} from "./i18n.ts";
+import {useIsPhone} from "./phone.ts";
 import type {SendLaterDay} from "./scheduled.ts";
 import {earliest_timestamp, send_later_options} from "./scheduled.ts";
 import {is_mac} from "./shortcuts.ts";
@@ -37,6 +38,8 @@ export function SendMenu({
     on_schedule: (timestamp: number) => void;
 }) {
     const state = useAppState();
+    // Phone keyboards have no modifier keys to send with.
+    const is_phone = useIsPhone();
     const [panel, setPanel] = useState<
         "closed" | "main" | "schedule" | "custom"
     >("closed");
@@ -103,9 +106,13 @@ export function SendMenu({
             </button>
             {panel === "main" && (
                 <div className="moi-popover" role="menu">
-                    {enter_sends_choice(true)}
-                    {enter_sends_choice(false)}
-                    <hr className="moi-popover-separator" />
+                    {!is_phone && (
+                        <>
+                            {enter_sends_choice(true)}
+                            {enter_sends_choice(false)}
+                            <hr className="moi-popover-separator" />
+                        </>
+                    )}
                     <button
                         type="button"
                         role="menuitem"
