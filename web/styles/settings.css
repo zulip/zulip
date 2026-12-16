@@ -778,8 +778,8 @@ input[type="checkbox"] {
     }
 
     &.alert-error {
-        color: hsl(2deg 46% 68%);
-        border-color: hsl(2deg 46% 68%);
+        color: var(--color-text-danger);
+        border-color: var(--color-text-danger);
     }
 
     .loading_indicator_spinner {
@@ -896,7 +896,7 @@ input[type="checkbox"] {
 }
 
 .required-symbol {
-    color: hsl(0deg 66% 60%);
+    color: var(--color-text-danger);
 }
 
 .settings-profile-user-field {
@@ -2436,7 +2436,7 @@ input.settings_text_input:disabled {
 }
 
 .empty-required-field {
-    border: 1px solid hsl(3deg 57% 33%);
+    border: 1px solid var(--color-invalid-input-border);
     border-radius: 5px;
 
     .settings_url_input,

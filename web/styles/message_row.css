@@ -1024,7 +1024,7 @@
     color: hsl(0deg 0% 63%);
 
     &.expired {
-        color: hsl(4deg 58% 33%);
+        color: var(--color-text-danger);
     }
 }
 

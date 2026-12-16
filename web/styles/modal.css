@@ -468,7 +468,7 @@
         }
 
         .error-message:not(:empty) {
-            color: var(--color-alert-error-red);
+            color: var(--color-text-danger);
             text-align: center;
             margin-top: 20px;
         }

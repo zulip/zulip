@@ -794,7 +794,7 @@ ul.popover-group-menu-member-list {
     }
 
     .new-topic-name-error {
-        color: hsl(0deg 100% 50%);
+        color: var(--color-text-danger);
     }
 }
 
