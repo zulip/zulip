@@ -379,10 +379,11 @@ export function initialize(): void {
         "mouseenter",
         ".message_edit_notice, .edit-notifications.has-edit-history",
         (e) => {
-            if (
-                realm.realm_message_edit_history_visibility_policy !==
-                message_edit_history_visibility_policy_values.never.code
-            ) {
+            const message_id = rows.id($(e.currentTarget).closest(".message_row"));
+            assert(message_lists.current !== undefined);
+            const message = message_lists.current.get(message_id);
+            assert(message !== undefined);
+            if (can_view_message_history(message)) {
                 $(e.currentTarget).addClass("message_edit_notice_hover");
             }
         },
@@ -392,12 +393,7 @@ export function initialize(): void {
         "mouseleave",
         ".message_edit_notice, .edit-notifications.has-edit-history",
         (e) => {
-            if (
-                realm.realm_message_edit_history_visibility_policy !==
-                message_edit_history_visibility_policy_values.never.code
-            ) {
-                $(e.currentTarget).removeClass("message_edit_notice_hover");
-            }
+            $(e.currentTarget).removeClass("message_edit_notice_hover");
         },
     );
 
@@ -415,15 +411,17 @@ export function initialize(): void {
             const message = message_lists.current.get(row_id);
             assert(message !== undefined);
 
+            if (!can_view_message_history(message)) {
+                return;
+            }
+
             if (page_params.is_spectator) {
                 spectators.login_to_access();
                 return;
             }
 
-            if (can_view_message_history(message)) {
-                fetch_and_render_message_history(message);
-                $("#message-history-overlay .exit-sign").trigger("focus");
-            }
+            fetch_and_render_message_history(message);
+            $("#message-history-overlay .exit-sign").trigger("focus");
         },
     );
 
