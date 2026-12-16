@@ -23,6 +23,9 @@ const column_schema = z.object({
     position: z.number(),
     is_done_column: z.boolean(),
     wip_limit: z.nullable(z.number()),
+    // The organization's status for the column; "custom" for one it added.
+    kind: z.enum(["todo", "doing", "review", "done", "custom"]),
+    color: z.nullable(z.string()),
 });
 
 const board_detail_schema = z.object({
@@ -452,15 +455,20 @@ export function sort_tasks(tasks: Task[]): Task[] {
     });
 }
 
-// The task's progress, for its colored chip: the board's first column
-// is still to do, its done column is done, and any other is in progress.
+// The task's progress, for its colored chip: "Cần làm", and any status
+// the organization put before it, is still to do, the done column is
+// done, and any other is in progress.
 export type TaskStage = "todo" | "doing" | "done";
 
 export function task_stage(task: Task, columns: Column[]): TaskStage {
     if (is_done(task) || columns.find((column) => column.id === task.column_id)?.is_done_column) {
         return "done";
     }
-    return columns[0]?.id === task.column_id ? "todo" : "doing";
+    const todo = columns.find((column) => column.kind === "todo");
+    const column = columns.find((column) => column.id === task.column_id);
+    return todo !== undefined && column !== undefined && column.position <= todo.position
+        ? "todo"
+        : "doing";
 }
 
 // The parts of a time in Vietnam, as two-digit strings.
