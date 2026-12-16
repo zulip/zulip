@@ -467,6 +467,21 @@
 
         .user-pill-container {
             gap: 5px;
+
+            > .pill > .pill-label {
+                /* Truncate the name, guest marker and status together. */
+                display: block;
+                align-self: center;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                line-height: 1;
+
+                .pill-value {
+                    overflow: visible;
+                    line-height: inherit;
+                }
+            }
         }
 
         .pill-image {
