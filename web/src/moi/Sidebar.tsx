@@ -30,6 +30,7 @@ import {
     channel_sections,
     load_collapsed_sections,
 } from "./channel_sections.ts";
+import * as compose_actions from "./compose_actions.ts";
 import {topic_name} from "./conversation.ts";
 import {count_unread, useAppState, user_names} from "./hooks.ts";
 import {t} from "./i18n.ts";
@@ -37,6 +38,7 @@ import {
     ROLE_GUEST,
     can_create_private_channel,
     can_create_public_channel,
+    can_create_topic,
     can_move_topics_in_channel,
     is_admin,
 } from "./permissions.ts";
@@ -870,6 +872,19 @@ function ChannelTopics({
                     {t("see_all_topics", {count: listed.length})}
                 </a>
             )}
+            {subscription !== undefined &&
+                can_create_topic(state, subscription) && (
+                    <a
+                        className="moi-sub more"
+                        href={route_hash({view: "channel", stream_id})}
+                        onClick={() => {
+                            compose_actions.request_new_topic(stream_id);
+                        }}
+                    >
+                        <Icon name="plus" size={16} />
+                        {t("new_topic")}
+                    </a>
+                )}
             {moving_message !== undefined && (
                 <MoveMessageDialog
                     message={moving_message}

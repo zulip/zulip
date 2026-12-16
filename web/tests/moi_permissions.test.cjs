@@ -347,6 +347,31 @@ run_test("topic_blocked_reason", () => {
     assert.equal(permissions.topic_blocked_reason(make_state(), 99, "New", []), undefined);
 });
 
+run_test("can_create_topic", () => {
+    const can_create = (subscription, realm = {}) =>
+        permissions.can_create_topic(
+            make_state({
+                realm: {topics_policy: "allow_empty_topic", ...realm},
+                subscription,
+            }),
+            {
+                is_archived: false,
+                can_send_message_group: MEMBERS,
+                can_create_topic_group: MEMBERS,
+                ...subscription,
+            },
+        );
+    assert.ok(can_create({}));
+    assert.ok(!can_create({is_archived: true}));
+    assert.ok(!can_create({can_send_message_group: ADMINS}));
+    assert.ok(!can_create({can_create_topic_group: NOBODY}));
+    assert.ok(!can_create({topics_policy: "empty_topic_only"}));
+    assert.ok(!can_create({}, {topics_policy: "empty_topic_only"}));
+    assert.ok(
+        can_create({topics_policy: "allow_empty_topic"}, {topics_policy: "empty_topic_only"}),
+    );
+});
+
 run_test("can_join_channel", () => {
     const channel = (fields) => ({
         invite_only: false,

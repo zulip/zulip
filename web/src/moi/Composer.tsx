@@ -170,6 +170,7 @@ export function Composer({target}: {target: ComposeTarget}) {
     const [error, setError] = useState<string>();
     const [sending, setSending] = useState(false);
     const textarea_ref = useRef<HTMLTextAreaElement>(null);
+    const topic_input_ref = useRef<HTMLInputElement>(null);
     const [completion, setCompletion] = useState<Completion>();
     const [selected, setSelected] = useState(0);
     const [completion_topics, setCompletionTopics] = useState<string[]>([]);
@@ -436,6 +437,25 @@ export function Composer({target}: {target: ComposeTarget}) {
             }),
         [],
     );
+    useEffect(() => {
+        if (!choose_topic || target.type !== "channel") {
+            return undefined;
+        }
+        function start_new_topic(): void {
+            setTopic("");
+            topic_input_ref.current?.focus();
+        }
+        if (compose_actions.take_new_topic(target.stream_id)) {
+            start_new_topic();
+        }
+        return compose_actions.on_new_topic_request((new_topic_stream_id) => {
+            if (new_topic_stream_id !== target.stream_id) {
+                return false;
+            }
+            start_new_topic();
+            return true;
+        });
+    }, []);
     useEffect(() => {
         const textarea = textarea_ref.current;
         if (textarea !== null && compose_actions.take_focus(target)) {
@@ -863,6 +883,7 @@ export function Composer({target}: {target: ComposeTarget}) {
                     <label className="moi-compose-topic">
                         <span>{t("topic")}</span>
                         <input
+                            ref={topic_input_ref}
                             type="text"
                             list="moi-compose-topics"
                             value={topic}
