@@ -40,6 +40,11 @@ describe("search", () => {
         expect(matches(task(), {...EMPTY_FILTERS, q: "hợp đồng"}, 5, NOW)).toBe(false);
     });
 
+    it("filters by status", () => {
+        expect(matches(task(), {...EMPTY_FILTERS, status: "7"}, 5, NOW)).toBe(true);
+        expect(matches(task(), {...EMPTY_FILTERS, status: "8"}, 5, NOW)).toBe(false);
+    });
+
     it("filters by assignee, priority and deadline", () => {
         expect(matches(task(), {...EMPTY_FILTERS, assignee: "me"}, 5, NOW)).toBe(true);
         expect(matches(task(), {...EMPTY_FILTERS, assignee: "me"}, 6, NOW)).toBe(false);

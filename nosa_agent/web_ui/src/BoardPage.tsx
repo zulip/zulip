@@ -274,6 +274,23 @@ export function BoardPage({me, route, people, navigate}: Props) {
                         ))}
                     </select>
                     <select
+                        aria-label="Lọc theo trạng thái"
+                        value={filters.status}
+                        onChange={(event) => {
+                            set_filters({
+                                ...filters,
+                                status: event.target.value,
+                            });
+                        }}
+                    >
+                        <option value="">Mọi trạng thái</option>
+                        {columns.map((column) => (
+                            <option key={column.id} value={column.id}>
+                                {column.name}
+                            </option>
+                        ))}
+                    </select>
+                    <select
                         aria-label="Lọc theo ưu tiên"
                         value={filters.priority}
                         onChange={(event) => {
@@ -335,7 +352,14 @@ export function BoardPage({me, route, people, navigate}: Props) {
 
                 {route.view === "kanban" ? (
                     <Kanban
-                        columns={columns}
+                        columns={
+                            filters.status === ""
+                                ? columns
+                                : columns.filter(
+                                      (column) =>
+                                          column.id === Number(filters.status),
+                                  )
+                        }
                         tasks={shown}
                         people={people}
                         read_only={board.archived}
