@@ -146,10 +146,12 @@ thái trong Danh bạ, Cài đặt AI chỉ cho quản trị.
   thoại giữ nguyên
 - [x] Bỏ hẳn mục "Chế độ xem" ở thanh bên: Bảng tin tổng hợp đã có ở nút Chat trên thanh trái; Tin
   hẹn giờ và Lời nhắc chuyển vào menu Công cụ (chỉ hiện khi có)
-- [ ] Làm rõ cách tạo chủ đề trong nhóm: Pop không biết tạo, phải tự đoán là gõ tên vào ô "chủ đề".
-  Cân nhắc nút "+ Chủ đề mới" dưới mỗi nhóm
-- [ ] Khi @nhắc người chưa ở trong nhóm/chủ đề, nếu người nhắc đủ quyền thì hiện tuỳ chọn mời họ
-  vào nhóm (web cũ có cảnh báo tương tự, có thể làm theo)
+- [x] Làm rõ cách tạo chủ đề trong nhóm: Pop không biết tạo, phải tự đoán là gõ tên vào ô "chủ đề".
+  Nay có dòng "+ Chủ đề mới" dưới các chủ đề của nhóm đang mở ở thanh bên (chỉ hiện khi được tạo chủ
+  đề): mở nhóm, xóa trống ô Chủ đề và đặt con trỏ vào đó
+- [x] Khi @nhắc người chưa ở trong nhóm, nếu người nhắc đủ quyền thêm người thì sau khi gửi, ô soạn
+  gợi ý "… chưa ở trong nhóm này" với nút "Mời vào nhóm" và "Bỏ qua" (chỉ là gợi ý, vì có thể nhắc
+  nhầm). Chủ đề không có thành viên riêng nên chỉ mời vào nhóm. Nhắc im lặng (`@_`) không tính
 - [ ] Thay "mỗi việc một chủ đề" bằng "chủ đề là chuyện gì, việc là thẻ trong chủ đề" (thay đổi
   lớn, cần lên kế hoạch và thống nhất với anh Pop trước khi làm):
   - Việc tạo trong chủ đề/luồng nơi nó được giao, không mở chủ đề mới; giao từ "chung" thì nằm ở
