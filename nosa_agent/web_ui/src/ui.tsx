@@ -1,10 +1,5 @@
 import type {Person, Priority, Task} from "./api";
-import {
-    due_bucket,
-    format_short,
-    PRIORITY_ICONS,
-    PRIORITY_LABELS,
-} from "./format";
+import {due_bucket, format_short, PRIORITY_LABELS} from "./format";
 
 export function Avatar({
     person,
@@ -51,9 +46,6 @@ export function PriorityBadge({priority}: {priority: Priority}) {
             className={`priority priority-${priority}`}
             title={`Ưu tiên: ${PRIORITY_LABELS[priority]}`}
         >
-            {PRIORITY_ICONS[priority] !== undefined && (
-                <span aria-hidden="true">{PRIORITY_ICONS[priority]}</span>
-            )}
             {PRIORITY_LABELS[priority]}
         </span>
     );

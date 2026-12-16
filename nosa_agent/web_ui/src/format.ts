@@ -15,15 +15,6 @@ export const RECURRENCE_LABELS: Record<Recurrence, string> = {
     monthly: "Hằng tháng",
 };
 
-// Shown next to the priority's color, so that it does not rely on
-// color alone (E2-T12). The usual priority needs no mark.
-export const PRIORITY_ICONS: Record<Priority, string | undefined> = {
-    urgent: "‼",
-    high: "↑",
-    medium: undefined,
-    low: "↓",
-};
-
 /** Lower case without Vietnamese diacritics, so "bao gia" finds "báo giá" (AT-E2-18). */
 export function unaccent(text: string): string {
     return text

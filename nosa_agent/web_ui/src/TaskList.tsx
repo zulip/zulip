@@ -16,7 +16,7 @@ type Props = {
 const SORT_LABELS: Record<SortKey, string> = {
     number: "Mã",
     title: "Tiêu đề",
-    column: "Cột",
+    column: "Trạng thái",
     assignee: "Phụ trách",
     priority: "Ưu tiên",
     due: "Hạn",

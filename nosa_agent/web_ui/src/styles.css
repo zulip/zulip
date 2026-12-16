@@ -703,7 +703,8 @@ textarea {
     font-weight: 600;
 }
 
-/* Red, yellow, green and gray, from the most to the least urgent. */
+/* Red, yellow, green and gray, from the most to the least urgent;
+   the label says the priority too. */
 .priority-high {
     color: light-dark(hsl(45deg 100% 27%), hsl(48deg 95% 62%));
 }
@@ -834,10 +835,18 @@ textarea {
     }
 }
 
+/* Stays at the top of the panel, so that its close button does too. */
 .detail-header {
+    position: sticky;
+    top: -16px;
+    z-index: 1;
     display: flex;
     align-items: center;
     gap: 12px;
+    margin: -16px -16px 0;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--background);
 
     .chat-link {
         margin-left: auto;
@@ -1527,7 +1536,13 @@ textarea {
         flex: 1;
         border-left: none;
         max-height: none;
+        overflow-y: visible;
         position: static;
+    }
+
+    /* The page scrolls instead of the panel. */
+    .detail-header {
+        top: var(--topbar-height);
     }
 }
 
@@ -1576,6 +1591,11 @@ textarea {
     .my-tasks,
     .task-detail {
         padding: 12px;
+    }
+
+    .detail-header {
+        margin: -12px -12px 0;
+        padding: 8px 12px;
     }
 
     .kanban-column {
