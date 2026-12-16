@@ -137,6 +137,80 @@ textarea {
 
 /* Layout */
 
+.shell {
+    display: flex;
+}
+
+.app {
+    flex: 1;
+    min-width: 0;
+}
+
+/* As at /moi/ (web/styles/moi.css). */
+.rail {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+    width: 64px;
+    height: 100vh;
+    padding: 14px 0;
+    box-sizing: border-box;
+    background: hsl(153deg 38% 18%);
+
+    a:focus-visible {
+        outline-color: hsl(0deg 0% 100%);
+    }
+}
+
+.rail-logo {
+    margin-bottom: 8px;
+    border-radius: 10px;
+    background: hsl(0deg 0% 100%);
+}
+
+.rail-link {
+    display: grid;
+    place-items: center;
+    align-content: center;
+    gap: 2px;
+    width: 56px;
+    height: 52px;
+    border-radius: 10px;
+    color: hsl(0deg 0% 100%);
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: nowrap;
+    text-decoration: none;
+
+    &:hover,
+    &[aria-current="page"] {
+        background: hsl(0deg 0% 0% / 20%);
+        color: hsl(0deg 0% 100%);
+    }
+
+    svg {
+        width: 22px;
+        height: 22px;
+        fill: none;
+        stroke: currentcolor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+}
+
+/* The rail replaces the logo and the app switch. */
+@media (width > 700px) {
+    .topbar .brand-logo,
+    .topbar .app-switch {
+        display: none;
+    }
+}
+
 .topbar {
     display: flex;
     align-items: center;
@@ -1457,6 +1531,10 @@ textarea {
 }
 
 @media (width <= 700px) {
+    .rail {
+        display: none;
+    }
+
     .topbar .brand-logo,
     .topbar .me,
     .notification-button-label {

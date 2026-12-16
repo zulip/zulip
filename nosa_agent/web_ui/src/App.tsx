@@ -39,6 +39,59 @@ function use_route(): [Route, (route: Route) => void] {
     return [route, navigate];
 }
 
+const RAIL_LINKS = [
+    {
+        href: "/moi/#inbox",
+        label: "Hộp thư",
+        icon: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
+    },
+    {
+        href: "/moi/#feed",
+        label: "Chat",
+        icon: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.5A8 8 0 1 1 21 12z",
+    },
+    {
+        href: "/moi/#my-tasks",
+        label: "Việc tôi",
+        icon: "M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2",
+    },
+    {
+        href: "#/",
+        label: "Bảng việc",
+        icon: "M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z",
+        current: true,
+    },
+];
+
+// The green bar at the left edge of Uway Chat at /moi/, so that
+// moving between the chat and the task boards keeps it in place.
+function Rail() {
+    return (
+        <nav className="rail" aria-label="Ứng dụng">
+            <img
+                className="rail-logo"
+                src="/static/images/nosa/uway-icon.svg"
+                alt="Uway Chat"
+                width={40}
+                height={40}
+            />
+            {RAIL_LINKS.map((link) => (
+                <a
+                    key={link.href}
+                    href={link.href}
+                    className="rail-link"
+                    aria-current={link.current ? "page" : undefined}
+                >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d={link.icon} />
+                    </svg>
+                    {link.label}
+                </a>
+            ))}
+        </nav>
+    );
+}
+
 export function App() {
     const [route, navigate] = use_route();
     const [me, set_me] = useState<Me | null>(null);
@@ -107,137 +160,146 @@ export function App() {
     }
 
     return (
-        <div className="app">
-            <header className="topbar">
-                <img
-                    className="brand-logo"
-                    src="/static/images/nosa/uway-icon.svg"
-                    alt="Uway Chat"
-                    width={28}
-                    height={28}
-                />
-                <nav className="app-switch" aria-label="Ứng dụng">
-                    <a href="/">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
-                        </svg>
-                        Chat
-                    </a>
-                    <a href="#/" aria-current="page">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <rect x="3" y="3" width="18" height="18" rx="3" />
-                            <path d="m8 12 3 3 5-6" />
-                        </svg>
-                        Việc
-                    </a>
-                </nav>
-                <button
-                    type="button"
-                    className="menu-button"
-                    aria-expanded={menu_open}
-                    aria-controls="board-nav"
-                    onClick={() => {
-                        set_menu_open(!menu_open);
-                    }}
-                >
-                    {current_board
-                        ? `# ${current_board.name}`
-                        : route.ai_settings
-                          ? "Cài đặt AI"
-                          : "Việc của tôi"}{" "}
-                    ▾
-                </button>
-                <span className="me">{me.full_name}</span>
-                <NotificationSettings />
-            </header>
-            <div className="layout">
-                <nav
-                    id="board-nav"
-                    className={`sidebar${menu_open ? " open" : ""}`}
-                    aria-label="Bảng việc"
-                >
-                    <ul>
-                        <li>
-                            <a
-                                href="#/"
-                                className="my-tasks-link"
-                                aria-current={
-                                    route.board_id === null &&
-                                    !route.ai_settings
-                                        ? "page"
-                                        : undefined
-                                }
-                                onClick={(event) => {
-                                    event.preventDefault();
-                                    navigate({
-                                        board_id: null,
-                                        view: "kanban",
-                                        filters: EMPTY_FILTERS,
-                                        task_id: null,
-                                    });
-                                }}
-                            >
-                                Việc của tôi
-                            </a>
-                        </li>
-                    </ul>
-                    <h2>Nhóm</h2>
-                    {active_boards.length === 0 && (
-                        <p className="sidebar-empty">
-                            Chưa có bảng. Bảng của một nhóm được tạo khi giao
-                            việc đầu tiên trong nhóm đó.
-                        </p>
-                    )}
-                    <ul>{active_boards.map(board_link)}</ul>
-                    {archived_boards.length > 0 && (
-                        <>
-                            <h2>Đã lưu trữ</h2>
-                            <ul>{archived_boards.map(board_link)}</ul>
-                        </>
-                    )}
-                    <h2>Tổ chức</h2>
-                    <ul>
-                        <li>
-                            <a
-                                href="#/settings/ai"
-                                aria-current={
-                                    route.ai_settings ? "page" : undefined
-                                }
-                                onClick={(event) => {
-                                    event.preventDefault();
-                                    navigate({
-                                        board_id: null,
-                                        view: "kanban",
-                                        filters: EMPTY_FILTERS,
-                                        task_id: null,
-                                        ai_settings: true,
-                                    });
-                                }}
-                            >
-                                Cài đặt AI
-                            </a>
-                        </li>
-                    </ul>
-                </nav>
-                <main className="content">
-                    {route.ai_settings ? (
-                        <AISettingsPage />
-                    ) : route.board_id === null ? (
-                        <MyTasks
-                            boards={boards}
-                            people={people}
-                            navigate={navigate}
-                        />
-                    ) : (
-                        <BoardPage
-                            key={route.board_id}
-                            me={me}
-                            route={{...route, board_id: route.board_id}}
-                            people={people}
-                            navigate={navigate}
-                        />
-                    )}
-                </main>
+        <div className="shell">
+            <Rail />
+            <div className="app">
+                <header className="topbar">
+                    <img
+                        className="brand-logo"
+                        src="/static/images/nosa/uway-icon.svg"
+                        alt="Uway Chat"
+                        width={28}
+                        height={28}
+                    />
+                    <nav className="app-switch" aria-label="Ứng dụng">
+                        <a href="/">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
+                            </svg>
+                            Chat
+                        </a>
+                        <a href="#/" aria-current="page">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <rect
+                                    x="3"
+                                    y="3"
+                                    width="18"
+                                    height="18"
+                                    rx="3"
+                                />
+                                <path d="m8 12 3 3 5-6" />
+                            </svg>
+                            Việc
+                        </a>
+                    </nav>
+                    <button
+                        type="button"
+                        className="menu-button"
+                        aria-expanded={menu_open}
+                        aria-controls="board-nav"
+                        onClick={() => {
+                            set_menu_open(!menu_open);
+                        }}
+                    >
+                        {current_board
+                            ? `# ${current_board.name}`
+                            : route.ai_settings
+                              ? "Cài đặt AI"
+                              : "Việc của tôi"}{" "}
+                        ▾
+                    </button>
+                    <span className="me">{me.full_name}</span>
+                    <NotificationSettings />
+                </header>
+                <div className="layout">
+                    <nav
+                        id="board-nav"
+                        className={`sidebar${menu_open ? " open" : ""}`}
+                        aria-label="Bảng việc"
+                    >
+                        <ul>
+                            <li>
+                                <a
+                                    href="#/"
+                                    className="my-tasks-link"
+                                    aria-current={
+                                        route.board_id === null &&
+                                        !route.ai_settings
+                                            ? "page"
+                                            : undefined
+                                    }
+                                    onClick={(event) => {
+                                        event.preventDefault();
+                                        navigate({
+                                            board_id: null,
+                                            view: "kanban",
+                                            filters: EMPTY_FILTERS,
+                                            task_id: null,
+                                        });
+                                    }}
+                                >
+                                    Việc của tôi
+                                </a>
+                            </li>
+                        </ul>
+                        <h2>Nhóm</h2>
+                        {active_boards.length === 0 && (
+                            <p className="sidebar-empty">
+                                Chưa có bảng. Bảng của một nhóm được tạo khi
+                                giao việc đầu tiên trong nhóm đó.
+                            </p>
+                        )}
+                        <ul>{active_boards.map(board_link)}</ul>
+                        {archived_boards.length > 0 && (
+                            <>
+                                <h2>Đã lưu trữ</h2>
+                                <ul>{archived_boards.map(board_link)}</ul>
+                            </>
+                        )}
+                        <h2>Tổ chức</h2>
+                        <ul>
+                            <li>
+                                <a
+                                    href="#/settings/ai"
+                                    aria-current={
+                                        route.ai_settings ? "page" : undefined
+                                    }
+                                    onClick={(event) => {
+                                        event.preventDefault();
+                                        navigate({
+                                            board_id: null,
+                                            view: "kanban",
+                                            filters: EMPTY_FILTERS,
+                                            task_id: null,
+                                            ai_settings: true,
+                                        });
+                                    }}
+                                >
+                                    Cài đặt AI
+                                </a>
+                            </li>
+                        </ul>
+                    </nav>
+                    <main className="content">
+                        {route.ai_settings ? (
+                            <AISettingsPage />
+                        ) : route.board_id === null ? (
+                            <MyTasks
+                                boards={boards}
+                                people={people}
+                                navigate={navigate}
+                            />
+                        ) : (
+                            <BoardPage
+                                key={route.board_id}
+                                me={me}
+                                route={{...route, board_id: route.board_id}}
+                                people={people}
+                                navigate={navigate}
+                            />
+                        )}
+                    </main>
+                </div>
             </div>
         </div>
     );
