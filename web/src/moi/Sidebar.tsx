@@ -1071,8 +1071,11 @@ export function LogOutMenuItem() {
             />
             <button
                 className="moi-srow moi-menu-item"
-                type="submit"
+                type="button"
                 role="menuitem"
+                onClick={(event) => {
+                    event.currentTarget.form?.submit();
+                }}
             >
                 <Icon name="back" />
                 <span className="moi-srow-name">{t("log_out")}</span>
