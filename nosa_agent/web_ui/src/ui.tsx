@@ -1,4 +1,4 @@
-import type {Person, Priority, Task} from "./api";
+import type {Column, Person, Priority, Task} from "./api";
 import {due_bucket, format_short, PRIORITY_LABELS} from "./format";
 
 export function Avatar({
@@ -92,4 +92,29 @@ export function DoneMark() {
 
 export function PersonName({person}: {person: Person | undefined}) {
     return <>{person?.full_name ?? "Chưa giao"}</>;
+}
+
+// Open statuses after the first take these colors in turn.
+const STATUS_COLORS = [
+    "hsl(214deg 80% 44%)",
+    "hsl(266deg 55% 48%)",
+    "hsl(24deg 90% 38%)",
+];
+
+/**
+ * A status's color, as ClickUp colors its statuses: gray for the first
+ * column, where tasks start, green for the done column, and others in
+ * between.
+ */
+export function status_color(column: Column, columns: Column[]): string {
+    if (column.is_done_column) return "var(--success)";
+    const open = columns.filter((other) => !other.is_done_column);
+    const index = open.findIndex((other) => other.id === column.id);
+    if (index <= 0) return "var(--text-muted)";
+    return STATUS_COLORS[(index - 1) % STATUS_COLORS.length]!;
+}
+
+// Before an open task's title, in its status's color (`--status`).
+export function StatusDot() {
+    return <span className="status-dot" aria-hidden="true" />;
 }

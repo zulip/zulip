@@ -574,6 +574,7 @@ textarea {
 .kanban-column {
     flex: 0 0 280px;
     background: var(--surface);
+    border-top: 3px solid var(--status);
     border-radius: var(--radius);
     padding: 8px;
     scroll-snap-align: start;
@@ -589,10 +590,7 @@ textarea {
     padding: 4px 6px 8px;
 
     h2 {
-        font-size: 14px;
-        font-weight: 600;
         margin: 0;
-        overflow-wrap: anywhere;
     }
 
     .count {
@@ -609,9 +607,29 @@ textarea {
     }
 }
 
-.done-column .column-header h2::before {
-    content: "✓ ";
-    color: var(--success);
+/* A status's name on its color, as ClickUp shows statuses. */
+.status-pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: var(--status);
+    color: hsl(0deg 0% 100%);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+}
+
+.status-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 8px;
+    border: 2px solid var(--status);
+    border-radius: 50%;
+    box-sizing: border-box;
+    vertical-align: -0.05em;
 }
 
 .card-list {
@@ -632,14 +650,18 @@ textarea {
 
 .card {
     background: var(--card);
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
     border-radius: var(--radius);
-    padding: 8px 10px;
+    padding: 10px 12px;
     box-shadow: var(--shadow);
     cursor: pointer;
+    transition:
+        box-shadow 0.15s ease,
+        border-color 0.15s ease;
 
     &:hover {
-        border-color: var(--brand);
+        border-color: var(--border);
+        box-shadow: 0 4px 12px hsl(220deg 20% 10% / 12%);
     }
 
     &.dragging {
@@ -649,7 +671,8 @@ textarea {
 
 .card-title {
     overflow-wrap: anywhere;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
+    font-weight: 500;
 }
 
 .task-number {
@@ -778,8 +801,34 @@ textarea {
         }
     }
 
-    tbody tr:hover {
+    .task-row:hover {
         background: var(--surface);
+    }
+
+    .group-row th {
+        padding: 14px 10px 6px;
+        background: var(--background);
+        border-bottom: none;
+    }
+
+    .group-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+
+        &[aria-expanded="true"] .group-chevron {
+            transform: rotate(90deg);
+        }
+    }
+
+    .group-chevron {
+        color: var(--text-muted);
+        transition: transform 0.15s ease;
+    }
+
+    .group-count {
+        color: var(--text-muted);
+        font-size: 12px;
     }
 
     .col-title {
@@ -1616,5 +1665,12 @@ textarea {
 
     .board-header .new-task-button {
         margin-left: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .card,
+    .group-chevron {
+        transition: none;
     }
 }

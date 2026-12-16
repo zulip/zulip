@@ -3,9 +3,19 @@ import {useState} from "react";
 import type {Column, Person, Task} from "./api";
 import {PRIORITIES} from "./api";
 import {format_short} from "./format";
-import {Avatar, DoneMark, DueLabel, PersonName, PriorityBadge} from "./ui";
+import {
+    Avatar,
+    DoneMark,
+    DueLabel,
+    PersonName,
+    PriorityBadge,
+    StatusDot,
+    status_color,
+} from "./ui";
 
-type SortKey = "title" | "column" | "assignee" | "priority" | "due" | "created";
+// "position" keeps each status's tasks in their order on the board.
+type SortKey =
+    "position" | "title" | "assignee" | "priority" | "created" | "due";
 
 type Props = {
     columns: Column[];
@@ -14,37 +24,31 @@ type Props = {
     on_open: (task: Task) => void;
 };
 
-// The task's number stays in the panel that opens from its title.
-const SORT_LABELS: Record<SortKey, string> = {
+// The task's number stays in the panel that opens from its title; its
+// status is the group it is listed in.
+const SORT_LABELS: Partial<Record<SortKey, string>> = {
     title: "Tiêu đề",
-    column: "Trạng thái",
     assignee: "Phụ trách",
     priority: "Ưu tiên",
     created: "Ngày tạo",
     due: "Hạn",
 };
+const SORTABLE = Object.keys(SORT_LABELS) as SortKey[];
 
+/** The board's tasks grouped by status, as ClickUp lists them. */
 export function TaskList({columns, tasks, people, on_open}: Props) {
     const [sort, set_sort] = useState<{key: SortKey; ascending: boolean}>({
-        key: "column",
+        key: "position",
         ascending: true,
     });
-    const column_order = new Map(
-        columns.map((column, index) => [column.id, index]),
-    );
-    const column_names = new Map(
-        columns.map((column) => [column.id, column.name]),
-    );
+    const [collapsed, set_collapsed] = useState<Set<number>>(new Set());
 
     function value(task: Task): string | number {
         switch (sort.key) {
+            case "position":
+                return task.position;
             case "title":
                 return task.title.toLocaleLowerCase("vi");
-            case "column":
-                return (
-                    (column_order.get(task.column_id) ?? 0) * 1e6 +
-                    task.position
-                );
             case "assignee":
                 return task.assignee_zulip_id === null
                     ? "￿"
@@ -53,11 +57,11 @@ export function TaskList({columns, tasks, people, on_open}: Props) {
                       ).toLocaleLowerCase("vi");
             case "priority":
                 return PRIORITIES.indexOf(task.priority);
+            case "created":
+                return task.created_at;
             case "due":
                 // Tasks without a deadline go last.
                 return task.due_at ?? "￿";
-            case "created":
-                return task.created_at;
         }
     }
 
@@ -70,12 +74,16 @@ export function TaskList({columns, tasks, people, on_open}: Props) {
         return (sort.ascending ? order : -order) || a.id - b.id;
     });
 
+    if (tasks.length === 0) {
+        return <p className="empty">Không có việc nào khớp.</p>;
+    }
+
     return (
         <div className="task-table-wrapper">
             <table className="task-table">
                 <thead>
                     <tr>
-                        {(Object.keys(SORT_LABELS) as SortKey[]).map((key) => (
+                        {SORTABLE.map((key) => (
                             <th
                                 key={key}
                                 className={`col-${key}`}
@@ -110,62 +118,110 @@ export function TaskList({columns, tasks, people, on_open}: Props) {
                         ))}
                     </tr>
                 </thead>
-                <tbody>
-                    {sorted.map((task) => (
-                        <tr
-                            key={task.id}
-                            className={
-                                task.status === "done" ? "row-done" : undefined
-                            }
+                {columns.map((column) => {
+                    const in_column = sorted.filter(
+                        (task) => task.column_id === column.id,
+                    );
+                    if (in_column.length === 0) return null;
+                    const open = !collapsed.has(column.id);
+                    return (
+                        <tbody
+                            key={column.id}
+                            style={{
+                                ["--status" as string]: status_color(
+                                    column,
+                                    columns,
+                                ),
+                            }}
                         >
-                            <td className="col-title">
-                                <a
-                                    href={`#task-${task.id}`}
-                                    onClick={(event) => {
-                                        event.preventDefault();
-                                        on_open(task);
-                                    }}
-                                >
-                                    {task.status === "done" && <DoneMark />}
-                                    {task.title}
-                                </a>
-                            </td>
-                            <td className="col-column">
-                                {column_names.get(task.column_id)}
-                            </td>
-                            <td className="col-assignee">
-                                {task.assignee_zulip_id !== null && (
-                                    <Avatar
-                                        person={people.get(
-                                            task.assignee_zulip_id,
-                                        )}
-                                        size={20}
-                                    />
-                                )}{" "}
-                                <PersonName
-                                    person={
-                                        task.assignee_zulip_id === null
-                                            ? undefined
-                                            : people.get(task.assignee_zulip_id)
-                                    }
-                                />
-                            </td>
-                            <td className="col-priority">
-                                <PriorityBadge priority={task.priority} />
-                            </td>
-                            <td className="col-created">
-                                {format_short(task.created_at)}
-                            </td>
-                            <td className="col-due">
-                                <DueLabel task={task} labeled={false} />
-                            </td>
-                        </tr>
-                    ))}
-                </tbody>
+                            <tr className="group-row">
+                                <th colSpan={SORTABLE.length} scope="rowgroup">
+                                    <button
+                                        type="button"
+                                        className="group-toggle"
+                                        aria-expanded={open}
+                                        onClick={() => {
+                                            const next = new Set(collapsed);
+                                            if (open) next.add(column.id);
+                                            else next.delete(column.id);
+                                            set_collapsed(next);
+                                        }}
+                                    >
+                                        <span
+                                            className="group-chevron"
+                                            aria-hidden="true"
+                                        >
+                                            ▸
+                                        </span>
+                                        <span className="status-pill">
+                                            {column.name}
+                                        </span>
+                                        <span className="group-count">
+                                            {in_column.length}
+                                        </span>
+                                    </button>
+                                </th>
+                            </tr>
+                            {open &&
+                                in_column.map((task) => (
+                                    <tr key={task.id} className="task-row">
+                                        <td className="col-title">
+                                            <a
+                                                href={`#task-${task.id}`}
+                                                onClick={(event) => {
+                                                    event.preventDefault();
+                                                    on_open(task);
+                                                }}
+                                            >
+                                                {task.status === "done" ? (
+                                                    <DoneMark />
+                                                ) : (
+                                                    <StatusDot />
+                                                )}
+                                                {task.title}
+                                            </a>
+                                        </td>
+                                        <td className="col-assignee">
+                                            {task.assignee_zulip_id !==
+                                                null && (
+                                                <Avatar
+                                                    person={people.get(
+                                                        task.assignee_zulip_id,
+                                                    )}
+                                                    size={22}
+                                                />
+                                            )}{" "}
+                                            <PersonName
+                                                person={
+                                                    task.assignee_zulip_id ===
+                                                    null
+                                                        ? undefined
+                                                        : people.get(
+                                                              task.assignee_zulip_id,
+                                                          )
+                                                }
+                                            />
+                                        </td>
+                                        <td className="col-priority">
+                                            <PriorityBadge
+                                                priority={task.priority}
+                                            />
+                                        </td>
+                                        <td className="col-created">
+                                            {format_short(task.created_at)}
+                                        </td>
+                                        <td className="col-due">
+                                            <DueLabel
+                                                task={task}
+                                                labeled={false}
+                                            />
+                                        </td>
+                                    </tr>
+                                ))}
+                        </tbody>
+                    );
+                })}
             </table>
-            {sorted.length === 0 && (
-                <p className="empty">Không có việc nào khớp.</p>
-            )}
         </div>
     );
 }
