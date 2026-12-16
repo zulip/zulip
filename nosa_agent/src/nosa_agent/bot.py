@@ -88,6 +88,10 @@ def mention(user: dict[str, Any]) -> str:
     return f"@**{user['full_name']}|{user['user_id']}**"
 
 
+def silent_mention(user: dict[str, Any]) -> str:
+    return f"@_**{user['full_name']}|{user['user_id']}**"
+
+
 def topic_link(stream_name: str, topic: str) -> str:
     return f"#**{stream_name}>{topic}**"
 
@@ -511,7 +515,8 @@ class Bot:
             assignee=(
                 mention(assignee) if assignee is not None else messages.text(language, "unassigned")
             ),
-            creator=mention(creator),
+            # The creator is named without notifying them of their own task.
+            creator=silent_mention(creator),
             dates=messages.format_dates(language, task.start_at, task.due_at)
             + messages.format_recurrence(language, task.recurrence_rule),
             priority=messages.priority_label(language, task.priority),
