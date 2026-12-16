@@ -744,6 +744,7 @@ body {
 }
 
 #moi-root .moi-menu-item {
+    box-sizing: border-box;
     width: 100%;
     border: 0;
     background: none;
