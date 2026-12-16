@@ -1,6 +1,6 @@
 /* The colors and font of Uway Chat's new look: the React app at
    /moi/ (moi.css), the user guide and the settings pages at /cai-dat/
-   (nosa_chat.css). Only the light theme is designed. */
+   (uway_settings.css). Only the light theme is designed. */
 
 :root {
     --moi-bg: hsl(40deg 33% 96%);
