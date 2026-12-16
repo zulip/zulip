@@ -135,8 +135,11 @@ thái trong Danh bạ, Cài đặt AI chỉ cho quản trị.
   `/cai-dat` lấy màu chữ của giao diện tối trên nền trắng; nay `/cai-dat` luôn dùng giao diện sáng
 - [x] Người giao bị @nhắc bởi chính việc mình giao: thẻ việc ghi "Người giao" bằng nhắc im lặng
   (`@_**…**`), không còn gắn cờ "được nhắc"
-- [ ] Biểu tượng thông báo bị "dính": Pop giao việc cho Thắng, Thắng đánh dấu xong; Pop thấy thông
-  báo, chuyển sang nhóm khác vẫn thấy thông báo ở Chat. Chạy lại một vòng test toàn bộ thông báo
+- [x] Biểu tượng thông báo bị "dính": Pop giao việc cho Thắng, Thắng đánh dấu xong; Pop thấy thông
+  báo, chuyển sang nhóm khác vẫn thấy thông báo ở Chat. Nguyên nhân: React chỉ đóng thông báo của
+  trình duyệt khi bấm vào nó; nay như web cũ, quay lại cửa sổ thì đóng hết, tin đã đọc (ở máy này hay
+  máy khác) thì đóng thông báo của tin đó. Đã chạy thử lại trên máy dev (giao việc, `xong`, xem nhóm,
+  chủ đề, chi tiết việc; máy tính và điện thoại): số chưa đọc đều về đúng
 - [ ] Phân quyền có vấn đề: chưa rõ chỗ nào, cần hỏi lại anh Pop (thành viên thường thấy/làm được
   gì không nên, hay bị chặn gì lẽ ra được làm)
 
