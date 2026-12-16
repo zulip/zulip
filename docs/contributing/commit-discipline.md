@@ -329,8 +329,10 @@ There are a few specific formatting guidelines to keep in mind:
   English mistakes will distract reviewers from your ideas.
 - Your commit message should be line-wrapped to about 68 characters
   per line, but no more than 70, so that your commit message will be
-  easy to read in `git log` in a normal terminal. (It's OK for links
-  to be longer -- ignore `gitlint` when it complains about them.)
+  easy to read in `git log` in a normal terminal. (A line that is just
+  a link, or a short label like `Discussion:` and a link, can be
+  longer, as can `Co-authored-by:` lines and indented output like
+  tracebacks.)
 
 **Tip:** You may find it helpful to configure Git to use your preferred editor
 using the `EDITOR` environment variable or `git config --global core.editor`,
