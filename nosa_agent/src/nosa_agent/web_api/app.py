@@ -41,6 +41,7 @@ from nosa_agent.domain import (
     NotVisibleError,
     PermissionDeniedError,
     ReadOnlyError,
+    StatusInfo,
     TaskService,
     TaskSnapshot,
     VersionConflictError,
@@ -48,7 +49,13 @@ from nosa_agent.domain import (
 from nosa_agent.events import TaskChange, TaskChangeHub
 from nosa_agent.notifications import notification_level, set_notification_level
 from nosa_agent.reminders import DEFAULT_DUE_SOON_LEAD, task_reminders
-from nosa_agent.store.models import NotificationLevel, Recurrence, ReminderKind, TaskPriority
+from nosa_agent.store.models import (
+    NotificationLevel,
+    Recurrence,
+    ReminderKind,
+    StatusKind,
+    TaskPriority,
+)
 from nosa_agent.web_api.auth import (
     CsrfError,
     NotAuthenticatedError,
@@ -151,10 +158,40 @@ class ColumnOut(BaseModel):
     position: int
     is_done_column: bool
     wip_limit: int | None
+    status_id: int
+    kind: StatusKind
+    color: str | None
 
     @classmethod
     def of(cls, column: ColumnInfo) -> "ColumnOut":
         return cls.model_validate(column, from_attributes=True)
+
+
+class StatusOut(BaseModel):
+    id: int
+    name: str
+    position: int
+    kind: StatusKind
+    color: str | None
+    # The four built-in statuses can't be renamed, moved or deleted.
+    locked: bool
+
+    @classmethod
+    def of(cls, status: StatusInfo) -> "StatusOut":
+        return cls.model_validate(status, from_attributes=True)
+
+
+class StatusIn(BaseModel):
+    name: str
+    position: int
+    color: str | None = None
+
+
+class StatusChange(BaseModel):
+    name: str | None = None
+    color: str | None = None
+    clear_color: bool = False
+    position: int | None = None
 
 
 class BoardDetail(BaseModel):
@@ -301,6 +338,41 @@ def boards(user: User, service: Service) -> list[BoardOut]:
 def board(board_id: int, user: User, service: Service) -> BoardDetail:
     info, columns = service.get_board(user.user_id, board_id)
     return BoardDetail(board=BoardOut.of(info), columns=[ColumnOut.of(c) for c in columns])
+
+
+@router.get("/statuses")
+def statuses(service: Service) -> list[StatusOut]:
+    return [StatusOut.of(status) for status in service.statuses()]
+
+
+@router.post("/statuses")
+def add_status(body: StatusIn, user: User, service: Service) -> StatusOut:
+    return StatusOut.of(
+        service.add_status(user.user_id, name=body.name, position=body.position, color=body.color)
+    )
+
+
+@router.patch("/statuses/{status_id}")
+def update_status(status_id: int, body: StatusChange, user: User, service: Service) -> StatusOut:
+    return StatusOut.of(
+        service.update_status(
+            user.user_id,
+            status_id,
+            name=body.name,
+            color=body.color,
+            clear_color=body.clear_color,
+            position=body.position,
+        )
+    )
+
+
+@router.delete("/statuses/{status_id}")
+def delete_status(
+    status_id: int, move_to: Annotated[int, Query()], user: User, service: Service
+) -> list[StatusOut]:
+    """Deletes a custom status; its tasks on every board go to `move_to`."""
+    service.delete_status(user.user_id, status_id, move_to=move_to)
+    return [StatusOut.of(status) for status in service.statuses()]
 
 
 @router.get("/boards/{board_id}/members")

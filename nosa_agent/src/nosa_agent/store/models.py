@@ -22,6 +22,7 @@ from sqlalchemy import (
     MetaData,
     Text,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -84,11 +85,48 @@ class Board(Base):
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class StatusKind(enum.Enum):
+    """The organization's four built-in statuses, and the ones it adds."""
+
+    TODO = "todo"
+    DOING = "doing"
+    REVIEW = "review"
+    DONE = "done"
+    CUSTOM = "custom"
+
+
+class Status(Base):
+    """A status that every board has as a column, in this order.
+
+    Administrators and moderators add custom statuses; the built-in
+    ones can't be renamed, moved or deleted, and "done" stays last.
+    """
+
+    __tablename__ = "statuses"
+    __table_args__ = (
+        Index("uq_statuses_position", "position", unique=True),
+        Index(
+            "uq_statuses_kind",
+            "kind",
+            unique=True,
+            postgresql_where=text("kind <> 'custom'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    position: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(Text, server_default=StatusKind.CUSTOM.value)
+    # A CSS color; built-in statuses use the app's own colors.
+    color: Mapped[str | None] = mapped_column(Text)
+
+
 class BoardColumn(Base):
     __tablename__ = "board_columns"
     __table_args__ = (
         CheckConstraint("wip_limit IS NULL OR wip_limit > 0", name="wip_limit_positive"),
         Index("uq_board_columns_board_id_position", "board_id", "position", unique=True),
+        Index("uq_board_columns_board_id_status_id", "board_id", "status_id", unique=True),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -97,6 +135,7 @@ class BoardColumn(Base):
     position: Mapped[int] = mapped_column(Integer)
     is_done_column: Mapped[bool] = mapped_column(Boolean, server_default="false")
     wip_limit: Mapped[int | None] = mapped_column(Integer)
+    status_id: Mapped[int] = mapped_column(ForeignKey("statuses.id"))
 
 
 class Task(Base):
