@@ -15,9 +15,9 @@ instance of Jitsi Meet.
 
 {start_tabs}
 
-{settings_tab|organization-settings}
+{settings_tab|organization-permissions}
 
-1. Under **Compose settings**, confirm **Jitsi Meet** is selected in the
+1. Under **Call settings**, confirm **Jitsi Meet** is selected in the
    **Call provider** dropdown.
 
 1. Select **Custom URL** from the **Jitsi server URL** dropdown, and enter
