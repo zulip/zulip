@@ -3,10 +3,7 @@ import {Fragment, useEffect, useSyncExternalStore} from "react";
 
 import {Icon} from "../moi/Icon.tsx";
 
-import type {Block, Topic} from "./content.ts";
-import {groups} from "./content.ts";
-
-const topics = groups.flatMap((group) => group.topics);
+import type {Block, Group, Topic} from "./content.ts";
 
 // Renders **bold** and `keys` in the guide's text.
 function inline(text: string): ReactNode[] {
@@ -82,7 +79,13 @@ function GuideBlock({block}: {block: Block}) {
     }
 }
 
-function TopicList({current}: {current: Topic | undefined}) {
+function TopicList({
+    groups,
+    current,
+}: {
+    groups: Group[];
+    current: Topic | undefined;
+}) {
     return (
         <nav className="hd-nav" aria-label="Danh sách hướng dẫn">
             {groups.map((group) => (
@@ -121,7 +124,18 @@ function subscribe_hash(listener: () => void): () => void {
     };
 }
 
-export function Guide() {
+// A guide's topics, listed beside the open one; /huong-dan and the
+// permissions page at /pq/ both show theirs this way.
+export function Guide({
+    groups,
+    title,
+    intro,
+}: {
+    groups: Group[];
+    title: string;
+    intro: string;
+}) {
+    const topics = groups.flatMap((group) => group.topics);
     const hash = useSyncExternalStore(
         subscribe_hash,
         () => window.location.hash,
@@ -134,11 +148,11 @@ export function Guide() {
     useEffect(() => {
         document.title =
             current === undefined
-                ? "Hướng dẫn sử dụng - Uway Chat"
-                : `${current.title} - Hướng dẫn sử dụng Uway Chat`;
+                ? `${title} - Uway Chat`
+                : `${current.title} - ${title} Uway Chat`;
         window.scrollTo(0, 0);
         document.querySelector(".hd-main")?.scrollTo(0, 0);
-    }, [current]);
+    }, [current, title]);
 
     // On a phone, the list of topics is its own screen, shown when no
     // topic is open.
@@ -149,19 +163,16 @@ export function Guide() {
                     <span className="hd-logo">U</span>
                     <span>
                         Uway Chat
-                        <span className="hd-brand-sub">Hướng dẫn sử dụng</span>
+                        <span className="hd-brand-sub">{title}</span>
                     </span>
                 </a>
-                <TopicList current={current} />
+                <TopicList groups={groups} current={current} />
             </aside>
             <main className="hd-main">
                 {current === undefined ? (
                     <article className="hd-article">
-                        <h1>Hướng dẫn sử dụng Uway Chat</h1>
-                        <p>
-                            Chọn một mục bên trái để xem cách dùng. Mỗi mục có
-                            các bước làm theo và ảnh minh họa.
-                        </p>
+                        <h1>{title} Uway Chat</h1>
+                        <p>{intro}</p>
                         <p>
                             Bắt đầu với{" "}
                             <a className="hd-link" href={`#${topics[0]!.id}`}>

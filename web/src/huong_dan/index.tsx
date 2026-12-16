@@ -11,6 +11,13 @@ import "../../styles/huong_dan.css";
 import {createRoot} from "react-dom/client";
 
 import {Guide} from "./Guide.tsx";
+import {groups} from "./content.ts";
 
 document.documentElement.lang = "vi";
-createRoot(document.querySelector("#huong-dan-root")!).render(<Guide />);
+createRoot(document.querySelector("#huong-dan-root")!).render(
+    <Guide
+        groups={groups}
+        title="Hướng dẫn sử dụng"
+        intro="Chọn một mục bên trái để xem cách dùng. Mỗi mục có các bước làm theo và ảnh minh họa."
+    />,
+);
