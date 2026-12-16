@@ -17,9 +17,9 @@ call provider instead.
 
 {start_tabs}
 
-{settings_tab|organization-settings}
+{settings_tab|organization-permissions}
 
-1. Under **Compose settings**, select Zoom from the **Call provider** dropdown.
+1. Under **Call settings**, select Zoom from the **Call provider** dropdown.
 
 1. Click **Save changes**.
 

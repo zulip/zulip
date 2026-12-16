@@ -47,9 +47,9 @@ Talk as your call provider instead.
 1. Restart the Zulip server with
    `/home/zulip/deployments/current/scripts/restart-server`.
 
-{settings_tab|organization-settings}
+{settings_tab|organization-permissions}
 
-1. Under **Compose settings**, select Nextcloud Talk from the
+1. Under **Call settings**, select Nextcloud Talk from the
    **Call provider** dropdown.
 
 1. Click **Save changes**.
