@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup, MarkupResemblesLocatorWarning
 from django.conf import settings
 from django.test import override_settings
 from markdown import Markdown
+from pygments.token import Token
 from responses import matchers
 from typing_extensions import override
 
@@ -2625,6 +2626,25 @@ class MarkdownCodeBlockTest(ZulipTestCase):
             " something.</p>"
         )
         self.assertEqual(rendering_result.rendered_content, expected_output)
+
+    def test_token_type_names(self) -> None:
+        """Only token types with plain names are used as CSS classes."""
+        tokens = [
+            (Token.Name.Custom_1, "plain"),
+            (getattr(Token, "Custom name"), " space"),
+            (getattr(Token.Name, "Custom-name").Plain, " hyphen"),
+        ]
+        with mock.patch("pygments.lexers.special.TextLexer.get_tokens", return_value=tokens):
+            fenced_html = markdown_convert_wrapper("```\nplain space hyphen\n```")
+            indented_html = markdown_convert_wrapper("    plain space hyphen")
+
+        expected_html = (
+            '<div class="codehilite"><pre><span></span><code>'
+            '<span class="n n-Custom_1">plain</span><span class="err"> space hyphen</span>\n'
+            "</code></pre></div>"
+        )
+        self.assertEqual(fenced_html, expected_html)
+        self.assertEqual(indented_html, expected_html)
 
 
 class MarkdownMentionTest(ZulipTestCase):

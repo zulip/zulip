@@ -2259,6 +2259,7 @@ class ZulipMarkdown(markdown.Markdown):
                 codehilite.makeExtension(
                     linenums=False,
                     guess_lang=False,
+                    pygments_formatter=fenced_code.ZulipHtmlFormatter,
                 ),
             ],
         )
