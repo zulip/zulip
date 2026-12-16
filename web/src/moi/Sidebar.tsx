@@ -1,7 +1,7 @@
 import type {ReactNode} from "react";
 import {useEffect, useRef, useState} from "react";
 
-import {AISettingsDialog} from "./AISettingsDialog.tsx";
+import {AISettingsDialog} from "./AISettings.tsx";
 import {Avatar, initials} from "./Avatar.tsx";
 import {
     BrowseChannelsDialog,
