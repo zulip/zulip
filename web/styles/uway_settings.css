@@ -3,7 +3,74 @@
    the colors of the React app (web/styles/uway_theme.css); the app behind
    them stays hidden. */
 body.nosa-settings-only {
+    /* Zulip's color variables, in the React app's colors. They are
+       set again here, rather than through the --nosa-color-* variables
+       of nosa_chat.css, since those resolve once on :root. */
+    --uway-settings-brand-hover: color-mix(
+        in oklch,
+        var(--moi-brand) 85%,
+        hsl(0deg 0% 0%)
+    );
+    --uway-settings-brand-subtle-hover: color-mix(
+        in oklch,
+        var(--moi-brand-subtle) 85%,
+        var(--moi-brand)
+    );
+    --color-text-default: var(--moi-fg);
+    --color-text-link: var(--moi-brand);
+    --color-text-link-hover: var(--uway-settings-brand-hover);
+    --color-text-settings-field-hint: var(--moi-muted);
+    --color-outline-focus: var(--moi-brand);
+    --color-background-modal-confirm-button: var(--moi-brand);
+    --color-background-modal-confirm-button-hover: var(
+        --uway-settings-brand-hover
+    );
+    --color-background-modal-confirm-button-active: var(
+        --uway-settings-brand-hover
+    );
+    --color-text-brand-solid-action-button: var(--moi-surface);
+    --color-background-brand-solid-action-button: var(--moi-brand);
+    --color-background-brand-solid-action-button-hover: var(
+        --uway-settings-brand-hover
+    );
+    --color-background-brand-solid-action-button-active: var(
+        --uway-settings-brand-hover
+    );
+    --color-text-brand-subtle-action-button: var(--moi-brand);
+    --color-background-brand-subtle-action-button: var(--moi-brand-subtle);
+    --color-background-brand-subtle-action-button-hover: var(
+        --uway-settings-brand-subtle-hover
+    );
+    --color-background-brand-subtle-action-button-active: var(
+        --uway-settings-brand-subtle-hover
+    );
+    --color-text-brand-text-action-button: var(--moi-brand);
+    --color-background-brand-text-action-button-hover: var(--moi-brand-subtle);
+    --color-background-brand-text-action-button-active: var(--moi-brand-subtle);
+    --color-text-info-subtle-action-button: var(--moi-brand);
+    --color-background-info-subtle-action-button: var(--moi-brand-subtle);
+    --color-background-info-subtle-action-button-hover: var(
+        --uway-settings-brand-subtle-hover
+    );
+    --color-background-info-subtle-action-button-active: var(
+        --uway-settings-brand-subtle-hover
+    );
+    --color-background-tab-switcher-ind-tab: var(--moi-surface);
+    --color-background-tab-switcher-ind-tab-selected: var(--moi-brand);
+    --color-border-tab-switcher-ind-tab: var(--moi-border);
+    --color-border-tab-switcher-ind-tab-selected: var(--moi-brand);
+    --color-background-tab-picker-container: var(--moi-bg);
+    --color-background-tab-picker-selected-tab: var(--moi-surface);
+    --color-background-table-header: var(--moi-bg);
+    --color-background-tbody-td-even: var(--moi-surface);
+    --color-border-table-striped: var(--moi-border);
+    --color-border-legacy-input: var(--moi-border);
+    --color-background-legacy-input: var(--moi-surface);
+
     background-color: var(--moi-bg);
+    color: var(--moi-fg);
+    font-family: var(--moi-font);
+    accent-color: var(--moi-brand);
 
     /* The help links point to Zulip's help center, which Uway Chat
        does not show; /huong-dan is its user guide. */
@@ -57,7 +124,7 @@ body.nosa-settings-only {
 
     #settings_page {
         .sidebar-wrapper .tab-container,
-        .content-wrapper .settings-header {
+        .settings-header {
             background-color: hsl(0deg 0% 100%);
             border-bottom-color: var(--moi-border);
         }
@@ -91,13 +158,94 @@ body.nosa-settings-only {
         #settings_content {
             background-color: hsl(0deg 0% 100%);
         }
+
+        .settings-header .exit {
+            color: var(--moi-muted);
+
+            &:hover {
+                color: var(--moi-fg);
+            }
+        }
+
+        .sidebar .sidebar-item-icon {
+            color: var(--moi-muted);
+        }
+    }
+
+    .settings-subsection-title,
+    .settings-table-title {
+        font-size: 1.2857em; /* 18px at 14px em */
+        font-weight: 600;
+    }
+
+    /* Pills, like the React app's filters. */
+    .tab-switcher .ind-tab {
+        &.first {
+            border-radius: 999px 0 0 999px;
+        }
+
+        &.last {
+            border-radius: 0 999px 999px 0;
+        }
+
+        &.selected {
+            font-weight: 600;
+        }
+    }
+
+    /* Fields like the React app's dialogs. */
+    .settings_text_input,
+    .settings_url_input,
+    .settings_select,
+    .list_select,
+    .settings-textarea,
+    .modal_text_input,
+    .modal_url_input,
+    .modal_password_input,
+    .modal-textarea,
+    .pill-container,
+    .dropdown-widget-button,
+    .input-element-wrapper .input-element {
+        border-color: var(--moi-border);
+        border-radius: 0.7143em; /* 10px at 14px em */
+        box-shadow: none;
+
+        &:focus,
+        &:focus-within {
+            border-color: var(--moi-brand);
+            box-shadow: 0 0 0 0.1429em var(--moi-brand-subtle); /* 2px at 14px em */
+            outline: none;
+        }
+    }
+
+    .action-button {
+        border-radius: 0.7143em; /* 10px at 14px em */
+    }
+
+    /* White rows divided by lines, rather than gray stripes. */
+    .table-striped tbody > tr > td {
+        background-color: var(--moi-surface);
+        border-top-color: var(--moi-border);
+    }
+
+    .table-striped tbody > tr:hover > td {
+        background-color: var(--moi-hover);
+    }
+
+    .emojiset_choices,
+    .user_list_style_values {
+        border-color: var(--moi-border);
+        border-radius: 0.7143em; /* 10px at 14px em */
+        background-color: var(--moi-surface);
     }
 
     /* The channels and groups overlays: the list in the sidebar's
        colors on the left, the selected item on white on the right. */
     .two-pane-settings-container {
         --color-stream-group-row-checked-icon: var(--moi-brand);
-        --color-stream-group-row-checked-icon-hover: hsl(212deg 92% 40%);
+        --color-stream-group-row-checked-icon-hover: var(
+            --uway-settings-brand-hover
+        );
 
         background-color: hsl(0deg 0% 100%);
 
@@ -130,7 +278,7 @@ body.nosa-settings-only {
 
             &:hover,
             &:focus {
-                background-color: hsl(212deg 92% 40%);
+                background-color: var(--uway-settings-brand-hover);
             }
         }
     }
