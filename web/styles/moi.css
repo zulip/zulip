@@ -242,6 +242,18 @@ body {
     border-right: 1px solid var(--moi-border);
 }
 
+/* One size smaller than on the phone's "Nhóm" tab, which shares these
+   rows. */
+.moi-side {
+    .moi-srow {
+        font-size: 15px;
+    }
+
+    .moi-sub {
+        font-size: 14px;
+    }
+}
+
 .moi-ws {
     display: flex;
     gap: 10px;
