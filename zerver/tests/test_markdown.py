@@ -14,6 +14,8 @@ from bs4 import BeautifulSoup, MarkupResemblesLocatorWarning
 from django.conf import settings
 from django.test import override_settings
 from markdown import Markdown
+from pygments.lexers import get_all_lexers
+from pygments.lexers.special import RawTokenLexer
 from pygments.token import Token
 from responses import matchers
 from typing_extensions import override
@@ -2645,6 +2647,11 @@ class MarkdownCodeBlockTest(ZulipTestCase):
         )
         self.assertEqual(fenced_html, expected_html)
         self.assertEqual(indented_html, expected_html)
+
+    def test_raw_token_lexer(self) -> None:
+        """RawTokenLexer isn't in Pygments' list of lexers."""
+        lexer_names = {lexer[0] for lexer in get_all_lexers()}
+        self.assertNotIn(RawTokenLexer.name, lexer_names)
 
 
 class MarkdownMentionTest(ZulipTestCase):
