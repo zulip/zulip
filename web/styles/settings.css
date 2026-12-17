@@ -95,12 +95,6 @@ a.help_link_widget {
     padding-right: 5px;
 }
 
-.user-avatar-section {
-    .inline-block {
-        box-shadow: 0 0 10px hsl(0deg 0% 0% / 10%);
-    }
-}
-
 #change_password_modal,
 #change_email_modal {
     width: 34.2857em; /* 480px at 14px/em */
