@@ -12,9 +12,7 @@
                         <div class="list-toggler-container">
                             <div id="add_new_subscription">
                                 {{#if can_create_streams}}
-                                <button class="create_stream_button two-pane-settings-plus-button tippy-zulip-delayed-tooltip" data-tooltip-template-id="create-new-stream-tooltip-template" data-tippy-placement="bottom">
-                                    <i class="create_button_plus_sign zulip-icon zulip-icon-square-plus" aria-hidden="true"></i>
-                                </button>
+                                {{> ../components/action_button custom_classes="create_stream_button two-pane-settings-plus-button tippy-zulip-delayed-tooltip" icon="square-plus" variant="subtle" intent="brand" data-tooltip-template-id="create-new-stream-tooltip-template" data-tippy-placement="bottom" aria-label=(t "Create new channel") }}
                                 {{/if}}
                                 <div class="float-clear"></div>
                             </div>

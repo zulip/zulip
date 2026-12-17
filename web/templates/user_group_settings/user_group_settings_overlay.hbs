@@ -11,9 +11,7 @@
                     <div class="two-pane-settings-subheader">
                         <div class="list-toggler-container">
                             <div id="add_new_user_group">
-                                <button class="create_user_group_button two-pane-settings-plus-button">
-                                    <i class="create_button_plus_sign zulip-icon zulip-icon-user-group-plus" aria-hidden="true"></i>
-                                </button>
+                                {{> ../components/action_button custom_classes="create_user_group_button two-pane-settings-plus-button" icon="user-group-plus" variant="subtle" intent="brand" aria-label=(t "Create new user group") }}
                                 <div class="float-clear"></div>
                             </div>
                         </div>
