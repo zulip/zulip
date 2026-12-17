@@ -157,6 +157,41 @@ class SendTestPushNotificationEndpointTest(BouncerTestCase):
         self.assert_json_error(result, "Device not recognized by the push bouncer")
         self.assertEqual(orjson.loads(result.content)["code"], "INVALID_REMOTE_PUSH_DEVICE_TOKEN")
 
+    def test_send_test_push_notification_bouncer_without_legacy_fields(self) -> None:
+        user = self.example_user("cordelia")
+        remote_device = RemotePushDeviceToken.objects.create(
+            server=self.server,
+            user_uuid=str(user.uuid),
+            token="abcd",
+            kind=RemotePushDeviceToken.APNS,
+            ios_app_id="org.zulip.Zulip",
+        )
+        payload = {
+            "realm_uuid": str(user.realm.uuid),
+            "user_uuid": str(user.uuid),
+            "user_id": user.id,
+            "token": remote_device.token,
+            "token_kind": remote_device.kind,
+            "base_payload": get_base_payload(user, for_legacy_clients=False),
+        }
+        with mock.patch(
+            "zerver.lib.push_notifications.send_apple_push_notification"
+        ) as mock_send_apple_push_notification:
+            result = self.uuid_post(
+                self.server_uuid,
+                "/api/v1/remotes/push/test_notification",
+                payload,
+                subdomain="",
+                content_type="application/json",
+            )
+        self.assert_json_success(result)
+        mock_send_apple_push_notification.assert_called_once()
+        apns_data = mock_send_apple_push_notification.call_args.args[2]
+        self.assertEqual(
+            apns_data["alert"]["body"],
+            "This is a test notification from Zulip Dev (http://zulip.testserver).",
+        )
+
     def test_send_test_push_notification_api_no_bouncer_config(self) -> None:
         """
         Tests the endpoint on a server that doesn't use the bouncer, due to having its
