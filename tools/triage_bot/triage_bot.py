@@ -422,11 +422,22 @@ def scan(zulip: Zulip, dry_run: bool) -> list[int]:
     # Oldest first, so the cards are in the order the items were opened.
     numbers = sorted(issue.number for issue in gather.search_issues(query, MAX_SEARCH_RESULTS))
     log(f"Found {len(numbers)} items updated since {since:%Y-%m-%d %H:%M} UTC.")
-    judged_before = last_scan_time()
+    return process_items(zulip, numbers, dry_run, wait_for_ci=True, judged_before=last_scan_time())
+
+
+def process_items(
+    zulip: Zulip | None,
+    numbers: list[int],
+    dry_run: bool,
+    wait_for_ci: bool = False,
+    judged_before: datetime | None = None,
+) -> list[int]:
+    """Process each item, going on past items that fail.  Returns the
+    items that failed."""
     failed = []
     for number in numbers:
         try:
-            process(zulip, number, dry_run, wait_for_ci=True, judged_before=judged_before)
+            process(zulip, number, dry_run, wait_for_ci, judged_before)
         except POST_ERRORS as e:
             notice(f"No card posted for #{number}: {e}.", level="error")
             failed.append(number)
