@@ -271,11 +271,21 @@ a.help_link_widget {
 
 .settings-section {
     display: none;
-    width: calc(100% - 40px);
-    margin: 20px;
+    box-sizing: border-box;
+    /* Keep settings at a readable line length. */
+    max-width: var(--settings-section-max-width);
+    margin: 0;
+    padding: var(--settings-pane-padding-top)
+        var(--settings-pane-padding-inline) var(--settings-pane-padding-bottom);
 
     &.show {
         display: block;
+    }
+
+    /* Tables need the full width for their columns; only forms
+       are kept to a readable line length. */
+    &:has(.progressive-table-wrapper) {
+        --settings-section-max-width: none;
     }
 
     & form {
@@ -884,6 +894,10 @@ input[type="checkbox"] {
 }
 
 #profile-settings {
+    /* The profile side panel sits at the right edge of the pane,
+       and the form column has its own, narrower width. */
+    --settings-section-max-width: none;
+
     .custom-profile-fields-form .custom_user_field label,
     .full-name-change-container label,
     .timezone-setting-form label {
@@ -1952,7 +1966,6 @@ label.preferences-radio-choice-label {
 
 #attachment-stats-holder {
     position: relative;
-    margin-top: 13px;
     display: block;
 
     .tip::before {
@@ -2045,6 +2058,11 @@ label.preferences-radio-choice-label {
    in subscriptions.css, using shared classnames. */
 @container settings-overlay (width < $settings_overlay_sidebar_collapse_breakpoint) {
     .profile-settings-form {
+        /* When the side panel wraps above the form, keep the
+           "Preview profile" button clear of the "Profile" heading.
+           24px at 16px/1em */
+        row-gap: 1.5em;
+
         .user-avatar-section {
             flex: 100%;
         }
@@ -2088,6 +2106,11 @@ label.preferences-radio-choice-label {
         }
 
         .content-wrapper {
+            /* Less padding when the section fills a small overlay.
+               16px at 16px/1em */
+            --settings-pane-padding-top: 1em;
+            --settings-pane-padding-inline: 1em;
+
             .settings-header {
                 display: none;
             }
