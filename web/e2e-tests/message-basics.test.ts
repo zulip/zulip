@@ -209,7 +209,7 @@ async function search_tests(page: Page): Promise<void> {
     await search_and_check(
         page,
         "Verona",
-        "channel: Verona",
+        "Messages in Verona",
         expect_verona_stream,
         "#Verona - Zulip Dev - Zulip",
     );

@@ -54,6 +54,7 @@ type PillRenderData =
               topic_display_name?: string;
               description_html?: string;
               is_combined_channel_topic?: boolean;
+              is_channel_search_pill?: boolean;
               stream?: StreamSubscription;
           })
     | SearchUserPill;
@@ -148,6 +149,18 @@ function on_pill_exit(
     $user_pill.remove();
 }
 
+function channel_pill_render_data(term: Extract<NarrowCanonicalTerm, {operator: "channel"}>): {
+    is_channel_search_pill: boolean;
+    sign: string;
+    stream: StreamSubscription;
+} {
+    return {
+        is_channel_search_pill: true,
+        sign: term.negated ? "-" : "",
+        stream: stream_data.get_valid_sub_by_id_string(term.operand),
+    };
+}
+
 // This looks at the current topic search pill
 // and the pill behind the current pill to form
 // a combined pill with the display value of
@@ -235,6 +248,11 @@ export function generate_pills_html(suggestion: Suggestion, text_query: string):
             case "mentions":
             case "sender":
                 return search_user_pill_data_from_term(narrow_term);
+            case "channel":
+                return {
+                    ...search_pill,
+                    ...channel_pill_render_data(search_pill),
+                };
             case "topic": {
                 // An empty operand represents "general chat", whether
                 // in an already formed pill or in a suggestion matching
@@ -373,6 +391,8 @@ export function create_pills($pill_container: JQuery): SearchPillWidget {
                 case "sender":
                     assert(item.type === "search_user");
                     return render_search_user_pill(item);
+                case "channel":
+                    return render_input_pill(channel_pill_render_data(item));
                 case "topic":
                     if (item.operand === "") {
                         return render_input_pill({
