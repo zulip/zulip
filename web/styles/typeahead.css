@@ -173,6 +173,28 @@
         font-size: 0.8571em; /* 12px at 14px/em */
     }
 
+    .typeahead-loading {
+        display: flex;
+        align-items: center;
+        gap: 0.3571em; /* 5px at 14px em */
+        margin: 4px 0;
+        padding: 0.2142em 0.7142em; /* 3px 10px at 14px em */
+        line-height: 1.43; /* 20px / 14px */
+        color: var(--color-dropdown-item);
+        white-space: nowrap;
+    }
+
+    .typeahead-loading-spinner {
+        display: flex;
+        /* Same size as the avatars in the list that replaces it. */
+        width: 1.3125em; /* 21px at 16px/1em */
+        height: 1.3125em;
+
+        & path {
+            fill: currentcolor;
+        }
+    }
+
     a strong.typeahead-strong-section {
         /* Can't use flex to display this item if
            we want `text-overflow: ellipsis` to work
