@@ -53,6 +53,7 @@ import * as resize from "./resize.ts";
 import * as resolved_topic from "./resolved_topic.ts";
 import * as rows from "./rows.ts";
 import * as saved_snippets_ui from "./saved_snippets_ui.ts";
+import * as settings_components from "./settings_components.ts";
 import {current_user, realm} from "./state_data.ts";
 import * as stream_data from "./stream_data.ts";
 import * as stream_topic_history from "./stream_topic_history.ts";
@@ -68,6 +69,12 @@ import * as util from "./util.ts";
 // textarea element which has the modified content.
 // Storing textarea makes it easy to get the current content.
 export const currently_editing_messages = new Map<number, JQuery<HTMLTextAreaElement>>();
+// Stores the raw content each message had when its edit box was
+// opened. We cannot read this from `message.raw_content` when saving,
+// because we deliberately avoid caching that for messages in channels
+// the user is not subscribed to; see
+// `message_store.maybe_update_raw_content`.
+const pre_edit_raw_content = new Map<number, string>();
 const resized_edit_box_height = new Map<number, number>();
 let currently_topic_editing_message_ids: number[] = [];
 const currently_echoing_messages = new Map<number, EchoedMessageData>();
@@ -100,11 +107,7 @@ export let notify_old_thread_default = false;
 export let notify_new_thread_default = true;
 
 export function is_topic_editable(message: Message, edit_limit_seconds_buffer = 0): boolean {
-    if (!is_message_editable_ignoring_permissions(message)) {
-        return false;
-    }
-
-    if (message.type !== "stream") {
+    if (!is_message_editable_ignoring_permissions(message) || message.type !== "stream") {
         return false;
     }
 
@@ -191,19 +194,12 @@ export function is_message_editable_ignoring_permissions(message: Message): bool
 }
 
 export function is_content_editable(message: Message, edit_limit_seconds_buffer = 0): boolean {
-    if (!is_message_editable_ignoring_permissions(message)) {
-        return false;
-    }
-
-    if (!realm.realm_allow_message_editing) {
-        return false;
-    }
-
-    if (!message.sent_by_me) {
-        return false;
-    }
-
-    if (is_widget_message(message)) {
+    if (
+        !is_message_editable_ignoring_permissions(message) ||
+        !realm.realm_allow_message_editing ||
+        !message.sent_by_me ||
+        is_widget_message(message)
+    ) {
         return false;
     }
 
@@ -211,15 +207,12 @@ export function is_content_editable(message: Message, edit_limit_seconds_buffer 
         return false;
     }
 
-    if (realm.realm_message_content_edit_limit_seconds === null) {
-        return true;
-    }
-
     if (
+        realm.realm_message_content_edit_limit_seconds === null ||
         realm.realm_message_content_edit_limit_seconds +
             edit_limit_seconds_buffer +
             (message.timestamp - Date.now() / 1000) >
-        0
+            0
     ) {
         return true;
     }
@@ -235,11 +228,7 @@ export function remaining_content_edit_time(message: Message): number {
 }
 
 export function is_stream_editable(message: Message, edit_limit_seconds_buffer = 0): boolean {
-    if (!is_message_editable_ignoring_permissions(message)) {
-        return false;
-    }
-
-    if (message.type !== "stream") {
+    if (!is_message_editable_ignoring_permissions(message) || message.type !== "stream") {
         return false;
     }
 
@@ -558,9 +547,34 @@ function handle_inline_topic_edit_change(elem: HTMLInputElement, stream_id: numb
     }
 }
 
-function timer_text(seconds_left: number): string {
+export function timer_text(seconds_left: number): string {
+    const days = Math.floor(seconds_left / 86400);
+    const hours = Math.floor(seconds_left / 3600);
     const minutes = Math.floor(seconds_left / 60);
     const seconds = seconds_left % 60;
+    if (days >= 1) {
+        const remaining_hours = hours % 24;
+        if (remaining_hours === 0) {
+            return $t(
+                {defaultMessage: "{days, plural, one {# day} other {# days}} to edit"},
+                {days},
+            );
+        }
+        return $t(
+            {defaultMessage: "{days, plural, one {# day} other {# days}} and {hours} hr to edit"},
+            {days, hours: remaining_hours.toString()},
+        );
+    }
+    if (hours >= 1) {
+        const remaining_minutes = minutes % 60;
+        if (remaining_minutes === 0) {
+            return $t({defaultMessage: "{hours} hr to edit"}, {hours: hours.toString()});
+        }
+        return $t(
+            {defaultMessage: "{hours} hr and {minutes} min to edit"},
+            {hours: hours.toString(), minutes: remaining_minutes.toString()},
+        );
+    }
     if (minutes >= 1) {
         return $t({defaultMessage: "{minutes} min to edit"}, {minutes: minutes.toString()});
     }
@@ -571,6 +585,44 @@ function timer_text(seconds_left: number): string {
         );
     }
     return $t({defaultMessage: "{seconds} sec to edit"}, {seconds: seconds.toString()});
+}
+
+export function get_edit_time_limit_tooltip(edit_limit_seconds: number): string {
+    const minutes = Math.floor(edit_limit_seconds / 60);
+    if (minutes === 0) {
+        return $t(
+            {
+                defaultMessage:
+                    "This organization is configured to restrict editing of message content to {N, plural, one {# second} other {# seconds}} after it is sent.",
+            },
+            {N: edit_limit_seconds},
+        );
+    }
+    if (minutes % (24 * 60) === 0) {
+        return $t(
+            {
+                defaultMessage:
+                    "This organization is configured to restrict editing of message content to {N, plural, one {# day} other {# days}} after it is sent.",
+            },
+            {N: minutes / (24 * 60)},
+        );
+    }
+    if (minutes % 60 === 0) {
+        return $t(
+            {
+                defaultMessage:
+                    "This organization is configured to restrict editing of message content to {N, plural, one {# hour} other {# hours}} after it is sent.",
+            },
+            {N: minutes / 60},
+        );
+    }
+    return $t(
+        {
+            defaultMessage:
+                "This organization is configured to restrict editing of message content to {N, plural, one {# minute} other {# minutes}} after it is sent.",
+        },
+        {N: minutes},
+    );
 }
 
 function create_copy_to_clipboard_handler(
@@ -640,7 +692,9 @@ function edit_message($row: JQuery, raw_content: string): void {
             file_upload_enabled,
             giphy_enabled: gif_state.is_giphy_enabled(),
             tenor_enabled: gif_state.is_tenor_enabled(),
-            minutes_to_edit: Math.floor((realm.realm_message_content_edit_limit_seconds ?? 0) / 60),
+            edit_time_limit_tooltip: get_edit_time_limit_tooltip(
+                realm.realm_message_content_edit_limit_seconds ?? 0,
+            ),
             max_message_length: realm.max_message_length,
         }),
     );
@@ -703,7 +757,13 @@ function edit_message($row: JQuery, raw_content: string): void {
             the($message_edit_content),
             store_resized_height(message.id),
         );
-        composebox_typeahead.initialize_compose_typeahead($message_edit_content);
+        composebox_typeahead.initialize_compose_typeahead($message_edit_content, () =>
+            settings_components.get_default_code_block_language(
+                message.type === "stream"
+                    ? stream_data.get_sub_by_id(message.stream_id)
+                    : undefined,
+            ),
+        );
         compose_ui.handle_keyup(null, $message_edit_content);
         $message_edit_content.on("keydown", (event) => {
             compose_ui.handle_keydown(event, $message_edit_content);
@@ -799,6 +859,7 @@ function start_edit_with_content(
     content: string,
     edit_box_open_callback?: () => void,
 ): void {
+    pre_edit_raw_content.set(rows.id($row), content);
     start_edit_maintaining_scroll($row, content);
     if (edit_box_open_callback) {
         edit_box_open_callback();
@@ -1048,7 +1109,7 @@ function do_toggle_resolve_topic(
             }
 
             if (xhr.responseJSON) {
-                const {code} = z.object({code: z.string()}).parse(xhr.responseJSON);
+                const code = channel.xhr_error_code(xhr);
                 if (code === "MOVE_MESSAGES_TIME_LIMIT_EXCEEDED") {
                     handle_resolve_topic_failure_due_to_time_limit(topic_is_resolved);
                     return;
@@ -1144,6 +1205,7 @@ export function end_message_row_edit($row: JQuery): void {
     if (message !== undefined && currently_editing_messages.has(message.id)) {
         typing.stop_message_edit_notifications(message.id);
         currently_editing_messages.delete(message.id);
+        pre_edit_raw_content.delete(message.id);
         resized_edit_box_height.delete(message.id);
         message_lists.current.hide_edit_message($row);
         compose_call_session_manager.abandon_session(message.id.toString());
@@ -1178,6 +1240,7 @@ export function end_message_edit(message_id: number): void {
         // We should delete the message_id from currently_editing_messages
         // if it exists there but we cannot find the row.
         currently_editing_messages.delete(message_id);
+        pre_edit_raw_content.delete(message_id);
     }
 }
 
@@ -1260,7 +1323,7 @@ export function do_save_inline_topic_edit($row: JQuery, message: Message, new_to
             if (xhr.responseJSON === undefined) {
                 return;
             }
-            const {code} = z.object({code: z.string()}).parse(xhr.responseJSON);
+            const code = channel.xhr_error_code(xhr);
             if (code === "MOVE_MESSAGES_TIME_LIMIT_EXCEEDED") {
                 const {first_message_id_allowed_to_move} = z
                     .object({first_message_id_allowed_to_move: z.number()})
@@ -1312,14 +1375,14 @@ export async function save_message_row_edit($row: JQuery): Promise<void> {
         stream_id = Number.parseInt(stream_id_data, 10);
     }
     const msg_list = message_lists.current;
-    let message_id = rows.id($row);
+    const message_id = rows.id($row);
     const message = message_lists.current.get(message_id);
     assert(message !== undefined);
     let changed = false;
     let edit_locally_echoed = false;
 
     let new_content;
-    const old_content = message.raw_content;
+    const old_content = pre_edit_raw_content.get(message_id);
     assert(old_content !== undefined);
 
     const $edit_content_input = $row.find<HTMLTextAreaElement>("textarea.message_edit_content");
@@ -1371,13 +1434,18 @@ export async function save_message_row_edit($row: JQuery): Promise<void> {
         prev_content_sha256: await util.sha256_hash(old_content),
     };
 
-    if (!markdown.contains_backend_only_syntax(new_content ?? "")) {
+    if (
+        !markdown.contains_backend_only_syntax(new_content ?? "") &&
+        !echo.contains_disallowed_user_group_mention(new_content ?? "")
+    ) {
         // If the new message content could have been locally echoed,
         // than we can locally echo the edit.
         currently_echoing_messages.set(message_id, {
             raw_content: new_content ?? "",
             orig_content: message.content,
-            orig_raw_content: message.raw_content ?? "",
+            // The raw content counterpart to orig_content above; we have
+            // no cached copy of it for channels we're not subscribed to.
+            orig_raw_content: message.raw_content ?? old_content,
             starred: message.starred,
             historical: message.historical,
             collapsed: message.collapsed,
@@ -1422,77 +1490,86 @@ export async function save_message_row_edit($row: JQuery): Promise<void> {
             }
         },
         error(xhr) {
-            if (msg_list === message_lists.current) {
-                message_id = rows.id($row);
+            // The save is over, so stop indicating progress on the row
+            // we started from, which may since have been detached.
+            hide_message_edit_spinner($row);
 
-                if (edit_locally_echoed) {
-                    const echoed_message = message_store.get(message_id);
-                    assert(echoed_message !== undefined);
-                    const echo_data = currently_echoing_messages.get(message_id);
-                    assert(echo_data !== undefined);
+            let echo_data: EchoedMessageData | undefined;
+            if (edit_locally_echoed) {
+                echo_data = currently_echoing_messages.get(message_id);
+                assert(echo_data !== undefined);
 
-                    delete echoed_message.local_edit_timestamp;
-                    currently_echoing_messages.delete(message_id);
+                delete message.local_edit_timestamp;
+                currently_echoing_messages.delete(message_id);
 
-                    // Restore the original content.
-                    echo.edit_locally(echoed_message, {
-                        content: echo_data.orig_content,
-                        raw_content: echo_data.orig_raw_content,
-                        mentioned: echo_data.mentioned,
-                        mentioned_me_directly: echo_data.mentioned_me_directly,
-                        alerted: echo_data.alerted,
-                    });
+                // Restore the original content.
+                echo.edit_locally(message, {
+                    content: echo_data.orig_content,
+                    raw_content: echo_data.orig_raw_content,
+                    mentioned: echo_data.mentioned,
+                    mentioned_me_directly: echo_data.mentioned_me_directly,
+                    alerted: echo_data.alerted,
+                });
+            }
 
-                    $row = message_lists.current.get_row(message_id);
-                    if (!currently_editing_messages.has(message_id)) {
-                        // Return to the message editing open UI state with the edited content.
-                        start_edit_maintaining_scroll($row, echo_data.raw_content);
+            if (msg_list !== message_lists.current) {
+                // Reopening the edit form takes keyboard focus and
+                // scrolls the message feed, which we don't want to do
+                // to whatever view the user has moved on to. Leave
+                // the message alone now that its content is restored.
+                return;
+            }
+
+            if (echo_data !== undefined) {
+                $row = message_lists.current.get_row(message_id);
+                if (!currently_editing_messages.has(message_id)) {
+                    // Return to the message editing open UI state with the edited content.
+                    pre_edit_raw_content.set(message_id, echo_data.orig_raw_content);
+                    start_edit_maintaining_scroll($row, echo_data.raw_content);
+                }
+            }
+
+            if (xhr.readyState !== 0) {
+                const $container = compose_banner.get_compose_banner_container(
+                    $row.find("textarea"),
+                );
+
+                if (xhr.responseJSON !== undefined) {
+                    const code = channel.xhr_error_code(xhr);
+                    if (code === "TOPIC_WILDCARD_MENTION_NOT_ALLOWED") {
+                        const new_row_html = render_wildcard_mention_not_allowed_error({
+                            banner_type: compose_banner.ERROR,
+                            classname: compose_banner.CLASSNAMES.wildcards_not_allowed,
+                        });
+                        compose_banner.append_compose_banner_to_banner_list(
+                            $(new_row_html),
+                            $container,
+                        );
+                        return;
+                    }
+                    if (code === "EXPECTATION_MISMATCH") {
+                        const message = $t({
+                            defaultMessage:
+                                "Error editing message: Message was edited by another client.",
+                        });
+                        compose_banner.show_error_message(
+                            message,
+                            compose_banner.CLASSNAMES.generic_compose_error,
+                            $container,
+                        );
+                        return;
                     }
                 }
 
-                hide_message_edit_spinner($row);
-                if (xhr.readyState !== 0) {
-                    const $container = compose_banner.get_compose_banner_container(
-                        $row.find("textarea"),
-                    );
-
-                    if (xhr.responseJSON !== undefined) {
-                        const {code} = z.object({code: z.string()}).parse(xhr.responseJSON);
-                        if (code === "TOPIC_WILDCARD_MENTION_NOT_ALLOWED") {
-                            const new_row_html = render_wildcard_mention_not_allowed_error({
-                                banner_type: compose_banner.ERROR,
-                                classname: compose_banner.CLASSNAMES.wildcards_not_allowed,
-                            });
-                            compose_banner.append_compose_banner_to_banner_list(
-                                $(new_row_html),
-                                $container,
-                            );
-                            return;
-                        }
-                        if (code === "EXPECTATION_MISMATCH") {
-                            const message = $t({
-                                defaultMessage:
-                                    "Error editing message: Message was edited by another client.",
-                            });
-                            compose_banner.show_error_message(
-                                message,
-                                compose_banner.CLASSNAMES.generic_compose_error,
-                                $container,
-                            );
-                            return;
-                        }
-                    }
-
-                    const message = channel.xhr_error_message(
-                        $t({defaultMessage: "Error editing message"}),
-                        xhr,
-                    );
-                    compose_banner.show_error_message(
-                        message,
-                        compose_banner.CLASSNAMES.generic_compose_error,
-                        $container,
-                    );
-                }
+                const message = channel.xhr_error_message(
+                    $t({defaultMessage: "Error editing message"}),
+                    xhr,
+                );
+                compose_banner.show_error_message(
+                    message,
+                    compose_banner.CLASSNAMES.generic_compose_error,
+                    $container,
+                );
             }
         },
     });
@@ -1723,7 +1800,7 @@ export function move_topic_containing_message_to_stream(
         error(xhr): void {
             reset_modal_ui();
             if (xhr.responseJSON !== undefined) {
-                const {code} = z.object({code: z.string()}).parse(xhr.responseJSON);
+                const code = channel.xhr_error_code(xhr);
                 if (code === "MOVE_MESSAGES_TIME_LIMIT_EXCEEDED") {
                     const {first_message_id_allowed_to_move} = z
                         .object({first_message_id_allowed_to_move: z.number()})
@@ -1850,6 +1927,13 @@ export function show_preview_area($element: JQuery): void {
     render_preview_area($row);
 }
 
+function get_default_code_block_language_for_row($row: JQuery): string {
+    const message = message_lists.current?.get(rows.id($row));
+    const sub =
+        message?.type === "stream" ? stream_data.get_sub_by_id(message.stream_id) : undefined;
+    return settings_components.get_default_code_block_language(sub);
+}
+
 export function render_preview_area($row: JQuery): void {
     const $msg_edit_content = $row.find<HTMLTextAreaElement>("textarea.message_edit_content");
     const content = $msg_edit_content.val();
@@ -1857,13 +1941,26 @@ export function render_preview_area($row: JQuery): void {
     const $preview_message_area = $row.find(".preview_message_area");
     compose_ui.render_and_show_preview(
         $row,
-        $row.find(".markdown_preview_spinner"),
-        $row.find(".preview_content"),
         content,
+        get_default_code_block_language_for_row($row),
     );
     const edit_height = $msg_edit_content.height();
     $preview_message_area.css({"min-height": edit_height + "px"});
     $preview_message_area.show();
+}
+
+export function update_preview_embeds(content: string, rendered_content: string): void {
+    for (const $message_edit_content of currently_editing_messages.values()) {
+        if ($message_edit_content.val() === content) {
+            const $row = rows.get_closest_row($message_edit_content);
+            compose_ui.apply_preview_embeds(
+                $row,
+                content,
+                rendered_content,
+                get_default_code_block_language_for_row($row),
+            );
+        }
+    }
 }
 
 export function clear_preview_area($element: JQuery): void {

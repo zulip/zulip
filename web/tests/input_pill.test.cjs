@@ -12,6 +12,7 @@ set_global("ClipboardEvent", ClipboardEvent);
 
 mock_esm("../src/ui_util", {
     place_caret_at_end: noop,
+    is_caret_at_end: () => true,
 });
 
 set_global("getSelection", () => ({
@@ -19,6 +20,7 @@ set_global("getSelection", () => ({
 }));
 
 const input_pill = zrequire("input_pill");
+const ui_util = zrequire("ui_util");
 
 function pill_html(value) {
     const opts = {
@@ -150,15 +152,16 @@ run_test("paste to input", ({mock_template}) => {
     mock_template("input_pill.hbs", true, (_data, html) => html);
 
     const info = set_up();
-    const config = info.config;
+    const config = {...info.config, show_outline_on_invalid_input: true};
     const $container = info.$container;
+    const $pill_input = info.$pill_input;
     const items = info.items;
 
     const widget = input_pill.create(config);
 
     const paste_handler = $container.get_on_handler("paste", ".input");
 
-    const paste_text = "blue,yellow";
+    let paste_text = "blue,yellow";
 
     const originalEvent = new ClipboardEvent();
     originalEvent.clipboardData = {
@@ -181,6 +184,16 @@ run_test("paste to input", ({mock_template}) => {
 
     assert.deepEqual(widget.items(), [items.blue, items.yellow]);
 
+    // Pasted text that doesn't form a valid pill stays in the input,
+    // without the shake animation or the invalid outline.
+    paste_text = "red,purple";
+    paste_handler(e);
+
+    assert.deepEqual(widget.items(), [items.blue, items.yellow, items.red]);
+    assert.equal($pill_input.text(), "purple");
+    assert.ok(!$pill_input.hasClass("input-validation-shake"));
+    assert.ok(!$container.hasClass("invalid"));
+
     let entered = false;
     widget.createPillonPaste(() => {
         entered = true;
@@ -188,6 +201,44 @@ run_test("paste to input", ({mock_template}) => {
 
     paste_handler(e);
     assert.ok(entered);
+});
+
+run_test("paste invalid text with shake_on_invalid_paste", ({mock_template}) => {
+    mock_template("input_pill.hbs", true, (_data, html) => html);
+
+    const info = set_up();
+    const config = {
+        ...info.config,
+        show_outline_on_invalid_input: true,
+        shake_on_invalid_paste: true,
+    };
+    const $container = info.$container;
+    const $pill_input = info.$pill_input;
+    const items = info.items;
+
+    const widget = input_pill.create(config);
+
+    const paste_handler = $container.get_on_handler("paste", ".input");
+
+    const originalEvent = new ClipboardEvent();
+    originalEvent.clipboardData = {
+        getData: () => "red,purple",
+    };
+    const e = {
+        originalEvent,
+        preventDefault: noop,
+    };
+
+    document.execCommand = (_cmd, _, text) => {
+        $container.find(".input").text(text);
+    };
+
+    paste_handler(e);
+
+    assert.deepEqual(widget.items(), [items.red]);
+    assert.equal($pill_input.text(), "purple");
+    assert.ok($pill_input.hasClass("input-validation-shake"));
+    assert.ok($container.hasClass("invalid"));
 });
 
 run_test("arrows on pills", ({mock_template}) => {
@@ -278,6 +329,7 @@ run_test("comma", ({mock_template}) => {
     });
 
     assert.deepEqual(widget.items(), [items.blue, items.red]);
+    assert.ok($pill_input.hasClass("input-validation-shake"));
 
     $pill_input.text(" yellow");
 
@@ -287,6 +339,116 @@ run_test("comma", ({mock_template}) => {
     });
 
     assert.deepEqual(widget.items(), [items.blue, items.red, items.yellow]);
+
+    // Test with allow_comma_in_item_text: true
+    {
+        $.clear_all_elements();
+        const info = set_up();
+        const config = {
+            ...info.config,
+            allow_comma_in_item_text: true,
+            create_pill_on_comma: true,
+            show_outline_on_invalid_input: true,
+        };
+        const widget = input_pill.create(config);
+        widget.appendValue("blue");
+
+        const key_handler = info.$container.get_on_handler("keydown", ".input");
+        const $pill_input = info.$pill_input;
+
+        let prevent_default_count = 0;
+        const preventDefault = () => {
+            prevent_default_count += 1;
+        };
+
+        // Allow the comma in empty input because commas can be part of an item.
+        $pill_input.text("");
+        key_handler({
+            key: ",",
+            preventDefault,
+        });
+        assert.equal(prevent_default_count, 0);
+        assert.deepEqual(widget.items(), [items.blue]);
+
+        // Allow the comma without invalid feedback while the item is incomplete.
+        $pill_input.text(" yel");
+        key_handler({
+            key: ",",
+            preventDefault,
+        });
+        assert.equal(prevent_default_count, 0);
+        assert.deepEqual(widget.items(), [items.blue]);
+        assert.equal($pill_input.text(), " yel");
+        assert.ok(!$pill_input.hasClass("input-validation-shake"));
+        assert.ok(!info.$container.hasClass("invalid"));
+
+        // Valid item SHOULD be converted to a pill and the input cleared
+        $pill_input.text(" yellow");
+        key_handler({
+            key: ",",
+            preventDefault,
+        });
+        assert.equal(prevent_default_count, 1);
+        assert.deepEqual(widget.items(), [items.blue, items.yellow]);
+        assert.equal($pill_input.text(), "");
+    }
+});
+
+const caret_is_not_at_end = () => false;
+
+run_test("comma creates a pill while editing when literal commas are disallowed", ({override}) => {
+    const {$container, $pill_input, config, items} = set_up();
+    const widget = input_pill.create(config);
+    override(ui_util, "is_caret_at_end", caret_is_not_at_end, {unused: false});
+    $pill_input.text("blue");
+
+    let prevented = false;
+    const key_handler = $container.get_on_handler("keydown", ".input");
+    key_handler({
+        key: ",",
+        preventDefault() {
+            prevented = true;
+        },
+    });
+
+    assert.deepEqual(widget.items(), [items.blue]);
+    assert.equal($pill_input.text(), "");
+    assert.ok(prevented);
+});
+
+run_test("comma while editing does not create a pill", ({override}) => {
+    const info = set_up();
+    const widget = input_pill.create({
+        ...info.config,
+        allow_comma_in_item_text: true,
+        create_pill_on_comma: true,
+    });
+    const key_handler = info.$container.get_on_handler("keydown", ".input");
+    override(ui_util, "is_caret_at_end", caret_is_not_at_end);
+    info.$pill_input.text("blue");
+    key_handler({key: ",", preventDefault: assert.fail});
+    assert.deepEqual(widget.items(), []);
+    assert.equal(info.$pill_input.text(), "blue");
+});
+
+run_test("commas in search text leave valid items unpilled", () => {
+    const info = set_up();
+    const widget = input_pill.create({
+        ...info.config,
+        allow_comma_in_item_text: true,
+        convert_to_pill_on_enter: false,
+    });
+    const key_handler = info.$container.get_on_handler("keydown", ".input");
+    // Even valid item text stays unpilled when commas belong to the search.
+    info.$pill_input.text("blue");
+    key_handler({
+        key: ",",
+        // An uncalled wrapper would leave the test below full line coverage.
+        preventDefault: assert.fail,
+    });
+    assert.equal(info.$pill_input.text(), "blue");
+    assert.deepEqual(widget.items(), []);
+    assert.ok(!info.$pill_input.hasClass("input-validation-shake"));
 });
 
 run_test("Enter key with text", ({mock_template}) => {
@@ -407,10 +569,6 @@ run_test("insert_remove", ({mock_template}) => {
     const yellow_pill = pills.find((pill) => pill.item.color_name === "YELLOW");
     $container.set_find_results(".pill:focus", yellow_pill.$element);
 
-    const $prev_pill_stub = $("<prev-stub>");
-    yellow_pill.$element.set_prev($prev_pill_stub);
-    yellow_pill.$element.set_next($("<next-stub>"));
-
     key_handler = $container.get_on_handler("keydown", ".pill");
     key_handler.call(
         {},
@@ -421,21 +579,20 @@ run_test("insert_remove", ({mock_template}) => {
     );
     assert.ok(removed);
     assert.equal(color_removed, "YELLOW");
-    assert.ok($prev_pill_stub.is(":focus"));
+    assert.ok($pill_input.is(":focus"));
     color_removed = undefined;
 
-    $prev_pill_stub.trigger("blur");
+    $pill_input.trigger("blur");
     assert.deepEqual(widget.items(), [items.blue, items.red]);
 
-    const $focus_pill_stub = $(pill_html("RED"));
-    $focus_pill_stub.set_prev($prev_pill_stub);
-    $focus_pill_stub.set_next($("<next-stub>"));
-
-    $container.set_find_results(".pill:focus", $focus_pill_stub);
-
     const red_pill = pills.find((pill) => pill.item.color_name === "RED");
-    // Disabled pill should not be removed.
+    $container.set_find_results(".pill:focus", red_pill.$element);
+
+    // Disabled pill should not be removed, and focus moves to the
+    // previous pill instead of the input.
     red_pill.disabled = true;
+    const $prev_pill_stub = $("<prev-stub>");
+    red_pill.$element.set_prev($prev_pill_stub);
 
     key_handler = $container.get_on_handler("keydown", ".pill");
     key_handler({
@@ -445,6 +602,7 @@ run_test("insert_remove", ({mock_template}) => {
 
     assert.equal(color_removed, undefined);
     assert.ok($prev_pill_stub.is(":focus"));
+    assert.ok(!$pill_input.is(":focus"));
 
     // We should be able to remove the pill after marking it as not
     // disabled.
@@ -457,7 +615,26 @@ run_test("insert_remove", ({mock_template}) => {
         preventDefault: noop,
     });
     assert.equal(color_removed, "RED");
-    assert.ok($prev_pill_stub.is(":focus"));
+    assert.ok($pill_input.is(":focus"));
+    assert.deepEqual(widget.items(), [items.blue]);
+    color_removed = undefined;
+
+    // A disabled first pill has no previous pill, so focus stays on it.
+    $pill_input.trigger("blur");
+    const blue_pill = pills.find((pill) => pill.item.color_name === "BLUE");
+    blue_pill.disabled = true;
+    blue_pill.$element[0].previousElementSibling = null;
+    blue_pill.$element.trigger("focus");
+    $container.set_find_results(".pill:focus", blue_pill.$element);
+
+    key_handler({
+        key: "Backspace",
+        preventDefault: noop,
+    });
+    assert.equal(color_removed, undefined);
+    assert.ok(blue_pill.$element.is(":focus"));
+    assert.ok(!$pill_input.is(":focus"));
+    assert.deepEqual(widget.items(), [items.blue]);
 });
 
 run_test("exit button on pill", ({mock_template}) => {

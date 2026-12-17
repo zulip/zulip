@@ -5,7 +5,7 @@ from unittest import mock
 
 import orjson
 from django.conf import settings
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.test import override_settings
 from django.utils.timezone import now as timezone_now
 
@@ -19,7 +19,10 @@ from zerver.actions.message_send import (
     do_send_messages,
     extract_private_recipients,
     extract_stream_indicator,
+    filter_presence_idle_user_ids,
     internal_prep_private_message,
+    internal_prep_private_messages,
+    internal_prep_stream_message,
     internal_prep_stream_message_by_name,
     internal_send_group_direct_message,
     internal_send_private_message,
@@ -27,11 +30,13 @@ from zerver.actions.message_send import (
     internal_send_stream_message_by_name,
     send_rate_limited_pm_notification_to_bot_owner,
 )
+from zerver.actions.realm_linkifiers import do_add_linkifier
 from zerver.actions.realm_settings import (
     do_change_realm_permission_group_setting,
     do_set_realm_property,
 )
 from zerver.actions.streams import (
+    do_change_default_code_block_language,
     do_change_stream_group_based_setting,
     do_change_stream_permission,
     do_deactivate_stream,
@@ -39,8 +44,10 @@ from zerver.actions.streams import (
 )
 from zerver.actions.user_groups import add_subgroups_to_user_group, check_add_user_group
 from zerver.actions.user_settings import do_change_user_setting
+from zerver.actions.user_topics import do_set_user_topic_visibility_policy
 from zerver.actions.users import do_change_can_forge_sender, do_deactivate_user
 from zerver.lib.addressee import Addressee
+from zerver.lib.cache import cache_get, to_dict_cache_key_id
 from zerver.lib.exceptions import (
     DirectMessageInitiationError,
     DirectMessagePermissionError,
@@ -73,20 +80,20 @@ from zerver.models import (
     Stream,
     Subscription,
     UserMessage,
+    UserPresence,
     UserProfile,
+    UserTopic,
 )
 from zerver.models.constants import MAX_TOPIC_NAME_LENGTH
 from zerver.models.groups import SystemGroups
 from zerver.models.realms import RealmTopicsPolicyEnum, get_realm
-from zerver.models.recipients import get_or_create_direct_message_group
-from zerver.models.streams import StreamTopicsPolicyEnum, get_stream
-from zerver.models.users import (
-    get_system_bot,
-    get_user,
-    get_user_by_delivery_email,
-    is_cross_realm_bot_email,
+from zerver.models.recipients import (
+    DirectMessageGroup,
+    get_direct_message_group,
+    get_or_create_direct_message_group,
 )
-from zerver.views.message_send import InvalidMirrorInputError
+from zerver.models.streams import StreamTopicsPolicyEnum, get_stream
+from zerver.models.users import get_system_bot, get_user_by_delivery_email, is_cross_realm_bot_email
 
 
 class MessagePOSTTest(ZulipTestCase):
@@ -915,7 +922,7 @@ class MessagePOSTTest(ZulipTestCase):
         # it reaches the check without its group memberships loaded, and we
         # treat those as empty rather than looking them up.
         flush_per_request_caches()
-        with self.assert_database_query_count(20):
+        with self.assert_database_query_count(17):
             result = self.api_post(
                 bot,
                 "/api/v1/messages",
@@ -1349,80 +1356,129 @@ class MessagePOSTTest(ZulipTestCase):
         )
         self.assert_json_error(result, "Message must have recipients")
 
-    def test_mirrored_direct_message_group(self) -> None:
+    def test_forged_direct_message(self) -> None:
         """
-        Sending a mirrored group direct message works
+        A user with can_forge_sender can send a direct message as another
+        user in their organization.
         """
+        cordelia = self.example_user("cordelia")
+        hamlet = self.example_user("hamlet")
+        othello = self.example_user("othello")
+        do_change_can_forge_sender(cordelia, True)
+
         result = self.api_post(
-            self.mit_user("starnine"),
+            cordelia,
             "/api/v1/messages",
             {
                 "type": "direct",
-                "sender": self.mit_email("sipbtest"),
+                "sender": hamlet.email,
                 "content": "Test message",
-                "client": "irc_mirror",
-                "to": orjson.dumps(
-                    [self.mit_email("starnine"), self.mit_email("espuser")]
-                ).decode(),
+                "to": orjson.dumps([cordelia.id, othello.id]).decode(),
             },
-            subdomain="zephyr",
         )
         self.assert_json_success(result)
 
-    def test_mirrored_personal(self) -> None:
-        """
-        Sending a mirrored personal message works
-        """
+        message = self.get_last_message()
+        self.assertEqual(message.sender_id, hamlet.id)
+        self.assertEqual(message.content, "Test message")
+
+    def test_forged_direct_message_without_permission(self) -> None:
+        cordelia = self.example_user("cordelia")
+        hamlet = self.example_user("hamlet")
+
         result = self.api_post(
-            self.mit_user("starnine"),
+            cordelia,
             "/api/v1/messages",
             {
                 "type": "direct",
-                "sender": self.mit_email("sipbtest"),
+                "sender": hamlet.email,
                 "content": "Test message",
-                "client": "irc_mirror",
-                "to": orjson.dumps([self.mit_email("starnine")]).decode(),
+                "to": orjson.dumps([cordelia.id]).decode(),
             },
-            subdomain="zephyr",
-        )
-        self.assert_json_success(result)
-
-    def test_mirrored_personal_browser(self) -> None:
-        """
-        Sending a mirrored personal message via the browser should not work.
-        """
-        user = self.mit_user("starnine")
-        self.login_user(user)
-        result = self.client_post(
-            "/json/messages",
-            {
-                "type": "direct",
-                "sender": self.mit_email("sipbtest"),
-                "content": "Test message",
-                "client": "irc_mirror",
-                "to": orjson.dumps([self.mit_email("starnine")]).decode(),
-            },
-            subdomain="zephyr",
-        )
-        self.assert_json_error(result, "Invalid mirrored message")
-
-    def test_mirrored_personal_to_someone_else(self) -> None:
-        """
-        Sending a mirrored personal message to someone else is not allowed.
-        """
-        result = self.api_post(
-            self.mit_user("starnine"),
-            "/api/v1/messages",
-            {
-                "type": "direct",
-                "sender": self.mit_email("sipbtest"),
-                "content": "Test message",
-                "client": "irc_mirror",
-                "to": orjson.dumps([self.mit_email("espuser")]).decode(),
-            },
-            subdomain="zephyr",
         )
         self.assert_json_error(result, "User not authorized for this query")
+
+    def test_forged_direct_message_to_conversation_one_is_not_in(self) -> None:
+        """
+        Forging a direct message is limited to conversations that the
+        forging user is part of themselves.
+        """
+        cordelia = self.example_user("cordelia")
+        hamlet = self.example_user("hamlet")
+        othello = self.example_user("othello")
+        do_change_can_forge_sender(cordelia, True)
+
+        result = self.api_post(
+            cordelia,
+            "/api/v1/messages",
+            {
+                "type": "direct",
+                "sender": hamlet.email,
+                "content": "Test message",
+                "to": orjson.dumps([othello.id]).decode(),
+            },
+        )
+        self.assert_json_error(result, "User not authorized for this query")
+
+    def test_forged_direct_message_with_forged_flag(self) -> None:
+        """
+        Setting the `forged` flag lifts the restriction to conversations
+        that the forging user is part of themselves.
+        """
+        cordelia = self.example_user("cordelia")
+        hamlet = self.example_user("hamlet")
+        othello = self.example_user("othello")
+        do_change_can_forge_sender(cordelia, True)
+
+        result = self.api_post(
+            cordelia,
+            "/api/v1/messages",
+            {
+                "type": "direct",
+                "sender": hamlet.email,
+                "forged": "true",
+                "content": "Test message",
+                "to": orjson.dumps([othello.id]).decode(),
+            },
+        )
+        self.assert_json_success(result)
+
+        direct_message_group = get_or_create_direct_message_group([hamlet.id, othello.id])
+        message = self.get_last_message()
+        self.assertEqual(message.sender_id, hamlet.id)
+        self.assertEqual(message.recipient_id, direct_message_group.recipient_id)
+
+    def test_forged_sender_must_be_an_existing_user(self) -> None:
+        cordelia = self.example_user("cordelia")
+        do_change_can_forge_sender(cordelia, True)
+
+        result = self.api_post(
+            cordelia,
+            "/api/v1/messages",
+            {
+                "type": "direct",
+                "sender": "irc-user@irc.zulip.com",
+                "content": "Test message",
+                "to": orjson.dumps([cordelia.id]).decode(),
+            },
+        )
+        self.assert_json_error(result, "No such user")
+
+    def test_forged_sender_cannot_be_in_another_organization(self) -> None:
+        cordelia = self.example_user("cordelia")
+        do_change_can_forge_sender(cordelia, True)
+
+        result = self.api_post(
+            cordelia,
+            "/api/v1/messages",
+            {
+                "type": "direct",
+                "sender": self.mit_email("sipbtest"),
+                "content": "Test message",
+                "to": orjson.dumps([cordelia.id]).decode(),
+            },
+        )
+        self.assert_json_error(result, "No such user")
 
     def test_message_with_null_bytes(self) -> None:
         """
@@ -1524,137 +1580,36 @@ class MessagePOSTTest(ZulipTestCase):
         )
         self.assert_json_error(result, "User not authorized for this query")
 
-    def test_send_message_when_sender_is_not_set(self) -> None:
-        result = self.api_post(
-            self.mit_user("starnine"),
-            "/api/v1/messages",
-            {
-                "type": "direct",
-                "content": "Test message",
-                "client": "irc_mirror",
-                "to": orjson.dumps([self.mit_email("starnine")]).decode(),
-            },
-            subdomain="zephyr",
-        )
-        self.assert_json_error(result, "Missing sender")
+    def test_forged_channel_message(self) -> None:
+        hamlet = self.example_user("hamlet")
+        bot = self.create_test_bot(short_name="forger", user_profile=self.example_user("cordelia"))
+        do_change_can_forge_sender(bot, True)
+        self.subscribe(bot, "Verona")
 
-    def test_send_message_as_not_superuser_when_type_is_not_private(self) -> None:
-        result = self.api_post(
-            self.mit_user("starnine"),
-            "/api/v1/messages",
-            {
-                "type": "channel",
-                "sender": self.mit_email("sipbtest"),
-                "content": "Test message",
-                "client": "irc_mirror",
-                "to": orjson.dumps([self.mit_email("starnine")]).decode(),
-            },
-            subdomain="zephyr",
-        )
-        self.assert_json_error(result, "User not authorized for this query")
+        # A forged message can carry the timestamp of the message that
+        # it was copied from, in both the modern and legacy spellings.
+        for forged_value in ["true", "yes"]:
+            fake_date_sent = timezone_now() - timedelta(minutes=37)
+            fake_timestamp = datetime_to_timestamp(fake_date_sent)
 
-    @mock.patch("zerver.views.message_send.create_mirrored_message_users")
-    def test_send_message_create_mirrored_message_user_returns_invalid_input(
-        self, create_mirrored_message_users_mock: Any
-    ) -> None:
-        create_mirrored_message_users_mock.side_effect = InvalidMirrorInputError()
-        result = self.api_post(
-            self.mit_user("starnine"),
-            "/api/v1/messages",
-            {
-                "type": "direct",
-                "sender": self.mit_email("sipbtest"),
-                "content": "Test message",
-                "client": "irc_mirror",
-                "to": orjson.dumps([self.mit_email("starnine")]).decode(),
-            },
-            subdomain="zephyr",
-        )
-        self.assert_json_error(result, "Invalid mirrored message")
+            result = self.api_post(
+                bot,
+                "/api/v1/messages",
+                {
+                    "type": "channel",
+                    "forged": forged_value,
+                    "time": fake_timestamp,
+                    "sender": hamlet.email,
+                    "content": "Test message",
+                    "topic": "forged",
+                    "to": orjson.dumps("Verona").decode(),
+                },
+            )
+            self.assert_json_success(result)
 
-    @mock.patch("zerver.views.message_send.create_mirrored_message_users")
-    def test_send_message_when_client_is_mirror_but_recipient_is_user_id(
-        self, create_mirrored_message_users_mock: Any
-    ) -> None:
-        create_mirrored_message_users_mock.return_value = mock.Mock()
-        user = self.mit_user("starnine")
-        self.login_user(user)
-        result = self.api_post(
-            user,
-            "/api/v1/messages",
-            {
-                "type": "direct",
-                "sender": self.mit_email("sipbtest"),
-                "content": "Test message",
-                "client": "irc_mirror",
-                "to": orjson.dumps([user.id]).decode(),
-            },
-            subdomain="zephyr",
-        )
-        self.assert_json_error(result, "Mirroring not allowed with recipient user IDs")
-
-    def test_send_message_irc_mirror(self) -> None:
-        reset_email_visibility_to_everyone_in_zulip_realm()
-        self.login("hamlet")
-        bot_info = {
-            "full_name": "IRC bot",
-            "short_name": "irc",
-        }
-        result = self.client_post("/json/bots", bot_info)
-        self.assert_json_success(result)
-
-        email = "irc-bot@zulip.testserver"
-        user = get_user(email, get_realm("zulip"))
-        user.can_forge_sender = True
-        user.save()
-        user = get_user(email, get_realm("zulip"))
-        self.subscribe(user, "IRCland")
-
-        # Simulate a mirrored message with a slightly old timestamp.
-        fake_date_sent = timezone_now() - timedelta(minutes=37)
-        fake_timestamp = datetime_to_timestamp(fake_date_sent)
-
-        result = self.api_post(
-            user,
-            "/api/v1/messages",
-            {
-                "type": "channel",
-                "forged": "true",
-                "time": fake_timestamp,
-                "sender": "irc-user@irc.zulip.com",
-                "content": "Test message",
-                "client": "irc_mirror",
-                "topic": "from irc",
-                "to": orjson.dumps("IRCLand").decode(),
-            },
-        )
-        self.assert_json_success(result)
-
-        msg = self.get_last_message()
-        self.assertEqual(int(datetime_to_timestamp(msg.date_sent)), int(fake_timestamp))
-
-        # Now test again using forged=yes
-        fake_date_sent = timezone_now() - timedelta(minutes=22)
-        fake_timestamp = datetime_to_timestamp(fake_date_sent)
-
-        result = self.api_post(
-            user,
-            "/api/v1/messages",
-            {
-                "type": "channel",
-                "forged": "yes",
-                "time": fake_timestamp,
-                "sender": "irc-user@irc.zulip.com",
-                "content": "Test message",
-                "client": "irc_mirror",
-                "topic": "from irc",
-                "to": orjson.dumps("IRCLand").decode(),
-            },
-        )
-        self.assert_json_success(result)
-
-        msg = self.get_last_message()
-        self.assertEqual(int(datetime_to_timestamp(msg.date_sent)), int(fake_timestamp))
+            message = self.get_last_message()
+            self.assertEqual(message.sender_id, hamlet.id)
+            self.assertEqual(int(datetime_to_timestamp(message.date_sent)), int(fake_timestamp))
 
     def test_send_message_in_archived_stream(self) -> None:
         self.login("hamlet")
@@ -1693,9 +1648,9 @@ class MessagePOSTTest(ZulipTestCase):
 
         self.unsubscribe(cordelia, stream_name)
 
-        # As long as Cordelia cam_forge_sender, she can send messages
-        # to ANY stream, even one she is not unsubscribed to, and
-        # she can do it for herself or on behalf of a mirrored user.
+        # As long as Cordelia can_forge_sender, she can send messages
+        # to ANY stream, even one she is not subscribed to, and she
+        # can do it for herself or on behalf of another user.
 
         def test_with(sender_email: str, client: str, forged: bool) -> None:
             payload = dict(
@@ -1707,7 +1662,7 @@ class MessagePOSTTest(ZulipTestCase):
                 forged=orjson.dumps(forged).decode(),
             )
 
-            # Only pass the 'sender' property when doing mirroring behavior.
+            # Only pass the 'sender' property when forging a sender.
             if forged:
                 payload["sender"] = sender_email
 
@@ -1730,8 +1685,8 @@ class MessagePOSTTest(ZulipTestCase):
         )
 
         test_with(
-            sender_email="irc_person@zulip.com",
-            client="irc_mirror",
+            sender_email=self.example_user("hamlet").email,
+            client="test suite",
             forged=True,
         )
 
@@ -1937,7 +1892,7 @@ class StreamMessagesTest(ZulipTestCase):
             setting_value=UserProfile.AUTOMATICALLY_CHANGE_VISIBILITY_POLICY_NEVER,
             acting_user=None,
         )
-        with self.assert_database_query_count(15):
+        with self.assert_database_query_count(12):
             check_send_stream_message(
                 sender=sender,
                 client=sending_client,
@@ -1957,7 +1912,7 @@ class StreamMessagesTest(ZulipTestCase):
         # 5 queries: 1 to check if it is the first message in the topic +
         # 1 to check if the topic is already followed + 3 to follow the topic.
         flush_per_request_caches()
-        with self.assert_database_query_count(20):
+        with self.assert_database_query_count(17):
             check_send_stream_message(
                 sender=sender,
                 client=sending_client,
@@ -1977,7 +1932,7 @@ class StreamMessagesTest(ZulipTestCase):
         # a message to a topic with visibility policy other than FOLLOWED.
         # 1 to check if the topic is already followed + 3 queries to follow the topic.
         flush_per_request_caches()
-        with self.assert_database_query_count(19):
+        with self.assert_database_query_count(16):
             check_send_stream_message(
                 sender=sender,
                 client=sending_client,
@@ -1988,7 +1943,7 @@ class StreamMessagesTest(ZulipTestCase):
         # If the topic is already FOLLOWED, there will be an increase in the query
         # count of 1 to check if the topic is already followed.
         flush_per_request_caches()
-        with self.assert_database_query_count(16):
+        with self.assert_database_query_count(13):
             check_send_stream_message(
                 sender=sender,
                 client=sending_client,
@@ -2013,7 +1968,7 @@ class StreamMessagesTest(ZulipTestCase):
         # 1 to get the user_id of the mentioned user + 1 to check if the topic
         # is already followed + 3 queries to follow the topic.
         flush_per_request_caches()
-        with self.assert_database_query_count(24):
+        with self.assert_database_query_count(21):
             check_send_stream_message(
                 sender=sender,
                 client=sending_client,
@@ -2026,7 +1981,7 @@ class StreamMessagesTest(ZulipTestCase):
         # 1 to get the user_id of the mentioned user + 1 to check if the topic is
         # already followed.
         flush_per_request_caches()
-        with self.assert_database_query_count(21):
+        with self.assert_database_query_count(18):
             check_send_stream_message(
                 sender=sender,
                 client=sending_client,
@@ -2036,7 +1991,7 @@ class StreamMessagesTest(ZulipTestCase):
             )
 
         flush_per_request_caches()
-        with self.assert_database_query_count(18):
+        with self.assert_database_query_count(15):
             check_send_stream_message(
                 sender=sender,
                 client=sending_client,
@@ -2059,7 +2014,7 @@ class StreamMessagesTest(ZulipTestCase):
         )
         flush_per_request_caches()
 
-        with self.assert_database_query_count(19):
+        with self.assert_database_query_count(16):
             check_send_stream_message(
                 sender=sender,
                 client=sending_client,
@@ -2182,6 +2137,75 @@ class StreamMessagesTest(ZulipTestCase):
                 skip_capture_on_commit_callbacks=True,
             )
         self.assertNotIn("realm_guest_user_ids", events[0]["event"])
+
+    def test_dm_mention_disabled_user_ids_in_message_event(self) -> None:
+        """
+        Message events list the users with DM and mention notifications
+        disabled only if the message could notify them, so that events
+        for messages to large channels stay small.
+        """
+        hamlet = self.example_user("hamlet")
+        cordelia = self.example_user("cordelia")
+        othello = self.example_user("othello")
+        stream_name = "Test stream"
+        for user in [hamlet, cordelia, othello]:
+            self.subscribe(user, stream_name)
+        for user in [cordelia, othello]:
+            do_change_user_setting(
+                user, "enable_offline_email_notifications", False, acting_user=None
+            )
+            do_change_user_setting(
+                user, "enable_offline_push_notifications", False, acting_user=None
+            )
+
+        def get_dm_mention_disabled_user_ids(content: str) -> set[int]:
+            with self.capture_send_event_calls(expected_num_events=1) as events:
+                self.send_stream_message(
+                    hamlet, stream_name, content=content, skip_capture_on_commit_callbacks=True
+                )
+            event = events[0]["event"]
+            # Cordelia and Othello disabled both kinds of notifications.
+            self.assertCountEqual(
+                event["dm_mention_push_disabled_user_ids"],
+                event["dm_mention_email_disabled_user_ids"],
+            )
+            return set(event["dm_mention_email_disabled_user_ids"])
+
+        # Without a mention, the message can't notify anyone.
+        self.assertEqual(get_dm_mention_disabled_user_ids("hi"), set())
+        # A group mention can notify only the group's members, and
+        # Othello isn't in hamletcharacters.
+        self.assertEqual(get_dm_mention_disabled_user_ids("@*hamletcharacters*"), {cordelia.id})
+        # A channel wildcard mention can notify every subscriber.
+        self.assertEqual(get_dm_mention_disabled_user_ids("@**all**"), {cordelia.id, othello.id})
+        # A topic wildcard mention can notify only the topic's
+        # participants. Cordelia becomes one by sending a message to the
+        # topic, but Othello hasn't yet.
+        self.send_stream_message(cordelia, stream_name)
+        self.assertEqual(get_dm_mention_disabled_user_ids("@**topic**"), {cordelia.id})
+        # Users who turn off wildcard mention notifications get them
+        # only in topics they follow.
+        self.send_stream_message(othello, stream_name)
+        do_change_user_setting(othello, "wildcard_mentions_notify", False, acting_user=None)
+        self.assertEqual(get_dm_mention_disabled_user_ids("@**all**"), {cordelia.id})
+        self.assertEqual(get_dm_mention_disabled_user_ids("@**topic**"), {cordelia.id})
+        do_set_user_topic_visibility_policy(
+            othello,
+            get_stream(stream_name, othello.realm),
+            "test",
+            visibility_policy=UserTopic.VisibilityPolicy.FOLLOWED,
+        )
+        self.assertEqual(get_dm_mention_disabled_user_ids("@**all**"), {cordelia.id, othello.id})
+        self.assertEqual(get_dm_mention_disabled_user_ids("@**topic**"), {cordelia.id, othello.id})
+
+        # A direct message can notify all its recipients.
+        with self.capture_send_event_calls(expected_num_events=1) as events:
+            self.send_group_direct_message(
+                hamlet, [cordelia, othello], skip_capture_on_commit_callbacks=True
+            )
+        self.assertCountEqual(
+            events[0]["event"]["dm_mention_email_disabled_user_ids"], [cordelia.id, othello.id]
+        )
 
     def _send_stream_message(self, user: UserProfile, stream_name: str, content: str) -> set[int]:
         with self.capture_send_event_calls(expected_num_events=1) as events:
@@ -2770,7 +2794,7 @@ class StreamMessagesTest(ZulipTestCase):
         result = self.api_get(cordelia, "/api/v1/messages/" + str(msg_id))
         self.assert_json_success(result)
 
-    def test_stream_message_mirroring(self) -> None:
+    def test_stream_message_forging(self) -> None:
         user = self.mit_user("starnine")
         self.subscribe(user, "Verona")
 
@@ -2782,7 +2806,6 @@ class StreamMessagesTest(ZulipTestCase):
                 "type": "channel",
                 "to": orjson.dumps("Verona").decode(),
                 "sender": self.mit_email("sipbtest"),
-                "client": "irc_mirror",
                 "topic": "announcement",
                 "content": "Everyone knows Iago rules",
                 "forged": "true",
@@ -2799,7 +2822,6 @@ class StreamMessagesTest(ZulipTestCase):
                 "type": "channel",
                 "to": orjson.dumps("Verona").decode(),
                 "sender": self.mit_email("sipbtest"),
-                "client": "irc_mirror",
                 "topic": "announcement",
                 "content": "Everyone knows Iago rules",
                 "forged": "true",
@@ -2902,6 +2924,86 @@ class StreamMessagesTest(ZulipTestCase):
         # The stream should now be active
         stream.refresh_from_db()
         self.assertEqual(stream.is_recently_active, True)
+
+
+class DoSendMessagesTest(ZulipTestCase):
+    def test_events_for_several_messages(self) -> None:
+        """
+        Each event and cached message dict should have its own
+        message's data, including the poll's widget submessage.
+
+        Notification Bot is a cross-realm bot, so its channel messages
+        are rendered with the channel's realm. Only the zulip realm has
+        a linkifier matching "#1234", so topic links show which realm
+        rendered each message.
+
+        Hamlet is active and Othello idle, so only the DMs to Othello
+        and the message mentioning him list an idle user. Othello is
+        subscribed to Verona, but the poll doesn't notify him. Only
+        Hamlet and Othello would be notified if idle, so only their
+        presence is checked.
+        """
+        realm = get_realm("zulip")
+        hamlet = self.example_user("hamlet")
+        othello = self.example_user("othello")
+        iago = self.example_user("iago")
+        notification_bot = self.notification_bot(realm)
+        verona = get_stream("Verona", realm)
+        lear_stream = self.make_stream("Lear stream", realm=get_realm("lear"))
+        do_add_linkifier(
+            realm, "#(?P<id>[0-9]+)", "https://trac.example.com/ticket/{id}", acting_user=None
+        )
+
+        UserPresence.objects.all().delete()
+        now = timezone_now()
+        UserPresence.objects.create(
+            user_profile=hamlet, realm=realm, last_active_time=now, last_connected_time=now
+        )
+
+        send_requests = [
+            internal_prep_private_message(iago, hamlet, "Hello, Hamlet!"),
+            internal_prep_private_message(notification_bot, othello, "Hello, Othello!"),
+            internal_prep_private_message(notification_bot, othello, "Hello again, Othello!"),
+            internal_prep_stream_message(
+                notification_bot, verona, "#1234", "/poll Lunch?\nPizza\nTacos"
+            ),
+            internal_prep_stream_message(
+                notification_bot, verona, "lunch", "@**Othello, the Moor of Venice**, lunch?"
+            ),
+            internal_prep_stream_message(notification_bot, lear_stream, "#1234", "Hello, Lear!"),
+        ]
+        with (
+            self.assert_database_query_count(14),
+            self.assert_memcached_count(11),
+            self.capture_send_event_calls(expected_num_events=6) as events,
+            mock.patch(
+                "zerver.actions.message_send.filter_presence_idle_user_ids",
+                wraps=filter_presence_idle_user_ids,
+            ) as filter_presence_mock,
+        ):
+            do_send_messages(send_requests)
+
+        topic_link = {"text": "#1234", "url": "https://trac.example.com/ticket/1234"}
+        self.assertEqual(
+            [event["event"]["message_dict"]["topic_links"] for event in events],
+            [[], [], [], [topic_link], [], []],
+        )
+        self.assert_length(events[3]["event"]["message_dict"]["submessages"], 1)
+
+        messages = [Message.objects.get(id=event["event"]["message"]) for event in events]
+        for message in messages:
+            self.assertEqual(
+                cache_get(to_dict_cache_key_id(message.id)),
+                MessageDict.messages_to_encoded_cache([message])[message.id],
+            )
+        for event, message in zip(events, messages, strict=True):
+            self.assertEqual(event["event"]["message_dict"], MessageDict.wide_dict(message))
+
+        self.assertEqual(
+            [event["event"]["presence_idle_user_ids"] for event in events],
+            [[], [othello.id], [othello.id], [], [othello.id], []],
+        )
+        filter_presence_mock.assert_called_once_with({hamlet.id, othello.id})
 
 
 class PersonalMessageSendTest(ZulipTestCase):
@@ -3010,7 +3112,7 @@ class PersonalMessageSendTest(ZulipTestCase):
         prospero = self.example_user("prospero")
 
         # A normal user sends a personal message.
-        with self.assert_database_query_count(24):
+        with self.assert_database_query_count(20):
             self.send_personal_message(hamlet, cordelia)
 
         # Give guests limited user access.
@@ -3021,17 +3123,17 @@ class PersonalMessageSendTest(ZulipTestCase):
 
         # A guest with limited user access sends a personal message
         # to another accessible user.
-        with self.assert_database_query_count(25):
+        with self.assert_database_query_count(21):
             self.send_personal_message(polonius, hamlet)
 
         # A guest with limited user access sends a personal message
         # to themself.
-        with self.assert_database_query_count(21):
+        with self.assert_database_query_count(17):
             self.send_personal_message(polonius, polonius)
 
         # A guest with limited user access sends a personal message
         # to another accessible guest.
-        with self.assert_database_query_count(22):
+        with self.assert_database_query_count(17):
             self.send_personal_message(polonius, prospero)
 
     def test_group_direct_message(self) -> None:
@@ -3059,12 +3161,12 @@ class PersonalMessageSendTest(ZulipTestCase):
 
         # A normal user sends the first message
         # to a new DirectMessageGroup.
-        with self.assert_database_query_count(28):
+        with self.assert_database_query_count(24):
             self.send_group_direct_message(iago, recipients)
 
         # A normal user sends a message
         # to an existing DirectMessageGroup.
-        with self.assert_database_query_count(21):
+        with self.assert_database_query_count(16):
             self.send_group_direct_message(iago, recipients)
 
         # Subscribe polonius to Verona to make the recipients
@@ -3078,12 +3180,12 @@ class PersonalMessageSendTest(ZulipTestCase):
 
         # A guest with limited user access sends the first message
         # to a new DirectMessageGroup.
-        with self.assert_database_query_count(30):
+        with self.assert_database_query_count(26):
             self.send_group_direct_message(polonius, recipients)
 
         # A guest with limited user access sends a message
         # to an existing DirectMessageGroup.
-        with self.assert_database_query_count(23):
+        with self.assert_database_query_count(18):
             self.send_group_direct_message(polonius, recipients)
 
     def test_direct_message_initiator_group_setting(self) -> None:
@@ -3126,7 +3228,7 @@ class PersonalMessageSendTest(ZulipTestCase):
 
         # Have the administrator send a message, and verify that allows the user to reply.
         self.send_personal_message(admin, user_profile)
-        with self.assert_database_query_count(19):
+        with self.assert_database_query_count(14):
             self.send_personal_message(user_profile, admin)
 
         # Tests that user cannot initiate direct message thread in groups.
@@ -3136,7 +3238,7 @@ class PersonalMessageSendTest(ZulipTestCase):
         # Have the administrator send a message to the direct message group, and verify
         # that allows the user to reply.
         self.send_group_direct_message(admin, direct_message_group_1)
-        with self.assert_database_query_count(20):
+        with self.assert_database_query_count(15):
             self.send_group_direct_message(user_profile, direct_message_group_1)
 
         # We cannot sent to `direct_message_group_2` as no message has been sent to this group yet.
@@ -3162,7 +3264,7 @@ class PersonalMessageSendTest(ZulipTestCase):
             user_group,
             acting_user=None,
         )
-        with self.assert_database_query_count(19):
+        with self.assert_database_query_count(14):
             self.send_personal_message(user_profile, cordelia)
 
         # Test that query count decreases if setting is set to a system group.
@@ -3176,7 +3278,7 @@ class PersonalMessageSendTest(ZulipTestCase):
             acting_user=None,
         )
         othello = self.example_user("othello")
-        with self.assert_database_query_count(23):
+        with self.assert_database_query_count(19):
             self.send_personal_message(user_profile, othello)
 
     def test_direct_message_permission_group_setting(self) -> None:
@@ -3204,7 +3306,7 @@ class PersonalMessageSendTest(ZulipTestCase):
             acting_user=None,
         )
         # Tests if the user is allowed to send to administrators.
-        with self.assert_database_query_count(24):
+        with self.assert_database_query_count(20):
             self.send_personal_message(user_profile, admin)
         self.send_personal_message(admin, user_profile)
         # Tests if we can send messages to self irrespective of the value of the setting.
@@ -3222,7 +3324,7 @@ class PersonalMessageSendTest(ZulipTestCase):
 
         # We can send to this direct message group as it has administrator as one of the
         # recipient.
-        with self.assert_database_query_count(24):
+        with self.assert_database_query_count(20):
             self.send_group_direct_message(user_profile, direct_message_group)
         self.send_group_direct_message(admin, direct_message_group)
 
@@ -3254,7 +3356,7 @@ class PersonalMessageSendTest(ZulipTestCase):
         with self.assertRaises(DirectMessagePermissionError):
             self.send_personal_message(cordelia, polonius)
 
-        with self.assert_database_query_count(19):
+        with self.assert_database_query_count(14):
             self.send_personal_message(user_profile, cordelia)
 
         # Test that query count decreases if setting is set to a system group.
@@ -3267,7 +3369,7 @@ class PersonalMessageSendTest(ZulipTestCase):
             members_group,
             acting_user=None,
         )
-        with self.assert_database_query_count(18):
+        with self.assert_database_query_count(13):
             self.send_personal_message(user_profile, cordelia)
 
         do_change_realm_permission_group_setting(
@@ -3597,6 +3699,189 @@ class InternalPrepTest(ZulipTestCase):
         msg = self.get_last_message()
         expected = "Test message to bot"
         self.assertEqual(msg.content, expected)
+
+    def test_internal_prep_private_messages_notification_data(self) -> None:
+        """
+        Messages prepared together should get the same recipient and
+        the same data about which users to notify as messages prepared
+        one at a time, whether they mention the acting user, a bot, or
+        nobody.
+        """
+        realm = get_realm("zulip")
+        notification_bot = self.notification_bot(realm)
+        iago = self.example_user("iago")
+        hamlet = self.example_user("hamlet")
+        cordelia = self.example_user("cordelia")
+        othello = self.example_user("othello")
+        outgoing_webhook_bot = self.example_user("outgoing_webhook_bot")
+        default_bot = self.example_user("default_bot")
+
+        hamlet.long_term_idle = True
+        hamlet.save(update_fields=["long_term_idle"])
+        do_change_user_setting(
+            cordelia, "enable_offline_push_notifications", False, acting_user=None
+        )
+        do_change_user_setting(
+            cordelia, "enable_offline_email_notifications", False, acting_user=None
+        )
+        do_change_user_setting(
+            cordelia, "enable_online_push_notifications", False, acting_user=None
+        )
+        self.register_push_device_token(othello.id)
+
+        recipient_users_and_contents = [
+            (hamlet, f"@_**Iago|{iago.id}** subscribed you to #**Verona**."),
+            (cordelia, f"@_**Iago|{iago.id}** subscribed you to #**Verona**."),
+            # The bot isn't one of the messages' users or the acting user, so
+            # preparing this message makes its own query. Unlike a human's, a
+            # bot's row is used even when it isn't a recipient.
+            (othello, f"@**Outgoing Webhook|{outgoing_webhook_bot.id}** can help."),
+            (default_bot, "Hello, bot!"),
+        ]
+        batch_send_requests = internal_prep_private_messages(
+            realm, notification_bot, recipient_users_and_contents, acting_user=iago
+        )
+        single_send_requests = [
+            internal_prep_private_message(
+                notification_bot, recipient_user, content, acting_user=iago
+            )
+            for recipient_user, content in recipient_users_and_contents
+        ]
+
+        for batch_send_request, single_send_request in zip(
+            batch_send_requests, single_send_requests, strict=True
+        ):
+            assert batch_send_request is not None
+            assert single_send_request is not None
+            for field in [
+                "active_user_ids",
+                "online_push_user_ids",
+                "dm_mention_push_disabled_user_ids",
+                "dm_mention_email_disabled_user_ids",
+                "um_eligible_user_ids",
+                "long_term_idle_user_ids",
+                "default_bot_user_ids",
+                "message_triggered_bot_tuples",
+                "all_bot_user_ids",
+                "push_device_registered_user_ids",
+            ]:
+                self.assertEqual(
+                    getattr(batch_send_request, field), getattr(single_send_request, field), field
+                )
+            self.assertEqual(
+                batch_send_request.message.recipient_id, single_send_request.message.recipient_id
+            )
+
+        [hamlet_request, cordelia_request, othello_request, bot_request] = batch_send_requests
+        assert hamlet_request is not None
+        assert cordelia_request is not None
+        assert othello_request is not None
+        assert bot_request is not None
+        self.assertEqual(hamlet_request.long_term_idle_user_ids, {hamlet.id})
+        self.assertEqual(cordelia_request.dm_mention_push_disabled_user_ids, {cordelia.id})
+        self.assertEqual(cordelia_request.dm_mention_email_disabled_user_ids, {cordelia.id})
+        self.assertEqual(cordelia_request.online_push_user_ids, {notification_bot.id})
+        self.assertEqual(othello_request.online_push_user_ids, {notification_bot.id, othello.id})
+        self.assertEqual(othello_request.push_device_registered_user_ids, {othello.id})
+        self.assertEqual(othello_request.active_user_ids, {notification_bot.id, othello.id})
+        self.assertEqual(
+            othello_request.message_triggered_bot_tuples,
+            [(outgoing_webhook_bot.id, UserProfile.OUTGOING_WEBHOOK_BOT)],
+        )
+        self.assertEqual(bot_request.all_bot_user_ids, {notification_bot.id, default_bot.id})
+
+    def test_internal_prep_private_messages_with_deactivated_user(self) -> None:
+        """
+        A deactivated user in the batch shouldn't get a message or a DM
+        conversation, and the other users should still get theirs. That
+        includes a mirror dummy user, whose DM conversation still gets
+        the message while the user is inactive.
+        """
+        realm = get_realm("zulip")
+        notification_bot = self.notification_bot(realm)
+        hamlet = self.example_user("hamlet")
+        cordelia = self.example_user("cordelia")
+        do_deactivate_user(cordelia, acting_user=None)
+        mirror_dummy = self.example_user("othello")
+        do_deactivate_user(mirror_dummy, acting_user=None)
+        mirror_dummy.is_mirror_dummy = True
+        mirror_dummy.save(update_fields=["is_mirror_dummy"])
+
+        with self.assertLogs(level="ERROR") as error_log:
+            send_requests = internal_prep_private_messages(
+                realm,
+                notification_bot,
+                [
+                    (cordelia, "Hello, Cordelia!"),
+                    (hamlet, "Hello, Hamlet!"),
+                    (mirror_dummy, "Hello, Othello!"),
+                ],
+            )
+        self.assert_length(error_log.output, 1)
+        self.assertIn("is no longer using Zulip.", error_log.output[0])
+        self.assertIsNone(send_requests[0])
+        do_send_messages(send_requests)
+
+        self.assertEqual(most_recent_message(hamlet).content, "Hello, Hamlet!")
+        mirror_dummy_group = get_direct_message_group([notification_bot.id, mirror_dummy.id])
+        assert mirror_dummy_group is not None
+        self.assertEqual(
+            Message.objects.filter(
+                realm_id=mirror_dummy.realm_id, recipient=mirror_dummy_group.recipient
+            )
+            .latest("id")
+            .content,
+            "Hello, Othello!",
+        )
+        self.assertIsNone(get_direct_message_group([notification_bot.id, cordelia.id]))
+
+    def test_internal_prep_private_messages_with_concurrently_created_group(self) -> None:
+        """
+        If another request creates a DM conversation after
+        internal_prep_private_messages looks for it, the message should
+        go to that conversation, which shouldn't be set up again.
+        """
+        realm = get_realm("zulip")
+        notification_bot = self.notification_bot(realm)
+        hamlet = self.example_user("hamlet")
+        cordelia = self.example_user("cordelia")
+        concurrent_group = get_or_create_direct_message_group([notification_bot.id, hamlet.id])
+
+        real_filter = DirectMessageGroup.objects.filter
+        filter_calls = 0
+
+        # The first filter call is the lookup of existing groups, and
+        # the second fetches the groups after inserting them.
+        def filter_before_concurrent_creation(**kwargs: object) -> QuerySet[DirectMessageGroup]:
+            nonlocal filter_calls
+            filter_calls += 1
+            if filter_calls == 1:
+                return real_filter(**kwargs).exclude(id=concurrent_group.id)
+            return real_filter(**kwargs)
+
+        with mock.patch.object(
+            DirectMessageGroup.objects, "filter", side_effect=filter_before_concurrent_creation
+        ):
+            send_requests = internal_prep_private_messages(
+                realm,
+                notification_bot,
+                [(hamlet, "Hello, Hamlet!"), (cordelia, "Hello, Cordelia!")],
+            )
+        self.assertEqual(filter_calls, 2)
+        do_send_messages(send_requests)
+
+        for user, content in [(hamlet, "Hello, Hamlet!"), (cordelia, "Hello, Cordelia!")]:
+            message = most_recent_message(user)
+            self.assertEqual(message.content, content)
+            self.assertEqual(
+                set(
+                    Subscription.objects.filter(recipient_id=message.recipient_id).values_list(
+                        "user_profile_id", flat=True
+                    )
+                ),
+                {notification_bot.id, user.id},
+            )
+        self.assertEqual(most_recent_message(hamlet).recipient_id, concurrent_group.recipient_id)
 
 
 class TestCrossRealmPMs(ZulipTestCase):
@@ -4152,6 +4437,36 @@ class CheckMessageTest(ZulipTestCase):
             "Only the general chat topic is allowed in this channel.",
         ):
             check_message(sender, client, addressee_named_topic, message_content, realm)
+
+    def test_default_code_block_language_on_sending_message(self) -> None:
+        realm = get_realm("zulip")
+        do_set_realm_property(realm, "default_code_block_language", "javascript", acting_user=None)
+        iago = self.example_user("iago")
+        stream = get_stream("Denmark", realm)
+
+        do_change_default_code_block_language(stream, "python", acting_user=iago)
+
+        message_content = "```\nprint('Hello, world!')\n```"
+
+        # Stream level value should take precedence over the realm level value.
+        msg_id = self.send_stream_message(iago, stream.name, message_content)
+        msg = Message.objects.get(id=msg_id)
+        assert msg.rendered_content is not None
+        self.assertIn('data-code-language="Python"', msg.rendered_content)
+
+        # If the default code block language for stream is empty string,
+        # message should be rendered using realm's default code block language.
+        do_change_default_code_block_language(stream, "", acting_user=iago)
+        msg_id = self.send_stream_message(iago, stream.name, message_content)
+        msg = Message.objects.get(id=msg_id)
+        assert msg.rendered_content is not None
+        self.assertIn('data-code-language="JavaScript"', msg.rendered_content)
+
+        # DMs should use the realm level value.
+        msg_id = self.send_personal_message(iago, self.example_user("hamlet"), message_content)
+        msg = Message.objects.get(id=msg_id)
+        assert msg.rendered_content is not None
+        self.assertIn('data-code-language="JavaScript"', msg.rendered_content)
 
 
 class SendToStrTest(ZulipTestCase):

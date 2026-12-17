@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext as _
@@ -15,33 +15,37 @@ from zerver.models.users import is_cross_realm_bot_email
 
 def get_recipient_from_user_profiles(
     recipient_profiles: Sequence[UserProfile],
-    forwarded_mirror_message: bool,
     forwarder_user_profile: UserProfile | None,
     sender: UserProfile,
     create: bool = True,
+    forged: bool = False,
+    *,
+    prefetched_direct_message_groups: Mapping[str, DirectMessageGroup] | None = None,
 ) -> Recipient:
     # Avoid mutating the passed in list of recipient_profiles.
-    recipient_profiles_map = {user_profile.id: user_profile for user_profile in recipient_profiles}
+    recipient_user_ids = {user_profile.id for user_profile in recipient_profiles}
 
-    if forwarded_mirror_message:
-        # In our mirroring integrations with some third-party
-        # protocols, bots subscribed to the third-party protocol
-        # forward to Zulip messages that they received in the
-        # third-party service.  The permissions model for that
-        # forwarding is that users can only submit to Zulip private
-        # messages they personally received, and here we do the check
-        # for whether forwarder_user_profile is among the private
-        # message recipients of the message.
-        assert forwarder_user_profile is not None
-        if forwarder_user_profile.id not in recipient_profiles_map:
-            raise ValidationError(_("User not authorized for this query"))
+    forger = forwarder_user_profile
+    impersonating = forger is not None and forger.id != sender.id
+    if impersonating and not (forged or (forger is not None and forger.id in recipient_user_ids)):
+        # Impersonating another user as the sender requires the
+        # can_forge_sender permission, and is only allowed within a
+        # conversation the forger belongs to, or when the `forged` flag
+        # is set.
+        raise ValidationError(_("User not authorized for this query"))
 
-    # Make sure the sender is included in the group direct messages.
-    recipient_profiles_map[sender.id] = sender
-    user_ids = list(recipient_profiles_map)
+    # Make sure the sender is included in the group direct message.
+    recipient_user_ids.add(sender.id)
+    user_ids = list(recipient_user_ids)
 
     if create:
-        direct_message_group = get_or_create_direct_message_group(user_ids)
+        direct_message_group = None
+        if prefetched_direct_message_groups is not None:
+            direct_message_group = prefetched_direct_message_groups.get(
+                get_direct_message_group_hash(user_ids)
+            )
+        if direct_message_group is None:
+            direct_message_group = get_or_create_direct_message_group(user_ids)
     else:
         # We intentionally let the DirectMessageGroup.DoesNotExist escape,
         # in the case that there is no such direct message group, and the
@@ -88,19 +92,25 @@ def validate_recipient_user_profiles(
 
 def recipient_for_user_profiles(
     user_profiles: Sequence[UserProfile],
-    forwarded_mirror_message: bool,
     forwarder_user_profile: UserProfile | None,
     sender: UserProfile,
     *,
     allow_deactivated: bool = False,
     create: bool = True,
+    forged: bool = False,
+    prefetched_direct_message_groups: Mapping[str, DirectMessageGroup] | None = None,
 ) -> Recipient:
     recipient_profiles = validate_recipient_user_profiles(
         user_profiles, sender, allow_deactivated=allow_deactivated
     )
 
     return get_recipient_from_user_profiles(
-        recipient_profiles, forwarded_mirror_message, forwarder_user_profile, sender, create=create
+        recipient_profiles,
+        forwarder_user_profile,
+        sender,
+        create=create,
+        forged=forged,
+        prefetched_direct_message_groups=prefetched_direct_message_groups,
     )
 
 

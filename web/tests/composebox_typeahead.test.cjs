@@ -1780,8 +1780,7 @@ test("initialize", ({override, override_rewire, mock_template}) => {
                     return typeahead_helper.query_matches_person(query, person);
                 }
 
-                let query;
-                query = "el"; // Matches both "othELlo" and "cordELia"
+                let query = "el"; // Matches both "othELlo" and "cordELia"
                 assert.equal(matcher(query, othello_item), true);
                 assert.equal(matcher(query, cordelia_item), true);
 
@@ -1927,7 +1926,7 @@ test("initialize", ({override, override_rewire, mock_template}) => {
                     caret_called = true;
                     return 7;
                 };
-                let actual_value = options.source("test #s", input_element);
+                let actual_value = options.source("test #s", input_element, {shown: false});
                 assert.deepEqual(sorted_names_from(actual_value), ["Sweden", "The Netherlands"]);
                 assert.ok(caret_called);
 
@@ -2226,6 +2225,31 @@ test("initialize", ({override, override_rewire, mock_template}) => {
     });
     $("form#send_message_form").trigger(event);
 
+    // Inside a code block, we insert a plain newline without
+    // automatic bulleting, rather than relying on the browser's
+    // default behavior, which doesn't add a newline for Cmd+Enter on
+    // macOS.
+    $("textarea#compose-textarea").val("```\n- List item 1");
+    $("textarea#compose-textarea")[0].selectionStart = 17;
+    $("textarea#compose-textarea")[0].selectionEnd = 17;
+    override(compose_ui, "cursor_inside_code_block", () => true);
+    let inserted_content;
+    override(compose_ui, "insert_and_scroll_into_view", (content, _textarea) => {
+        inserted_content = content;
+    });
+    let default_prevented = false;
+    $("form#send_message_form").trigger({
+        ...event,
+        altKey: false,
+        metaKey: true,
+        preventDefault() {
+            default_prevented = true;
+        },
+    });
+    assert.equal(inserted_content, "\n");
+    assert.ok(default_prevented);
+    override(compose_ui, "cursor_inside_code_block", () => false);
+
     $("textarea#compose-textarea").val("A");
     $("textarea#compose-textarea")[0].selectionStart = 4;
     $("textarea#compose-textarea")[0].selectionEnd = 4;
@@ -2487,10 +2511,11 @@ test("begins_typeahead", ({override, override_rewire}) => {
         type: "input",
     };
 
+    let typeahead_shown = false;
     function get_values(input, rest) {
         // Stub out split_at_cursor that uses $(':focus')
         override_rewire(ct, "split_at_cursor", () => [input, rest]);
-        const values = ct.get_candidates(input, input_element, {shown: false});
+        const values = ct.get_candidates(input, input_element, {shown: typeahead_shown}, "");
         return values;
     }
 
@@ -2973,7 +2998,7 @@ test("begins_typeahead", ({override, override_rewire}) => {
     // topic typeahead, so the user can still pick a topic; selecting one
     // rewrites the link into the partial-then-completed form. Typing after
     // the link filters topics just like the `>` syntax does.
-    compose_ui.compose_textarea_typeahead = {shown: true};
+    typeahead_shown = true;
     assert_typeahead_equals(
         "#**Sweden**",
         typed_topics("Sweden", ["Sweden", ...sweden_topics_to_show]),
@@ -2986,6 +3011,47 @@ test("begins_typeahead", ({override, override_rewire}) => {
         "#**Sweden**totally new topic",
         typed_topics("Sweden", ["totally new topic"], is_new_topic),
     );
+    // Punctuation right after the complete link ends the sentence rather
+    // than starting a topic.
+    for (const punctuation of [
+        ",",
+        ".",
+        ":",
+        ";",
+        "?",
+        "!",
+        "-",
+        "(",
+        ")",
+        "[",
+        "]",
+        '"',
+        "'",
+        "@",
+        // Chinese and Japanese full stop.
+        "。",
+        // Chinese comma.
+        "，",
+        "¿",
+        "—",
+    ]) {
+        assert_typeahead_equals(`#**Sweden**${punctuation}`, []);
+    }
+    // Symbols are not punctuation, so they still start a topic.
+    assert_typeahead_equals("#**Sweden**~", typed_topics("Sweden", ["~"], is_new_topic));
+    assert_typeahead_equals("#**Sweden**. Now see", []);
+    assert.deepEqual(
+        get_values("#**Sweden**. Now see #den", "").map((item) => item.name),
+        ["Denmark", "Sweden"],
+    );
+    // The same applies to the markdown fallback link form.
+    assert.deepEqual(
+        get_values("[#A&#42; Algorithm](#narrow/channel/6-A.2A-Algorithm)", "").map(
+            (item) => item.topic,
+        ),
+        ["A* Algorithm"],
+    );
+    assert_typeahead_equals("[#A&#42; Algorithm](#narrow/channel/6-A.2A-Algorithm).", []);
     // A space immediately after the complete link means the user has
     // moved on to the message body: the complete-link pattern doesn't
     // match, and with no other token present there are no suggestions.
@@ -3006,7 +3072,28 @@ test("begins_typeahead", ({override, override_rewire}) => {
     // A channel that only allows the empty topic gets a complete channel
     // link with no topic completion offered.
     assert_typeahead_equals("#**Announce**", []);
-    compose_ui.compose_textarea_typeahead = undefined;
+    // Once the user presses ">", completion is offered to just that
+    // single (empty) topic, and never to named ones.
+    const announce_empty_topic_suggestion = [
+        {
+            topic: "",
+            topic_display_name: get_final_topic_display_name(""),
+            is_empty_string_topic: true,
+            type: "topic_list",
+            is_channel_link: false,
+            used_syntax_prefix: "#**",
+            stream_data: {
+                ...stream_data.get_sub_by_name("Announce"),
+                rendered_description: "",
+            },
+            is_new_topic: false,
+        },
+    ];
+    assert_typeahead_equals("#**Announce>", announce_empty_topic_suggestion);
+    // Text typed after ">" cannot create a named topic; only the empty
+    // topic is still offered.
+    assert_typeahead_equals("#**Announce>random", announce_empty_topic_suggestion);
+    typeahead_shown = false;
 
     // time_jump
     const time_jump = [
@@ -3031,7 +3118,7 @@ test("begins_typeahead", ({override, override_rewire}) => {
     assert_typeahead_equals("```test", "ing", []);
     assert_typeahead_equals("~~~test", "ing", []);
     const terminal_symbols = ",.;?!()[]> \u{A0}\"'\n\t";
-    for (const symbol of terminal_symbols.split()) {
+    for (const symbol of terminal_symbols) {
         assert_typeahead_equals(
             "@othello",
             symbol,
@@ -3085,7 +3172,7 @@ test("content_item_html", ({override_rewire}) => {
         assert.deepEqual(item, emoji);
         th_render_typeahead_item_called = true;
     });
-    ct.content_item_html("")(emoji);
+    ct.content_item_html("", "")(emoji);
 
     ct.get_or_set_completing_for_tests("mention");
     let th_render_person_called = false;
@@ -3094,14 +3181,14 @@ test("content_item_html", ({override_rewire}) => {
         assert.ok(opts === undefined || typeof opts === "object");
         th_render_person_called = true;
     });
-    ct.content_item_html("")(othello_item);
+    ct.content_item_html("", "")(othello_item);
 
     let th_render_user_group_called = false;
     override_rewire(typeahead_helper, "render_user_group", (user_group) => {
         assert.deepEqual(user_group, backend);
         th_render_user_group_called = true;
     });
-    ct.content_item_html("")(backend);
+    ct.content_item_html("", "")(backend);
 
     // We don't have any fancy rendering for slash commands yet.
     ct.get_or_set_completing_for_tests("slash");
@@ -3118,7 +3205,7 @@ test("content_item_html", ({override_rewire}) => {
         });
         th_render_slash_command_called = true;
     });
-    ct.content_item_html("")(me_slash);
+    ct.content_item_html("", "")(me_slash);
 
     ct.get_or_set_completing_for_tests("stream");
     let th_render_stream_called = false;
@@ -3126,7 +3213,7 @@ test("content_item_html", ({override_rewire}) => {
         assert.deepEqual(stream, denmark_stream);
         th_render_stream_called = true;
     });
-    ct.content_item_html("")(denmark_stream);
+    ct.content_item_html("", "")(denmark_stream);
 
     ct.get_or_set_completing_for_tests("syntax");
     th_render_typeahead_item_called = false;
@@ -3137,7 +3224,17 @@ test("content_item_html", ({override_rewire}) => {
         });
         th_render_typeahead_item_called = true;
     });
-    ct.content_item_html("")({type: "syntax", language: "py"});
+    ct.content_item_html("", "")({type: "syntax", language: "py"});
+
+    // The language matching the passed default is marked as the default,
+    // even though it differs from the realm-level default.
+    override_rewire(typeahead_helper, "render_typeahead_item", (item) => {
+        assert.deepEqual(item, {
+            is_default_language: true,
+            primary: "py",
+        });
+    });
+    ct.content_item_html("", "py")({type: "syntax", language: "py"});
 
     // Verify that all stub functions have been called.
     assert.ok(th_render_typeahead_item_called);

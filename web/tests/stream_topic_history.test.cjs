@@ -250,6 +250,7 @@ test("test_unread_logic", () => {
     for (const msg of msgs) {
         msg.type = "stream";
         msg.stream_id = stream_id;
+        msg.content = "";
         msg.unread = true;
         message_store.update_message_cache({
             type: "server_message",
@@ -359,6 +360,22 @@ test("update_topic_name_case", () => {
     // Topic key is present, should update pretty name.
     stream_topic_history.update_topic_name_case(stream_id, "known topic", "Known Topic");
     assert.deepEqual(stream_topic_history.get_recent_topic_names(stream_id), ["Known Topic"]);
+});
+
+test("get_known_topic_name", () => {
+    const stream_id = 91;
+    assert.equal(stream_topic_history.get_known_topic_name(stream_id, "known topic"), undefined);
+
+    stream_topic_history.add_message({
+        stream_id,
+        message_id: 910,
+        topic_name: "Known Topic",
+    });
+    assert.equal(
+        stream_topic_history.get_known_topic_name(stream_id, "KNOWN topic"),
+        "Known Topic",
+    );
+    assert.equal(stream_topic_history.get_known_topic_name(stream_id, "other topic"), undefined);
 });
 
 test("server_history_end_to_end", () => {

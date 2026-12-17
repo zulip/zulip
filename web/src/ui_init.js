@@ -16,6 +16,7 @@ import * as add_stream_options_popover from "./add_stream_options_popover.ts";
 import * as alert_words from "./alert_words.ts";
 import * as audible_notifications from "./audible_notifications.ts";
 import * as banners from "./banners.ts";
+import {clear_retry_param_from_url, reload_with_deferred_state_data} from "./base_page_params.ts";
 import * as blueslip from "./blueslip.ts";
 import * as bot_data from "./bot_data.ts";
 import {is_browser_unsupported_old_version} from "./browser_support.ts";
@@ -118,6 +119,7 @@ import * as scheduled_messages from "./scheduled_messages.ts";
 import * as scheduled_messages_overlay_ui from "./scheduled_messages_overlay_ui.ts";
 import * as scheduled_messages_ui from "./scheduled_messages_ui.ts";
 import * as scroll_bar from "./scroll_bar.ts";
+import * as scroll_to_bottom_button from "./scroll_to_bottom_button.ts";
 import * as scroll_util from "./scroll_util.ts";
 import * as search from "./search.ts";
 import {FETCH_EVENT_TYPES} from "./server_event_types.ts";
@@ -168,6 +170,7 @@ import * as unread_ops from "./unread_ops.ts";
 import * as unread_ui from "./unread_ui.ts";
 import * as upload from "./upload.ts";
 import * as user_card_popover from "./user_card_popover.ts";
+import * as user_events from "./user_events.ts";
 import * as user_group_edit from "./user_group_edit.ts";
 import * as user_group_edit_members from "./user_group_edit_members.ts";
 import * as user_group_popover from "./user_group_popover.ts";
@@ -425,6 +428,7 @@ function initialize_unread_ui() {
         narrow_title.update_unread_counts(counts),
     );
     unread_ui.register_update_unread_counts_hook(inbox_ui.update);
+    unread_ui.register_update_unread_counts_hook(scroll_to_bottom_button.update);
 
     unread_ui.initialize({mark_narrow_as_read: unread_ops.mark_narrow_as_read});
 }
@@ -678,6 +682,18 @@ export async function initialize_everything(state_data) {
         server_events.finished_initial_fetch();
     });
     message_scroll.initialize();
+    scroll_to_bottom_button.initialize({
+        scroll_to_bottom: navigate.to_end,
+        next_unread_topic() {
+            message_view.narrow_to_next_topic({
+                trigger: "next_unread_topic_button",
+                only_followed_topics: false,
+            });
+        },
+        next_unread_dm_conversation() {
+            message_view.narrow_to_next_pm_string({trigger: "next_unread_dm_conversation_button"});
+        },
+    });
     markdown.initialize(markdown_config.get_helpers());
     linkifiers.initialize(realm.realm_linkifiers);
     realm_playground.initialize({
@@ -726,6 +742,9 @@ export async function initialize_everything(state_data) {
         // especially when user is away from screen and the window is focused.
         if (activity.received_new_messages && activity.new_user_input) {
             unread_ops.process_visible();
+            // Messages that arrive already read move the bottom of
+            // the feed without changing unread counts.
+            scroll_to_bottom_button.update();
             activity.set_received_new_messages(false);
         }
     });
@@ -752,6 +771,7 @@ export async function initialize_everything(state_data) {
     playground_links_popover.initialize();
     personal_menu_popover.initialize();
     pm_list.initialize();
+    user_events.initialize();
     topic_list.initialize({
         on_topic_click(stream_id, topic) {
             const sub = sub_store.get(stream_id);
@@ -892,8 +912,22 @@ $(() => {
                 url: "/json/register",
                 data,
                 success(response_data) {
-                    const state_data = state_data_schema.parse(response_data);
-                    initialize_everything(state_data);
+                    const parsed = state_data_schema.safeParse(response_data);
+                    if (!parsed.success) {
+                        // The server may be running a different version than the
+                        // one this page's code was loaded from; reloading fetches
+                        // code that matches the server. We skip this in development,
+                        // so that schema errors are reported immediately.
+                        if (
+                            !page_params.development_environment &&
+                            reload_with_deferred_state_data("register_retry")
+                        ) {
+                            return;
+                        }
+                        throw parsed.error;
+                    }
+                    clear_retry_param_from_url("register_retry");
+                    initialize_everything(parsed.data);
                     if (page_params.show_try_zulip_modal) {
                         show_try_zulip_modal();
                     }
@@ -919,6 +953,7 @@ $(() => {
         const state_data = page_params.state_data;
         assert(state_data !== null);
         page_params.state_data = null;
+        clear_retry_param_from_url("register_retry");
         initialize_everything(state_data);
     }
 });

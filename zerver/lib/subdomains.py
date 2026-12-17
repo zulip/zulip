@@ -79,8 +79,13 @@ def is_static_or_current_realm_url(url: str, realm: Realm | None) -> bool:
     ):
         return True
 
-    # Relative URLs will be processed by the browser the same way as the above.
-    if split_url.netloc == "" and split_url.scheme == "":
+    # Domain-relative URLs like "/user_uploads/..." will be processed
+    # by the browser the same way as the above, as will the
+    # "user_uploads/..." links that rewrite_local_links_to_relative
+    # generates. We don't accept other forms, since browsers ignore
+    # tabs and newlines, read "\" as "/", and treat a URL starting
+    # with "//" as pointing to another host.
+    if re.match(r"/[^/\\\t\n\r]", url) or url.startswith("user_uploads/"):
         return True
 
     # S3 storage we control, if used, is also static and thus exempt

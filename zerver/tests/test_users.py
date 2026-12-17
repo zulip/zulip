@@ -1,3 +1,4 @@
+import uuid
 from collections.abc import Iterable
 from datetime import timedelta
 from email.headerregistry import Address
@@ -76,6 +77,7 @@ from zerver.lib.utils import assert_is_not_none
 from zerver.models import (
     CustomProfileField,
     CustomProfileFieldValue,
+    IdempotentRequest,
     Message,
     OnboardingStep,
     PreregistrationUser,
@@ -239,8 +241,8 @@ class PermissionTest(ZulipTestCase):
             "Your organization does not have enough Zulip licenses to change a guest user's role.",
         )
 
-        ledger.licenses = get_latest_seat_count(desdemona.realm) + 1
-        ledger.save(update_fields=["licenses"])
+        ledger.workplace_licenses = get_latest_seat_count(desdemona.realm) + 1
+        ledger.save(update_fields=["workplace_licenses"])
         with self.settings(BILLING_ENABLED=True):
             result = self.client_patch(f"/json/users/{polonius.id}", req)
         self.assert_json_error(
@@ -248,8 +250,8 @@ class PermissionTest(ZulipTestCase):
             "Your organization does not have enough Zulip licenses to change a guest user's role.",
         )
 
-        ledger.licenses_at_next_renewal = get_latest_seat_count(desdemona.realm) + 1
-        ledger.save(update_fields=["licenses_at_next_renewal"])
+        ledger.workplace_licenses_at_next_renewal = get_latest_seat_count(desdemona.realm) + 1
+        ledger.save(update_fields=["workplace_licenses_at_next_renewal"])
         with self.settings(BILLING_ENABLED=True):
             result = self.client_patch(f"/json/users/{polonius.id}", req)
         self.assert_json_success(result)
@@ -1154,8 +1156,8 @@ class QueryCountTest(ZulipTestCase):
         prereg_user = PreregistrationUser.objects.get(email="fred@zulip.com")
 
         with (
-            self.assert_database_query_count(99),
-            self.assert_memcached_count(24),
+            self.assert_database_query_count(92),
+            self.assert_memcached_count(22),
             self.capture_send_event_calls(expected_num_events=11) as events,
         ):
             fred = do_create_user(
@@ -2433,7 +2435,7 @@ class ActivateTest(ZulipTestCase):
             ScheduledEmail.objects.filter(users__in=[hamlet, iago]).distinct().count(), 1
         )
         email = ScheduledEmail.objects.all().first()
-        assert email is not None and email.users is not None
+        assert email is not None
         self.assertEqual(email.users.count(), 2)
 
     def test_clear_schedule_emails(self) -> None:
@@ -3322,6 +3324,41 @@ class GetProfileTest(ZulipTestCase):
         self.assert_length(cache_queries, 1)
         self.assertEqual(user_profile.email, email)
 
+    def test_cache_behavior_after_email_address_visibility_change(self) -> None:
+        hamlet = self.example_user("hamlet")
+        realm = hamlet.realm
+        do_change_user_setting(
+            hamlet,
+            "email_address_visibility",
+            UserProfile.EMAIL_ADDRESS_VISIBILITY_EVERYONE,
+            acting_user=None,
+        )
+        real_email = hamlet.delivery_email
+        self.assertEqual(hamlet.email, real_email)
+        self.assertEqual(get_user(real_email, realm), hamlet)
+
+        do_change_user_setting(
+            hamlet,
+            "email_address_visibility",
+            UserProfile.EMAIL_ADDRESS_VISIBILITY_ADMINS,
+            acting_user=None,
+        )
+        dummy_email = hamlet.email
+        self.assertNotEqual(dummy_email, real_email)
+        with self.assertRaises(UserProfile.DoesNotExist):
+            get_user(real_email, realm)
+        self.assertEqual(get_user(dummy_email, realm), hamlet)
+
+        do_change_user_setting(
+            hamlet,
+            "email_address_visibility",
+            UserProfile.EMAIL_ADDRESS_VISIBILITY_EVERYONE,
+            acting_user=None,
+        )
+        with self.assertRaises(UserProfile.DoesNotExist):
+            get_user(dummy_email, realm)
+        self.assertEqual(get_user(real_email, realm), hamlet)
+
     def test_get_user_profile(self) -> None:
         hamlet = self.example_user("hamlet")
         iago = self.example_user("iago")
@@ -3777,6 +3814,7 @@ class GetProfileTest(ZulipTestCase):
         shiva = self.example_user("shiva")
         hamlet = self.example_user("hamlet")
         prospero = self.example_user("prospero")
+        aaron = self.example_user("aaron")
 
         inaccessible_user_ids = get_inaccessible_user_ids(
             [bot.id, hamlet.id, othello.id, shiva.id, prospero.id], polonius
@@ -3800,6 +3838,18 @@ class GetProfileTest(ZulipTestCase):
         )
         self.assertEqual(inaccessible_user_ids, {othello.id})
 
+        # A deactivated user remains accessible through a shared direct
+        # message group (prospero, a 1:1 DM partner and aaron, a group DM
+        # partner), but a deactivated user only sharing a stream (hamlet)
+        # becomes inaccessible.
+        do_deactivate_user(prospero, acting_user=None)
+        do_deactivate_user(hamlet, acting_user=None)
+        do_deactivate_user(aaron, acting_user=None)
+        inaccessible_user_ids = get_inaccessible_user_ids(
+            [hamlet.id, prospero.id, aaron.id], polonius
+        )
+        self.assertEqual(inaccessible_user_ids, {hamlet.id})
+
     def test_get_inaccessible_user_ids_with_null_recipient(self) -> None:
         polonius = self.example_user("polonius")
 
@@ -3822,12 +3872,27 @@ class GetProfileTest(ZulipTestCase):
         polonius = self.example_user("polonius")
         prospero = self.example_user("prospero")
         desdemona = self.example_user("desdemona")
+        aaron = self.example_user("aaron")
+        hamlet = self.example_user("hamlet")
 
         # prospero and polonius had personal messages history
         self.assertTrue(check_can_access_user(prospero, polonius))
 
+        # polonius and aaron shared a group direct message
+        self.assertTrue(check_can_access_user(aaron, polonius))
+
         # no personal messages history between desdemona and polonius
         self.assertFalse(check_can_access_user(desdemona, polonius))
+
+        # A guest keeps access to a deactivated user they share a direct
+        # message group with (prospero and aaron), but loses access to a
+        # deactivated user they only shared a stream with (hamlet).
+        do_deactivate_user(prospero, acting_user=None)
+        do_deactivate_user(hamlet, acting_user=None)
+        do_deactivate_user(aaron, acting_user=None)
+        self.assertTrue(check_can_access_user(prospero, polonius))
+        self.assertTrue(check_can_access_user(aaron, polonius))
+        self.assertFalse(check_can_access_user(hamlet, polonius))
 
     def test_check_can_access_user_for_a_guest_with_themself(self) -> None:
         """
@@ -4062,6 +4127,10 @@ class DeleteUserTest(ZulipTestCase):
         )
         self.assertEqual(ScheduledEmail.objects.count(), 1)
 
+        IdempotentRequest.objects.create(
+            realm=realm, user=hamlet, idempotency_key=uuid.uuid4(), cached_result={}
+        )
+
         do_delete_user(hamlet, acting_user=None)
 
         hamlet.refresh_from_db()
@@ -4107,6 +4176,7 @@ class DeleteUserTest(ZulipTestCase):
         self.assertEqual(name_change_log.scrubbed, True)
 
         self.assertEqual(ScheduledEmail.objects.count(), 0)
+        self.assertFalse(IdempotentRequest.objects.filter(user=hamlet).exists())
 
         # Verify is_deleted is exposed in the API.
         self.login("iago")

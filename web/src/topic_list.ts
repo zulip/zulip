@@ -44,9 +44,15 @@ let previous_search_term = "";
 
 let topic_list_cursor: ListCursor<JQuery>;
 
+const ZOOMED_IN_SCROLL_CONTAINER_SELECTOR = "#more-topics-modal .topic-list-scroll-container";
+
+function get_zoomed_in_scroll_container(): JQuery {
+    return $(ZOOMED_IN_SCROLL_CONTAINER_SELECTOR);
+}
+
 function get_topic_items(): JQuery {
     return scroll_util
-        .get_content_element($("#more-topics-modal .topic-list-scroll-container"))
+        .get_content_element(get_zoomed_in_scroll_container())
         .find("li.topic-list-item");
 }
 
@@ -54,7 +60,7 @@ function initialize_topic_list_cursor(): void {
     topic_list_cursor = new ListCursor({
         highlight_class: "highlighted_row",
         list: {
-            scroll_container_selector: "#more-topics-modal .topic-list-scroll-container",
+            scroll_container_selector: ZOOMED_IN_SCROLL_CONTAINER_SELECTOR,
             find_li(opts) {
                 return opts.key;
             },
@@ -133,11 +139,21 @@ export function clear_zoomed(): void {
     zoomed_in_widget?.remove();
 }
 
+// Resets the zoomed-in state, returning the stream_id of the widget
+// that was zoomed in, if any.
+function leave_zoomed_state(): number | undefined {
+    const stream_id = zoomed_in_widget?.my_stream_id;
+    zoomed = false;
+    zoomed_in_widget = undefined;
+    topic_list_cursor.clear();
+    ui_util.enable_left_sidebar_search();
+    return stream_id;
+}
+
 export function close(): void {
     clear();
     if (zoomed) {
-        zoomed = false;
-        ui_util.enable_left_sidebar_search();
+        leave_zoomed_state();
     }
 }
 
@@ -146,16 +162,11 @@ export function zoom_out(): void {
         return;
     }
 
-    zoomed = false;
-    topic_list_cursor.clear();
-    ui_util.enable_left_sidebar_search();
-
-    const stream_id = zoomed_in_widget?.my_stream_id;
+    const stream_id = leave_zoomed_state();
     if (stream_id === undefined) {
         blueslip.error("Expected a topic list to zoom out.");
         return;
     }
-    zoomed_in_widget = undefined;
 
     const widget = active_widgets.get(stream_id);
     assert(widget !== undefined);
@@ -560,9 +571,20 @@ export function rebuild_left_sidebar(
     active_widgets.set(stream_id, widget);
 }
 
+// Does nothing when the active topic is not in the list, e.g.
+// because a topic filter excludes it.
+export function keep_zoomed_in_active_topic_visible(): void {
+    const $scroll_container = get_zoomed_in_scroll_container();
+    const $selected_topic = $scroll_container.find(".topic-list-item.active-sub-filter");
+    if ($selected_topic.length === 0) {
+        return;
+    }
+    scroll_util.scroll_element_into_container($selected_topic, $scroll_container, 0);
+}
+
 export function left_sidebar_scroll_zoomed_in_topic_into_view(): void {
     const $scroll_container = zoomed
-        ? $("#more-topics-modal .topic-list-scroll-container")
+        ? get_zoomed_in_scroll_container()
         : $("#left_sidebar_scroll_container");
     const $selected_topic = $scroll_container.find(".topic-list-item.active-sub-filter");
     if ($selected_topic.length === 0) {
@@ -571,7 +593,7 @@ export function left_sidebar_scroll_zoomed_in_topic_into_view(): void {
         return;
     }
     if (zoomed) {
-        scroll_util.scroll_element_into_container($selected_topic, $scroll_container, 0);
+        keep_zoomed_in_active_topic_visible();
     } else {
         const direct_message_header_height =
             $("#direct-messages-section-header").outerHeight(true) ?? 0;
@@ -847,7 +869,11 @@ export function initialize({
         const left_sidebar_scroll_container = scroll_util.get_left_sidebar_scroll_container();
         if (search_term === "") {
             requestAnimationFrame(() => {
-                zoomed_in_widget!.build();
+                if (zoomed_in_widget === undefined) {
+                    // The topic list was closed before this frame.
+                    return;
+                }
+                zoomed_in_widget.build();
                 // Restore previous scroll position.
                 left_sidebar_scroll_container.scrollTop(pre_search_scroll_position);
                 reset_topic_list_cursor({show_highlight: topic_filter_active});
@@ -871,7 +897,11 @@ export function initialize({
                 pre_search_scroll_position = left_sidebar_scroll_container.scrollTop()!;
             }
             requestAnimationFrame(() => {
-                zoomed_in_widget!.build();
+                if (zoomed_in_widget === undefined) {
+                    // The topic list was closed before this frame.
+                    return;
+                }
+                zoomed_in_widget.build();
                 // Always scroll to top when there is a search term present.
                 left_sidebar_scroll_container.scrollTop(0);
                 reset_topic_list_cursor({show_highlight: topic_filter_active});

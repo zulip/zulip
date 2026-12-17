@@ -889,6 +889,7 @@ test("stream_settings", ({override}) => {
     );
     stream_data.update_channel_folder(sub, 3);
     stream_data.update_default_push_notifications(sub, true);
+    stream_data.update_default_code_block_language(sub, "javascript");
     assert.equal(sub.invite_only, false);
     assert.equal(sub.history_public_to_subscribers, false);
     assert.equal(sub.message_retention_days, -1);
@@ -897,6 +898,7 @@ test("stream_settings", ({override}) => {
     assert.equal(sub.can_administer_channel_group, moderators_group.id);
     assert.equal(sub.folder_id, 3);
     assert.equal(sub.default_push_notifications, true);
+    assert.equal(sub.default_code_block_language, "javascript");
 
     // For guest user only retrieve subscribed streams
     sub_rows = stream_settings_data.get_updated_unsorted_subs();
@@ -2547,6 +2549,23 @@ run_test("can_archive_stream", ({override}) => {
 
     social.can_administer_channel_group = me_group.id;
     assert.equal(stream_data.can_archive_stream(social), true);
+});
+
+run_test("can_view_personal_settings", () => {
+    const social = {
+        subscribed: true,
+        is_archived: false,
+        name: "social",
+        stream_id: 2,
+    };
+    assert.equal(stream_data.can_view_personal_settings(social), true);
+
+    social.subscribed = false;
+    assert.equal(stream_data.can_view_personal_settings(social), false);
+
+    social.subscribed = true;
+    social.is_archived = true;
+    assert.equal(stream_data.can_view_personal_settings(social), false);
 });
 
 run_test("is_empty_topic_only_channel", ({override}) => {

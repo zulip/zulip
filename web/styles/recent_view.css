@@ -31,6 +31,9 @@
     border: var(--recent-view-body-border-width) solid
         var(--color-border-recent-view-table);
     border-top: none;
+    /* Keep the bottom border at 1px despite the wider
+       --recent-view-body-border-width in dark theme. */
+    border-bottom-width: 1px;
     border-radius: 0 0 5px 5px;
     overflow: hidden;
 }
@@ -467,7 +470,7 @@
             padding-right: 0;
         }
 
-        .fa-user {
+        .zulip-icon-user {
             opacity: 0.7;
         }
     }
@@ -938,11 +941,14 @@
 }
 
 #recent_view_bottom_whitespace {
+    /* Positioning context for the loading indicator below. */
+    position: relative;
+
     #recent_view_loading_messages_indicator,
     .bottom-messages-logo {
         display: block;
         position: absolute;
-        top: 200px;
+        top: 2.5em; /* 40px at 16px/1em */
         left: 0;
         right: 0;
         margin: auto;
@@ -951,6 +957,10 @@
             position: relative;
             top: -7px;
         }
+    }
+
+    #recent_view_loading_messages_indicator path {
+        fill: var(--color-zulip-logo-loading);
     }
 }
 

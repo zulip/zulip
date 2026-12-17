@@ -12,6 +12,7 @@ from functools import wraps
 from typing import Any, Literal, TypedDict, TypeVar
 from urllib.parse import urlencode, urljoin
 
+import certifi
 import stripe
 from django import forms
 from django.conf import settings
@@ -74,6 +75,9 @@ from zilencer.models import (
 from zproject.config import get_secret
 
 stripe.api_key = get_secret("stripe_secret_key")
+# Stripe's bundled CA file lags behind root store changes, such as
+# removals of compromised CAs; certifi is updated more promptly.
+stripe.ca_bundle_path = certifi.where()
 
 BILLING_LOG_PATH = os.path.join(
     "/var/log/zulip" if not settings.DEVELOPMENT else settings.DEVELOPMENT_LOG_DIRECTORY,
@@ -334,7 +338,7 @@ def get_amount_to_credit_for_plan_tier_change(
 
     next_renewal_date = start_of_next_billing_cycle(current_plan, plan_change_date)
 
-    last_renewal_amount = last_renewal_ledger.licenses * current_plan.price_per_license
+    last_renewal_amount = last_renewal_ledger.workplace_licenses * current_plan.price_per_license
     last_renewal_date = last_renewal_ledger.event_time
 
     prorated_fraction = 1 - (plan_change_date - last_renewal_date) / (
@@ -930,7 +934,6 @@ class BillingSession(ABC):
         if days_until_due is not None:
             invoice_params["days_until_due"] = days_until_due
         stripe_invoice = stripe.Invoice.create(**invoice_params)
-        assert stripe_invoice.id is not None
 
         price_args: PriceArgs = {}
         if fixed_price is None:
@@ -940,7 +943,6 @@ class BillingSession(ABC):
                 "unit_amount_decimal": Decimal(price_per_license),
             }
         else:
-            assert fixed_price is not None
             amount_due = get_amount_due_fixed_price_plan(fixed_price, billing_schedule)
             price_args = {"amount": amount_due}
 
@@ -986,8 +988,8 @@ class BillingSession(ABC):
             plan=plan,
             is_renewal=is_renewal,
             event_time=event_time,
-            licenses=licenses,
-            licenses_at_next_renewal=licenses_at_next_renewal,
+            workplace_licenses=licenses,
+            workplace_licenses_at_next_renewal=licenses_at_next_renewal,
         )
 
     # Customer plan offers are always for negotiated, annual, fixed-price plans.
@@ -1328,6 +1330,7 @@ class BillingSession(ABC):
             assert stripe_customer.invoice_settings is not None
             assert stripe_customer.invoice_settings.default_payment_method is not None
         stripe_invoice = None
+        invoice = None
         try:
             current_plan_id = metadata.get("current_plan_id")
             on_free_trial = bool(metadata.get("on_free_trial"))
@@ -1345,7 +1348,6 @@ class BillingSession(ABC):
                 on_free_trial=on_free_trial,
                 current_plan_id=current_plan_id,
             )
-            assert stripe_invoice.id is not None
 
             invoice = Invoice.objects.create(
                 stripe_invoice_id=stripe_invoice.id,
@@ -1362,17 +1364,16 @@ class BillingSession(ABC):
                 stripe_invoice = stripe.Invoice.pay(stripe_invoice.id)
         except Exception as e:
             if stripe_invoice is not None:
-                assert stripe_invoice.id is not None
                 # Void invoice to avoid double charging if customer tries to upgrade again.
                 stripe.Invoice.void_invoice(stripe_invoice.id)
-                invoice.status = Invoice.VOID
-                invoice.save(update_fields=["status"])
+                if invoice is not None:
+                    invoice.status = Invoice.VOID
+                    invoice.save(update_fields=["status"])
             if isinstance(e, stripe.CardError):
                 raise StripeCardError("card error", e.user_message)
             else:  # nocoverage
                 raise
 
-        assert stripe_invoice.id is not None
         return stripe_invoice.id
 
     def create_card_update_session_for_upgrade(
@@ -1397,7 +1398,7 @@ class BillingSession(ABC):
             customer=customer.stripe_customer_id,
             metadata=metadata,
             mode="setup",
-            payment_method_types=["card"],
+            allowed_payment_method_types=["card"],
             success_url=f"{self.billing_session_url}/billing/event_status/?stripe_session_id={{CHECKOUT_SESSION_ID}}",
             billing_address_collection="required",
             customer_update={"address": "auto", "name": "auto"},
@@ -1423,7 +1424,7 @@ class BillingSession(ABC):
             customer=customer.stripe_customer_id,
             metadata=metadata,
             mode="setup",
-            payment_method_types=["card"],
+            allowed_payment_method_types=["card"],
             success_url=f"{self.billing_session_url}/billing/event_status/?stripe_session_id={{CHECKOUT_SESSION_ID}}",
             billing_address_collection="required",
         )
@@ -1896,7 +1897,6 @@ class BillingSession(ABC):
         current_plan_id: int | None = None,
     ) -> str:
         customer = self.update_or_create_stripe_customer()
-        assert customer is not None  # for mypy
         fixed_price_plan_offer = get_configured_fixed_price_plan_offer(customer, plan_tier)
         general_metadata = {
             "billing_modality": billing_modality,
@@ -2126,8 +2126,8 @@ class BillingSession(ABC):
                 )
                 # Update license_at_next_renewal as per new paid plan.
                 assert last_ledger_entry is not None
-                last_ledger_entry.licenses_at_next_renewal = billable_licenses
-                last_ledger_entry.save(update_fields=["licenses_at_next_renewal"])
+                last_ledger_entry.workplace_licenses_at_next_renewal = billable_licenses
+                last_ledger_entry.save(update_fields=["workplace_licenses_at_next_renewal"])
                 complimentary_access_plan.status = CustomerPlan.SWITCH_PLAN_TIER_AT_PLAN_END
                 complimentary_access_plan.save(update_fields=["status"])
             elif complimentary_access_plan is not None:  # nocoverage
@@ -2252,7 +2252,6 @@ class BillingSession(ABC):
                 # Send an invoice to the customer which expires at the end of free trial.
                 # If the customer fails to pay the invoice before expiration, we downgrade
                 # the customer.
-                assert plan is not None
                 free_trial_days = get_free_trial_days(is_self_hosted_billing)
                 assert free_trial_days is not None
                 self.generate_stripe_invoice(
@@ -2270,7 +2269,6 @@ class BillingSession(ABC):
         if not stripe_invoice_paid:
             # We don't actually expect to ever reach here but this is just a safety net
             # in case any future changes make this possible.
-            assert plan is not None
             self.generate_invoice_for_upgrade(
                 customer,
                 price_per_license=price_per_license,
@@ -2386,7 +2384,7 @@ class BillingSession(ABC):
         )
         last_ledger_entry = LicenseLedger.objects.filter(plan=plan).order_by("-id").first()
         assert last_ledger_entry is not None
-        licenses_at_next_renewal = last_ledger_entry.licenses_at_next_renewal
+        licenses_at_next_renewal = last_ledger_entry.workplace_licenses_at_next_renewal
         assert licenses_at_next_renewal is not None
         assert plan.next_invoice_date is not None
         next_billing_cycle = plan.next_invoice_date
@@ -2487,7 +2485,7 @@ class BillingSession(ABC):
         event_in_next_billing_cycle = next_billing_cycle <= event_time
 
         if event_in_next_billing_cycle and last_ledger_entry is not None:
-            licenses_at_next_renewal = last_ledger_entry.licenses_at_next_renewal
+            licenses_at_next_renewal = last_ledger_entry.workplace_licenses_at_next_renewal
             assert licenses_at_next_renewal is not None
 
             if plan.end_date == next_billing_cycle and plan.status == CustomerPlan.ACTIVE:
@@ -2718,10 +2716,10 @@ class BillingSession(ABC):
             if plan.end_date == get_next_billing_cycle_for_plan(plan):
                 return 0
             return get_amount_due_fixed_price_plan(plan.fixed_price, plan.billing_schedule)
-        if last_ledger_entry.licenses_at_next_renewal is None:
+        if last_ledger_entry.workplace_licenses_at_next_renewal is None:
             return 0  # nocoverage
         assert plan.price_per_license is not None  # for mypy
-        return plan.price_per_license * last_ledger_entry.licenses_at_next_renewal
+        return plan.price_per_license * last_ledger_entry.workplace_licenses_at_next_renewal
 
     def get_billing_context_from_plan(
         self,
@@ -2739,8 +2737,8 @@ class BillingSession(ABC):
         switch_to_monthly_at_end_of_cycle = (
             plan.status == CustomerPlan.SWITCH_TO_MONTHLY_AT_END_OF_CYCLE
         )
-        licenses = last_ledger_entry.licenses
-        licenses_at_next_renewal = last_ledger_entry.licenses_at_next_renewal
+        licenses = last_ledger_entry.workplace_licenses
+        licenses_at_next_renewal = last_ledger_entry.workplace_licenses_at_next_renewal
         assert licenses_at_next_renewal is not None
         min_licenses_for_plan = self.min_licenses_for_plan(plan.tier)
         billable_license_count = self.get_current_billed_license_count()
@@ -2996,20 +2994,19 @@ class BillingSession(ABC):
 
                 if last_send_invoice is not None:
                     invoice = stripe.Invoice.retrieve(last_send_invoice.stripe_invoice_id)
-                    if invoice is not None:
-                        scheduled_upgrade_invoice_amount_due = format_money(invoice.amount_due)
-                        pay_by_invoice_payments_page = f"{self.billing_base_url}/invoices"
+                    scheduled_upgrade_invoice_amount_due = format_money(invoice.amount_due)
+                    pay_by_invoice_payments_page = f"{self.billing_base_url}/invoices"
 
-                        if (
-                            last_send_invoice.plan is not None
-                            and last_send_invoice.is_created_for_free_trial_upgrade
-                        ):
-                            # Automatic payment invoice would have been marked void already.
-                            assert not last_send_invoice.plan.charge_automatically
-                            is_free_trial_invoice_expired_notice = True
-                            free_trial_invoice_expired_notice_page_plan_name = (
-                                last_send_invoice.plan.name
-                            )
+                    if (
+                        last_send_invoice.plan is not None
+                        and last_send_invoice.is_created_for_free_trial_upgrade
+                    ):
+                        # Automatic payment invoice would have been marked void already.
+                        assert not last_send_invoice.plan.charge_automatically
+                        is_free_trial_invoice_expired_notice = True
+                        free_trial_invoice_expired_notice_page_plan_name = (
+                            last_send_invoice.plan.name
+                        )
 
         annual_price, percent_off_annual_price = get_price_per_license_and_discount(
             tier, CustomerPlan.BILLING_SCHEDULE_ANNUAL, customer
@@ -3167,7 +3164,6 @@ class BillingSession(ABC):
         voided_invoices_count = 0
         for invoice in invoices:
             if invoice.status == "open":
-                assert invoice.id is not None
                 stripe.Invoice.void_invoice(invoice.id)
                 voided_invoices_count += 1
         return voided_invoices_count
@@ -3284,13 +3280,13 @@ class BillingSession(ABC):
                         "Unable to update licenses manually. Your plan is on automatic license management."
                     )
                 )
-            if last_ledger_entry.licenses == licenses:
+            if last_ledger_entry.workplace_licenses == licenses:
                 raise JsonableError(
                     _(
                         "Your plan is already on {licenses} licenses in the current billing period."
                     ).format(licenses=licenses)
                 )
-            if last_ledger_entry.licenses > licenses:
+            if last_ledger_entry.workplace_licenses > licenses:
                 raise JsonableError(
                     _("You cannot decrease the licenses in the current billing period.")
                 )
@@ -3321,7 +3317,7 @@ class BillingSession(ABC):
                         "Cannot change the licenses for next billing cycle for a plan that is being downgraded."
                     )
                 )
-            if last_ledger_entry.licenses_at_next_renewal == licenses_at_next_renewal:
+            if last_ledger_entry.workplace_licenses_at_next_renewal == licenses_at_next_renewal:
                 raise JsonableError(
                     _(
                         "Your plan is already scheduled to renew with {licenses_at_next_renewal} licenses."
@@ -3344,13 +3340,16 @@ class BillingSession(ABC):
                 assert invoice is not None
                 # Don't allow customer to reduce licenses for next billing cycle if they have paid invoice.
                 if invoice.status == Invoice.PAID:
-                    assert last_ledger_entry.licenses_at_next_renewal is not None
-                    if last_ledger_entry.licenses_at_next_renewal > licenses_at_next_renewal:
+                    assert last_ledger_entry.workplace_licenses_at_next_renewal is not None
+                    if (
+                        last_ledger_entry.workplace_licenses_at_next_renewal
+                        > licenses_at_next_renewal
+                    ):
                         raise JsonableError(
                             _(
                                 "You’ve already purchased {licenses_at_next_renewal} licenses for the next billing period."
                             ).format(
-                                licenses_at_next_renewal=last_ledger_entry.licenses_at_next_renewal
+                                licenses_at_next_renewal=last_ledger_entry.workplace_licenses_at_next_renewal
                             )
                         )
                     else:
@@ -3405,7 +3404,9 @@ class BillingSession(ABC):
         )
         assert current_plan_last_ledger is not None
 
-        old_plan_licenses_at_next_renewal = current_plan_last_ledger.licenses_at_next_renewal
+        old_plan_licenses_at_next_renewal = (
+            current_plan_last_ledger.workplace_licenses_at_next_renewal
+        )
         assert old_plan_licenses_at_next_renewal is not None
         licenses_for_new_plan = self.get_billable_licenses_for_customer(
             current_plan.customer,
@@ -3415,7 +3416,6 @@ class BillingSession(ABC):
         if not new_tier_plan.automanage_licenses:  # nocoverage
             licenses_for_new_plan = max(old_plan_licenses_at_next_renewal, licenses_for_new_plan)
 
-        assert licenses_for_new_plan is not None
         self.create_license_ledger_entry(
             plan=new_tier_plan,
             is_renewal=True,
@@ -3458,7 +3458,6 @@ class BillingSession(ABC):
         discount = plan.customer.flat_discount * months
         plan.customer.flat_discounted_months -= months
         plan.customer.save(update_fields=["flat_discounted_months"])
-        assert stripe_invoice.id is not None
         assert plan.customer.stripe_customer_id is not None
         stripe.InvoiceItem.create(
             invoice=stripe_invoice.id,
@@ -3478,7 +3477,6 @@ class BillingSession(ABC):
         invoice_period: stripe.params.InvoiceItemCreateParamsPeriod,
     ) -> stripe.params.InvoiceItemCreateParams:
         assert plan.customer.stripe_customer_id is not None
-        assert stripe_invoice.id is not None
         invoice_item_params = stripe.params.InvoiceItemCreateParams(
             customer=plan.customer.stripe_customer_id,
             currency="usd",
@@ -3493,7 +3491,7 @@ class BillingSession(ABC):
         else:
             assert plan.price_per_license is not None  # needed for mypy
             invoice_item_params["unit_amount_decimal"] = Decimal(plan.price_per_license)
-            invoice_item_params["quantity"] = ledger_entry.licenses
+            invoice_item_params["quantity"] = ledger_entry.workplace_licenses
         invoice_item_params["description"] = f"{plan.name} - renewal"
         return invoice_item_params
 
@@ -3506,7 +3504,6 @@ class BillingSession(ABC):
         invoice_period: stripe.params.InvoiceItemCreateParamsPeriod,
     ) -> stripe.params.InvoiceItemCreateParams:
         assert plan.customer.stripe_customer_id is not None
-        assert stripe_invoice.id is not None
         invoice_item_params = stripe.params.InvoiceItemCreateParams(
             customer=plan.customer.stripe_customer_id,
             currency="usd",
@@ -3534,7 +3531,7 @@ class BillingSession(ABC):
             )
             unit_amount = int(plan.price_per_license * proration_fraction + 0.5)
         invoice_item_params["unit_amount_decimal"] = Decimal(unit_amount)
-        invoice_item_params["quantity"] = ledger_entry.licenses - licenses_base
+        invoice_item_params["quantity"] = ledger_entry.workplace_licenses - licenses_base
         invoice_item_params["description"] = f"Additional {plan.name} license"
         return invoice_item_params
 
@@ -3546,7 +3543,9 @@ class BillingSession(ABC):
     ) -> stripe.params.InvoiceItemCreateParams:
         current_quantity = invoice_item.get("quantity")
         assert current_quantity is not None
-        invoice_item["quantity"] = current_quantity + (ledger_entry.licenses - licenses_base)
+        invoice_item["quantity"] = current_quantity + (
+            ledger_entry.workplace_licenses - licenses_base
+        )
         return invoice_item
 
     def invoice_plan(self, plan: CustomerPlan, event_time: datetime) -> None:
@@ -3579,7 +3578,7 @@ class BillingSession(ABC):
                 licenses_base = None
             else:
                 assert plan.invoiced_through is not None
-                licenses_base = plan.invoiced_through.licenses
+                licenses_base = plan.invoiced_through.workplace_licenses
                 invoiced_through_id = plan.invoiced_through.id
 
             # Mark the plan for start of invoicing process.
@@ -3607,7 +3606,7 @@ class BillingSession(ABC):
                 if ledger_entry.is_renewal or (
                     plan.fixed_price is None
                     and licenses_base is not None
-                    and ledger_entry.licenses != licenses_base
+                    and ledger_entry.workplace_licenses != licenses_base
                 ):
                     create_invoice_item = True
 
@@ -3615,7 +3614,6 @@ class BillingSession(ABC):
                     # Ensure we have a stripe.Invoice for the invoice item.
                     if stripe_invoice is None:
                         stripe_invoice = self.create_stripe_invoice_for_plan(plan)
-                    assert stripe_invoice is not None
 
                     invoice_period = stripe.params.InvoiceItemCreateParamsPeriod(
                         start=datetime_to_timestamp(ledger_entry.event_time),
@@ -3662,7 +3660,7 @@ class BillingSession(ABC):
                             current_tracked_date = ledger_entry.event_time.date()
 
                 # Update license base per ledger_entry.
-                licenses_base = ledger_entry.licenses
+                licenses_base = ledger_entry.workplace_licenses
                 plan.invoiced_through = ledger_entry
                 plan.save(update_fields=["invoiced_through"])
 
@@ -4011,7 +4009,6 @@ class BillingSession(ABC):
             statement_descriptor=stripe_invoice.statement_descriptor,
             metadata=stripe_invoice.metadata,
         )
-        assert new_stripe_invoice.id is not None
 
         invoice_items = stripe_invoice.lines.data
         # Stripe does something weird and puts the discount item first, so we need to reverse the order here.
@@ -4047,7 +4044,6 @@ class BillingSession(ABC):
         last_sent_invoice.stripe_invoice_id = str(new_stripe_invoice.id)
         last_sent_invoice.save(update_fields=["stripe_invoice_id"])
 
-        assert stripe_invoice.id is not None
         stripe.Invoice.void_invoice(stripe_invoice.id)
 
     def update_license_ledger_for_manual_plan(
@@ -4126,14 +4122,16 @@ class BillingSession(ABC):
                 plan.tier,
                 event_time=event_time,
             )
-            licenses = max(current_plan_licenses_at_next_renewal, last_ledger_entry.licenses)
+            licenses = max(
+                current_plan_licenses_at_next_renewal, last_ledger_entry.workplace_licenses
+            )
         else:
             licenses_at_next_renewal = self.get_billable_licenses_for_customer(
                 plan.customer,
                 plan.tier,
                 event_time=event_time,
             )
-            licenses = max(licenses_at_next_renewal, last_ledger_entry.licenses)
+            licenses = max(licenses_at_next_renewal, last_ledger_entry.workplace_licenses)
 
         self.create_license_ledger_entry(
             plan=plan,
@@ -5911,7 +5909,7 @@ def check_remote_server_audit_log_data(
             context = {
                 "billing_entity": billing_session.billing_entity_display_name,
                 "support_url": billing_session.support_url(),
-                "fixed_price_plan": plan.fixed_price is not None,
+                "fixed_price_plan": True,
                 "notice_reason": "stale_audit_log_data",
             }
             if last_audit_log_update is None:  # nocoverage
@@ -6045,7 +6043,6 @@ def get_all_invoices_for_customer(customer: Customer) -> Generator[stripe.Invoic
         for invoice in invoices:
             yield invoice
             last_invoice = invoice
-        assert last_invoice.id is not None
         invoices = stripe.Invoice.list(
             customer=customer.stripe_customer_id, starting_after=last_invoice.id, limit=100
         )

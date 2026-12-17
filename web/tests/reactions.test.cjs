@@ -40,7 +40,10 @@ const sample_message = {
     ],
 };
 
-const channel = mock_esm("../src/channel");
+const channel = mock_esm("../src/channel", {
+    xhr_error_code: (xhr) => xhr.responseJSON?.code,
+    xhr_error_is_transient: (xhr) => xhr.status === 0 || xhr.status >= 500,
+});
 const message_store = mock_esm("../src/message_store");
 const settings_data = mock_esm("../src/settings_data");
 const spectators = mock_esm("../src/spectators", {
@@ -59,6 +62,7 @@ set_global("document", "document-stub");
 
 const emoji = zrequire("emoji");
 const emoji_codes = zrequire("../../static/generated/emoji/emoji_codes.json");
+const muted_users = zrequire("muted_users");
 const people = zrequire("people");
 const reactions = zrequire("reactions");
 const retry_backoff = zrequire("retry_backoff");
@@ -68,7 +72,7 @@ const {initialize_user_settings} = zrequire("user_settings");
 const current_user = {};
 set_current_user(current_user);
 set_realm(make_realm());
-const user_settings = {};
+const user_settings = {emojiset: "google"};
 initialize_user_settings({user_settings});
 
 const emoji_params = {
@@ -151,7 +155,7 @@ test("basics", () => {
             emoji_code: "1f641",
             local_id: "unicode_emoji,1f641",
             count: 1,
-            vote_text: "1",
+            vote_list: ["1"],
             user_ids: [7],
             label: "translated: Cali reacted with :frown:",
             emoji_alt_code: false,
@@ -164,7 +168,7 @@ test("basics", () => {
             emoji_code: "992",
             local_id: "realm_emoji,992",
             count: 1,
-            vote_text: "1",
+            vote_list: ["1"],
             user_ids: [5],
             label: "translated: You (click to remove) reacted with :inactive_realm_emoji:",
             emoji_alt_code: false,
@@ -179,7 +183,7 @@ test("basics", () => {
             emoji_code: "1f604",
             local_id: "unicode_emoji,1f604",
             count: 2,
-            vote_text: "2",
+            vote_list: ["2"],
             user_ids: [5, 6],
             label: "translated: You (click to remove) and Bob van Roberts reacted with :smile:",
             emoji_alt_code: false,
@@ -192,7 +196,7 @@ test("basics", () => {
             emoji_code: "1f389",
             local_id: "unicode_emoji,1f389",
             count: 2,
-            vote_text: "2",
+            vote_list: ["2"],
             user_ids: [7, 8],
             label: "translated: Cali and Alexus reacted with :tada:",
             emoji_alt_code: false,
@@ -205,7 +209,7 @@ test("basics", () => {
             emoji_code: "1f680",
             local_id: "unicode_emoji,1f680",
             count: 3,
-            vote_text: "3",
+            vote_list: ["3"],
             user_ids: [5, 6, 7],
             label: "translated: You (click to remove), Bob van Roberts and Cali reacted with :rocket:",
             emoji_alt_code: false,
@@ -218,7 +222,7 @@ test("basics", () => {
             emoji_code: "1f44b",
             local_id: "unicode_emoji,1f44b",
             count: 3,
-            vote_text: "3",
+            vote_list: ["3"],
             user_ids: [6, 7, 8],
             label: "translated: Bob van Roberts, Cali and Alexus reacted with :wave:",
             emoji_alt_code: false,
@@ -227,6 +231,31 @@ test("basics", () => {
         },
     ];
     assert.deepEqual(result, expected_result);
+});
+
+test("emoji_alt_code follows the current emojiset", ({override}) => {
+    // message_reaction.hbs renders `:name:` text in place of the emoji
+    // under the `text` emojiset, which it decides from emoji_alt_code;
+    // this has to track the emojiset setting both at page load and
+    // after it changes.
+    settings_data.user_can_access_all_other_users = () => true;
+    const message = sample_message_with_clean_reactions();
+
+    for (const reaction of reactions.get_message_reactions(message)) {
+        assert.equal(reaction.emoji_alt_code, false);
+    }
+
+    override(user_settings, "emojiset", "text");
+
+    for (const reaction of reactions.get_message_reactions(message)) {
+        assert.equal(reaction.emoji_alt_code, true);
+    }
+
+    override(user_settings, "emojiset", "google");
+
+    for (const reaction of reactions.get_message_reactions(message)) {
+        assert.equal(reaction.emoji_alt_code, false);
+    }
 });
 
 test("reactions from unknown users", () => {
@@ -255,7 +284,7 @@ test("reactions from unknown users", () => {
             emoji_code: "1f641",
             local_id: "unicode_emoji,1f641",
             count: 1,
-            vote_text: "1",
+            vote_list: ["1"],
             user_ids: [9],
             label: "translated: translated: Unknown user reacted with :frown:",
             emoji_alt_code: false,
@@ -268,7 +297,7 @@ test("reactions from unknown users", () => {
             emoji_code: "1f604",
             local_id: "unicode_emoji,1f604",
             count: 2,
-            vote_text: "2",
+            vote_list: ["2"],
             user_ids: [5, 9],
             label: "translated: You (click to remove) and translated: Unknown user reacted with :smile:",
             emoji_alt_code: false,
@@ -281,7 +310,7 @@ test("reactions from unknown users", () => {
             emoji_code: "1f389",
             local_id: "unicode_emoji,1f389",
             count: 2,
-            vote_text: "2",
+            vote_list: ["2"],
             user_ids: [6, 10],
             label: "translated: Bob van Roberts and translated: Unknown user reacted with :tada:",
             emoji_alt_code: false,
@@ -290,6 +319,85 @@ test("reactions from unknown users", () => {
         },
     ];
     assert.deepEqual(result, expected_result);
+});
+
+test("reactions from placeholder users", ({override}) => {
+    // When any reactor is a placeholder user, we show counts instead
+    // of names, so that a reactor name never reads "Loading…".
+    settings_data.user_can_access_all_other_users = () => true;
+    override(user_settings, "display_emoji_reaction_users", true);
+
+    const placeholder_user_id = 50;
+    const placeholder_user = make_user({
+        email: "placeholder@example.com",
+        user_id: placeholder_user_id,
+        full_name: "Loading…",
+        is_placeholder_user: true,
+    });
+    people.add_active_user(placeholder_user);
+
+    const message = {
+        id: 1001,
+        reactions: [
+            {emoji_name: "smile", user_id: 5, reaction_type: "unicode_emoji", emoji_code: "1f604"},
+            {
+                emoji_name: "smile",
+                user_id: placeholder_user_id,
+                reaction_type: "unicode_emoji",
+                emoji_code: "1f604",
+            },
+        ],
+    };
+
+    convert_reactions_to_clean_reactions(message);
+    const result = reactions.get_message_reactions(message);
+    assert.equal(result.length, 1);
+    // With display_emoji_reaction_users on, two reactions would
+    // normally show the reactors' names. Here we get a count instead.
+    assert.deepEqual(result[0].vote_list, ["2"]);
+
+    // A muted reactor is shown as "Muted user", so we can show names.
+    muted_users.add_muted_user(placeholder_user_id);
+    const muted_result = reactions.get_message_reactions(message);
+    assert.deepEqual(muted_result[0].vote_list, ["translated: You", "translated: Muted user"]);
+    muted_users.remove_muted_user(placeholder_user_id);
+});
+
+test("reaction title with placeholder users", () => {
+    for (const user_id of [50, 51]) {
+        people.add_active_user(
+            make_user({
+                email: `placeholder${user_id}@example.com`,
+                user_id,
+                full_name: "Loading…",
+                is_placeholder_user: true,
+            }),
+        );
+    }
+
+    function reaction(emoji_name, emoji_code, user_id) {
+        return {emoji_name, user_id, reaction_type: "unicode_emoji", emoji_code};
+    }
+    const message = {
+        id: 1002,
+        reactions: [
+            reaction("smile", "1f604", 50),
+            reaction("smile", "1f604", 51),
+            reaction("tada", "1f389", alice_user_id),
+            reaction("tada", "1f389", 50),
+            reaction("tada", "1f389", 51),
+            reaction("wave", "1f44b", 6),
+            reaction("wave", "1f44b", 50),
+            reaction("wave", "1f44b", 51),
+        ],
+    };
+    convert_reactions_to_clean_reactions(message);
+    const labels = reactions.get_message_reactions(message).map((r) => r.label);
+    assert.deepEqual(labels, [
+        "translated: Loading… reacted with :smile:",
+        "translated: You (click to remove) and Loading… reacted with :tada:",
+        "translated: Bob van Roberts and Loading… reacted with :wave:",
+    ]);
 });
 
 test("unknown realm emojis (add)", () => {
@@ -590,35 +698,46 @@ function stub_reaction(message_id, local_id) {
     return $reaction;
 }
 
-test("get_vote_text (more than 3 reactions)", ({override}) => {
+test("get_vote_list", () => {
     const user_ids = [5, 6, 7];
-    const message = {...sample_message};
 
-    override(user_settings, "display_emoji_reaction_users", true);
-    assert.equal(
-        "translated: You, Bob van Roberts, Cali",
-        reactions.get_vote_text(user_ids, message),
-    );
+    // When reactors should be displayed, each reactor's name is listed.
+    assert.deepEqual(reactions.get_vote_list(user_ids, true), [
+        "translated: You",
+        "Bob van Roberts",
+        "Cali",
+    ]);
+
+    // Otherwise, only the number of reactors is shown.
+    assert.deepEqual(reactions.get_vote_list(user_ids, false), ["3"]);
 });
 
-test("get_vote_text (3 reactions)", ({override}) => {
-    const user_ids = [5, 6, 7];
-    const message = {...sample_message};
+test("set_reaction_vote_text", ({mock_template}) => {
+    const $reaction = $.create("reaction-stub");
+    const $reaction_count = $.create("reaction-count-stub");
+    $reaction.set_find_results(".message_reaction_count", $reaction_count);
+    mock_template("message_reaction_vote_list.hbs", true, (_data, html) => html);
 
-    // slicing the reactions array to only include first 3 reactions
-    message.reactions = message.reactions.slice(0, 3);
-
-    override(user_settings, "display_emoji_reaction_users", true);
+    reactions.set_reaction_vote_text($reaction, ["translated: You", "Bob van Roberts"]);
+    // Each vote is its own element, and all but the last are
+    // followed by a comma and a space.
     assert.equal(
-        "translated: You, Bob van Roberts, Cali",
-        reactions.get_vote_text(user_ids, message),
+        $reaction_count.html(),
+        '<span class="message_reaction_vote"><span class="message_reaction_vote_text">translated: You</span>,&nbsp;</span>' +
+            '<span class="message_reaction_vote"><span class="message_reaction_vote_text">Bob van Roberts</span></span>',
+    );
+
+    reactions.set_reaction_vote_text($reaction, ["4"]);
+    assert.equal(
+        $reaction_count.html(),
+        '<span class="message_reaction_vote"><span class="message_reaction_vote_text">4</span></span>',
     );
 });
 
 test("update_vote_text_on_message", ({override, override_rewire}) => {
-    // the vote_text in this message is intentionally wrong.
+    // the vote_list in this message is intentionally wrong.
     // After calling update_vote_text_on_message(), we
-    // will check if the vote_text has been correctly updated.
+    // will check if the vote_list has been correctly updated.
     const message = {
         id: 1001,
         reactions: [
@@ -627,14 +746,14 @@ test("update_vote_text_on_message", ({override, override_rewire}) => {
                 user_id: 5,
                 reaction_type: "unicode_emoji",
                 emoji_code: "1f44b",
-                vote_text: "2",
+                vote_list: ["2"],
             },
             {
                 emoji_name: "wave",
                 user_id: 6,
                 reaction_type: "unicode_emoji",
                 emoji_code: "1f44b",
-                vote_text: "2",
+                vote_list: ["2"],
             },
 
             {
@@ -642,7 +761,7 @@ test("update_vote_text_on_message", ({override, override_rewire}) => {
                 user_id: 5,
                 reaction_type: "realm_emoji",
                 emoji_code: "992",
-                vote_text: "1",
+                vote_list: ["1"],
             },
         ],
     };
@@ -661,7 +780,6 @@ test("update_vote_text_on_message", ({override, override_rewire}) => {
                 "realm_emoji,992": {
                     class: "message_reaction reacted",
                     count: 1,
-                    emoji_alt_code: false,
                     emoji_code: "992",
                     emoji_name: "inactive_realm_emoji",
                     is_realm_emoji: true,
@@ -671,12 +789,11 @@ test("update_vote_text_on_message", ({override, override_rewire}) => {
                     still_url: "/still/url/for/992",
                     url: "/url/for/992",
                     user_ids: [5],
-                    vote_text: "translated: You",
+                    vote_list: ["translated: You"],
                 },
                 "unicode_emoji,1f44b": {
                     class: "message_reaction reacted",
                     count: 2,
-                    emoji_alt_code: false,
                     emoji_code: "1f44b",
                     emoji_name: "wave",
                     is_realm_emoji: false,
@@ -684,7 +801,7 @@ test("update_vote_text_on_message", ({override, override_rewire}) => {
                     local_id: "unicode_emoji,1f44b",
                     reaction_type: "unicode_emoji",
                     user_ids: [5, 6],
-                    vote_text: "translated: You, Bob van Roberts",
+                    vote_list: ["translated: You", "Bob van Roberts"],
                 },
             }),
         ),
@@ -711,6 +828,10 @@ test("update_user_full_name", ({override, override_rewire}) => {
     updated_messages = [];
     reactions.update_user_full_name(999);
     assert.deepEqual(updated_messages, []);
+
+    // The message is updated once, however many of the users reacted.
+    reactions.update_user_full_names(new Set([alice_user_id, bob.user_id, 999]));
+    assert.deepEqual(updated_messages, [1001]);
 });
 
 test("find_reaction", () => {
@@ -825,7 +946,6 @@ test("add_reaction/remove_reaction", ({override, override_rewire}) => {
     const clean_reaction_object_alice = {
         class: "message_reaction reacted",
         count: 1,
-        emoji_alt_code: false,
         emoji_code: alice_8ball_event.emoji_code,
         emoji_name: alice_8ball_event.emoji_name,
         is_realm_emoji: false,
@@ -833,7 +953,7 @@ test("add_reaction/remove_reaction", ({override, override_rewire}) => {
         local_id: "unicode_emoji,1f3b1",
         reaction_type: alice_8ball_event.reaction_type,
         user_ids: [alice.user_id],
-        vote_text: "translated: You",
+        vote_list: ["translated: You"],
     };
     test_function_calls({
         run_code() {
@@ -869,7 +989,6 @@ test("add_reaction/remove_reaction", ({override, override_rewire}) => {
     const clean_reaction_object_bob = {
         class: "message_reaction reacted",
         count: 2,
-        emoji_alt_code: false,
         emoji_code: bob_8ball_event.emoji_code,
         emoji_name: bob_8ball_event.emoji_name,
         is_realm_emoji: false,
@@ -877,7 +996,7 @@ test("add_reaction/remove_reaction", ({override, override_rewire}) => {
         local_id: "unicode_emoji,1f3b1",
         reaction_type: bob_8ball_event.reaction_type,
         user_ids: [alice.user_id, bob.user_id],
-        vote_text: "translated: You, Bob van Roberts",
+        vote_list: ["translated: You", "Bob van Roberts"],
     };
     test_function_calls({
         run_code() {
@@ -904,7 +1023,6 @@ test("add_reaction/remove_reaction", ({override, override_rewire}) => {
     const clean_reaction_object_cali = {
         class: "message_reaction",
         count: 1,
-        emoji_alt_code: false,
         emoji_code: cali_airplane_event.emoji_code,
         emoji_name: cali_airplane_event.emoji_name,
         is_realm_emoji: false,
@@ -912,7 +1030,7 @@ test("add_reaction/remove_reaction", ({override, override_rewire}) => {
         local_id: "unicode_emoji,2708",
         reaction_type: cali_airplane_event.reaction_type,
         user_ids: [cali.user_id],
-        vote_text: "Cali",
+        vote_list: ["Cali"],
     };
     test_function_calls({
         run_code() {
@@ -970,7 +1088,6 @@ test("add_reaction/remove_reaction", ({override, override_rewire}) => {
                 clean_reaction_object: {
                     count: 0,
                     class: "message_reaction",
-                    emoji_alt_code: false,
                     emoji_code: alice_8ball_event.emoji_code,
                     emoji_name: alice_8ball_event.emoji_name,
                     is_realm_emoji: false,
@@ -978,7 +1095,7 @@ test("add_reaction/remove_reaction", ({override, override_rewire}) => {
                     local_id: "unicode_emoji,1f3b1",
                     reaction_type: alice_8ball_event.reaction_type,
                     user_ids: [],
-                    vote_text: "",
+                    vote_list: [],
                 },
                 message: {
                     clean_reactions: new Map(
@@ -1008,7 +1125,6 @@ test("insert_new_reaction (first reaction)", ({mock_template, override_rewire}) 
     const clean_reaction_object = {
         class: "message_reaction",
         count: 1,
-        emoji_alt_code: false,
         emoji_code: "1f3b1",
         emoji_name: "8ball",
         is_realm_emoji: false,
@@ -1034,7 +1150,7 @@ test("insert_new_reaction (first reaction)", ({mock_template, override_rewire}) 
                         label: "translated: You (click to remove) reacted with :8ball:",
                         reaction_type: clean_reaction_object.reaction_type,
                         is_realm_emoji: false,
-                        vote_text: "",
+                        vote_list: [],
                     },
                 ],
             },
@@ -1076,7 +1192,6 @@ test("insert_new_reaction (me w/unicode emoji)", ({mock_template}) => {
     const clean_reaction_object = {
         class: "message_reaction",
         count: 1,
-        emoji_alt_code: false,
         emoji_code: "1f3b1",
         emoji_name: "8ball",
         is_realm_emoji: false,
@@ -1114,7 +1229,7 @@ test("insert_new_reaction (me w/unicode emoji)", ({mock_template}) => {
             label: "translated: You (click to remove) reacted with :8ball:",
             reaction_type: clean_reaction_object.reaction_type,
             is_realm_emoji: false,
-            vote_text: "",
+            vote_list: [],
         });
         return "<new-reaction-stub>";
     });
@@ -1152,7 +1267,6 @@ test("insert_new_reaction (them w/zulip emoji)", ({mock_template}) => {
     const clean_reaction_object = {
         class: "message_reaction",
         count: 1,
-        emoji_alt_code: false,
         emoji_code: "zulip",
         emoji_name: "zulip",
         is_realm_emoji: false,
@@ -1192,7 +1306,7 @@ test("insert_new_reaction (them w/zulip emoji)", ({mock_template}) => {
             label: "translated: Bob van Roberts reacted with :zulip:",
             still_url: null,
             reaction_type: clean_reaction_object.reaction_type,
-            vote_text: "",
+            vote_list: [],
         });
         return "<new-reaction-stub>";
     });
@@ -1229,7 +1343,6 @@ test("update_existing_reaction (me)", () => {
     const clean_reaction_object = {
         class: "message_reaction",
         count: 2,
-        emoji_alt_code: false,
         emoji_code: "1f3b1",
         emoji_name: "8ball",
         is_realm_emoji: false,
@@ -1274,7 +1387,6 @@ test("update_existing_reaction (them)", () => {
     const clean_reaction_object = {
         class: "message_reaction",
         count: 4,
-        emoji_alt_code: false,
         emoji_code: "1f3b1",
         emoji_name: "8ball",
         is_realm_emoji: false,
@@ -1332,7 +1444,6 @@ test("remove_reaction_from_view (me)", () => {
     const clean_reaction_object = {
         class: "message_reaction",
         count: 2,
-        emoji_alt_code: false,
         emoji_code: "1f3b1",
         emoji_name: "8ball",
         is_realm_emoji: false,
@@ -1379,7 +1490,6 @@ test("remove_reaction_from_view (them)", () => {
     const clean_reaction_object = {
         class: "message_reaction",
         count: 1,
-        emoji_alt_code: false,
         emoji_code: "1f3b1",
         emoji_name: "8ball",
         is_realm_emoji: false,
@@ -1420,7 +1530,6 @@ test("remove_reaction_from_view (last person to react)", ({override_rewire}) => 
     const clean_reaction_object = {
         class: "message_reaction",
         count: 1,
-        emoji_alt_code: false,
         emoji_code: "1f3b1",
         emoji_name: "8ball",
         is_realm_emoji: false,
@@ -1469,7 +1578,6 @@ test("remove_reaction_from_view (last reaction)", () => {
     const clean_reaction_object = {
         class: "message_reaction",
         count: 1,
-        emoji_alt_code: false,
         emoji_code: "1f3b1",
         emoji_name: "8ball",
         is_realm_emoji: false,

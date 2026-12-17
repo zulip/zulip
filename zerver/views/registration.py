@@ -20,7 +20,7 @@ from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import redirect, render
 from django.template.response import TemplateResponse
 from django.urls import reverse
-from django.utils.translation import get_language, gettext_lazy
+from django.utils.translation import get_language, gettext_lazy, ngettext
 from django.utils.translation import gettext as _
 from django.utils.translation import override as override_language
 from django.views.decorators.cache import never_cache
@@ -72,7 +72,7 @@ from zerver.lib.demo_organizations import (
     schedule_demo_organization_deletion_reminder,
 )
 from zerver.lib.email_validation import email_allowed_for_realm, validate_email_not_already_in_realm
-from zerver.lib.exceptions import JsonableError, RateLimitedError
+from zerver.lib.exceptions import JsonableError, RateLimitedError, RealmSubdomainUnavailableError
 from zerver.lib.i18n import (
     get_browser_language_code,
     get_default_language_for_anonymous_user,
@@ -80,7 +80,7 @@ from zerver.lib.i18n import (
     get_language_name,
 )
 from zerver.lib.pysa import mark_sanitized
-from zerver.lib.queue import queue_json_publish_rollback_unsafe
+from zerver.lib.queue import high_latency_queue_name, queue_json_publish_rollback_unsafe
 from zerver.lib.rate_limiter import rate_limit_request_by_ip, readable_expiry_string_for_html
 from zerver.lib.response import json_success
 from zerver.lib.send_email import EmailNotDeliveredError, FromAddress, send_email
@@ -263,6 +263,66 @@ def get_selected_realm_default_language_name(
     return get_language_name(prereg_realm.default_language)
 
 
+def render_registration_form(
+    request: HttpRequest,
+    *,
+    form: RegistrationForm,
+    email: str,
+    key: str,
+    name_validated: bool,
+    realm: Realm | None,
+    realm_creation: bool,
+    password_required: bool,
+    require_ldap_password: bool,
+    prereg_realm: PreregistrationRealm | None,
+    next_url: str,
+    status: int = 200,
+) -> TemplateResponse:
+    default_email_address_visibility = None
+    if realm is not None:
+        realm_user_default = RealmUserDefault.objects.get(realm=realm)
+        default_email_address_visibility = realm_user_default.email_address_visibility
+
+    context = {
+        "form": form,
+        "email": email,
+        "key": key,
+        "full_name": request.session.get("authenticated_full_name", None),
+        "lock_name": name_validated and name_changes_disabled(realm),
+        # password_auth_enabled is normally set via our context processor,
+        # but for the registration form, there is no logged in user yet, so
+        # we have to set it here.
+        "creating_new_realm": realm_creation,
+        "password_required": password_auth_enabled(realm) and password_required,
+        "require_ldap_password": require_ldap_password,
+        "password_auth_enabled": password_auth_enabled(realm),
+        "default_stream_groups": [] if realm is None else get_default_stream_groups(realm),
+        "accounts": get_accounts_for_email(email),
+        "MAX_NAME_LENGTH": str(UserProfile.MAX_NAME_LENGTH),
+        "MAX_PASSWORD_LENGTH": str(form.MAX_PASSWORD_LENGTH),
+        "corporate_enabled": settings.CORPORATE_ENABLED,
+        "default_email_address_visibility": default_email_address_visibility,
+        "selected_realm_type_name": get_selected_realm_type_name(prereg_realm),
+        "selected_realm_default_language_name": get_selected_realm_default_language_name(
+            prereg_realm
+        ),
+        "email_address_visibility_admins_only": RealmUserDefault.EMAIL_ADDRESS_VISIBILITY_ADMINS,
+        "email_address_visibility_moderators": RealmUserDefault.EMAIL_ADDRESS_VISIBILITY_MODERATORS,
+        "email_address_visibility_nobody": RealmUserDefault.EMAIL_ADDRESS_VISIBILITY_NOBODY,
+        "email_address_visibility_options_dict": UserProfile.EMAIL_ADDRESS_VISIBILITY_ID_TO_NAME_MAP,
+        "how_realm_creator_found_zulip_options": RealmAuditLog.HOW_REALM_CREATOR_FOUND_ZULIP_OPTIONS.items(),
+        "next": next_url,
+    }
+
+    if realm_creation:
+        # Add context for realm creation part of the form.
+        context.update(get_realm_create_form_context())
+
+    return TemplateResponse(
+        request, "zerver/create_user/register.html", context=context, status=status
+    )
+
+
 @add_google_analytics
 @require_post
 def realm_register(*args: Any, **kwargs: Any) -> HttpResponse:
@@ -272,6 +332,26 @@ def realm_register(*args: Any, **kwargs: Any) -> HttpResponse:
 @require_post
 def accounts_register(*args: Any, **kwargs: Any) -> HttpResponse:
     return registration_helper(*args, **kwargs)
+
+
+def get_slack_import_data_error_message(prereg_realm: PreregistrationRealm) -> str:
+    metadata = prereg_realm.data_import_metadata
+    invalid_user_emails = metadata.get("invalid_user_emails")
+    if invalid_user_emails:
+        return ngettext(
+            "{count} Slack user has an invalid email address. Correct it in Slack, "
+            "then start the import again. If you can't correct it, "
+            "contact {support_email} for help. Invalid address: {emails}",
+            "{count} Slack users have invalid email addresses. Correct them in Slack, "
+            "then start the import again. If you can't correct them, "
+            "contact {support_email} for help. Invalid addresses: {emails}",
+            len(invalid_user_emails),
+        ).format(
+            count=len(invalid_user_emails),
+            support_email=FromAddress.SUPPORT,
+            emails=", ".join(invalid_user_emails),
+        )
+    return metadata.get("invalid_file_error_message", "")
 
 
 def render_slack_import_page(
@@ -300,7 +380,8 @@ def render_slack_import_page(
         ),
         "slack_access_token": metadata.get("slack_access_token"),
         "uploaded_import_file_name": metadata.get("uploaded_import_file_name"),
-        "invalid_file_error_message": metadata.get("invalid_file_error_message", ""),
+        "import_data_error_message": get_slack_import_data_error_message(prereg_realm),
+        "needs_new_upload": "invalid_file_error_message" in metadata,
         "slack_access_token_validation_error": slack_access_token_validation_error,
         "slack_import_error": slack_import_error,
     }
@@ -433,7 +514,7 @@ def registration_helper(
 
             if (
                 prereg_realm.data_import_metadata.get("slack_access_token") is None
-                or prereg_realm.data_import_metadata.get("uploaded_import_file_name") is None
+                or prereg_realm.data_import_metadata.get("uploaded_import_file_path_id") is None
             ):
                 # The Slack token and export file must be provided before the
                 # import can start. The UI gates this, but re-render the page
@@ -441,16 +522,16 @@ def registration_helper(
                 return render_slack_import_page(request, prereg_realm, key)
 
             prereg_realm.data_import_metadata["email_address_visibility"] = email_address_visibility
+            prereg_realm.data_import_metadata.pop("invalid_file_error_message", None)
+            prereg_realm.data_import_metadata.pop("invalid_user_emails", None)
             prereg_realm.save(update_fields=["data_import_metadata"])
 
             logger.info("(%s) Enqueueing Slack import", prereg_realm.string_id)
             queue_json_publish_rollback_unsafe(
-                "deferred_work",
+                high_latency_queue_name(),
                 {
                     "type": "import_slack_data",
                     "preregistration_realm_id": prereg_realm.id,
-                    "filename": f"import/{prereg_realm.id}/slack.zip",
-                    "slack_access_token": prereg_realm.data_import_metadata["slack_access_token"],
                 },
             )
             # Avoid starting the import process multiple times.
@@ -568,6 +649,33 @@ def registration_helper(
             validate_email_not_already_in_realm(realm, email, allow_inactive_mirror_dummies=True)
         except ValidationError:
             return redirect_to_email_login_url(email)
+
+        if (
+            password_required
+            and not password_auth_enabled(realm)
+            # Only signup from an email invite or in the realm import flow is allowed.
+            and prereg_user.confirmation.get().type != Confirmation.INVITATION
+            and not prereg_user.is_realm_importer
+        ):
+            # This should only be reachable in two cases:
+            #
+            # 1. The user entered their email address to begin signup by email
+            #    on the registration page while password auth was enabled, and
+            #    clicked the received confirmation link **after** the
+            #    administrators disabled password auth.
+            # 2. The same, but with the email address entered on a multiuse
+            #    invite link's page.
+            #
+            # When password-based auth methods are disabled, signing up requires
+            # going through an external authentication method (which sets
+            # password_required=False). Email invitations, which explicitly grant
+            # access to the invited address, and realm import owners are exempt.
+            logger.info(
+                "(%s) Rejected signup from email confirmation for %s: password authentication is disabled",
+                realm.string_id,
+                email,
+            )
+            return HttpResponseRedirect(reverse("login"))
 
         if settings.BILLING_ENABLED:
             from corporate.lib.registration import (
@@ -724,17 +832,37 @@ def registration_helper(
                 extra_context_field = HOW_FOUND_ZULIP_EXTRA_CONTEXT[how_found_zulip]
                 how_found_zulip_extra_context = form.cleaned_data[extra_context_field]
 
-            realm = do_create_realm(
-                string_id,
-                realm_name,
-                org_type=realm_type,
-                default_language=realm_default_language,
-                prereg_realm=prereg_realm,
-                how_realm_creator_found_zulip=RealmAuditLog.HOW_REALM_CREATOR_FOUND_ZULIP_OPTIONS[
-                    how_found_zulip
-                ],
-                how_realm_creator_found_zulip_extra_context=how_found_zulip_extra_context,
-            )
+            try:
+                realm = do_create_realm(
+                    string_id,
+                    realm_name,
+                    org_type=realm_type,
+                    default_language=realm_default_language,
+                    prereg_realm=prereg_realm,
+                    how_realm_creator_found_zulip=RealmAuditLog.HOW_REALM_CREATOR_FOUND_ZULIP_OPTIONS[
+                        how_found_zulip
+                    ],
+                    how_realm_creator_found_zulip_extra_context=how_found_zulip_extra_context,
+                )
+            except RealmSubdomainUnavailableError:
+                form.add_error(
+                    "realm_subdomain",
+                    _("Subdomain is already in use. Please choose a different one."),
+                )
+                return render_registration_form(
+                    request,
+                    form=form,
+                    email=email,
+                    key=key,
+                    name_validated=name_validated,
+                    realm=realm,
+                    realm_creation=realm_creation,
+                    password_required=password_required,
+                    require_ldap_password=require_ldap_password,
+                    prereg_realm=prereg_realm,
+                    next_url=next,
+                    status=400,
+                )
         assert realm is not None
 
         full_name = form.cleaned_data["full_name"]
@@ -948,47 +1076,19 @@ def registration_helper(
         assert isinstance(auth_result, UserProfile)
         return login_and_redirect(request, auth_result, next)
 
-    default_email_address_visibility = None
-    if realm is not None:
-        realm_user_default = RealmUserDefault.objects.get(realm=realm)
-        default_email_address_visibility = realm_user_default.email_address_visibility
-
-    context = {
-        "form": form,
-        "email": email,
-        "key": key,
-        "full_name": request.session.get("authenticated_full_name", None),
-        "lock_name": name_validated and name_changes_disabled(realm),
-        # password_auth_enabled is normally set via our context processor,
-        # but for the registration form, there is no logged in user yet, so
-        # we have to set it here.
-        "creating_new_realm": realm_creation,
-        "password_required": password_auth_enabled(realm) and password_required,
-        "require_ldap_password": require_ldap_password,
-        "password_auth_enabled": password_auth_enabled(realm),
-        "default_stream_groups": [] if realm is None else get_default_stream_groups(realm),
-        "accounts": get_accounts_for_email(email),
-        "MAX_NAME_LENGTH": str(UserProfile.MAX_NAME_LENGTH),
-        "MAX_PASSWORD_LENGTH": str(form.MAX_PASSWORD_LENGTH),
-        "corporate_enabled": settings.CORPORATE_ENABLED,
-        "default_email_address_visibility": default_email_address_visibility,
-        "selected_realm_type_name": get_selected_realm_type_name(prereg_realm),
-        "selected_realm_default_language_name": get_selected_realm_default_language_name(
-            prereg_realm
-        ),
-        "email_address_visibility_admins_only": RealmUserDefault.EMAIL_ADDRESS_VISIBILITY_ADMINS,
-        "email_address_visibility_moderators": RealmUserDefault.EMAIL_ADDRESS_VISIBILITY_MODERATORS,
-        "email_address_visibility_nobody": RealmUserDefault.EMAIL_ADDRESS_VISIBILITY_NOBODY,
-        "email_address_visibility_options_dict": UserProfile.EMAIL_ADDRESS_VISIBILITY_ID_TO_NAME_MAP,
-        "how_realm_creator_found_zulip_options": RealmAuditLog.HOW_REALM_CREATOR_FOUND_ZULIP_OPTIONS.items(),
-    }
-    context["next"] = next
-
-    if realm_creation:
-        # Add context for realm creation part of the form.
-        context.update(get_realm_create_form_context())
-
-    return TemplateResponse(request, "zerver/create_user/register.html", context=context)
+    return render_registration_form(
+        request,
+        form=form,
+        email=email,
+        key=key,
+        name_validated=name_validated,
+        realm=realm,
+        realm_creation=realm_creation,
+        password_required=password_required,
+        require_ldap_password=require_ldap_password,
+        prereg_realm=prereg_realm,
+        next_url=next,
+    )
 
 
 def login_and_redirect(
@@ -1240,12 +1340,13 @@ def realm_import_status(
             # clear it and report this import's own failure below.
             del metadata["subdomain_unavailable"]
             preregistration_realm.save(update_fields=["data_import_metadata"])
-        if metadata.get("invalid_file_error_message"):
+        data_error_message = get_slack_import_data_error_message(preregistration_realm)
+        if data_error_message:
             # Redirect user the file upload page if we have an error message to display.
             return json_success(
                 request,
                 {
-                    "status": metadata.get("invalid_file_error_message"),
+                    "status": data_error_message,
                     "redirect": reverse(
                         "get_prereg_key_and_redirect", kwargs={"confirmation_key": confirmation_key}
                     ),
@@ -1605,7 +1706,6 @@ def create_demo_helper(
         how_realm_creator_found_zulip=how_realm_creator_found_zulip,
         how_realm_creator_found_zulip_extra_context=how_realm_creator_found_zulip_extra_context,
     )
-    assert realm is not None
 
     user_default_language = get_default_language_for_new_user(realm, request=request)
     with override_language(user_default_language):

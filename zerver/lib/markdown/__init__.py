@@ -62,6 +62,7 @@ from zerver.lib.url_preview.types import UrlEmbedData, UrlOEmbedData
 from zerver.models import Message, Realm, UserProfile
 from zerver.models.linkifiers import linkifiers_for_realm
 from zerver.models.realm_emoji import EmojiInfo, get_name_keyed_dict_for_active_realm_emoji
+from zerver.models.streams import StreamTopicsPolicyEnum
 
 ReturnT = TypeVar("ReturnT")
 
@@ -748,6 +749,12 @@ class InlineInterestingLinkProcessor(markdown.treeprocessors.Treeprocessor):
             return "https://linx.li/s" + parsed_url.path
         return None
 
+    def url_embed_preview_allowed(self) -> bool:
+        db_data: DbData | None = self.zmd.zulip_db_data
+        if db_data and db_data.sent_by_bot:
+            return False
+        return self.zmd.url_embed_preview_enabled
+
     def dropbox_media(self, url: str) -> DropboxInlineMediaInfo | DropboxDeferredPreviewInfo | None:
         if not self.zmd.image_preview_enabled:
             return None
@@ -775,6 +782,9 @@ class InlineInterestingLinkProcessor(markdown.treeprocessors.Treeprocessor):
             # fetches asynchronously through the embed_links worker
             # rather than blocking rendering on a network request.
             if is_album or not (is_image or is_video):
+                # These are website previews, so they follow website preview rules.
+                if not self.url_embed_preview_allowed():
+                    return None
                 return DropboxDeferredPreviewInfo(type="folder" if is_album else "file")
 
             # Adding raw=1 as query param will give us the URL of the
@@ -1139,11 +1149,7 @@ class InlineInterestingLinkProcessor(markdown.treeprocessors.Treeprocessor):
                 # is enabled, but URL previews are a beta feature and YouTube
                 # previews are pretty stable.
 
-            db_data: DbData | None = self.zmd.zulip_db_data
-            if db_data and db_data.sent_by_bot:
-                continue
-
-            if not self.zmd.url_embed_preview_enabled:
+            if not self.url_embed_preview_allowed():
                 continue
 
             if self.zmd.url_embed_data is None or url not in self.zmd.url_embed_data:
@@ -1365,7 +1371,13 @@ def sanitize_url(url: str) -> str | None:
         scheme = "mailto"
     elif scheme == "" and netloc == "" and len(path) > 0 and path[0] == "/":
         # Allow domain-relative links
-        return urlunsplit(("", "", path, query, fragment))
+        relative_url = urlunsplit(("", "", path, query, fragment))
+        # Browsers read a URL starting with "//" as a link to another
+        # host, and read "\" as "/" there. urlunsplit may return such a
+        # URL here (e.g., for "////example.com").
+        if relative_url.startswith(("//", "/\\")):
+            return None
+        return relative_url
     elif (scheme, netloc, path, query) == ("", "", "", "") and len(fragment) > 0:
         # Allow fragment links
         return urlunsplit(("", "", "", "", fragment))
@@ -1533,6 +1545,37 @@ class Fence:
     is_code: bool
 
 
+LIST_ITEM_REGEX = re.compile(
+    r"""
+    ^[ ]*                   # Start with zero or more spaces
+    ([*+-]|[0-9]{1,9}\.)    # A bullet marker (*, +, or -) or 1-9 digits followed by "."
+    [ ]+                    # Followed by one or more spaces
+    (.*)                    # The list content, which could be empty
+    """,
+    re.VERBOSE,
+)
+
+
+def line_is_in_code_fence(line: str, open_fences: list[Fence]) -> bool:
+    """Update `open_fences` in place based on `line`, and return whether
+    we are currently inside a non-quote fenced code block. Shared by
+    preprocessors that need to skip fenced code while scanning lines."""
+    m = FENCE_RE.match(line)
+    if m:
+        fence_str = m.group("fence")
+        lang: str | None = m.group("lang")
+        is_code = lang not in ("quote", "quoted")
+        matches_last_fence = fence_str == open_fences[-1].fence_str if open_fences else False
+        closes_last_fence = not lang and matches_last_fence
+
+        if closes_last_fence:
+            open_fences.pop()
+        else:
+            open_fences.append(Fence(fence_str, is_code))
+
+    return any(fence.is_code for fence in open_fences)
+
+
 class MarkdownListPreprocessor(markdown.preprocessors.Preprocessor):
     """Allows list blocks that come directly after another block
     to be rendered as a list.
@@ -1541,40 +1584,22 @@ class MarkdownListPreprocessor(markdown.preprocessors.Preprocessor):
     directly after a line of text, and inserts a newline between
     to satisfy Markdown"""
 
-    LI_RE = re.compile(r"^[ ]*([*+-]|\d\.)[ ]+(.*)", re.MULTILINE)
-
     @override
     def run(self, lines: list[str]) -> list[str]:
         """Insert a newline between a paragraph and ulist if missing"""
         inserts = 0
-        in_code_fence: bool = False
         open_fences: list[Fence] = []
         copy = lines[:]
         for i in range(len(lines) - 1):
             # Ignore anything that is inside a fenced code block but not quoted.
             # We ignore all lines where some parent is a non-quote code block.
-            m = FENCE_RE.match(lines[i])
-            if m:
-                fence_str = m.group("fence")
-                lang: str | None = m.group("lang")
-                is_code = lang not in ("quote", "quoted")
-                matches_last_fence = (
-                    fence_str == open_fences[-1].fence_str if open_fences else False
-                )
-                closes_last_fence = not lang and matches_last_fence
-
-                if closes_last_fence:
-                    open_fences.pop()
-                else:
-                    open_fences.append(Fence(fence_str, is_code))
-
-                in_code_fence = any(fence.is_code for fence in open_fences)
+            in_code_fence = line_is_in_code_fence(lines[i], open_fences)
 
             # If we're not in a fenced block and we detect an upcoming list
             # hanging off any block (including a list of another type), add
             # a newline.
-            li1 = self.LI_RE.match(lines[i])
-            li2 = self.LI_RE.match(lines[i + 1])
+            li1 = LIST_ITEM_REGEX.match(lines[i])
+            li2 = LIST_ITEM_REGEX.match(lines[i + 1])
             if (
                 not in_code_fence
                 and lines[i]
@@ -1777,6 +1802,19 @@ class StreamTopicMessageProcessor(CompiledInlineProcessor):
         stream_id = db_data.stream_names.get(name)
         return stream_id
 
+    def is_empty_topic_only_channel(self, name: str) -> bool:
+        db_data: DbData | None = self.zmd.zulip_db_data
+        if db_data is None:
+            return False
+        channel_info = db_data.mention_data.get_channel_info(name)
+        if channel_info is None:
+            return False
+        topics_policy = channel_info.topics_policy
+        if topics_policy == StreamTopicsPolicyEnum.inherit.value:
+            assert self.zmd.zulip_realm is not None
+            topics_policy = self.zmd.zulip_realm.topics_policy
+        return topics_policy == StreamTopicsPolicyEnum.empty_topic_only.value
+
 
 class StreamPattern(StreamTopicMessageProcessor):
     @override
@@ -1821,6 +1859,10 @@ class StreamTopicPattern(StreamTopicMessageProcessor):
         stream_id = self.find_stream_id(stream_name)
         if stream_id is None or topic_name is None:
             return None, None, None
+        if topic_name != "" and self.is_empty_topic_only_channel(stream_name):
+            # This channel only allows the empty topic, so a non-empty
+            # topic can never exist in it; don't linkify it.
+            return None, None, None
         el = Element("a")
         el.set("class", "stream-topic")
         el.set("data-stream-id", str(stream_id))
@@ -1860,6 +1902,10 @@ class StreamTopicMessagePattern(StreamTopicMessageProcessor):
 
         stream_id = self.find_stream_id(stream_name)
         if stream_id is None or topic_name is None:
+            return None, None, None
+        if topic_name != "" and self.is_empty_topic_only_channel(stream_name):
+            # This channel only allows the empty topic, so a non-empty
+            # topic can never exist in it; don't linkify it.
             return None, None, None
         el = Element("a")
         el.set("class", "message-link")
@@ -2097,7 +2143,7 @@ class ImageInlineProcessor(markdown.inlinepatterns.ImageInlineProcessor):
         super().__init__(pattern, zmd)
         self.zmd = zmd
 
-    def zulip_specific_src_changes(self, img: Element) -> Element | None:
+    def zulip_specific_image_changes(self, img: Element) -> Element | None:
         # function partially copied from LinkInlineProcessor.zulip_specific_link_changes
         src = img.get("src")
         assert src is not None
@@ -2123,7 +2169,13 @@ class ImageInlineProcessor(markdown.inlinepatterns.ImageInlineProcessor):
         # before rendering; Else, its header didn't parse as
         # a valid image type which libvips handles.
         if not db_data or path_id not in db_data.user_upload_previews.image_metadata:
-            return None
+            link = Element("a")
+            link.set("href", src)
+            if (title := img.get("title")) is not None:
+                link.set("title", title)
+            alt = img.get("alt", "")
+            link.text = markdown.util.AtomicString(alt if alt.strip() else src)
+            return link
         else:
             assert path_id in db_data.user_upload_previews.image_metadata
             metadata = db_data.user_upload_previews.image_metadata[path_id]
@@ -2157,11 +2209,11 @@ class ImageInlineProcessor(markdown.inlinepatterns.ImageInlineProcessor):
     ) -> tuple[Element | str | None, int | None, int | None]:
         ret = super().handleMatch(m, data)
         if ret[0] is not None:
-            img, match_start, index = ret
-            assert isinstance(img, Element)
-            img = self.zulip_specific_src_changes(img)
-            if img is not None:
-                return img, match_start, index
+            el, match_start, index = ret
+            assert isinstance(el, Element)
+            el = self.zulip_specific_image_changes(el)
+            if el is not None:
+                return el, match_start, index
         return None, None, None
 
 
@@ -2188,6 +2240,7 @@ class ZulipMarkdown(markdown.Markdown):
     image_preview_enabled: bool
     url_embed_preview_enabled: bool
     url_embed_data: dict[str, UrlEmbedData | None] | None
+    default_code_block_language: str | None
 
     def __init__(
         self,
@@ -2553,6 +2606,7 @@ def privacy_clean_markdown(content: str) -> str:
 
 def do_convert(
     content: str,
+    default_code_block_language: str | None,
     realm_alert_words_automaton: ahocorasick.Automaton | None = None,
     message: Message | None = None,
     message_realm: Realm | None = None,
@@ -2654,6 +2708,10 @@ def do_convert(
             translate_emoticons=translate_emoticons,
             user_upload_previews=user_upload_previews,
         )
+        if default_code_block_language is None:
+            default_code_block_language = message_realm.default_code_block_language
+
+    md_engine.default_code_block_language = default_code_block_language
 
     try:
         # Spend at most 5 seconds rendering; this protects the backend
@@ -2724,6 +2782,7 @@ def markdown_stats_finish() -> None:
 
 def markdown_convert(
     content: str,
+    default_code_block_language: str | None = None,
     realm_alert_words_automaton: ahocorasick.Automaton | None = None,
     message: Message | None = None,
     message_realm: Realm | None = None,
@@ -2738,6 +2797,7 @@ def markdown_convert(
     markdown_stats_start()
     ret = do_convert(
         content,
+        default_code_block_language,
         realm_alert_words_automaton,
         message,
         message_realm,
@@ -2757,6 +2817,7 @@ def render_message_markdown(
     message: Message,
     content: str,
     realm: Realm | None = None,
+    default_code_block_language: str | None = None,
     realm_alert_words_automaton: ahocorasick.Automaton | None = None,
     url_embed_data: dict[str, UrlEmbedData | None] | None = None,
     mention_data: MentionData | None = None,
@@ -2787,6 +2848,7 @@ def render_message_markdown(
         email_gateway=email_gateway,
         no_previews=no_previews,
         acting_user=acting_user,
+        default_code_block_language=default_code_block_language,
     )
 
     return rendering_result

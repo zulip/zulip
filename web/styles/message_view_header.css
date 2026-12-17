@@ -19,7 +19,7 @@
        elements like the `.narrow_description` have different line-height and
        sizing contexts depending on whether it's a view or a narrow being shown. */
 
-    .message-header-stream-settings-button,
+    .message-header-channel-button,
     .navbar_title {
         padding: 0 2px 0 6px;
         overflow: hidden;
@@ -56,6 +56,12 @@
         }
     }
 
+    .message-header-channel-button {
+        &:focus:not(:focus-visible) {
+            outline: none;
+        }
+    }
+
     .message-header-navbar-title {
         font-weight: 600;
         /* 16px at 14px em */
@@ -87,6 +93,9 @@
            search box--with a pleasing equidistant space in both
            places. */
         padding: 0 10px;
+        /* Room for the link underline, which would otherwise be
+           clipped. 3px at 14px em */
+        padding-bottom: 0.2143em;
         overflow: hidden;
         text-overflow: ellipsis;
         /* The very last element in the navbar is the search icon, the second
@@ -100,23 +109,21 @@
         margin: 0;
 
         .help_link_widget,
-        .fa {
+        .zulip-icon {
             margin: 0;
         }
 
-        .fa-question-circle-o {
-            /* Override relative position for sake of
-               Chrome paint bug that keeps the circle
-               visible when ellipses are showing. */
-            position: static;
+        .zulip-icon-help {
+            /* Eyeballed to sit on the description's baseline. */
+            font-size: 0.88em;
+            vertical-align: -0.1em;
         }
 
         .help_link_widget {
-            /* With relative positioning no longer
-               in effect, we vertically align the
-               help icon with an inline-block assist,
-               which is present on the .fa class. */
+            /* Align the icon against the description text. */
             vertical-align: middle;
+            /* Unlike .fa, .zulip-icon inherits the link's underline. */
+            text-decoration: none;
         }
     }
 

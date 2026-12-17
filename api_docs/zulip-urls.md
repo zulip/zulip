@@ -29,6 +29,11 @@ is the feed of starred messages sent by user ID to everywhere but
 channel 14. The search documentation covers the valid operators and
 their meaning.
 
+Note that there are a couple of specialized operator/operand pairs
+that appear in message feed URLs that are used to [anchor the message
+feed view](/api/construct-narrow#narrow-terms-that-dont-filter-messages)
+around a message ID or a date, and not as search filters.
+
 See also the relevant [message formatting
 documentation](/api/message-formatting) for details on Markdown
 representations of Zulip-internal links that will be translated into
@@ -69,6 +74,10 @@ supported formats:
   that the string have anything to do with the channel name;
   functionally, it just an optional hint.
 
+For example, `https://zulip.example.com/#narrow/channel/42` and
+`https://zulip.example.com/#narrow/channel/42-design` are links to the
+same channel.
+
 These two formats allow Zulip URLs to stably refer to a specific
 channel, even though channels can be renamed, while still allowing the
 URLs to have user-friendly name hints most of the time.
@@ -76,12 +85,13 @@ URLs to have user-friendly name hints most of the time.
 There is an additional legacy format that was used prior to 2018 that
 clients are required to support:
 
-- `channel-name`: Legacy format of just the channel name, URL-encoded
-  and with spaces replaced with dashes. The legacy format should never
-  take precedence over the modern format, so a link with
-  `2016-election` as the slug must be parsed as the channel with ID
-  2016, even if theoretically it could have been originally intended
-  as referring to a channel named `2016 election`.
+- `channel-name`: Legacy format of just the channel name, encoded like
+  other operands, as in
+  `https://zulip.example.com/#narrow/stream/Verona.20Riverside`. A
+  slug that could be in either format, as in
+  `https://zulip.example.com/#narrow/stream/2016-election`, refers to
+  the channel with ID 2016 if the client knows of a channel with that
+  ID, and otherwise to the channel named `2016-election`.
 
 Clients are not recommended to ever generate this legacy format.
 

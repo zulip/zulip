@@ -1,6 +1,6 @@
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping
-from typing import Any, TypeAlias
+from typing import Any, Literal, TypeAlias
 
 from django.conf import settings
 from django.db import transaction
@@ -13,14 +13,30 @@ from zerver.actions.default_streams import (
     do_remove_default_stream,
     do_remove_streams_from_default_stream_group,
 )
+from zerver.actions.message_edit import update_user_topic_visibility_policies_on_move
 from zerver.actions.message_send import maybe_send_channel_events_notice
 from zerver.lib.cache import (
+    cache_delete,
     cache_delete_many,
-    cache_set,
     display_recipient_cache_key,
     to_dict_cache_key_id,
 )
+from zerver.lib.event_types import (
+    RealmUpdateDictData,
+    RealmUpdateDictEvent,
+    RealmUserRemoveEvent,
+    RemovedUser,
+    RemoveSub,
+    SingleSubscription,
+    StreamUpdateEvent,
+    SubscriptionAddEvent,
+    SubscriptionPeerAddEvent,
+    SubscriptionPeerRemoveEvent,
+    SubscriptionRemoveEvent,
+    SubscriptionUpdateEvent,
+)
 from zerver.lib.exceptions import JsonableError
+from zerver.lib.markdown.fenced_code import wrap_in_quote_block
 from zerver.lib.mention import silent_mention_syntax_for_user, silent_mention_syntax_for_user_group
 from zerver.lib.message import get_last_message_id
 from zerver.lib.queue import queue_event_on_commit
@@ -49,8 +65,8 @@ from zerver.lib.streams import (
     stream_to_dict,
 )
 from zerver.lib.subscription_info import bulk_get_subscriber_peer_info, get_subscribers_query
-from zerver.lib.topic import get_topic_display_name
-from zerver.lib.types import APISubscriptionDict, UserGroupMembersData
+from zerver.lib.topic import get_topic_display_name, messages_for_topic
+from zerver.lib.types import UserGroupMembersData
 from zerver.lib.user_groups import (
     convert_to_user_group_members_dict,
     get_group_setting_value_for_api,
@@ -76,6 +92,7 @@ from zerver.models import (
     Stream,
     Subscription,
     UserProfile,
+    UserTopic,
 )
 from zerver.models.groups import NamedUserGroup, UserGroup
 from zerver.models.realm_audit_logs import AuditLogEventType
@@ -87,15 +104,10 @@ from zerver.tornado.django_api import send_event_on_commit
 
 def maybe_set_moderation_or_announcement_channels_none(stream: Stream) -> None:
     realm = get_realm_by_id(realm_id=stream.realm_id)
-    realm_moderation_or_announcement_channels = (
-        "moderation_request_channel_id",
-        "new_stream_announcements_stream_id",
-        "signup_announcements_stream_id",
-        "zulip_update_announcements_stream_id",
-    )
     update_realm_moderation_or_announcement_channels = []
 
-    for field in realm_moderation_or_announcement_channels:
+    for setting_name in Realm.MODERATION_OR_ANNOUNCEMENT_CHANNEL_SETTINGS:
+        field = f"{setting_name}_id"
         if getattr(realm, field) == stream.id:
             setattr(realm, field, None)
             update_realm_moderation_or_announcement_channels.append(field)
@@ -107,11 +119,9 @@ def maybe_set_moderation_or_announcement_channels_none(stream: Stream) -> None:
         for field in update_realm_moderation_or_announcement_channels:
             event_data[field] = -1
 
-        event = dict(
-            type="realm",
-            op="update_dict",
+        event = RealmUpdateDictEvent(
             property="default",
-            data=event_data,
+            data=RealmUpdateDictData.model_validate(event_data),
         )
         send_event_on_commit(realm, event, active_user_ids(realm.id))
 
@@ -163,9 +173,7 @@ def do_deactivate_stream(stream: Stream, *, acting_user: UserProfile | None) -> 
     for group in default_stream_groups_for_stream:
         do_remove_streams_from_default_stream_group(stream.realm, group, [stream])
 
-    event = dict(
-        type="stream",
-        op="update",
+    event = StreamUpdateEvent(
         stream_id=stream.id,
         name=stream.name,
         property="is_archived",
@@ -194,6 +202,7 @@ def do_deactivate_stream(stream: Stream, *, acting_user: UserProfile | None) -> 
             ),
             archived_channel_notice=True,
             limit_unread_user_ids=set(),
+            acting_user=acting_user,
         )
 
 
@@ -261,15 +270,13 @@ def do_unarchive_stream(stream: Stream, new_name: str, *, acting_user: UserProfi
     ChannelEmailAddress.objects.filter(realm=realm, channel=stream).update(deactivated=False)
 
     # Update caches
-    cache_set(display_recipient_cache_key(stream.recipient_id), new_name, pickled_tupled=False)
+    cache_delete(display_recipient_cache_key(stream.recipient_id))
     messages = Message.objects.filter(
         # Uses index: zerver_message_realm_recipient_id
         realm_id=realm.id,
         recipient_id=stream.recipient_id,
     ).only("id")
-    transaction.on_commit(
-        lambda: cache_delete_many(to_dict_cache_key_id(message.id) for message in messages)
-    )
+    cache_delete_many(to_dict_cache_key_id(message.id) for message in messages)
 
     # Unset the is_web_public and is_realm_public cache on attachments,
     # since the stream is now private.
@@ -292,9 +299,7 @@ def do_unarchive_stream(stream: Stream, new_name: str, *, acting_user: UserProfi
 
     notify_user_ids = list(can_access_stream_metadata_user_ids(stream))
 
-    event = dict(
-        type="stream",
-        op="update",
+    event = StreamUpdateEvent(
         stream_id=stream.id,
         name=stream.name,
         property="is_archived",
@@ -318,6 +323,7 @@ def do_unarchive_stream(stream: Stream, new_name: str, *, acting_user: UserProfi
             sender,
             stream,
             _("Channel #**{channel_name}** has been unarchived.").format(channel_name=new_name),
+            acting_user=acting_user,
         )
 
 
@@ -366,6 +372,28 @@ def merge_streams(
 
     if len(users_to_activate) > 0:
         bulk_add_subscriptions(realm, [stream_to_keep], users_to_activate, acting_user=None)
+
+    # Must run before moving the messages, so target_topic_has_messages
+    # only sees topics that already existed in stream_to_keep.
+    case_insensitive_topic_names = {
+        topic_name.lower(): topic_name
+        for topic_name in UserTopic.objects.filter(stream=stream_to_destroy).values_list(
+            "topic_name", flat=True
+        )
+    }.values()
+    for topic_name in case_insensitive_topic_names:
+        target_topic_has_messages = messages_for_topic(
+            realm.id, recipient_to_keep.id, topic_name
+        ).exists()
+        update_user_topic_visibility_policies_on_move(
+            is_stream_edited=True,
+            stream_being_edited=stream_to_destroy,
+            orig_topic_name=topic_name,
+            target_stream=stream_to_keep,
+            target_topic_name=topic_name,
+            target_topic_has_messages=target_topic_has_messages,
+            remove_orig_topic_visibility_policy=True,
+        )
 
     # Move the messages, and delete the old copies from caches. We do
     # this before removing the subscription objects, to avoid messages
@@ -430,16 +458,15 @@ def send_subscription_add_events(
     anonymous_group_membership = get_anonymous_group_membership_dict_for_streams(streams)
 
     for user_id, sub_infos in info_by_user.items():
-        sub_dicts: list[APISubscriptionDict] = []
+        sub_dicts: list[SingleSubscription] = []
         for sub_info in sub_infos:
             stream = sub_info.stream
             stream_subscribers = stream_subscribers_dict[stream.id]
             subscription = sub_info.sub
             stream_dict = stream_to_dict(stream, recent_traffic, anonymous_group_membership)
-            # This is verbose as we cannot unpack existing TypedDict
-            # to initialize another TypedDict while making mypy happy.
-            # https://github.com/python/mypy/issues/5382
-            sub_dict = APISubscriptionDict(
+            # mypy rejects unpacking stream_dict here: its is_default
+            # key is not a model field.
+            sub_dict = SingleSubscription(
                 # Fields from Subscription.API_FIELDS
                 audible_notifications=subscription.audible_notifications,
                 color=subscription.color,
@@ -448,6 +475,7 @@ def send_subscription_add_events(
                 is_muted=subscription.is_muted,
                 pin_to_top=subscription.pin_to_top,
                 push_notifications=subscription.push_notifications,
+                web_left_sidebar_topics_order=subscription.web_left_sidebar_topics_order,
                 wildcard_mentions_notify=subscription.wildcard_mentions_notify,
                 # Computed fields not present in Subscription.API_FIELDS
                 in_home_view=not subscription.is_muted,
@@ -472,6 +500,7 @@ def send_subscription_add_events(
                 can_subscribe_group=stream_dict["can_subscribe_group"],
                 creator_id=stream_dict["creator_id"],
                 date_created=stream_dict["date_created"],
+                default_code_block_language=stream_dict["default_code_block_language"],
                 description=stream_dict["description"],
                 first_message_id=stream_dict["first_message_id"],
                 folder_id=stream_dict["folder_id"],
@@ -494,7 +523,7 @@ def send_subscription_add_events(
             sub_dicts.append(sub_dict)
 
         # Send a notification to the user who subscribed.
-        event = dict(type="subscription", op="add", subscriptions=sub_dicts)
+        event = SubscriptionAddEvent(subscriptions=sub_dicts)
         send_event_on_commit(realm, event, [user_id])
 
 
@@ -585,8 +614,16 @@ def send_stream_creation_events_for_previously_inaccessible_streams(
             )
 
 
+def peer_subscriber_event(
+    op: Literal["peer_add", "peer_remove"], stream_ids: list[int], user_ids: list[int]
+) -> SubscriptionPeerAddEvent | SubscriptionPeerRemoveEvent:
+    if op == "peer_add":
+        return SubscriptionPeerAddEvent(stream_ids=stream_ids, user_ids=user_ids)
+    return SubscriptionPeerRemoveEvent(stream_ids=stream_ids, user_ids=user_ids)
+
+
 def send_peer_subscriber_events(
-    op: str,
+    op: Literal["peer_add", "peer_remove"],
     realm: Realm,
     stream_dict: dict[int, Stream],
     altered_user_dict: dict[int, set[int]],
@@ -614,12 +651,7 @@ def send_peer_subscriber_events(
         peer_user_ids = private_peer_dict[stream_id] - altered_user_ids
 
         if peer_user_ids and altered_user_ids:
-            event = dict(
-                type="subscription",
-                op=op,
-                stream_ids=[stream_id],
-                user_ids=sorted(altered_user_ids),
-            )
+            event = peer_subscriber_event(op, [stream_id], sorted(altered_user_ids))
             send_event_on_commit(realm, event, peer_user_ids)
 
     if public_stream_ids:
@@ -660,31 +692,20 @@ def send_peer_subscriber_events(
                         peer_user_ids = (
                             non_guest_user_ids | subscriber_dict[stream_id]
                         ) - altered_user_ids
-                        event = dict(
-                            type="subscription",
-                            op=op,
-                            stream_ids=[stream_id],
-                            user_ids=list(altered_user_ids),
-                        )
+                        event = peer_subscriber_event(op, [stream_id], list(altered_user_ids))
                         send_event_on_commit(realm, event, peer_user_ids)
 
             if len(web_public_user_stream_ids) > 0:
                 web_public_peer_ids = set(active_user_ids(realm.id))
-                web_public_streams_event = dict(
-                    type="subscription",
-                    op=op,
-                    stream_ids=sorted(web_public_user_stream_ids),
-                    user_ids=list(altered_user_ids),
+                web_public_streams_event = peer_subscriber_event(
+                    op, sorted(web_public_user_stream_ids), list(altered_user_ids)
                 )
                 send_event_on_commit(
                     realm, web_public_streams_event, web_public_peer_ids - altered_user_ids
                 )
             if len(public_user_stream_ids_without_guest_users) > 0:
-                public_streams_event = dict(
-                    type="subscription",
-                    op=op,
-                    stream_ids=sorted(public_user_stream_ids_without_guest_users),
-                    user_ids=list(altered_user_ids),
+                public_streams_event = peer_subscriber_event(
+                    op, sorted(public_user_stream_ids_without_guest_users), list(altered_user_ids)
                 )
                 send_event_on_commit(
                     realm, public_streams_event, non_guest_user_ids - altered_user_ids
@@ -947,8 +968,8 @@ def send_peer_remove_events(
 def notify_subscriptions_removed(
     realm: Realm, user_profile: UserProfile, streams: Iterable[Stream]
 ) -> None:
-    payload = [dict(name=stream.name, stream_id=stream.id) for stream in streams]
-    event = dict(type="subscription", op="remove", subscriptions=payload)
+    payload = [RemoveSub(name=stream.name, stream_id=stream.id) for stream in streams]
+    event = SubscriptionRemoveEvent(subscriptions=payload)
     send_event_on_commit(realm, event, [user_profile.id])
 
 
@@ -1041,10 +1062,10 @@ def send_user_remove_events_on_removing_subscriptions(
         )
 
         if subscribers_without_access_to_altered_user:
-            event_remove_user = dict(
-                type="realm_user",
-                op="remove",
-                person=dict(user_id=user.id, full_name=str(UserProfile.INACCESSIBLE_USER_NAME)),
+            event_remove_user = RealmUserRemoveEvent(
+                person=RemovedUser(
+                    user_id=user.id, full_name=str(UserProfile.INACCESSIBLE_USER_NAME)
+                ),
             )
             send_event_on_commit(
                 realm, event_remove_user, list(subscribers_without_access_to_altered_user)
@@ -1056,10 +1077,10 @@ def send_user_remove_events_on_removing_subscriptions(
             )
 
             for user_id in users_inaccessible_to_altered_user:
-                event_remove_user = dict(
-                    type="realm_user",
-                    op="remove",
-                    person=dict(user_id=user_id, full_name=str(UserProfile.INACCESSIBLE_USER_NAME)),
+                event_remove_user = RealmUserRemoveEvent(
+                    person=RemovedUser(
+                        user_id=user_id, full_name=str(UserProfile.INACCESSIBLE_USER_NAME)
+                    ),
                 )
                 send_event_on_commit(realm, event_remove_user, [user.id])
 
@@ -1213,9 +1234,7 @@ def do_change_subscription_property(
     # with is_muted as the property name.
     if database_property_name == "is_muted":
         event_value = not database_value
-        in_home_view_event = dict(
-            type="subscription",
-            op="update",
+        in_home_view_event = SubscriptionUpdateEvent(
             property="in_home_view",
             value=event_value,
             stream_id=stream.id,
@@ -1223,9 +1242,7 @@ def do_change_subscription_property(
 
         send_event_on_commit(user_profile.realm, in_home_view_event, [user_profile.id])
 
-    event = dict(
-        type="subscription",
-        op="update",
+    event = SubscriptionUpdateEvent(
         property=database_property_name,
         value=database_value,
         stream_id=stream.id,
@@ -1378,9 +1395,7 @@ def do_change_stream_permission(
             stream_subscriber_user_ids = get_active_subscriptions_for_stream_id(
                 stream.id, include_deactivated_users=False
             ).values_list("user_profile_id", flat=True)
-            peer_add_event = dict(
-                type="subscription",
-                op="peer_add",
+            peer_add_event = SubscriptionPeerAddEvent(
                 stream_ids=[stream.id],
                 user_ids=sorted(stream_subscriber_user_ids),
             )
@@ -1392,9 +1407,7 @@ def do_change_stream_permission(
         if user_ids_losing_metadata_access:
             send_stream_deletion_event(stream.realm, user_ids_losing_metadata_access, [stream])
 
-    event = dict(
-        op="update",
-        type="stream",
+    event = StreamUpdateEvent(
         property="invite_only",
         value=stream.invite_only,
         history_public_to_subscribers=stream.history_public_to_subscribers,
@@ -1513,20 +1526,15 @@ def do_rename_stream(stream: Stream, new_name: str, user_profile: UserProfile) -
         recipient_id=recipient_id,
     ).only("id")
 
-    cache_set(display_recipient_cache_key(recipient_id), stream.name, pickled_tupled=False)
-
-    # Delete cache entries for everything else, which is cheaper and
-    # clearer than trying to set them. display_recipient is the out of
-    # date field in all cases.
-    transaction.on_commit(
-        lambda: cache_delete_many(to_dict_cache_key_id(message.id) for message in messages)
-    )
+    # Delete the cache entries that hold the name, which is cheaper
+    # and clearer than trying to set them. display_recipient is the
+    # out of date field in all cases.
+    cache_delete(display_recipient_cache_key(recipient_id))
+    cache_delete_many(to_dict_cache_key_id(message.id) for message in messages)
 
     # We want to key these updates by id, not name, since id is
     # the immutable primary key, and obviously name is not.
-    event = dict(
-        op="update",
-        type="stream",
+    event = StreamUpdateEvent(
         property="name",
         value=new_name,
         stream_id=stream.id,
@@ -1559,16 +1567,17 @@ def send_change_stream_description_notification(
         if old_description == "":
             old_description = "*" + _("No description.") + "*"
 
+        default_language = stream.realm.default_code_block_language
         notification_string = (
             _("{user} changed the description for this channel.").format(user=user_mention)
             + "\n\n* **"
             + _("Old description")
-            + ":**"
-            + f"\n```` quote\n{old_description}\n````\n"
-            + "* **"
+            + ":**\n"
+            + wrap_in_quote_block(old_description, default_language=default_language)
+            + "\n* **"
             + _("New description")
-            + ":**"
-            + f"\n```` quote\n{new_description}\n````"
+            + ":**\n"
+            + wrap_in_quote_block(new_description, default_language=default_language)
         )
 
         maybe_send_channel_events_notice(
@@ -1576,6 +1585,7 @@ def send_change_stream_description_notification(
             stream,
             notification_string,
             archived_channel_notice=stream.deactivated,
+            acting_user=acting_user,
         )
 
 
@@ -1602,9 +1612,7 @@ def do_change_stream_description(
         },
     )
 
-    event = dict(
-        type="stream",
-        op="update",
+    event = StreamUpdateEvent(
         property="description",
         name=stream.name,
         stream_id=stream.id,
@@ -1627,6 +1635,9 @@ def send_change_stream_message_retention_days_notification(
     sender = get_system_bot(settings.NOTIFICATION_BOT, user_profile.realm_id)
     user_mention = silent_mention_syntax_for_user(user_profile)
 
+    old_is_realm_default = old_value is None
+    new_is_realm_default = new_value is None
+
     # If switching from or to the organization's default retention policy,
     # we want to take the realm's default into account.
     if old_value is None:
@@ -1634,20 +1645,21 @@ def send_change_stream_message_retention_days_notification(
     if new_value is None:
         new_value = stream.realm.message_retention_days
 
+    def format_retention_period(value: int, is_realm_default: bool) -> str:
+        if value == Stream.MESSAGE_RETENTION_SPECIAL_VALUES_MAP["unlimited"]:
+            if is_realm_default:
+                return _("Forever (organization default)")
+            return _("Forever")
+        if is_realm_default:
+            return _("{number_of_days} days (organization default)").format(number_of_days=value)
+        return _("{number_of_days} days").format(number_of_days=value)
+
     with override_language(stream.realm.default_language):
-        if old_value == Stream.MESSAGE_RETENTION_SPECIAL_VALUES_MAP["unlimited"]:
-            old_retention_period = _("Forever")
-            new_retention_period = _("{number_of_days} days").format(number_of_days=new_value)
-            summary_line = _(
-                "Messages in this channel will now be automatically deleted {number_of_days} days after they are sent."
-            ).format(number_of_days=new_value)
-        elif new_value == Stream.MESSAGE_RETENTION_SPECIAL_VALUES_MAP["unlimited"]:
-            old_retention_period = _("{number_of_days} days").format(number_of_days=old_value)
-            new_retention_period = _("Forever")
+        old_retention_period = format_retention_period(old_value, old_is_realm_default)
+        new_retention_period = format_retention_period(new_value, new_is_realm_default)
+        if new_value == Stream.MESSAGE_RETENTION_SPECIAL_VALUES_MAP["unlimited"]:
             summary_line = _("Messages in this channel will now be retained forever.")
         else:
-            old_retention_period = _("{number_of_days} days").format(number_of_days=old_value)
-            new_retention_period = _("{number_of_days} days").format(number_of_days=new_value)
             summary_line = _(
                 "Messages in this channel will now be automatically deleted {number_of_days} days after they are sent."
             ).format(number_of_days=new_value)
@@ -1691,9 +1703,7 @@ def do_change_stream_message_retention_days(
         },
     )
 
-    event = dict(
-        op="update",
-        type="stream",
+    event = StreamUpdateEvent(
         property="message_retention_days",
         value=message_retention_days,
         stream_id=stream.id,
@@ -1729,18 +1739,16 @@ def do_set_stream_property(stream: Stream, name: str, value: Any, acting_user: U
         },
     )
 
-    event = dict(
-        op="update",
-        type="stream",
+    event_value = value
+    if name == "topics_policy":
+        event_value = StreamTopicsPolicyEnum(value).name
+
+    event = StreamUpdateEvent(
         property=name,
-        value=value,
+        value=event_value,
         stream_id=stream.id,
         name=stream.name,
     )
-
-    if name == "topics_policy":
-        event["value"] = StreamTopicsPolicyEnum(value).name
-
     send_event_on_commit(stream.realm, event, can_access_stream_metadata_user_ids(stream))
 
     if name != "topics_policy":
@@ -1833,9 +1841,7 @@ def do_change_stream_group_based_setting(
             "property": setting_name,
         },
     )
-    update_event = dict(
-        op="update",
-        type="stream",
+    update_event = StreamUpdateEvent(
         property=setting_name,
         value=convert_to_user_group_members_dict(new_setting_api_value),
         stream_id=stream.id,
@@ -1869,9 +1875,7 @@ def do_change_stream_group_based_setting(
             subscriber_ids = get_active_subscriptions_for_stream_id(
                 stream.id, include_deactivated_users=False
             ).values_list("user_profile_id", flat=True)
-            peer_add_event = dict(
-                type="subscription",
-                op="peer_add",
+            peer_add_event = SubscriptionPeerAddEvent(
                 stream_ids=[stream.id],
                 user_ids=sorted(subscriber_ids),
             )
@@ -1890,9 +1894,7 @@ def do_change_stream_group_based_setting(
         stream_post_policy = get_stream_post_policy_value_based_on_group_setting(user_group)
 
         if old_stream_post_policy != stream_post_policy:
-            event = dict(
-                op="update",
-                type="stream",
+            event = StreamUpdateEvent(
                 property="stream_post_policy",
                 value=stream_post_policy,
                 stream_id=stream.id,
@@ -1904,9 +1906,7 @@ def do_change_stream_group_based_setting(
             # is_announcement_only property in early 2020, but we send a
             # duplicate event for legacy mobile clients that might want the
             # data.
-            event = dict(
-                op="update",
-                type="stream",
+            event = StreamUpdateEvent(
                 property="is_announcement_only",
                 value=stream_post_policy == Stream.STREAM_POST_POLICY_ADMINS,
                 stream_id=stream.id,
@@ -1914,7 +1914,6 @@ def do_change_stream_group_based_setting(
             )
             send_event_on_commit(stream.realm, event, current_user_ids_with_metadata_access)
 
-        assert acting_user is not None
         send_stream_posting_permission_update_notification(
             stream,
             old_setting_value=old_setting_api_value,
@@ -1950,11 +1949,37 @@ def do_change_stream_folder(
         },
     )
 
-    event = dict(
-        op="update",
-        type="stream",
+    event = StreamUpdateEvent(
         property="folder_id",
         value=stream.folder_id,
+        stream_id=stream.id,
+        name=stream.name,
+    )
+    send_event_on_commit(stream.realm, event, can_access_stream_metadata_user_ids(stream))
+
+
+@transaction.atomic(durable=True)
+def do_change_default_code_block_language(
+    stream: Stream, new_default_code_block_language: str, *, acting_user: UserProfile
+) -> None:
+    old_default_code_block_language = stream.default_code_block_language
+    stream.default_code_block_language = new_default_code_block_language
+    stream.save(update_fields=["default_code_block_language"])
+    RealmAuditLog.objects.create(
+        realm=stream.realm,
+        acting_user=acting_user,
+        modified_stream=stream,
+        event_type=AuditLogEventType.CHANNEL_PROPERTY_CHANGED,
+        event_time=timezone_now(),
+        extra_data={
+            RealmAuditLog.OLD_VALUE: old_default_code_block_language,
+            RealmAuditLog.NEW_VALUE: new_default_code_block_language,
+            "property": "default_code_block_language",
+        },
+    )
+    event = StreamUpdateEvent(
+        property="default_code_block_language",
+        value=new_default_code_block_language,
         stream_id=stream.id,
         name=stream.name,
     )

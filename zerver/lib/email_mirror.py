@@ -3,8 +3,12 @@ import logging
 import re
 import secrets
 import sys
-from email.headerregistry import Address, AddressHeader
-from email.message import EmailMessage
+from collections.abc import Iterator
+from email.errors import MissingHeaderBodySeparatorDefect
+from email.headerregistry import Address, AddressHeader, HeaderRegistry
+from email.message import EmailMessage, MIMEPart
+from email.parser import BytesParser
+from email.policy import EmailPolicy
 from email.utils import parseaddr
 from re import Match
 
@@ -19,6 +23,7 @@ from zerver.actions.message_send import (
     internal_send_private_message,
     internal_send_stream_message,
 )
+from zerver.lib.compose_reply import truncate_quote_content
 from zerver.lib.display_recipient import get_display_recipient
 from zerver.lib.email_mirror_helpers import (
     ZulipEmailForwardError,
@@ -28,8 +33,9 @@ from zerver.lib.email_mirror_helpers import (
 )
 from zerver.lib.exceptions import JsonableError, RateLimitedError
 from zerver.lib.markdown import get_markdown_link_for_url
+from zerver.lib.markdown.fenced_code import close_unclosed_fences, wrap_in_quote_block
 from zerver.lib.markdown.from_html import convert_html_to_markdown
-from zerver.lib.message import normalize_body, truncate_content, truncate_topic
+from zerver.lib.message import normalize_body, truncate_topic
 from zerver.lib.rate_limiter import RateLimitedObject
 from zerver.lib.send_email import FromAddress
 from zerver.lib.streams import access_stream_for_send_message
@@ -173,16 +179,23 @@ def construct_zulip_body(
     prefer_text: bool = True,
     subject_in_body: bool = False,
 ) -> str:
-    body = extract_body(message, include_quotes, prefer_text)
-    # Remove null characters, since Zulip will reject
-    body = body.replace("\x00", "")
-    if not include_footer:
-        body = filter_footer(body)
+    decode_attached_emails(message)
+    postamble = extract_and_upload_attachments(message, realm, sender)
+    body = extract_email_text(
+        message,
+        realm,
+        include_quotes=include_quotes,
+        prefer_text=prefer_text,
+        include_footer=include_footer,
+        # The attachments are still worth posting, with a placeholder
+        # for the body.
+        allow_empty_body=postamble != "",
+    )
 
-    if not body.endswith("\n"):
-        body += "\n"
     if not body.rstrip():
         body = "(No email body)"
+    if not body.endswith("\n"):
+        body += "\n"
 
     preamble = ""
     if show_sender:
@@ -193,16 +206,16 @@ def construct_zulip_body(
     if preamble != "":
         preamble += "\n"
 
-    postamble = extract_and_upload_attachments(message, realm, sender)
     if postamble != "":
         postamble = "\n" + postamble
 
     # Truncate the content ourselves, to ensure that the attachments
-    # all make it into the body-as-posted
-    body = truncate_content(
+    # all make it into the body-as-posted, outside of any code block
+    # that the cut leaves open.
+    body = truncate_quote_content(
         body,
         settings.MAX_MESSAGE_LENGTH - len(preamble) - len(postamble),
-        "\n[message truncated]",
+        default_language=realm.default_code_block_language,
     )
     return preamble + body + postamble
 
@@ -243,8 +256,26 @@ def send_mm_reply_to_stream(
         )
 
 
+def iter_non_multipart_parts(part: MIMEPart) -> Iterator[MIMEPart]:
+    # Only multipart containers are searched, so the parts of an
+    # attached email (message/rfc822 or message/global) are not taken
+    # as this email's own.
+    if part.get_content_maintype() == "multipart":
+        for subpart in part.iter_parts():
+            yield from iter_non_multipart_parts(subpart)
+    else:
+        yield part
+
+
+def iter_body_candidates(message: EmailMessage) -> Iterator[MIMEPart]:
+    for part in iter_non_multipart_parts(message):
+        # Parts with a filename are attachments, not this email's body.
+        if not part.get_filename():
+            yield part
+
+
 def get_message_part_by_type(message: EmailMessage, content_type: str) -> str | None:
-    for part in message.walk():
+    for part in iter_body_candidates(message):
         if part.get_content_type() == content_type:
             content = part.get_payload(decode=True)
             assert isinstance(content, bytes)
@@ -265,12 +296,197 @@ def get_message_part_by_type(message: EmailMessage, content_type: str) -> str | 
     return None
 
 
+# Treats every header as unstructured text, since parsing an address
+# header like From raises on some malformed values.
+UNSTRUCTURED_HEADER_POLICY = EmailPolicy(header_factory=HeaderRegistry(use_default_map=False))
+
+
+def get_attached_email(part: MIMEPart) -> EmailMessage | None:
+    if part.get_content_type() not in ["message/rfc822", "message/global"]:
+        return None
+    attached_email = next(part.iter_parts(), None)
+    if not isinstance(attached_email, EmailMessage):
+        return None
+    return attached_email
+
+
+def decode_attached_emails(message: EmailMessage) -> None:
+    # message/global parts can be encoded (RFC 6532), and some email
+    # clients encode message/rfc822 parts too, though RFC 2046 doesn't
+    # allow it. Python parses the encoded text as the attached email,
+    # so replace that with the email parsed from the decoded text.
+    for part in message.walk():
+        attached_email = get_attached_email(part)
+        content_transfer_encoding = str(part.get("Content-Transfer-Encoding", "7bit")).lower()
+        if attached_email is None or content_transfer_encoding in ["7bit", "8bit", "binary"]:
+            continue
+        if content_transfer_encoding == "base64" and len(attached_email.keys()) > 0:
+            # Base64 text has no colons, so text that Python parsed
+            # headers from isn't actually encoded, despite its label.
+            continue
+
+        encoded_text = attached_email.as_string(policy=UNSTRUCTURED_HEADER_POLICY)
+        if any(
+            isinstance(defect, MissingHeaderBodySeparatorDefect)
+            for defect in attached_email.defects
+        ):
+            # An encoded line break in a header, such as a
+            # quoted-printable soft line break, ended the headers early,
+            # so regenerating the text added a blank line after them.
+            headers, separator, rest = encoded_text.partition("\n\n")
+            if separator:
+                encoded_text = headers + "\n" + rest
+        encoded_email = MIMEPart()
+        encoded_email["Content-Transfer-Encoding"] = content_transfer_encoding
+        encoded_email.set_payload(encoded_text)
+        decoded_text = encoded_email.get_payload(decode=True)
+        assert isinstance(decoded_text, bytes)
+
+        # The decoded email is walked next, so any email attached to
+        # it is decoded too.
+        del part["Content-Transfer-Encoding"]
+        part.set_payload(
+            [BytesParser(_class=EmailMessage, policy=part.policy).parsebytes(decoded_text)]
+        )
+
+
+def is_inline(part: MIMEPart) -> bool:
+    # Email clients attach an email as a file, such as when forwarding
+    # it as an attachment, while Mailman wraps a mailing list post
+    # inline.
+    return part.get_content_disposition() != "attachment" and part.get_filename() is None
+
+
+def extract_email_text(
+    message: EmailMessage,
+    realm: Realm,
+    *,
+    include_quotes: bool,
+    prefer_text: bool,
+    include_footer: bool,
+    allow_empty_body: bool,
+) -> str:
+    """Returns the text of the email's body and of the emails attached
+    to it. Like extract_body, rejects an email whose body and attached
+    emails are all empty, unless allow_empty_body is set.
+    """
+    parts = list(iter_non_multipart_parts(message))
+    attached_emails = [
+        (part, attached_email)
+        for part in parts
+        if (attached_email := get_attached_email(part)) is not None
+    ]
+    body = extract_body(
+        message,
+        include_quotes,
+        prefer_text,
+        allow_empty_body=allow_empty_body or len(attached_emails) > 0,
+    )
+    # Remove null characters, since Zulip will reject
+    body = body.replace("\x00", "")
+    if not include_footer:
+        body = filter_footer(body)
+
+    # A mailing list post that Mailman wrapped for DMARC is an inline
+    # attached email. It's posted unquoted, as the email's text, if the
+    # email has no body of its own or starts with the post, which
+    # Mailman follows with the list's footer.
+    if (
+        len(attached_emails) == 1
+        and is_inline(attached_emails[0][0])
+        and (body.strip() == "" or attached_emails[0][0] is parts[0])
+    ):
+        sections = [
+            extract_email_text(
+                attached_emails[0][1],
+                realm,
+                include_quotes=include_quotes,
+                prefer_text=prefer_text,
+                include_footer=include_footer,
+                allow_empty_body=True,
+            ),
+            body,
+        ]
+    else:
+        sections = [
+            body,
+            *(
+                quote_attached_email(
+                    attached_email,
+                    realm,
+                    include_quotes=include_quotes,
+                    prefer_text=prefer_text,
+                    include_footer=include_footer,
+                )
+                for _, attached_email in attached_emails
+            ),
+        ]
+
+    text = "\n\n".join(
+        # Close any code block that a section leaves open, so that what
+        # comes after it, like the next section or the attachment links,
+        # isn't posted inside it.
+        close_unclosed_fences(section.rstrip(), realm.default_code_block_language)
+        for section in sections
+        if section.strip()
+    )
+    if text == "" and len(attached_emails) > 0 and not allow_empty_body:
+        # extract_body allowed an empty body only because of the
+        # attached emails, which turned out to be empty too.
+        raise ZulipEmailForwardUserError("Email has no nonempty body sections; ignoring.")
+    return text
+
+
+def get_header_text(message: EmailMessage, name: str) -> str:
+    for header_name, value in message.raw_items():
+        if header_name.lower() == name.lower():
+            text = str(UNSTRUCTURED_HEADER_POLICY.header_fetch_parse(header_name, value))
+            # A decoded header can contain line breaks, which would let
+            # the rest of its value start a new Markdown block, like a
+            # heading, and null characters, which Zulip rejects.
+            return " ".join(text.replace("\x00", "").split())
+    return ""
+
+
+def quote_attached_email(
+    attached_email: EmailMessage,
+    realm: Realm,
+    *,
+    include_quotes: bool,
+    prefer_text: bool,
+    include_footer: bool,
+) -> str:
+    header_lines = [
+        f"**{header}:** {value}"
+        for header in ["From", "Subject"]
+        if (value := get_header_text(attached_email, header)) != ""
+    ]
+    text = extract_email_text(
+        attached_email,
+        realm,
+        include_quotes=include_quotes,
+        prefer_text=prefer_text,
+        include_footer=include_footer,
+        allow_empty_body=True,
+    )
+    content = "\n\n".join(section for section in ["\n".join(header_lines), text] if section)
+    if content == "":
+        return ""
+    return wrap_in_quote_block(content, default_language=realm.default_code_block_language)
+
+
 def extract_body(
-    message: EmailMessage, include_quotes: bool = False, prefer_text: bool = True
+    message: EmailMessage,
+    include_quotes: bool = False,
+    prefer_text: bool = True,
+    *,
+    allow_empty_body: bool,
 ) -> str:
     plaintext_content = extract_plaintext_body(message, include_quotes)
     html_content = extract_html_body(message, include_quotes)
 
+    if not plaintext_content and not html_content and allow_empty_body:
+        return ""
     if plaintext_content is None and html_content is None:
         logger.warning("Content types: %s", [part.get_content_type() for part in message.walk()])
         raise ZulipEmailForwardUserError("Unable to find plaintext or HTML message body")
@@ -295,11 +511,11 @@ talon_initialized = False
 
 
 def extract_plaintext_body(message: EmailMessage, include_quotes: bool = False) -> str | None:
-    import talon_core
+    import talon
 
     global talon_initialized
     if not talon_initialized:
-        talon_core.init()
+        talon.init()
         talon_initialized = True
 
     plaintext_content = get_message_part_by_type(message, "text/plain")
@@ -307,17 +523,17 @@ def extract_plaintext_body(message: EmailMessage, include_quotes: bool = False) 
         if include_quotes:
             return plaintext_content
         else:
-            return talon_core.quotations.extract_from_plain(plaintext_content)
+            return talon.quotations.extract_from_plain(plaintext_content)
     else:
         return None
 
 
 def extract_html_body(message: EmailMessage, include_quotes: bool = False) -> str | None:
-    import talon_core
+    import talon
 
     global talon_initialized
     if not talon_initialized:  # nocoverage
-        talon_core.init()
+        talon.init()
         talon_initialized = True
 
     html_content = get_message_part_by_type(message, "text/html")
@@ -325,20 +541,21 @@ def extract_html_body(message: EmailMessage, include_quotes: bool = False) -> st
         if include_quotes:
             return convert_html_to_markdown(html_content)
         else:
-            return convert_html_to_markdown(talon_core.quotations.extract_from_html(html_content))
+            return convert_html_to_markdown(talon.quotations.extract_from_html(html_content))
     else:
         return None
 
 
 def filter_footer(text: str) -> str:
     # Try to filter out obvious footers.
-    possible_footers = [line for line in text.split("\n") if line.strip() == "--"]
-    if len(possible_footers) != 1:
+    lines = text.split("\n")
+    footer_separator_indexes = [i for i, line in enumerate(lines) if line.strip() == "--"]
+    if len(footer_separator_indexes) != 1:
         # Be conservative and don't try to scrub content if there
         # isn't a trivial footer structure.
         return text
 
-    return re.split(r"^\s*--\s*$", text, maxsplit=1, flags=re.MULTILINE)[0].strip()
+    return "\n".join(lines[: footer_separator_indexes[0]]).strip()
 
 
 def extract_and_upload_attachments(message: EmailMessage, realm: Realm, sender: UserProfile) -> str:
@@ -346,7 +563,9 @@ def extract_and_upload_attachments(message: EmailMessage, realm: Realm, sender: 
     for part in message.walk():
         content_type = part.get_content_type()
         filename = part.get_filename()
-        if filename:
+        # Attached emails are posted as text by extract_email_text, not
+        # uploaded.
+        if filename and get_attached_email(part) is None:
             attachment = part.get_payload(decode=True)
             if isinstance(attachment, bytes):
                 upload_url, filename = upload_message_attachment(
@@ -439,6 +658,9 @@ def check_access_for_channel_email_address(channel_email_address: ChannelEmailAd
     else:
         user_for_access_check = sender
 
+    if not is_user_active(user_for_access_check):
+        raise JsonableError(_("Sending user is not active. Ignoring this channel message email."))
+
     # Raises JsonableError on permission denied
     access_stream_for_send_message(user_for_access_check, channel, forwarder_user_profile=None)
 
@@ -503,7 +725,6 @@ def process_missed_message(to: str, message: EmailMessage) -> None:
 
     body = construct_zulip_body(message, topic_name, user_profile.realm, sender=user_profile)
 
-    assert recipient is not None
     if recipient.type == Recipient.STREAM:
         stream = get_stream_by_id_in_realm(recipient.type_id, user_profile.realm)
         send_mm_reply_to_stream(user_profile, stream, topic_name, body)
@@ -564,6 +785,10 @@ def process_message(message: EmailMessage, rcpt_to: str | None = None) -> None:
 def validate_to_address(address: str, rate_limit: bool = True) -> None:
     if is_missed_message_address(address):
         mm_address = get_usable_missed_message_address(address)
+        if not is_user_active(mm_address.user_profile):
+            raise JsonableError(
+                _("Sending user is not active. Ignoring this message notification email.")
+            )
         if mm_address.message.recipient.type == Recipient.STREAM:
             # ACL's on DMs are harder to apply simply, so we
             # just check channel messages.

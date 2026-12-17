@@ -5,6 +5,7 @@
 # and zerver/lib/data_types.py systems for validating the schemas of
 # events; it also uses the OpenAPI tools to validate our documentation.
 import copy
+import inspect
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -17,6 +18,7 @@ from unittest import mock
 import orjson
 import time_machine
 from django.utils.timezone import now as timezone_now
+from pydantic import BaseModel
 from typing_extensions import override
 
 from zerver.actions.alert_words import do_add_alert_words, do_remove_alert_words
@@ -66,6 +68,7 @@ from zerver.actions.message_edit import (
     do_update_message,
 )
 from zerver.actions.message_flags import do_update_message_flags
+from zerver.actions.message_send import do_send_url_embed_data_event
 from zerver.actions.muted_users import do_mute_user, do_unmute_user
 from zerver.actions.navigation_views import (
     do_add_navigation_view,
@@ -118,6 +121,7 @@ from zerver.actions.scheduled_messages import (
 from zerver.actions.streams import (
     bulk_add_subscriptions,
     bulk_remove_subscriptions,
+    do_change_default_code_block_language,
     do_change_stream_description,
     do_change_stream_folder,
     do_change_stream_group_based_setting,
@@ -161,9 +165,11 @@ from zerver.actions.user_topics import do_set_user_topic_visibility_policy
 from zerver.actions.users import (
     do_change_is_imported_stub,
     do_deactivate_user,
+    do_update_bot_config_data,
     do_update_outgoing_webhook_service,
 )
 from zerver.actions.video_calls import do_set_video_call_provider_token
+from zerver.lib import event_types
 from zerver.lib.drafts import DraftData, do_create_drafts, do_delete_draft, do_edit_draft
 from zerver.lib.event_schema import (
     check_alert_words,
@@ -184,6 +190,7 @@ from zerver.lib.event_schema import (
     check_draft_add,
     check_draft_remove,
     check_draft_update,
+    check_has_google_meet_token,
     check_has_webex_token,
     check_has_zoom_token,
     check_heartbeat,
@@ -243,6 +250,7 @@ from zerver.lib.event_schema import (
     check_update_message,
     check_update_message_flags_add,
     check_update_message_flags_remove,
+    check_url_embed_data,
     check_user_group_add,
     check_user_group_add_members,
     check_user_group_add_subgroups,
@@ -254,6 +262,7 @@ from zerver.lib.event_schema import (
     check_user_status,
     check_user_topic,
 )
+from zerver.lib.event_types import HeartbeatEvent
 from zerver.lib.events import apply_events, fetch_initial_state_data, post_process_state
 from zerver.lib.markdown import render_message_markdown
 from zerver.lib.mention import MentionBackend, MentionData
@@ -273,6 +282,7 @@ from zerver.lib.topic import TOPIC_NAME
 from zerver.lib.types import (
     Invitee,
     ProfileDataElementUpdateDict,
+    PropagateMode,
     UserGroupMembersData,
     UserGroupMembersDict,
 )
@@ -302,6 +312,7 @@ from zerver.models import (
     ScheduledMessage,
     Service,
     Stream,
+    Subscription,
     UserMessage,
     UserPresence,
     UserProfile,
@@ -543,6 +554,10 @@ class BaseAction(ZulipTestCase):
                 # Fix the value just like server_timestamp.
                 state["presence_last_update_id"] = 0
 
+        # The states share dicts with the events, which the caller
+        # still checks against their schemas, so normalize copies.
+        state1 = copy.deepcopy(state1)
+        state2 = copy.deepcopy(state2)
         normalize(state1)
         normalize(state2)
 
@@ -1036,7 +1051,7 @@ class NormalActionsTest(BaseAction):
 
         # Verify stream message editing - topic only
         topic_name = "new_topic"
-        propagate_mode = "change_all"
+        propagate_mode: PropagateMode = "change_all"
 
         message_edit_request = build_message_edit_request(
             message=message,
@@ -1326,7 +1341,7 @@ class NormalActionsTest(BaseAction):
         with self.verify_action(state_change_expected=False) as events:
             send_event_rollback_unsafe(
                 self.user_profile.realm,
-                create_heartbeat_event(),
+                HeartbeatEvent.model_validate(create_heartbeat_event()),
                 [self.user_profile.id],
             )
         check_heartbeat("events[0]", events[0])
@@ -1632,6 +1647,13 @@ class NormalActionsTest(BaseAction):
 
         check_invites_changed("events[6]", events[5])
 
+    def test_url_embed_data_events(self) -> None:
+        with self.verify_action(state_change_expected=False) as events:
+            do_send_url_embed_data_event(
+                self.user_profile, "http://example.com/", "<p>rendered</p>"
+            )
+        check_url_embed_data("events[0]", events[0])
+
     def test_typing_events(self) -> None:
         with self.verify_action(state_change_expected=False) as events:
             check_send_typing_notification(
@@ -1736,6 +1758,19 @@ class NormalActionsTest(BaseAction):
                 realm=realm, name="Expertise", field_type=CustomProfileField.PARAGRAPH
             )
         check_custom_profile_fields("events[0]", events[0])
+
+        with self.verify_action() as events:
+            try_add_realm_custom_profile_field(
+                realm=realm,
+                name="Matrix username",
+                field_type=CustomProfileField.SHORT_TEXT,
+                use_for_user_matching=True,
+            )
+        check_custom_profile_fields("events[0]", events[0])
+        [matching_field] = (
+            field for field in events[0]["fields"] if field["name"] == "Matrix username"
+        )
+        self.assertTrue(matching_field["use_for_user_matching"])
 
         field = realm.customprofilefield_set.get(realm=realm, name="Biography")
         name = field.name
@@ -2681,9 +2716,9 @@ class NormalActionsTest(BaseAction):
             do_change_full_name(cordelia, "Cordelia", self.user_profile, notify=False)
 
     def test_change_date_joined(self) -> None:
-        now = timezone_now()
+        new_date_joined = self.user_profile.date_joined - timedelta(days=1)
         with self.verify_action() as events:
-            do_change_user_date_joined(self.user_profile, now)
+            do_change_user_date_joined(self.user_profile, new_date_joined)
         check_realm_user_update("events[0]", events[0], "date_joined")
 
     def test_change_user_delivery_email_email_address_visibility_admins(self) -> None:
@@ -2805,6 +2840,30 @@ class NormalActionsTest(BaseAction):
                 events[0],
                 property="pin_to_top",
                 value=pinned,
+            )
+
+    def test_change_web_left_sidebar_topics_order(self) -> None:
+        stream = get_stream("Denmark", self.user_profile.realm)
+        sub = get_subscription(stream.name, self.user_profile)
+        for value in (
+            UserProfile.WEB_LEFT_SIDEBAR_TOPICS_ORDER_UNRESOLVED_FIRST,
+            UserProfile.WEB_LEFT_SIDEBAR_TOPICS_ORDER_RECENT_ACTIVITY,
+            Subscription.WEB_LEFT_SIDEBAR_TOPICS_ORDER_INHERIT,
+        ):
+            with self.verify_action() as events:
+                do_change_subscription_property(
+                    self.user_profile,
+                    sub,
+                    stream,
+                    "web_left_sidebar_topics_order",
+                    value,
+                    acting_user=None,
+                )
+            check_subscription_update(
+                "events[0]",
+                events[0],
+                property="web_left_sidebar_topics_order",
+                value=value,
             )
 
     def test_mute_and_unmute_stream(self) -> None:
@@ -3505,6 +3564,12 @@ class NormalActionsTest(BaseAction):
             self.create_bot("test")
         check_realm_bot_add("events[3]", events[3], UserProfile.DEFAULT_BOT)
 
+        # Bots also get a realm_user/add event, whose person carries
+        # the bot-only fields.
+        [user_add_event] = (event for event in events if event["type"] == "realm_user")
+        check_realm_user_add("realm_user_add_event", user_add_event)
+        self.assertEqual(user_add_event["person"]["bot_type"], UserProfile.DEFAULT_BOT)
+
         with self.verify_action(num_events=4) as events:
             self.create_bot(
                 "test_outgoing_webhook",
@@ -3612,10 +3677,11 @@ class NormalActionsTest(BaseAction):
         previous_owner = self.example_user("aaron")
         self.user_profile = self.example_user("hamlet")
         bot = self.create_test_bot("test2", previous_owner, full_name="Test2 Testerson")
-        with self.verify_action(num_events=2) as events:
+        with self.verify_action(num_events=3) as events:
             do_change_bot_owner(bot, self.user_profile, previous_owner)
         check_realm_user_update("events[0]", events[0], "bot_owner_id")
         check_realm_bot_add("events[1]", events[1], UserProfile.DEFAULT_BOT)
+        check_direct_message("events[2]", events[2])
 
     def test_do_update_outgoing_webhook_service(self) -> None:
         self.user_profile = self.example_user("iago")
@@ -3660,6 +3726,23 @@ class NormalActionsTest(BaseAction):
                 base_url="http://hostname.domain2.com",
                 acting_user=self.user_profile,
             )
+
+    def test_do_update_bot_config_data(self) -> None:
+        bot = self.create_bot(
+            "test_embedded",
+            full_name="Embedded Bot",
+            service_name="helloworld",
+            config_data=orjson.dumps({"foo": "bar"}).decode(),
+            bot_type=UserProfile.EMBEDDED_BOT,
+        )
+        with self.verify_action() as events:
+            do_update_bot_config_data(bot, {"foo": "baz"})
+
+        check_realm_bot_update("events[0]", events[0], "services")
+        self.assertEqual(
+            events[0]["bot"]["services"],
+            [{"service_name": "helloworld", "config_data": {"foo": "baz"}}],
+        )
 
     def test_do_deactivate_bot(self) -> None:
         bot = self.create_bot("test")
@@ -4175,6 +4258,10 @@ class NormalActionsTest(BaseAction):
         self.subscribe(hamlet, "test_stream1")
         stream = get_stream("test_stream1", self.user_profile.realm)
 
+        # Make all other streams recently active, regardless of when
+        # the test database was built.
+        Message.objects.update(date_sent=timezone_now())
+
         # Delete all messages in the stream so that it becomes inactive.
         Message.objects.filter(recipient__type_id=stream.id, realm=stream.realm).delete()
 
@@ -4295,11 +4382,15 @@ class NormalActionsTest(BaseAction):
         ):
             with (
                 stdout_suppressed(),
-                self.assertLogs(level="INFO") as info_logs,
+                self.assertLogs("zerver.worker.deferred_work", level="INFO") as info_logs,
                 self.verify_action(state_change_expected=True, num_events=3) as events,
             ):
                 self.client_post("/json/export/realm")
-            self.assertTrue("INFO:root:Completed data export for zulip in" in info_logs.output[0])
+            self.assertTrue(
+                info_logs.output[1].startswith(
+                    "INFO:zerver.worker.deferred_work:Completed data export for zulip in "
+                )
+            )
 
         # We get two realm_export events for this action, where the first
         # is missing the export_url (because it's pending).
@@ -4431,10 +4522,11 @@ class NormalActionsTest(BaseAction):
             ):
                 self.client_post("/json/export/realm")
 
-            # Log is of following format: "ERROR:root:Data export for zulip failed after 0.004499673843383789"
-            # Where last floating number is time and will vary in each test hence the following assertion is
-            # independent of time bit by not matching exact log but only part of it.
-            self.assertTrue("ERROR:root:Data export for zulip failed after" in error_log.output[0])
+            self.assertTrue(
+                error_log.output[0].startswith(
+                    "ERROR:zerver.worker.deferred_work:Data export for zulip failed after "
+                )
+            )
             self.assertTrue("Some failure" in error_log.output[0])
 
         # We get two events for the export.
@@ -4470,6 +4562,17 @@ class NormalActionsTest(BaseAction):
         with self.verify_action() as events:
             do_set_video_call_provider_token(self.user_profile, "webex", None)
         check_has_webex_token("events[0]", events[0], value=False)
+
+    def test_has_google_meet_token(self) -> None:
+        with self.verify_action() as events:
+            do_set_video_call_provider_token(
+                self.user_profile, "google_meet", {"access_token": "token"}
+            )
+        check_has_google_meet_token("events[0]", events[0], value=True)
+
+        with self.verify_action() as events:
+            do_set_video_call_provider_token(self.user_profile, "google_meet", None)
+        check_has_google_meet_token("events[0]", events[0], value=False)
 
     def test_restart_event(self) -> None:
         with self.verify_action(num_events=1, state_change_expected=False):
@@ -4848,6 +4951,7 @@ class RealmPropertyActionTest(BaseAction):
             demote_inactive_streams=UserProfile.DEMOTE_STREAMS_CHOICES,
             web_mark_read_on_scroll_policy=UserProfile.WEB_MARK_READ_ON_SCROLL_POLICY_CHOICES,
             web_channel_default_view=UserProfile.WEB_CHANNEL_DEFAULT_VIEW_CHOICES,
+            web_left_sidebar_topics_order=UserProfile.WEB_LEFT_SIDEBAR_TOPICS_ORDER_CHOICES,
             user_list_style=UserProfile.USER_LIST_STYLE_CHOICES,
             web_animate_image_previews=["always", "on_hover", "never"],
             web_stream_unreads_count_display_policy=UserProfile.WEB_STREAM_UNREADS_COUNT_DISPLAY_POLICY_CHOICES,
@@ -4984,6 +5088,7 @@ class UserDisplayActionTest(BaseAction):
             demote_inactive_streams=[2, 3, 1],
             web_mark_read_on_scroll_policy=[2, 3, 1],
             web_channel_default_view=[2, 1, 3, 4],
+            web_left_sidebar_topics_order=[2, 1],
             user_list_style=[1, 2, 3],
             web_animate_image_previews=["always", "on_hover", "never"],
             web_stream_unreads_count_display_policy=[1, 2, 3],
@@ -5254,6 +5359,12 @@ class SubscribeActionTest(BaseAction):
         check_stream_update("events[0]", events[0])
         self.assertEqual(events[0]["property"], "folder_id")
         self.assertIsNone(events[0]["value"])
+
+        with self.verify_action(include_subscribers=include_subscribers) as events:
+            do_change_default_code_block_language(stream, "rust", acting_user=iago)
+        check_stream_update("events[0]", events[0])
+        self.assertEqual(events[0]["property"], "default_code_block_language")
+        self.assertEqual(events[0]["value"], "rust")
 
         # Update stream privacy - make stream web-public
         with self.verify_action(include_subscribers=include_subscribers, num_events=2) as events:
@@ -5874,3 +5985,12 @@ class ChannelFolderActionTest(BaseAction):
 
         check_channel_folder_reorder("events[0]", events[0])
         self.assertEqual(events[0]["order"], new_order)
+
+
+class EventTypesTest(ZulipTestCase):
+    def test_models_forbid_extra_fields(self) -> None:
+        # A model extending pydantic's BaseModel directly would fall
+        # back to extra="ignore" and silently drop undeclared fields.
+        for name, model in inspect.getmembers(event_types, inspect.isclass):
+            if model.__module__ == event_types.__name__ and issubclass(model, BaseModel):
+                self.assertEqual(model.model_config.get("extra"), "forbid", name)

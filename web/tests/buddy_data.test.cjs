@@ -30,6 +30,7 @@ const people = zrequire("people");
 const presence = zrequire("presence");
 const stream_data = zrequire("stream_data");
 const user_status = zrequire("user_status");
+const unread = zrequire("unread");
 const buddy_data = zrequire("buddy_data");
 const message_lists = zrequire("message_lists");
 const {set_current_user, set_realm} = zrequire("state_data");
@@ -134,6 +135,7 @@ function test(label, f) {
         people.add_active_user(me);
         people.initialize_current_user(me.user_id);
         muted_users.set_muted_users([]);
+        unread.declare_bankruptcy();
         message_lists.set_current(undefined);
 
         f(helpers);
@@ -146,6 +148,17 @@ function set_presence(user_id, status) {
     presence.presence_info.set(user_id, {
         status,
         last_active: 9999,
+    });
+}
+
+function add_unread_dm(message_id, ...users) {
+    unread.process_unread_message({
+        id: message_id,
+        type: "private",
+        user_ids_string: users.map((user) => user.user_id).join(","),
+        unread: true,
+        mentioned: false,
+        mentioned_me_directly: false,
     });
 }
 
@@ -240,6 +253,7 @@ test("title_data", ({override}) => {
         second_line: "",
         third_line: "translated: Active now",
         show_you: true,
+        is_unsubscribed_participant: false,
     };
     override(current_user, "user_id", me.user_id);
     assert.deepEqual(buddy_data.get_title_data(me.user_id, is_group, false), expected_data);
@@ -249,6 +263,7 @@ test("title_data", ({override}) => {
         second_line: "out to lunch",
         third_line: "translated: Active now",
         show_you: true,
+        is_unsubscribed_participant: false,
     };
     override(current_user, "user_id", me.user_id);
     assert.deepEqual(buddy_data.get_title_data(me.user_id, is_group, true), expected_data);
@@ -258,8 +273,25 @@ test("title_data", ({override}) => {
         second_line: "translated: Not active in the last year",
         third_line: "",
         show_you: false,
+        is_unsubscribed_participant: false,
     };
     assert.deepEqual(buddy_data.get_title_data(old_user.user_id, is_group, true), expected_data);
+
+    // Topic participants who aren't subscribed to the channel.
+    const rome_sub = make_stream({name: "Rome", stream_id: 1001});
+    stream_data.add_sub_for_tests(rome_sub);
+    peer_data.set_subscribers(rome_sub.stream_id, [me.user_id]);
+    message_lists.set_current(
+        make_message_list([
+            {operator: "channel", operand: String(rome_sub.stream_id)},
+            {operator: "topic", operand: "Foo"},
+        ]),
+    );
+    expected_data = {...expected_data, is_unsubscribed_participant: true};
+    assert.deepEqual(
+        buddy_data.get_title_data(old_user.user_id, is_group, true, new Set([old_user.user_id])),
+        expected_data,
+    );
 
     // Deactivated users.
     people.deactivate(selma);
@@ -364,11 +396,9 @@ test("bulk_data_hacks", ({override_rewire}) => {
         set_presence(user_id, "offline");
     }
 
-    let user_ids;
-
     // Even though we have 1000 users, we only get the 400 active
     // users.  This is a consequence of buddy_data.maybe_shrink_list.
-    user_ids = buddy_data.get_filtered_and_sorted_user_ids();
+    let user_ids = buddy_data.get_filtered_and_sorted_user_ids();
     assert.equal(user_ids.length, 400);
 
     user_ids = buddy_data.get_filtered_and_sorted_user_ids("");
@@ -463,6 +493,39 @@ test("show offline channel subscribers for small channels", ({override_rewire}) 
     assert.deepEqual(buddy_data.get_filtered_and_sorted_user_ids(""), [me.user_id, alice.user_id]);
 });
 
+test("always show users with unread direct messages", () => {
+    // In big organizations, we don't have presence data for users who
+    // haven't been active for a long time, like Fred and Alice here.
+    people.add_active_user(fred);
+    people.add_active_user(alice);
+    assert.deepEqual(buddy_data.get_filtered_and_sorted_user_ids(""), [me.user_id]);
+
+    add_unread_dm(1, fred);
+    assert.deepEqual(buddy_data.get_filtered_and_sorted_user_ids(""), [me.user_id, fred.user_id]);
+
+    unread.mark_as_read(1);
+    assert.deepEqual(buddy_data.get_filtered_and_sorted_user_ids(""), [me.user_id]);
+
+    // Group direct messages don't count.
+    add_unread_dm(2, alice, fred);
+    assert.deepEqual(buddy_data.get_filtered_and_sorted_user_ids(""), [me.user_id]);
+
+    // With enough users, offline users are hidden too, except those with
+    // unread direct messages.
+    for (const i of _.range(2000, 2700)) {
+        people.add_active_user({
+            user_id: i,
+            full_name: `Human ${i}`,
+            email: `person${i}@example.com`,
+        });
+        set_presence(i, "offline");
+    }
+    assert.deepEqual(buddy_data.get_filtered_and_sorted_user_ids(""), [me.user_id]);
+
+    add_unread_dm(3, fred);
+    assert.deepEqual(buddy_data.get_filtered_and_sorted_user_ids(""), [me.user_id, fred.user_id]);
+});
+
 test("get_conversation_participants", () => {
     people.add_active_user(selma);
 
@@ -480,11 +543,17 @@ test("get_conversation_participants", () => {
         }),
     );
 
+    activity_ui.set_cursor_and_filter();
     activity_ui.rerender_user_sidebar_participants();
     assert.deepEqual(
         buddy_data.get_conversation_participants_callback()(),
         new Set([selma.user_id]),
     );
+
+    // Muted users are hidden from the buddy list, so they shouldn't
+    // count as participants either.
+    muted_users.add_muted_user(selma.user_id);
+    assert.deepEqual(buddy_data.get_conversation_participants_callback()(), new Set());
 });
 
 test("level", ({override}) => {
@@ -596,6 +665,71 @@ test("compare_function", () => {
     );
 });
 
+test("compare_function with unread direct messages", () => {
+    const first_user_shown_higher = -1;
+    const second_user_shown_higher = 1;
+
+    people.add_active_user(alice);
+    people.add_active_user(fred);
+    people.add_active_user(jill);
+
+    // Both offline, no unreads: Alice is higher alphabetically.
+    assert.equal(
+        second_user_shown_higher,
+        buddy_data.compare_function(fred.user_id, alice.user_id, undefined, new Set(), new Set()),
+    );
+
+    // Fred is higher because he has an unread DM and Alice doesn't.
+    add_unread_dm(1, fred);
+    assert.equal(
+        first_user_shown_higher,
+        buddy_data.compare_function(fred.user_id, alice.user_id, undefined, new Set(), new Set()),
+    );
+    assert.equal(
+        second_user_shown_higher,
+        buddy_data.compare_function(alice.user_id, fred.user_id, undefined, new Set(), new Set()),
+    );
+
+    // Unread DMs don't change the order of active or idle users.
+    for (const status of ["active", "idle"]) {
+        set_presence(alice.user_id, status);
+        set_presence(fred.user_id, status);
+        assert.equal(
+            second_user_shown_higher,
+            buddy_data.compare_function(
+                fred.user_id,
+                alice.user_id,
+                undefined,
+                new Set(),
+                new Set(),
+            ),
+        );
+    }
+    set_presence(alice.user_id, "offline");
+    set_presence(fred.user_id, "offline");
+
+    // Both have unread DMs, so back to alphabetical: Alice is higher.
+    add_unread_dm(2, alice);
+    assert.equal(
+        second_user_shown_higher,
+        buddy_data.compare_function(fred.user_id, alice.user_id, undefined, new Set(), new Set()),
+    );
+
+    // Only whether there are unread DMs matters, not how many.
+    add_unread_dm(3, fred);
+    assert.equal(
+        second_user_shown_higher,
+        buddy_data.compare_function(fred.user_id, alice.user_id, undefined, new Set(), new Set()),
+    );
+
+    // An active user is still higher than an offline user with unreads.
+    set_presence(jill.user_id, "active");
+    assert.ok(
+        buddy_data.compare_function(jill.user_id, fred.user_id, undefined, new Set(), new Set()) <
+            0,
+    );
+});
+
 test("user_last_seen_time_status", ({override}) => {
     page_params.presence_history_limit_days_for_web_app = 365;
     people.add_active_user(old_user);
@@ -637,6 +771,38 @@ test("user_last_seen_time_status", ({override}) => {
     );
 });
 
+test("user_is_unsubscribed_participant", () => {
+    people.add_active_user(selma);
+    people.add_active_user(alice);
+    people.add_active_user(fred);
+
+    const rome_sub = make_stream({name: "Rome", stream_id: 1001});
+    stream_data.add_sub_for_tests(rome_sub);
+    peer_data.set_subscribers(rome_sub.stream_id, [selma.user_id, me.user_id]);
+
+    const participants = new Set([selma.user_id, alice.user_id]);
+
+    // Outside of a channel view, nobody is an unsubscribed participant.
+    assert.ok(!buddy_data.user_is_unsubscribed_participant(alice.user_id, participants));
+
+    message_lists.set_current(
+        make_message_list([
+            {operator: "channel", operand: String(rome_sub.stream_id)},
+            {operator: "topic", operand: "Foo"},
+        ]),
+    );
+    assert.ok(!buddy_data.user_is_unsubscribed_participant(selma.user_id, participants));
+    assert.ok(buddy_data.user_is_unsubscribed_participant(alice.user_id, participants));
+    // Fred isn't subscribed, but also isn't a participant.
+    assert.ok(!buddy_data.user_is_unsubscribed_participant(fred.user_id, participants));
+
+    // With only partial subscriber data, we don't know whether Alice
+    // is subscribed, so we don't mark her as unsubscribed.
+    peer_data.clear_for_testing();
+    peer_data.set_subscribers(rome_sub.stream_id, [selma.user_id, me.user_id], false);
+    assert.ok(!buddy_data.user_is_unsubscribed_participant(alice.user_id, participants));
+});
+
 test("get_items_for_users", ({override}) => {
     add_canned_users();
     set_presence(alice.user_id, "offline");
@@ -662,6 +828,20 @@ test("get_items_for_users", ({override}) => {
         user_status.set_status_emoji({user_id, ...status_emoji_info_event});
     }
 
+    // Alice has posted in the topic, but isn't subscribed to the channel.
+    const rome_sub = make_stream({name: "Rome", stream_id: 1001});
+    stream_data.add_sub_for_tests(rome_sub);
+    peer_data.set_subscribers(rome_sub.stream_id, [me.user_id, fred.user_id]);
+    message_lists.set_current(
+        make_message_list(
+            [
+                {operator: "channel", operand: String(rome_sub.stream_id)},
+                {operator: "topic", operand: "Foo"},
+            ],
+            {visible_participants: [alice.user_id, fred.user_id]},
+        ),
+    );
+
     const user_list_style = {
         COMPACT: false,
         WITH_STATUS: true,
@@ -682,6 +862,7 @@ test("get_items_for_users", ({override}) => {
             user_id: 1001,
             user_list_style,
             should_add_guest_user_indicator: false,
+            is_unsubscribed_participant: false,
         },
         {
             href: "#narrow/dm/1002-Alice-Smith",
@@ -696,6 +877,7 @@ test("get_items_for_users", ({override}) => {
             user_id: 1002,
             user_list_style,
             should_add_guest_user_indicator: false,
+            is_unsubscribed_participant: true,
         },
         {
             href: "#narrow/dm/1003-Fred-Flintstone",
@@ -710,6 +892,7 @@ test("get_items_for_users", ({override}) => {
             user_id: 1003,
             user_list_style,
             should_add_guest_user_indicator: false,
+            is_unsubscribed_participant: false,
         },
     ]);
 });

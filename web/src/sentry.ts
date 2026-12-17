@@ -60,6 +60,7 @@ if (
         ["call POST /json/typing", 0.05],
     ]);
 
+    const app_container = document.querySelector(".app");
     Sentry.init({
         dsn: sentry_params.dsn,
         environment: sentry_params.environment,
@@ -113,6 +114,15 @@ if (
             // should reach Sentry, not each self-healing retry.
             "page_params parse failed; reload scheduled",
         ],
+        beforeSend(event) {
+            // Zulip never removes `.app`, but browser extensions and
+            // scripts that overwrite the page do. Errors from our
+            // handlers that keep running afterwards aren't Zulip bugs.
+            if (app_container !== null && !app_container.isConnected) {
+                return null;
+            }
+            return event;
+        },
     });
 } else {
     Sentry.init({});

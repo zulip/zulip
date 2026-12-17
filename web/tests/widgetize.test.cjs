@@ -279,4 +279,24 @@ test("activate", ({override}) => {
 
     assert.ok(!is_event_handled);
     assert.ok(!is_widget_rendered);
+
+    // Test rerender for nonexistent widget
+    widgetize.rerender(nonexistent_event);
+
+    assert.ok(!is_widget_rendered);
+});
+
+test("get_message_ids_of_polls_with_voters", () => {
+    const make_poll_widget = (voter_ids) =>
+        new GenericWidget(() => {}, {
+            widget_type: "poll",
+            data: {has_voter_in: (user_ids) => voter_ids.some((user_id) => user_ids.has(user_id))},
+        });
+    widgetize.set_widget_for_tests(1, make_poll_widget([5, 6]));
+    widgetize.set_widget_for_tests(2, make_poll_widget([7]));
+    // A to-do list doesn't show who did what.
+    widgetize.set_widget_for_tests(3, new GenericWidget(() => {}, {widget_type: "todo"}));
+
+    assert.deepEqual(widgetize.get_message_ids_of_polls_with_voters(new Set([6, 8])), [1]);
+    assert.deepEqual(widgetize.get_message_ids_of_polls_with_voters(new Set([8])), []);
 });

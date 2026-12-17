@@ -149,6 +149,7 @@ people.add_active_user(
 );
 
 people.add_inaccessible_user(108);
+people.add_placeholder_user(109);
 
 people.initialize_current_user(cordelia.user_id);
 
@@ -598,6 +599,16 @@ test("marked", ({override}) => {
         {
             input: "@**Unknown user|108** mention inaccessible user using name and ID.",
             expected: "<p>@**Unknown user|108** mention inaccessible user using name and ID.</p>",
+        },
+        {
+            input: "@**Iago|109** mention placeholder user using name and ID.",
+            expected:
+                '<p><span class="user-mention" data-user-id="109">@Iago</span> mention placeholder user using name and ID.</p>',
+        },
+        {
+            input: "@_**Iago|109** silently mention placeholder user.",
+            expected:
+                '<p><span class="user-mention silent" data-user-id="109">Iago</span> silently mention placeholder user.</p>',
         },
         {input: "@**|1234** invalid id.", expected: "<p>@**|1234** invalid id.</p>"},
         {input: "T\n@hamletcharacters", expected: "<p>T<br>\n@hamletcharacters</p>"},
@@ -1075,4 +1086,32 @@ test("missing unicode emojis", ({override}) => {
         ...markdown.render(message.raw_content),
     };
     assert.equal(message.content, "<p>\u{1F6B2}</p>");
+});
+
+test("get_user_group_mentions", () => {
+    const names = ["研发 🚀", "R&D <team>", "O'Brien", "a".repeat(100), "role:moderators"];
+    for (const name of names) {
+        assert.deepEqual(markdown.get_user_group_mentions(`@*${name}*`), [name]);
+    }
+    for (const prefix of [" ", "\t", "\n", '"', "'", "(", "/", "<", "[", "{"]) {
+        assert.deepEqual(markdown.get_user_group_mentions(`${prefix}@*group*`), ["group"]);
+    }
+    for (const prefix of ["x", "1", "\\", "*", ")", "@"]) {
+        assert.deepEqual(markdown.get_user_group_mentions(`${prefix}@*group*`), []);
+    }
+    for (const content of ["Hello", "@_*group*", "@**user**", "@**all**", "@*group", "@**"]) {
+        assert.deepEqual(markdown.get_user_group_mentions(content), []);
+    }
+    assert.deepEqual(markdown.get_user_group_mentions("@*first* @*second*"), ["first", "second"]);
+    assert.deepEqual(markdown.get_user_group_mentions("@_*group* @*group*"), ["group"]);
+    assert.deepEqual(markdown.get_user_group_mentions("@*first*@*second*"), ["first"]);
+    assert.deepEqual(markdown.get_user_group_mentions("@*unknown @*restricted*"), [
+        "unknown @",
+        "restricted",
+    ]);
+    assert.deepEqual(markdown.get_user_group_mentions("@_*restricted* `x @*y` @*restricted*"), [
+        "y` @",
+        "restricted",
+    ]);
+    assert.deepEqual(markdown.get_user_group_mentions("```\n@*group*\n```"), ["group"]);
 });

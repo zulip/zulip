@@ -1,7 +1,7 @@
 # Schema migrations
 
 Zulip uses the [standard Django system for doing schema
-migrations](https://docs.djangoproject.com/en/5.0/topics/migrations/).
+migrations](https://docs.djangoproject.com/en/5.2/topics/migrations/).
 There is some example usage in the [new feature
 tutorial](../tutorials/new-feature-tutorial.md).
 
@@ -114,7 +114,7 @@ which merges the two resulting tips; you can make such a merge with
 `manage.py makemigrations --merge`. Structuring the fork this way
 makes the migration safe to cherry-pick back into the stable release
 branch. See Django's [Controlling the order of
-migrations](https://docs.djangoproject.com/en/6.0/howto/writing-migrations/#controlling-the-order-of-migrations)
+migrations](https://docs.djangoproject.com/en/5.2/howto/writing-migrations/#controlling-the-order-of-migrations)
 for the underlying `dependencies` / `run_before` mechanics, or
 `zerver/migrations/0754_merge_20251014_1855.py` for an example of
 the merge migration that joins the forked tips.
@@ -173,7 +173,7 @@ A canonical recent example is the trio
 `0712_alter_realm_topics_policy.py`. Many of the per-stream and
 per-realm group-permission settings follow this pattern as well.
 Django's [Migrations that add unique
-fields](https://docs.djangoproject.com/en/6.0/howto/writing-migrations/#migrations-that-add-unique-fields)
+fields](https://docs.djangoproject.com/en/5.2/howto/writing-migrations/#migrations-that-add-unique-fields)
 documents the same structural pattern.
 
 For this sequence to be safe on the shared database, two
@@ -207,21 +207,34 @@ handle it.
 
 ## Indexes
 
-### Adding indexes
+### Adding and dropping indexes
 
 Django's regular `AddIndex` operation (corresponding to `CREATE
 INDEX` in SQL) takes a lock that blocks writes to the affected
 table for the duration of the build. On large tables (`Message`,
 `UserMessage`, `Subscription`, `RealmAuditLog`, etc.) that lock
-can last long enough to affect production. Use
-`AddIndexConcurrently` (corresponding to `CREATE INDEX
-CONCURRENTLY`) for any index on those tables, and as a default
-for any index on a table large enough that the lock would be
-noticeable.
+can last long enough to affect production, which instead needs
+`CREATE INDEX CONCURRENTLY` to avoid it; self-hosted deployments,
+which have less data, can usually just take the lock. The
+`add_index` helper (from `zerver.lib.migrate`) handles this
+distinction — use it rather than `AddIndex` for any index on
+those tables, and as a default for any index on a table large
+enough that the lock would be noticeable.
 
-`AddIndexConcurrently` requires `atomic = False` on the
-migration class — `CREATE INDEX CONCURRENTLY` cannot run inside
-a transaction.
+Dropping an index has the same problem: `RemoveIndex` (`DROP
+INDEX`) takes an `ACCESS EXCLUSIVE` lock on the table. Use
+`remove_index` (from `zerver.lib.migrate`) rather than
+`RemoveIndex` in the same situations.
+
+Whether these helpers run the operation `CONCURRENTLY` is
+governed by the `MIGRATIONS_ADD_REMOVE_INDEXES_CONCURRENTLY`
+setting, which is enabled on Zulip Cloud. Because the
+`CONCURRENTLY` operations cannot run inside a transaction, a migration
+using either helper must set `atomic = not
+settings.MIGRATIONS_ADD_REMOVE_INDEXES_CONCURRENTLY` — unless another
+operation in the migration requires `atomic = False` regardless, such
+as a large `RunPython` backfill that must not run in a single
+transaction.
 
 For an index on plain table columns, `CREATE INDEX` populates
 the index relation's own size/row statistics and the planner
@@ -230,8 +243,20 @@ statistics — no follow-up `ANALYZE` is needed. For **expression
 indexes** (e.g., `Upper(subject)`), PostgreSQL only gathers
 per-expression statistics in `pg_statistic` when `ANALYZE`
 runs, so add a `RunSQL("ANALYZE zerver_<table>")` after the
-`AddIndexConcurrently` so the planner has the distribution info
+`add_index` so the planner has the distribution info
 it needs to use the new index.
+
+#### Dropping auto-generated indexes
+
+`remove_index` only handles indexes declared in `Meta.indexes`.
+To drop an auto-created index concurrently — for example, the
+index on a foreign key whose `db_index` you're setting to
+`False` — use
+[SeparateDatabaseAndState](#separating-database-and-state)
+instead. Django's `AlterField(db_index=False)` issues a regular
+(locking) `DROP INDEX`; the separate-state pattern lets you keep
+Django's model tracking in sync while doing the actual drop
+concurrently.
 
 ### Renaming indexes
 
@@ -240,16 +265,6 @@ dropping and rebuilding (see
 `0693_add_conditional_indexes_for_topic.py`, which also adds
 expression indexes; note that it mistakenly omits the `ANALYZE`
 that those would need).
-
-### Dropping indexes
-
-To drop an index `CONCURRENTLY` — for example, the auto-created
-index on a foreign key whose `db_index` you're setting to
-`False` — use
-[SeparateDatabaseAndState](#separating-database-and-state).
-Django's `AlterField(db_index=False)` issues a regular (locking)
-`DROP INDEX`; the separate-state pattern lets you keep Django's
-model tracking in sync while doing the actual drop concurrently.
 
 ## Constraints on large tables
 
@@ -578,7 +593,7 @@ def backfill(apps, schema_editor):
 See `0765_set_default_can_create_topic_group.py` for a complete
 example. The considerations:
 
-- **Set [`atomic = False`](https://docs.djangoproject.com/en/6.0/howto/writing-migrations/#non-atomic-migrations)
+- **Set [`atomic = False`](https://docs.djangoproject.com/en/5.2/howto/writing-migrations/#non-atomic-migrations)
   on the migration class** and wrap each batch in its own
   `transaction.atomic()`. Django's default per-migration
   transaction would hold row locks for the entire
@@ -657,7 +672,7 @@ window. The common cases are:
 - **A schema reshape where the intermediate state can't be read
   correctly by either the old or new code.** For example,
   restructuring a many-to-many relationship (Django's
-  [worked example](https://docs.djangoproject.com/en/6.0/howto/writing-migrations/#changing-a-manytomanyfield-to-use-a-through-model)
+  [worked example](https://docs.djangoproject.com/en/5.2/howto/writing-migrations/#changing-a-manytomanyfield-to-use-a-through-model)
   for swapping in a `through` model is a useful reference), or
   splitting one column's data across two new columns where the
   previous release expects the original column to be authoritative.

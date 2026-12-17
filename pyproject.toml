@@ -16,7 +16,7 @@ prod = [
   "jinja2",
 
   # Needed for Markdown processing
-  "markdown",
+  "markdown<3.11.0",  # 3.11.0 requires Python ≥ 3.11
   "pygments",
   "jsx-lexer",
   "uri-template",
@@ -48,11 +48,12 @@ prod = [
   "django-bitfield",
 
   # Needed for Android push notifications
-  "firebase-admin",
+  "firebase-admin<7.7.0",  # 7.7.0 requires Python ≥ 3.11
 
   # Needed for the email mirror
   "markdownify",
-  "talon-core",
+  "talon",
+  "cssselect<1.6.0",  # 1.6.0 requires Python ≥ 3.11
 
   # Needed for inlining the CSS in emails
   "css-inline",
@@ -78,8 +79,9 @@ prod = [
   # Tornado used for server->client push system
   "tornado",
 
-  # Fast JSON parser
-  "orjson",
+  # Fast JSON parser: meteorjson is a fork of orjson with security
+  # fixes, and its orjson extra makes `import orjson` load meteorjson.
+  "meteorjson[orjson]",
 
   # Needed for iOS push notifications
   "aioapns",
@@ -92,6 +94,7 @@ prod = [
 
   # Needed for link preview
   "beautifulsoup4",
+  "soupsieve<3.0.0",  # 3.0.0 requires Python ≥ 3.11
   "pyoembed",
   "python-magic",
 
@@ -100,7 +103,7 @@ prod = [
   "zulip-bots",
 
   # Used for Hesiod lookups, etc.
-  "dnspython",
+  "dnspython<2.9.0",  # 2.9.0 requires Python ≥ 3.11
 
   # Install Python Social Auth
   "social-auth-app-django<6.0.0", # https://github.com/python-social-auth/social-app-django/issues/1020
@@ -118,6 +121,9 @@ prod = [
 
   # Needed for processing payments (in corporate)
   "stripe",
+
+  # CA certificates for verifying Stripe's API (in corporate)
+  "certifi",
 
   # For checking whether email of the user is from a disposable email provider.
   "disposable-email-domains",
@@ -144,6 +150,8 @@ prod = [
 
   # For OpenAPI schema validation.
   "openapi-core>=0.23.1",
+  "lazy-object-proxy<1.13.0",  # 1.13.0 requires Python ≥ 3.11
+  "more-itertools<11.2.0",  # 11.2.0 requires Python ≥ 3.11
 
   # For reporting errors to sentry.io
   "sentry-sdk",
@@ -158,7 +166,7 @@ prod = [
   "tenacity",
 
   # Needed for reading bson files in rocketchat import tool
-  "pymongo",
+  "pymongo<4.19.0",  # 4.19.0 requires Python ≥ 3.11
   "python-bsonstream>=0.1.4",
 
   # Non-backtracking regular expressions
@@ -178,10 +186,12 @@ prod = [
 
   # Structured data representation with parsing.
   "pydantic",
+  "pydantic-settings<2.16.0",  # 2.16.0 requires Python ≥ 3.11
   "annotated-types",
 
   # For requesting LLM API endpoints.
   "openai",
+  "httpx2<2.15.0",  # 2.15.0 requires Python ≥ 3.11
 
   # Used for running the Zulip production Django server
   "uwsgi",
@@ -194,6 +204,7 @@ prod = [
 
   # SMTP server for accepting incoming email
   "aiosmtpd>=1.4.6",
+  "atpublic<9.0.0",  # 9.0.0 requires Python ≥ 3.11
 
   # For using Missing sentinel
   "pydantic-partials",
@@ -234,6 +245,8 @@ release-tools = [
    "PyGithub",
    # And also to chat.zulip.org
    "requests",
+   # Talks to the Claude API, for tools/triage_bot
+   "anthropic",
    # For building a CLI
    "typer",
 ]
@@ -244,13 +257,16 @@ dev = [
   { include-group = "release-tools" },
 
   # moto s3 mock
-  "moto[s3]",
+  "moto[s3]!=5.2.4", # https://github.com/getmoto/moto/issues/10365
 
   # For tools/run-dev
   "aiohttp",
 
   # Needed for documentation links test
   "scrapy",
+  "filelock<4.1.1",  # 4.1.1 requires Python ≥ 3.11
+  "platformdirs<4.13.0",  # 4.13.0 requires Python ≥ 3.11
+  "zope-interface<8.7",  # 8.7 requires Python ≥ 3.11
 
   # Needed to compute test coverage
   "coverage",
@@ -295,12 +311,12 @@ dev = [
   "boto3-stubs[s3,ses,sns,sqs]",
   "django-stubs<6.1.0",  # 6.1.0 requires Python ≥ 3.11
   "google-re2-stubs",
-  "lxml-stubs",
   "types-beautifulsoup4",
   "types-boto",
   "types-decorator",
   "types-defusedxml",
   "types-jsonschema",
+  "types-lxml",
   "types-Markdown",
   "types-oauthlib",
   "types-polib",
@@ -335,6 +351,9 @@ dev = [
 
 [tool.uv]
 exclude-newer = "24 hours"
+# orjson is replaced by meteorjson[orjson]; don't let other packages
+# (e.g. mypy[faster-cache]) pull it back in.
+exclude-dependencies = ["orjson"]
 no-binary-package = [
   # https://github.com/xmlsec/python-xmlsec/issues/320
   "lxml",
@@ -345,7 +364,7 @@ no-binary-package = [
 # Forked to avoid pulling in scipy: https://github.com/mailgun/talon/pull/200
 # and chardet, cchardet: https://github.com/mailgun/talon/pull/239
 # and fix invalid escape sequences: https://github.com/mailgun/talon/pull/245
-talon-core = { git = "https://github.com/zulip/talon.git", subdirectory = "talon-core", rev = "e87a64dccc3c5ee1b8ea157d4b6e15ecd46f2bed" }
+talon = { git = "https://github.com/mailgun/talon.git" }
 
 # We integrate with these tightly, including fetching content not included in
 # the official PyPI release tarballs, such as logos, assets and documentation
@@ -385,6 +404,7 @@ disallow_untyped_calls = false
 warn_return_any = false
 
 # Enable optional errors.
+strict_equality_for_none = true
 enable_error_code = [
     "redundant-self",
     "deprecated",
@@ -438,7 +458,6 @@ module = [
     "pyuca.*",
     "pyvips.*",
     "scim2_filter_parser.attr_paths",
-    "talon_core.*",
     "tlds.*",
     "two_factor.*",
 ]

@@ -69,7 +69,9 @@ type StreamSetting = {
     is_checked: boolean;
 };
 
-const settings_labels_schema = z.keyof(z.omit(stream_properties_schema, {color: true}));
+const settings_labels_schema = z.keyof(
+    z.omit(stream_properties_schema, {color: true, web_left_sidebar_topics_order: true}),
+);
 
 const realm_labels_schema = z.enum([
     "push_notifications",
@@ -179,7 +181,7 @@ export function save_stream_info(): void {
 
     dialog_widget.submit_api_request(channel.patch, url, data, {
         error_continuation(xhr) {
-            const {code} = z.object({code: z.string()}).parse(xhr.responseJSON);
+            const code = channel.xhr_error_code(xhr);
 
             if (code === "CHANNEL_ALREADY_EXISTS") {
                 $("#dialog_error").hide().empty();
@@ -312,9 +314,8 @@ export function stream_settings(sub: StreamSubscription): StreamSetting[] {
 
     return settings_labels.map(([setting, label]) => {
         const parsed_realm_setting = realm_labels_schema.safeParse(setting);
-        const realm_setting = parsed_realm_setting.success
-            ? check_realm_setting[parsed_realm_setting.data]
-            : false;
+        const realm_setting =
+            parsed_realm_setting.success && check_realm_setting[parsed_realm_setting.data];
         const notification_setting = notification_labels_schema.safeParse(setting);
 
         let is_checked;
@@ -527,6 +528,7 @@ export function show_settings_for(node: HTMLElement): void {
     set_up_channel_privacy_dropdown_widget(undefined, sub);
     setup_group_setting_widgets(slim_sub);
     stream_ui_updates.enable_or_disable_permission_settings_in_edit_panel(sub);
+    settings_components.set_up_default_code_block_language_widget(slim_sub);
     stream_ui_updates.update_can_subscribe_group_label($edit_container);
     stream_settings_components.set_up_folder_dropdown_widget(sub);
     stream_ui_updates.set_folder_dropdown_visibility($("#stream_settings"));

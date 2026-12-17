@@ -585,8 +585,8 @@ class InviteUserTest(InviteUserBase):
             result = self.invite(self.nonreg_email("alice"), ["Denmark"])
         self.assert_json_success(result)
 
-        ledger.licenses_at_next_renewal = get_latest_seat_count(user.realm)
-        ledger.save(update_fields=["licenses_at_next_renewal"])
+        ledger.workplace_licenses_at_next_renewal = get_latest_seat_count(user.realm)
+        ledger.save(update_fields=["workplace_licenses_at_next_renewal"])
         with self.settings(BILLING_ENABLED=True):
             result = self.invite(self.nonreg_email("bob"), ["Denmark"])
         self.assert_json_error_contains(
@@ -594,9 +594,9 @@ class InviteUserTest(InviteUserBase):
             "Your organization does not have enough Zulip licenses. Invitations were not sent.",
         )
 
-        ledger.licenses_at_next_renewal = 50
-        ledger.licenses = get_latest_seat_count(user.realm) + 1
-        ledger.save(update_fields=["licenses", "licenses_at_next_renewal"])
+        ledger.workplace_licenses_at_next_renewal = 50
+        ledger.workplace_licenses = get_latest_seat_count(user.realm) + 1
+        ledger.save(update_fields=["workplace_licenses", "workplace_licenses_at_next_renewal"])
         with self.settings(BILLING_ENABLED=True):
             invitee_emails = self.nonreg_email("bob") + "," + self.nonreg_email("alice")
             result = self.invite(invitee_emails, ["Denmark"])
@@ -605,8 +605,8 @@ class InviteUserTest(InviteUserBase):
             "Your organization does not have enough Zulip licenses. Invitations were not sent.",
         )
 
-        ledger.licenses = get_latest_seat_count(user.realm)
-        ledger.save(update_fields=["licenses"])
+        ledger.workplace_licenses = get_latest_seat_count(user.realm)
+        ledger.save(update_fields=["workplace_licenses"])
         with self.settings(BILLING_ENABLED=True):
             result = self.invite(self.nonreg_email("bob"), ["Denmark"])
         self.assert_json_error_contains(
@@ -669,7 +669,7 @@ class InviteUserTest(InviteUserBase):
         self.assert_json_success(result)
 
         prereg_user = PreregistrationUser.objects.get(email=mirror_user.email)
-        assert prereg_user.referred_by is not None and inviter is not None
+        assert prereg_user.referred_by is not None
         self.assertEqual(
             prereg_user.referred_by.email,
             inviter.email,
@@ -2341,6 +2341,45 @@ so we didn't send them an invitation. We did send invitations to everyone else!"
             realm_welcome_message_custom_text, received_welcome_bot_custom_message.content
         )
 
+    def test_invite_demo_organization_restrictions(self) -> None:
+        demo_owner_account = self.create_demo_organization_owner()
+        realm = demo_owner_account.realm
+        invitee = "demo-invitee@zulip.com"
+
+        # Invitations are restricted before demo organization owner email set.
+        result = self.invite(invitee, [], realm=realm)
+        self.assert_json_error(result, "Configure owner account email address.")
+        result = self.client_post("/json/invites/multiuse", subdomain=realm.subdomain)
+        self.assert_json_error(result, "Configure owner account email address.")
+        self.assertFalse(PreregistrationUser.objects.filter(realm=realm).exists())
+        self.assertFalse(MultiuseInvite.objects.filter(realm=realm).exists())
+        self.check_sent_emails([])
+
+        # Set owner email account.
+        demo_owner_account.delivery_email = "demo-owner-test@zulip.com"
+        demo_owner_account.save()
+
+        with self.assertLogs(level="INFO") as m:
+            self.assert_json_success(self.invite(invitee, [], realm=realm))
+        # The flags in these log lines depend on the randomly generated
+        # demo organization name, so we don't check the full lines.
+        self.assert_length(m.output, 2)
+        for output in m.output:
+            self.assertIn("inviting 1 more, have 0 recent", output)
+        self.check_sent_emails([invitee], clear=True)
+        result = self.client_post("/json/invites/multiuse", subdomain=realm.subdomain)
+        self.assert_json_success(result)
+
+        # Resending an existing invitation is also restricted.
+        demo_owner_account.delivery_email = ""
+        demo_owner_account.save()
+        prereg_user = PreregistrationUser.objects.get(email=invitee, realm=realm)
+        result = self.client_post(
+            f"/json/invites/{prereg_user.id}/resend", subdomain=realm.subdomain
+        )
+        self.assert_json_error(result, "Configure owner account email address.")
+        self.check_sent_emails([])
+
 
 class InvitationsTestCase(InviteUserBase):
     def test_do_get_invites_controlled_by_user(self) -> None:
@@ -3322,6 +3361,77 @@ class MultiuseInviteTest(ZulipTestCase):
             patch("zerver.views.registration.get_realm", return_value=self.realm),
         ):
             self.check_user_able_to_register(email, invite_link)
+
+    @override_settings(
+        AUTHENTICATION_BACKENDS=(
+            "zproject.backends.SAMLAuthBackend",
+            "zproject.backends.ZulipDummyBackend",
+        )
+    )
+    def test_multiuse_link_when_email_backend_disabled(self) -> None:
+        """
+        In organizations without a password-based authentication backend,
+        users joining via a multiuse invite link must sign up with one of
+        the organization's external authentication methods; they can't
+        obtain a confirmation email for an address of their choosing.
+        """
+        email = self.nonreg_email("newuser")
+        invite_link = self.generate_multiuse_invite_link()
+
+        result = self.client_post(invite_link, {"email": email})
+        self.assert_not_in_success_response(["check your email"], result)
+        self.assert_in_success_response(["Sign up with"], result)
+
+        self.assert_length(mail.outbox, 0)
+        self.assertFalse(PreregistrationUser.objects.filter(email=email).exists())
+
+    def test_multiuse_link_confirmation_after_email_backend_disabled(self) -> None:
+        """
+        A confirmation email obtained via a multiuse invite link can't be
+        used to create an account once the organization no longer has a
+        password-based authentication backend.
+        """
+        email = self.nonreg_email("newuser")
+        # We begin by generating a multiuse invite link and using it to
+        # obtain a confirmation email to our email address - this is possible
+        # while EmailAuthBackend is enabled.
+        invite_link = self.generate_multiuse_invite_link()
+
+        result = self.client_post(invite_link, {"email": email})
+        self.assertEqual(result.status_code, 302)
+        self.assertTrue(
+            result["Location"].endswith(f"/accounts/send_confirm/?email={quote(email)}")
+        )
+
+        # We've obtained a confirmation link. Now disable EmailAuthBackend to verify
+        # that the confirmation link can't be used anymore. Users joining via a multiuse
+        # invite are expected to complete authentication using one of the enabled
+        # backends.
+        with (
+            self.settings(
+                AUTHENTICATION_BACKENDS=(
+                    "zproject.backends.SAMLAuthBackend",
+                    "zproject.backends.ZulipDummyBackend",
+                )
+            ),
+            self.assertLogs("zulip.registration", level="INFO") as registration_logs,
+        ):
+            result = self.submit_reg_form_for_user(email, None, from_confirmation="1")
+            self.assertEqual(result.status_code, 302)
+            self.assertEqual(result["Location"], "/accounts/login/")
+
+            result = self.submit_reg_form_for_user(email, None, full_name="New User")
+            self.assertEqual(result.status_code, 302)
+            self.assertEqual(result["Location"], "/accounts/login/")
+
+        expected_log_line = (
+            "INFO:zulip.registration:(zulip) Rejected signup from email confirmation for "
+            f"{email}: password authentication is disabled"
+        )
+        self.assertEqual(registration_logs.output, [expected_log_line, expected_log_line])
+        self.assertFalse(UserProfile.objects.filter(delivery_email=email).exists())
+        prereg_user = PreregistrationUser.objects.get(email=email)
+        self.assertIsNone(prereg_user.created_user)
 
     def test_multiuse_link_with_specified_streams(self) -> None:
         name1 = "newuser"

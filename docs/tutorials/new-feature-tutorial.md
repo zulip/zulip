@@ -20,7 +20,7 @@ tests, use Django's tooling.
 Zulip's [directory structure](../subsystems/directory-structure.md)
 will also be helpful to review when creating a new feature. Many
 aspects of the structure will be familiar to Django developers. Visit
-[Django's documentation](https://docs.djangoproject.com/en/5.0/#index-first-steps)
+[Django's documentation](https://docs.djangoproject.com/en/5.2/#index-first-steps)
 for more information about how Django projects are typically
 organized. And finally, the
 [message sending](../subsystems/sending-messages.md) documentation on
@@ -187,7 +187,7 @@ A useful tool that we'll highlight throughout this tutorial is
 `git grep`. If you're unfamiliar with using `git grep`, then check out
 [this blog post](https://laurynmm.github.io/2021/12/22/git-grep.html)
 for an introduction to it, as well as the [official `git grep`
-documentation](https://git-scm.com/docs/git-grep.)
+documentation](https://git-scm.com/docs/git-grep).
 
 :::
 
@@ -252,7 +252,7 @@ git: `git add zerver/migrations/NNNN_my_fantastic_feature.py` (NNNN is a
 number that is equal to the current number of migrations.)
 
 If you run into problems, the
-[Django migration documentation](https://docs.djangoproject.com/en/5.0/topics/migrations/)
+[Django migration documentation](https://docs.djangoproject.com/en/5.2/topics/migrations/)
 is helpful.
 
 ### Test your migration changes
@@ -318,7 +318,7 @@ then calls `send_event_on_commit`, passing the event and the list of
 users whose browser sessions should be notified as the second argument.
 The latter argument can be a single user (if the setting is a personal
 one, like time display format), members in a particular channel only or
-all active users in an realm.
+all active users in a realm.
 
 :::{tip}
 

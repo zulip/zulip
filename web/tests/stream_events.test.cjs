@@ -244,6 +244,12 @@ test("update_property", ({override, override_rewire}) => {
         assert.equal($checkbox.prop("checked"), true);
     }
 
+    // Test left sidebar topics order
+    {
+        stream_events.update_property(stream_id, "web_left_sidebar_topics_order", 2);
+        assert.equal(sub.web_left_sidebar_topics_order, 2);
+    }
+
     // Test change in stream active status
     {
         let sidebar_updated_for_stream_active_status = false;
@@ -464,6 +470,17 @@ test("update_property", ({override, override_rewire}) => {
 
         assert.equal(bookend_updates, 1);
         assert.equal(added_sidebar_rows, 1);
+    }
+
+    // Test default_code_block_language change event
+    {
+        const stub = make_stub();
+        override(stream_settings_ui, "update_default_code_block_language", stub.f);
+        stream_events.update_property(stream_id, "default_code_block_language", "javascript");
+        assert.equal(stub.num_calls, 1);
+        const args = stub.get_args("sub", "value");
+        assert.equal(args.sub.stream_id, stream_id);
+        assert.equal(args.value, "javascript");
     }
 
     // Test deprecated properties for coverage.

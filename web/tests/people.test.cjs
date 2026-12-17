@@ -19,7 +19,7 @@ const settings_data = mock_esm("../src/settings_data", {
     user_can_access_all_other_users: () => true,
 });
 mock_esm("../src/server_events_state", {
-    has_received_first_events_response: () => true,
+    has_applied_first_events_response: () => true,
 });
 const channel = mock_esm("../src/channel");
 
@@ -553,6 +553,21 @@ run_test("get_full_names_for_poll_option", () => {
     people.add_active_user(isaac);
     const names = people.get_full_names_for_poll_option([me.user_id, isaac.user_id]);
     assert.equal(names, "Me Myself, Isaac Newton");
+
+    for (const user_id of [42, 43]) {
+        people.add_active_user(
+            make_user({
+                email: `placeholder${user_id}@example.com`,
+                user_id,
+                full_name: "Loading…",
+                is_placeholder_user: true,
+            }),
+        );
+    }
+    assert.equal(
+        people.get_full_names_for_poll_option([42, isaac.user_id, 43]),
+        "Loading…, Isaac Newton",
+    );
 });
 
 run_test("get_display_full_names", ({override}) => {
@@ -753,6 +768,73 @@ run_test("get_by_user_id", () => {
     people.deactivate(person);
     person = people.get_by_user_id(42);
     assert.equal(person.user_id, 42);
+});
+
+run_test("is_placeholder_user", () => {
+    initialize();
+    const person = make_user({
+        email: "mary@example.com",
+        user_id: 42,
+        full_name: "Mary",
+    });
+    people.add_active_user(person);
+    assert.ok(!people.is_placeholder_user(42));
+
+    people.add_active_user({...person, is_placeholder_user: true});
+    assert.ok(people.is_placeholder_user(42));
+
+    // Missing users are not placeholders.
+    assert.ok(!people.is_placeholder_user(43));
+});
+
+run_test("is_display_full_name_loading", () => {
+    initialize();
+    const person = make_user({
+        email: "mary@example.com",
+        user_id: 42,
+        full_name: "Mary",
+    });
+    people.add_active_user(person);
+    assert.ok(!people.is_display_full_name_loading(42));
+
+    people.add_active_user({...person, is_placeholder_user: true});
+    assert.ok(people.is_display_full_name_loading(42));
+
+    muted_users.add_muted_user(42);
+    assert.ok(!people.is_display_full_name_loading(42));
+});
+
+run_test("merge_loading_user_ids", () => {
+    initialize();
+    people.add_active_user(isaac);
+    const loading_user_ids = [42, 43, 44];
+    for (const user_id of loading_user_ids) {
+        people.add_active_user(
+            make_user({
+                email: `placeholder${user_id}@example.com`,
+                user_id,
+                full_name: "Loading…",
+                is_placeholder_user: true,
+            }),
+        );
+    }
+
+    assert.deepEqual(people.merge_loading_user_ids([42, 43]), [42]);
+    assert.deepEqual(people.merge_loading_user_ids([43, isaac.user_id, 42]), [43, isaac.user_id]);
+    assert.deepEqual(people.merge_loading_user_ids([isaac.user_id, 42, 43, 44]), [
+        isaac.user_id,
+        42,
+    ]);
+    assert.deepEqual(people.merge_loading_user_ids([isaac.user_id, 42]), [isaac.user_id, 42]);
+    assert.deepEqual(people.merge_loading_user_ids([isaac.user_id, me.user_id]), [
+        isaac.user_id,
+        me.user_id,
+    ]);
+
+    // A muted user is shown as "Muted user", so they keep their own entry.
+    muted_users.add_muted_user(43);
+    assert.deepEqual(people.merge_loading_user_ids([42, 43, 44]), [42, 43]);
+    muted_users.remove_muted_user(43);
 });
 
 run_test("set_custom_profile_field_data", () => {
@@ -977,17 +1059,23 @@ run_test("multi_user_methods", () => {
     assert.equal(emp401.user_id, 401);
     assert.equal(emp402.user_id, 402);
 
-    let user_ids = people.slug_to_user_ids("402,401");
-    assert.deepEqual(user_ids, [402, 401]);
-
-    user_ids = people.slug_to_user_ids("402,401-group");
-    assert.deepEqual(user_ids, [402, 401]);
-
-    assert.equal(people.user_ids_string_to_slug("401,402"), "401,402-group");
-    assert.equal(people.user_ids_string_to_slug("402"), "402-whatever-402");
     assert.equal(people.user_ids_to_slug([401, 402]), "401,402-group");
     assert.equal(people.user_ids_to_slug([402]), "402-whatever-402");
-    assert.equal(people.user_ids_to_slug([]), undefined);
+    // An empty list has no IDs to write.
+    assert.equal(people.user_ids_to_slug([]), "");
+    assert.equal(people.user_ids_to_slug([9999]), "9999");
+    assert.equal(people.user_ids_to_slug([401, 9999]), "401,9999-group");
+
+    assert.equal(people.user_ids_to_dm_slug([401, 402]), "401,402-group");
+    assert.equal(people.user_ids_to_dm_slug([402]), "402-whatever-402");
+    assert.equal(people.user_ids_to_dm_slug([]), "");
+    assert.equal(people.user_ids_to_dm_slug([9999]), "9999");
+
+    // The name of a placeholder user isn't known yet.
+    people.add_active_user({...emp402, is_placeholder_user: true}, source);
+    assert.equal(people.user_ids_to_dm_slug([402]), "30,402-dm");
+    assert.equal(people.user_ids_to_dm_slug([401, 402]), "401,402-group");
+    assert.equal(people.user_ids_to_slug([402]), "402-whatever-402");
 });
 
 run_test("user_ids_to_full_names_string", () => {
@@ -1092,6 +1180,11 @@ run_test("message_methods", () => {
     assert.equal(people.pm_with_url(message), "#narrow/dm/302-Maria-Athens");
     assert.equal(people.pm_perma_link(message), "#narrow/dm/30,302-dm");
     assert.equal(people.small_avatar_url(message), "legacy.png");
+
+    // The name of a placeholder user isn't known yet.
+    people.add_active_user({...maria, is_placeholder_user: true}, "server_events");
+    assert.equal(people.pm_with_url(message), "#narrow/dm/30,302-dm");
+    people.add_active_user(maria, "server_events");
 
     message = {
         avatar_url: undefined,
@@ -1494,6 +1587,10 @@ run_test("is_valid_full_name_and_user_id", () => {
     assert.ok(!people.is_valid_full_name_and_user_id("bogus", 99));
     assert.ok(!people.is_valid_full_name_and_user_id(me.full_name, 99));
     assert.ok(people.is_valid_full_name_and_user_id(me.full_name, me.user_id));
+
+    // The name of a placeholder user can't be checked.
+    people.add_placeholder_user(99);
+    assert.ok(people.is_valid_full_name_and_user_id("bogus", 99));
 });
 
 run_test("get_visible_email", () => {
@@ -1609,6 +1706,78 @@ run_test("get_user_by_id_assert_valid", ({override}) => {
     assert.equal(user.full_name, charles.full_name);
     assert.ok(!user.is_inaccessible_user);
     assert.equal(user.email, charles.email);
+});
+
+run_test("add_placeholder_user", ({override}) => {
+    initialize();
+    override(realm, "realm_bot_domain", "zulipdev.com");
+
+    const placeholder_user_id = 98;
+    const user = people.add_placeholder_user(placeholder_user_id);
+    assert.equal(user.full_name, "translated: Loading…");
+    assert.equal(user.user_id, placeholder_user_id);
+    assert.equal(user.email, "user98@zulipdev.com");
+    assert.ok(user.is_missing_server_data);
+    assert.ok(user.is_placeholder_user);
+
+    // Placeholder user should be retrievable via get_by_user_id.
+    const retrieved = people.get_by_user_id(placeholder_user_id);
+    assert.equal(retrieved.user_id, placeholder_user_id);
+    assert.equal(retrieved.full_name, "translated: Loading…");
+
+    // Placeholder users are treated as active until their real data
+    // arrives, so that we don't render them as deactivated in the UI.
+    assert.equal(people.is_person_active(placeholder_user_id), true);
+});
+
+run_test("user fetch for placeholder users", async ({override}) => {
+    initialize();
+    people.init();
+    override(realm, "realm_bot_domain", "zulipdev.com");
+    override(settings_data, "user_can_access_all_other_users", () => false);
+
+    const accessible_user_id = 201;
+    const inaccessible_user_id = 202;
+    const deactivated_user_id = 203;
+    for (const user_id of [accessible_user_id, inaccessible_user_id, deactivated_user_id]) {
+        people.add_valid_user_id(user_id);
+        people.add_placeholder_user(user_id);
+    }
+
+    const requested_batches = [];
+    override(channel, "get", ({data, success}) => {
+        requested_batches.push(JSON.parse(data.user_ids));
+        success({
+            members: [
+                make_fetched_user(accessible_user_id),
+                {...make_fetched_user(deactivated_user_id), is_active: false},
+            ],
+            result: "success",
+            msg: "",
+        });
+    });
+
+    // Placeholders count as not yet fetched.
+    await people.get_or_fetch_users_from_ids([
+        accessible_user_id,
+        inaccessible_user_id,
+        deactivated_user_id,
+    ]);
+    assert.deepEqual(requested_batches, [
+        [accessible_user_id, inaccessible_user_id, deactivated_user_id],
+    ]);
+    const accessible_user = people.get_by_user_id(accessible_user_id);
+    assert.equal(accessible_user.full_name, "User 201");
+    assert.ok(!accessible_user.is_placeholder_user);
+
+    // Placeholders the server leaves out become inaccessible users.
+    const inaccessible_user = people.get_by_user_id(inaccessible_user_id);
+    assert.ok(inaccessible_user.is_inaccessible_user);
+    assert.ok(!inaccessible_user.is_placeholder_user);
+
+    assert.equal(people.get_by_user_id(deactivated_user_id).full_name, "User 203");
+    assert.ok(!people.is_person_active(deactivated_user_id));
+    assert.ok(!people.get_active_user_ids().includes(deactivated_user_id));
 });
 
 run_test("user_can_initiate_direct_message_thread", ({override}) => {
@@ -1967,7 +2136,12 @@ run_test("user fetch resumes after a failed batch", async ({override, override_r
         2,
     );
 
+    const fetch_failing_notifications = [];
+    people.set_users_fetch_failing_callback((is_failing) => {
+        fetch_failing_notifications.push(is_failing);
+    });
     await people.initialize(my_user_id, people_params, user_group_params);
+    assert.deepEqual(fetch_failing_notifications, [true, false, true, false]);
 
     // Only the failed batches are requested twice; the rest are not refetched.
     assert.deepEqual(
@@ -1990,6 +2164,69 @@ run_test("user fetch resumes after a failed batch", async ({override, override_r
         assert.ok(people.get_by_user_id(user_id).is_inaccessible_user);
     }
 });
+
+run_test(
+    "user fetch failing state ends when an overlapping fetch succeeds",
+    async ({override, override_rewire}) => {
+        initialize();
+        people.init();
+        override(settings_data, "user_can_access_all_other_users", () => false);
+        people.add_valid_user_id(71);
+        people.add_valid_user_id(72);
+
+        const fetch_failing_notifications = [];
+        people.set_users_fetch_failing_callback((is_failing) => {
+            fetch_failing_notifications.push(is_failing);
+        });
+
+        const requested_batches = [];
+        override(channel, "get", ({data, success, error}) => {
+            requested_batches.push(JSON.parse(data.user_ids));
+            if (requested_batches.length === 1) {
+                error({responseJSON: {msg: "test error"}});
+                return;
+            }
+            success({members: [], result: "success", msg: ""});
+        });
+        override_rewire(retry_backoff, "get_retry_backoff_seconds", () => 0);
+        blueslip.expect(
+            "warn",
+            "Fetch for users failed, retrying after 0 seconds. Error: test error",
+        );
+
+        // Timers are run by hand, so that the second fetch can succeed
+        // while the first one is still waiting to retry.
+        const pending_timers = [];
+        override(global, "setTimeout", (func) => {
+            pending_timers.push(func);
+        });
+        const run_next_timer = async () => {
+            pending_timers.shift()();
+            // Let the fetch run until it waits for its next timer.
+            for (let i = 0; i < 20; i += 1) {
+                await Promise.resolve();
+            }
+        };
+
+        const first_fetch = people.get_or_fetch_users_from_ids([71]);
+        await run_next_timer();
+        assert.deepEqual(requested_batches, [[71]]);
+        assert.deepEqual(fetch_failing_notifications, [true]);
+
+        const second_fetch = people.get_or_fetch_users_from_ids([72]);
+        // Run the start of the second fetch before the retry of the first.
+        pending_timers.reverse();
+        await run_next_timer();
+        assert.deepEqual(requested_batches, [[71], [72]]);
+        assert.deepEqual(fetch_failing_notifications, [true, false]);
+
+        await run_next_timer();
+        await first_fetch;
+        await second_fetch;
+        assert.deepEqual(requested_batches, [[71], [72], [71]]);
+        assert.deepEqual(fetch_failing_notifications, [true, false]);
+    },
+);
 
 run_test("user fetch corner case", async ({override, override_rewire}) => {
     // We test here for the following sequence of fetches:

@@ -56,8 +56,14 @@ const compose_pm_pill = mock_esm("../src/compose_pm_pill", {
 mock_esm("../src/compose_recipient", {
     update_user_name_in_compose() {},
 });
+const rendered_markdown = mock_esm("../src/rendered_markdown", {
+    update_placeholder_user_mentions() {},
+});
 const pm_list = mock_esm("../src/pm_list", {
     update_private_messages() {},
+});
+const recent_view_ui = mock_esm("../src/recent_view_ui", {
+    rerender_conversations_with_users() {},
 });
 
 const buddy_data = new buddy_list.BuddyList();
@@ -65,6 +71,7 @@ buddy_list.buddy_list = buddy_data;
 
 mock_esm("../src/activity_ui", {
     redraw() {},
+    get_filter_text: () => "",
 });
 mock_esm("../src/settings", {
     update_lock_icon_in_sidebar() {},
@@ -84,6 +91,22 @@ mock_esm("../src/settings_realm_user_settings_defaults", {
 });
 mock_esm("../src/settings_streams", {
     rerender_default_streams_for_role_change() {},
+});
+const reactions = mock_esm("../src/reactions", {
+    update_user_full_name() {},
+    update_user_full_names() {},
+});
+const submessage = mock_esm("../src/submessage", {
+    rerender_polls_with_voters() {},
+});
+const narrow_banner = mock_esm("../src/narrow_banner", {
+    handle_users_fetched() {},
+});
+const narrow_title = mock_esm("../src/narrow_title", {
+    update_narrow_title() {},
+});
+const typing_events = mock_esm("../src/typing_events", {
+    render_notifications_for_narrow() {},
 });
 
 const bot_data = zrequire("bot_data");
@@ -432,4 +455,117 @@ run_test("updates", ({override}) => {
     user_events.update_person({user_id: isaac.user_id, full_name: "Sir Isaac Newton"});
     assert.equal($navbar_title.text(), "placeholder");
     message_lists.set_current(undefined);
+});
+
+run_test("update_person rerenders the user's recent view rows", ({override}) => {
+    // Recent view rerenders from the user's data, so each change has to
+    // be in that data by the time recent view is called.
+    const users_at_rerender = [];
+    override(recent_view_ui, "rerender_conversations_with_users", (user_ids) => {
+        assert.equal(user_ids.size, 1);
+        const [user_id] = user_ids;
+        users_at_rerender.push({...people.get_by_user_id(user_id)});
+    });
+    override(message_live_update, "update_user_full_name", noop);
+    override(message_live_update, "update_avatar", noop);
+    const marie = make_user({
+        email: "marie@example.com",
+        delivery_email: null,
+        user_id: 36,
+        full_name: "Marie Curie",
+    });
+    people.add_active_user(marie);
+
+    const changes_recent_view_shows = [
+        {event: {full_name: "Maria Sklodowska"}, field: "full_name", value: "Maria Sklodowska"},
+        {event: {new_email: "maria@example.com"}, field: "email", value: "maria@example.com"},
+        {
+            event: {delivery_email: "maria-delivery@example.com"},
+            field: "delivery_email",
+            value: "maria-delivery@example.com",
+        },
+        {
+            event: {role: settings_config.user_role_values.guest.code},
+            field: "is_guest",
+            value: true,
+        },
+        {
+            event: {avatar_url: "http://gravatar.com/maria"},
+            field: "avatar_url",
+            value: "http://gravatar.com/maria",
+        },
+    ];
+    for (const [index, {event, field, value}] of changes_recent_view_shows.entries()) {
+        user_events.update_person({user_id: marie.user_id, ...event});
+        assert.equal(users_at_rerender.length, index + 1);
+        assert.equal(users_at_rerender[index][field], value);
+    }
+
+    user_events.update_person({user_id: marie.user_id, timezone: "UTC"});
+    assert.equal(users_at_rerender.length, changes_recent_view_shows.length);
+});
+
+run_test("initialize registers people callbacks", ({override}) => {
+    initialize();
+
+    let updated_users;
+
+    override(message_live_update, "update_full_names_and_avatars", (users) => {
+        updated_users = users;
+    });
+    let reactions_user_ids;
+    override(reactions, "update_user_full_names", (user_ids) => {
+        reactions_user_ids = user_ids;
+    });
+    let placeholder_mention_user_ids;
+    override(rendered_markdown, "update_placeholder_user_mentions", (user_ids) => {
+        placeholder_mention_user_ids = user_ids;
+    });
+    let poll_voter_ids;
+    override(submessage, "rerender_polls_with_voters", (user_ids) => {
+        poll_voter_ids = user_ids;
+    });
+    let narrow_title_filter;
+    override(narrow_title, "update_narrow_title", (filter) => {
+        narrow_title_filter = filter;
+    });
+    let narrow_banner_user_ids;
+    override(narrow_banner, "handle_users_fetched", (user_ids) => {
+        narrow_banner_user_ids = user_ids;
+    });
+
+    let typing_notifications_rendered = false;
+    override(typing_events, "render_notifications_for_narrow", () => {
+        typing_notifications_rendered = true;
+    });
+
+    const isaac = make_user({
+        email: "isaac@example.com",
+        user_id: 32,
+        full_name: "Isaac Newton",
+        avatar_url: "isaac-avatar-url",
+    });
+    people.add_active_user(isaac);
+    people.add_valid_user_id(isaac.user_id);
+
+    // Narrow to a DM with the fetched user so the callback refreshes the
+    // browser tab title.
+    message_lists.set_current(make_message_list([{operator: "dm", operand: [isaac.user_id]}]));
+
+    user_events.initialize();
+    people.notify_users_fetched([isaac.user_id]);
+
+    assert.deepEqual(placeholder_mention_user_ids, [isaac.user_id]);
+    assert.deepEqual(poll_voter_ids, new Set([isaac.user_id]));
+    assert.equal(narrow_title_filter, message_lists.current.data.filter);
+    assert.deepEqual(narrow_banner_user_ids, [isaac.user_id]);
+    assert.ok(typing_notifications_rendered);
+    assert.deepEqual(updated_users, [people.get_by_user_id(isaac.user_id)]);
+    assert.deepEqual(reactions_user_ids, new Set([isaac.user_id]));
+
+    // The loading shimmers stop moving while requests for users fail.
+    people.notify_users_fetch_failing(true);
+    assert.ok($("body").hasClass("users-fetch-failing"));
+    people.notify_users_fetch_failing(false);
+    assert.ok(!$("body").hasClass("users-fetch-failing"));
 });

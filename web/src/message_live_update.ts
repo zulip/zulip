@@ -1,8 +1,8 @@
 import * as condense from "./condense.ts";
 import * as message_lists from "./message_lists.ts";
 import * as message_store from "./message_store.ts";
+import type {User} from "./people.ts";
 import * as thumbnail from "./thumbnail.ts";
-import type {UserStatusEmojiInfo} from "./user_status.ts";
 
 export function rerender_messages_view(): void {
     for (const list of message_lists.all_rendered_message_lists()) {
@@ -23,7 +23,7 @@ export function rerender_messages_view_by_message_ids(message_ids: number[]): vo
     }
 }
 
-function rerender_messages_sent_by_user(user_id: number): void {
+export function rerender_messages_sent_by_user(user_id: number): void {
     for (const list of message_lists.all_rendered_message_lists()) {
         const messages = list.data.get_messages_sent_by_user(user_id);
         if (messages.length === 0) {
@@ -119,12 +119,19 @@ export function update_avatar(user_id: number, avatar_url: string | null): void 
     rerender_messages_sent_by_user(user_id);
 }
 
-export function update_user_status_emoji(
-    user_id: number,
-    status_emoji_info: UserStatusEmojiInfo | undefined,
-): void {
-    message_store.update_status_emoji_info(user_id, status_emoji_info);
-    rerender_messages_sent_by_user(user_id);
+// update_user_full_name and update_avatar handle one user, and update
+// only the sender's name or avatar. This handles many users in one
+// pass, and also updates the sender's email and the DM recipients.
+export function update_full_names_and_avatars(users: User[]): void {
+    message_store.update_user_fields(users);
+    const user_ids = new Set(users.map((user) => user.user_id));
+    for (const list of message_lists.all_rendered_message_lists()) {
+        const messages = list.data.get_messages_involving_users(user_ids);
+        if (messages.length === 0) {
+            continue;
+        }
+        list.view.rerender_senders_and_dm_recipient_bars(messages, user_ids);
+    }
 }
 
 export function update_thumbnails(): void {

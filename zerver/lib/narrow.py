@@ -124,10 +124,12 @@ class NarrowParameter(BaseModel):
         try:
             self.operand = operand_validator("operand", self.operand)
             self.operator = check_string("operator", self.operator)
-            if self.negated is not None:
-                self.negated = check_bool("negated", self.negated)
+            self.negated = check_bool("negated", self.negated)
         except ValidationError as error:
             raise JsonableError(error.message)
+
+        if isinstance(self.operand, str) and "\x00" in self.operand:
+            raise JsonableError(_("Narrow operand must not contain null bytes"))
 
         # whitelist the fields we care about for now
         return self
@@ -541,7 +543,6 @@ class NarrowBuilder:
 
             recipient = recipient_for_user_profiles(
                 user_profiles=user_profiles,
-                forwarded_mirror_message=False,
                 forwarder_user_profile=None,
                 sender=self.user_profile,
                 allow_deactivated=True,
@@ -782,6 +783,10 @@ def ok_to_include_history(
 
     include_history = False
     if narrow is not None:
+        # NOTE: This should be kept in sync with
+        # message_fetch_raw_content.is_history_enabling_term
+        # so we don't end up stripping new history enabling terms,
+        # when fetching raw content for multiple messages.
         for term in narrow:
             if term.operator in channel_operators and not term.negated:
                 operand: str | int = term.operand

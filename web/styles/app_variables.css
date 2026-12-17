@@ -333,7 +333,10 @@
        This is very useful for areas in the CSS codebase
        that rely on this value, but not necessarily as
        applied to `width:` or `max-width:`. */
-    --left-sidebar-width: min(33.3333vw, var(--left-sidebar-max-width));
+    --left-sidebar-width: min(
+        calc((100vw - var(--disabled-scrollbar-width)) / 3),
+        var(--left-sidebar-max-width)
+    );
     --right-sidebar-left-spacing: 5px;
     /* 50px per icon * 4 icons + 3px space (legacy) = 203px at 20px/1em */
     --right-column-collapsed-sidebar-width: 10.15em;
@@ -341,7 +344,10 @@
     --right-sidebar-max-width: 20.57em;
     /* We open the right sidebar at xl_min at a size of 240px,
        here expressed as precisely 20% of the viewport. */
-    --right-sidebar-width: min(20vw, var(--right-sidebar-max-width));
+    --right-sidebar-width: min(
+        calc((100vw - var(--disabled-scrollbar-width)) * 0.2),
+        var(--right-sidebar-max-width)
+    );
     /* 25px at 16px/1em */
     --right-sidebar-vdots-width: 1.5625em;
     /* The width of the icon is reduced by 2px, to account for 2px
@@ -636,6 +642,9 @@
     Width to be reserved for document scrollbar when scrolling is disabled.
     Using `scrollbar-gutter` would be more appropriate but doesn't has wide
     support and doesn't work for `fixed` elements.
+
+    Since `html` has `overflow-y: scroll`, `100vw` excludes the scrollbar
+    until scrolling is disabled, so `vw`-based widths subtract this too.
     */
     --disabled-scrollbar-width: 0px;
 
@@ -818,6 +827,14 @@
 
     /* Colors used across the app */
     --color-date: light-dark(hsl(0deg 0% 15% / 75%), hsl(0deg 0% 100% / 75%));
+    --color-background-simplebar-scrollbar: light-dark(
+        hsl(0deg 0% 0%),
+        hsl(0deg 0% 100%)
+    );
+    --color-box-shadow-simplebar-scrollbar: light-dark(
+        hsl(0deg 0% 100% / 33%),
+        hsl(0deg 0% 0% / 33%)
+    );
     --color-background-private-message-header: light-dark(
         hsl(46deg 35% 93%),
         hsl(46deg 15% 20%)
@@ -967,6 +984,7 @@
         hsl(0deg 0% 13% / 80%),
         hsl(212deg 28% 8% / 75%)
     );
+    --color-text-overlay-header-control: hsl(0deg 0% 67%);
     --color-background-non-empty-overlay-indicator: light-dark(
         hsl(0deg 0% 100% / 90%),
         hsl(212deg 28% 8% / 75%)
@@ -1201,6 +1219,7 @@
         hsl(0deg 0% 100%)
     );
     --color-background-animated-button-hover: hsl(240deg 96% 68%);
+    --color-text-danger: light-dark(hsl(359deg 93% 39%), hsl(7deg 100% 74%));
     --color-invalid-input-border: light-dark(
         hsl(3deg 57% 33%),
         hsl(3deg 73% 74%)
@@ -1353,6 +1372,10 @@
     );
     --color-compose-send-control-button-focus-shadow: var(
         --color-compose-send-button-focus-shadow
+    );
+    --color-text-scroll-to-bottom-button: light-dark(
+        var(--color-compose-send-control-button),
+        var(--color-text-brand-subtle-action-button)
     );
     --color-compose-recipient-box-text-color: inherit;
     --color-compose-recipient-box-background-color: light-dark(
@@ -1538,6 +1561,7 @@
 
     /* Text colors */
     --color-text-default: light-dark(hsl(0deg 0% 20%), hsl(0deg 0% 87%));
+    --color-text-on-solid: hsl(0deg 0% 100%);
     /* Unlike the light theme, the dark theme renders message
        text in the default color. */
     --color-text-message-default: light-dark(
@@ -1586,6 +1610,14 @@
     --color-text-popover-menu: light-dark(
         hsl(0deg 0% 15%),
         hsl(0deg 0% 100% / 80%)
+    );
+    --color-text-enter-sends-choices: light-dark(
+        hsl(0deg 0% 15%),
+        hsl(236deg 33% 90%)
+    );
+    --color-text-enter-sends-minor: light-dark(
+        hsl(0deg 0% 15%),
+        hsl(0deg 0% 80%)
     );
     --color-text-full-name: light-dark(hsl(0deg 0% 15%), hsl(0deg 0% 100%));
     --color-text-item: light-dark(hsl(0deg 0% 40%), hsl(0deg 0% 50%));
@@ -1794,6 +1826,18 @@
         transparent,
         hsl(0deg 0% 0% / 20%)
     );
+    --color-background-tbody-td-even: light-dark(
+        transparent,
+        color-mix(in srgb, hsl(0deg 0% 0%) 20%, var(--color-background-modal))
+    );
+    --color-background-select-drafts-button-focus: light-dark(
+        hsl(0deg 0% 93%),
+        hsl(228deg 11% 17%)
+    );
+    --color-background-history-limited-box: light-dark(
+        transparent,
+        hsl(0deg 0% 0% / 20%)
+    );
     /* Markdown colors */
     --color-background-rendered-markdown-thead: light-dark(
         hsl(0deg 0% 93%),
@@ -1802,6 +1846,14 @@
     --color-border-rendered-markdown-table: light-dark(
         hsl(0deg 0% 80%),
         hsl(0deg 0% 33%)
+    );
+    --color-background-rendered-markdown-time: light-dark(
+        hsl(0deg 0% 93%),
+        hsl(0deg 0% 0% / 20%)
+    );
+    --color-box-shadow-rendered-markdown-time: light-dark(
+        hsl(0deg 0% 80%),
+        hsl(0deg 0% 0% / 40%)
     );
 
     /* Tab-switcher colors */
@@ -1890,18 +1942,41 @@
     --color-text-search-highlight: light-dark(currentcolor, hsl(0deg 0% 0%));
     --color-text-alert-word: light-dark(currentcolor, hsl(0deg 0% 0%));
     --color-markdown-link: light-dark(
-        hsl(200deg 100% 40%),
-        var(--color-text-generic-link)
+        hsl(200deg 100% 36%),
+        hsl(200deg 100% 50%)
+    );
+    --color-markdown-link-decoration: color-mix(
+        in oklch,
+        var(--color-markdown-link) 30%,
+        transparent
     );
     --color-markdown-code-link: var(--color-markdown-link);
     --color-markdown-link-hover: light-dark(
-        hsl(200deg 100% 25%),
-        var(--color-text-generic-link-interactive)
+        hsl(200deg 100% 33%),
+        hsl(200deg 100% 66%)
+    );
+    --color-markdown-link-decoration-hover: color-mix(
+        in oklch,
+        var(--color-markdown-link-hover) 70%,
+        transparent
     );
     --color-markdown-code-link-hover: var(--color-markdown-link-hover);
+    --color-markdown-link-active: light-dark(
+        hsl(200deg 100% 30%),
+        hsl(200deg 100% 80%)
+    );
+    --color-markdown-link-decoration-active: var(--color-markdown-link-active);
+    --color-markdown-code-link-active: var(--color-markdown-link-active);
     --color-markdown-link-highlight: light-dark(
         hsl(200deg 100% 40%),
         hsl(210deg 100% 25%)
+    );
+    /* Alert words share this underline color, since they share the
+       link color it is mixed from. */
+    --color-markdown-link-highlight-decoration: color-mix(
+        in oklch,
+        var(--color-markdown-link-highlight) 30%,
+        transparent
     );
     --color-markdown-link-highlight-hover: light-dark(
         hsl(200deg 100% 25%),
@@ -2096,6 +2171,33 @@
         hsl(0deg 0% 100% / 60%)
     );
     --color-zulip-logo-z: light-dark(hsl(0deg 0% 100%), hsl(214deg 27% 18%));
+    --color-top-of-feed-loading-line: light-dark(
+        hsl(0deg 0% 27% / 70%),
+        hsl(0deg 0% 100% / 70%)
+    );
+    /* The track is darker than the background in both themes. */
+    --color-top-of-feed-loading-line-track: light-dark(
+        hsl(0deg 0% 0% / 15%),
+        hsl(0deg 0% 0% / 45%)
+    );
+
+    /* Loading shimmer colors */
+    --color-fill-loading-shimmer-base: light-dark(
+        hsl(0deg 0% 88%),
+        hsl(0deg 0% 25%)
+    );
+    --color-fill-loading-shimmer-highlight: light-dark(
+        hsl(0deg 0% 78%),
+        hsl(0deg 0% 35%)
+    );
+    --color-fill-loading-shimmer-pill-base: light-dark(
+        hsl(237deg 40% 85%),
+        hsl(240deg 30% 30%)
+    );
+    --color-fill-loading-shimmer-pill-highlight: light-dark(
+        hsl(237deg 40% 75%),
+        hsl(240deg 30% 50%)
+    );
 
     /* Message collapsing/condensing button colors */
     --color-show-more-less-button-background: light-dark(

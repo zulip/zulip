@@ -47,7 +47,7 @@ def mock_slack_api_calls(
 
 
 class SlackWebhookTests(WebhookTestCase):
-    URL_TEMPLATE = "/api/v1/external/slack?stream={stream}&api_key={api_key}&slack_app_token=xoxp-XXXXXXXXXXXXXXXXXXXXX"
+    URL_TEMPLATE = "/api/v1/external/slack?stream={stream}&api_key={api_key}&slack_app_token=xoxb-XXXXXXXXXXXXXXXXXXXXX"
 
     @mock_slack_api_calls
     def test_slack_only_stream_parameter(self) -> None:
@@ -56,7 +56,6 @@ class SlackWebhookTests(WebhookTestCase):
             "message_with_normal_text",
             EXPECTED_TOPIC,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -68,7 +67,6 @@ class SlackWebhookTests(WebhookTestCase):
             "message_with_normal_text",
             expected_topic_name,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -80,7 +78,6 @@ class SlackWebhookTests(WebhookTestCase):
             "message_with_normal_text",
             expected_topic_name,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -92,7 +89,6 @@ class SlackWebhookTests(WebhookTestCase):
             "message_with_normal_text",
             expected_topic_name,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -104,7 +100,6 @@ class SlackWebhookTests(WebhookTestCase):
             "message_with_normal_text",
             EXPECTED_TOPIC,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -117,7 +112,6 @@ class SlackWebhookTests(WebhookTestCase):
             "message_with_normal_text",
             expected_topic_name,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -130,7 +124,6 @@ class SlackWebhookTests(WebhookTestCase):
             "message_with_normal_text",
             expected_topic_name,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -143,7 +136,6 @@ class SlackWebhookTests(WebhookTestCase):
             "message_with_normal_text",
             expected_topic_name,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -155,19 +147,20 @@ class SlackWebhookTests(WebhookTestCase):
 
     @mock_slack_api_calls
     def test_challenge_handshake_payload(self) -> None:
+        responses.add(
+            responses.GET,
+            "https://slack.com/api/api.test",
+            json={"ok": True},
+            headers={"x-oauth-scopes": "users:read,channels:read,channels:history"},
+        )
         url = self.build_webhook_url(channels_map_to_topics="1")
         payload = self.get_body("challenge_handshake_payload")
-        with self.assertLogs(level="INFO") as info_logs:
-            result = self.client_post(url, payload, content_type="application/json")
+        result = self.client_post(url, payload, content_type="application/json")
         expected_challenge_response = {
             "msg": "",
             "result": "success",
             "challenge": "3eZbrw1aBm2rZgRNFdxV2595E9CY3gmdALWMmHkvFXO7tYXAYM8P",
         }
-        self.assertTrue(
-            "INFO:root:This is a Slack user token, which grants all rights the user has!"
-            in info_logs.output[0]
-        )
         self.assertJSONEqual(result.content.decode("utf-8"), expected_challenge_response)
 
     def test_app_rate_limited(self) -> None:
@@ -192,7 +185,6 @@ class SlackWebhookTests(WebhookTestCase):
             "message_from_slack_bridge_bot",
             "",
             "",
-            content_type="application/json",
             expect_noop=True,
         )
 
@@ -204,7 +196,6 @@ class SlackWebhookTests(WebhookTestCase):
             "message_with_bullet_points",
             EXPECTED_TOPIC,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -215,7 +206,6 @@ class SlackWebhookTests(WebhookTestCase):
             "message_with_channel_and_user_mentions",
             EXPECTED_TOPIC,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -226,7 +216,6 @@ class SlackWebhookTests(WebhookTestCase):
             "message_with_channel_mentions",
             EXPECTED_TOPIC,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -237,7 +226,6 @@ class SlackWebhookTests(WebhookTestCase):
             "message_with_formatted_texts",
             EXPECTED_TOPIC,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -251,7 +239,6 @@ class SlackWebhookTests(WebhookTestCase):
             "message_with_image_files",
             EXPECTED_TOPIC,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -269,7 +256,6 @@ class SlackWebhookTests(WebhookTestCase):
             "message_with_inline_code",
             EXPECTED_TOPIC,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -280,7 +266,6 @@ class SlackWebhookTests(WebhookTestCase):
             "message_with_ordered_list",
             EXPECTED_TOPIC,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -293,7 +278,6 @@ class SlackWebhookTests(WebhookTestCase):
             "message_with_user_mentions",
             EXPECTED_TOPIC,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -310,7 +294,6 @@ class SlackWebhookTests(WebhookTestCase):
             "message_with_variety_files",
             EXPECTED_TOPIC,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -321,7 +304,6 @@ class SlackWebhookTests(WebhookTestCase):
             "message_with_workspace_mentions",
             EXPECTED_TOPIC,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -344,7 +326,6 @@ To Do""".strip()
             "message_from_slack_integration_bot",
             EXPECTED_TOPIC,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -355,7 +336,6 @@ To Do""".strip()
             "message_with_code_block",
             EXPECTED_TOPIC,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -366,7 +346,6 @@ To Do""".strip()
             "message_with_complex_formatted_texts",
             EXPECTED_TOPIC,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -377,7 +356,6 @@ To Do""".strip()
             "message_with_complex_formatted_mentions",
             EXPECTED_TOPIC,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -388,7 +366,6 @@ To Do""".strip()
             "message_with_quote_block",
             EXPECTED_TOPIC,
             expected_message,
-            content_type="application/json",
         )
 
     @mock_slack_api_calls
@@ -419,7 +396,6 @@ To Do""".strip()
             self.check_webhook(
                 "challenge_handshake_payload",
                 expect_noop=True,
-                content_type="application/json",
             )
 
         s.assert_called_once()
@@ -438,7 +414,6 @@ To Do""".strip()
             self.check_webhook(
                 "challenge_handshake_payload",
                 expect_noop=True,
-                content_type="application/json",
             )
 
         s.assert_called_once()
@@ -469,7 +444,6 @@ To Do""".strip()
             "message_with_normal_text",
             EXPECTED_TOPIC,
             expected_message,
-            content_type="application/json",
         )
 
     @responses.activate
@@ -500,7 +474,6 @@ To Do""".strip()
             "message_with_normal_text",
             EXPECTED_TOPIC,
             expected_message,
-            content_type="application/json",
         )
 
 

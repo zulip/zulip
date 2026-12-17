@@ -4,7 +4,7 @@
 
 Zulip uses the Django framework for its Python backend. We
 use the testing framework from
-[django.test](https://docs.djangoproject.com/en/5.0/topics/testing/)
+[django.test](https://docs.djangoproject.com/en/5.2/topics/testing/)
 to test our code. We have thousands of automated tests that verify that
 our backend works as expected.
 
@@ -97,7 +97,7 @@ rolled back after each of the tests complete. For more details on how the
 fixture data gets set up, refer to `tools/setup/generate-fixtures`.)
 
 The fixture data includes a few users that are named after
-Shakesepeare characters, and they are part of the "zulip.com" realm.
+Shakespeare characters, and they are part of the "zulip.com" realm.
 
 Generally, you will also do some explicit data setup of your own. Here
 are a couple useful methods in ZulipTestCase:

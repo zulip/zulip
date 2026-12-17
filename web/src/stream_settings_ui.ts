@@ -27,6 +27,7 @@ import * as message_lists from "./message_lists.ts";
 import * as message_live_update from "./message_live_update.ts";
 import * as message_view_header from "./message_view_header.ts";
 import * as narrow_state from "./narrow_state.ts";
+import * as narrow_title from "./narrow_title.ts";
 import * as overlays from "./overlays.ts";
 import {postprocess_content} from "./postprocess_content.ts";
 import * as resize from "./resize.ts";
@@ -157,6 +158,11 @@ export function update_stream_name(sub: StreamSubscription, new_name: string): v
     // Update navbar if needed
     message_view_header.maybe_rerender_title_area_for_stream(sub.stream_id);
 
+    // Update window title if needed
+    if (narrow_state.stream_id() === stream_id) {
+        narrow_title.update_narrow_title(narrow_state.filter());
+    }
+
     // Update the create stream error if needed
     if (overlays.streams_open()) {
         stream_create.maybe_update_error_message();
@@ -245,6 +251,14 @@ export function update_default_push_notifications_setting(
     stream_ui_updates.update_setting_element(sub, "default_push_notifications");
 }
 
+export function update_default_code_block_language(
+    sub: StreamSubscription,
+    new_value: string,
+): void {
+    stream_data.update_default_code_block_language(sub, new_value);
+    stream_ui_updates.update_setting_element(sub, "default_code_block_language");
+}
+
 export function update_stream_permission_group_setting(
     setting_name: StreamPermissionGroupSetting,
     sub: StreamSubscription,
@@ -275,11 +289,10 @@ export function update_channel_folder(sub: StreamSubscription, folder_id: number
 }
 
 export function update_channel_folder_name(folder_id: number): void {
-    if (!overlays.streams_open()) {
-        return;
-    }
-
-    if ($("#subscription_overlay .nothing-selected").css("display") !== "none") {
+    if (
+        !overlays.streams_open() ||
+        $("#subscription_overlay .nothing-selected").css("display") !== "none"
+    ) {
         return;
     }
 
@@ -333,7 +346,6 @@ export function reset_dropdown_set_to_archived_folder(folder_id: number): void {
 export function update_subscribers_ui(sub: StreamSubscription): void {
     update_left_panel_row(sub);
     stream_edit_subscribers.update_subscribers_list(sub);
-    message_view_header.maybe_rerender_title_area_for_stream(sub.stream_id);
 }
 
 export function update_subscription_elements(slim_sub: StreamSubscription): void {
@@ -960,14 +972,14 @@ function setup_page(callback: () => void): void {
                 },
                 {
                     label_html: render_stream_sorter_toggle_label({
-                        icon_class: "fa fa-user-o",
+                        icon_class: "zulip-icon zulip-icon-user",
                         tooltip: $t({defaultMessage: "Sort by number of subscribers"}),
                     }),
                     key: "by-subscriber-count",
                 },
                 {
                     label_html: render_stream_sorter_toggle_label({
-                        icon_class: "fa fa-bar-chart",
+                        icon_class: "zulip-icon zulip-icon-bar-chart",
                         tooltip: $t({defaultMessage: "Sort by estimated weekly traffic"}),
                     }),
                     key: "by-weekly-traffic",

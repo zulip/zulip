@@ -28,7 +28,6 @@
               setting_name="realm_want_advertise_in_communities_directory"
               prefix="id_"
               is_checked=realm_want_advertise_in_communities_directory
-              is_disabled=disable_want_advertise_in_communities_directory
               label=admin_settings_label.realm_want_advertise_in_communities_directory
               help_link="/help/communities-directory"}}
             {{> realm_description . }}
@@ -58,7 +57,7 @@
         </div>
         {{> upgrade_tip_widget . }}
 
-        <p>{{t "A wide logo for the upper left corner of the app (at least 200×25 pixels recommended)." }}</p>
+        <p>{{t "A wide logo for the upper left corner of the app (at least 800×80 pixels recommended)." }}</p>
         <div class="realm-logo-group">
             <div class="realm-logo-block realm-logo-section">
                 <h5 class="realm-logo-title">{{t "Light theme logo" }}</h5>
@@ -79,11 +78,10 @@
                   image = realm_night_logo_url }}
             </div>
         </div>
-        <div class="deactivate-realm-section">
+        <div class="deactivate-realm-section danger-zone">
             <div class="subsection-header">
                 <h3 class="settings-subsection-title">
-                    {{t "Deactivate organization" }}
-                    {{> ../help_link_widget link="/help/deactivate-your-organization" }}
+                    {{t "Danger zone" }}
                 </h3>
             </div>
             <div class="input-group">

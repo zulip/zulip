@@ -44,7 +44,7 @@ EXTERNAL_HOST = "zulip.example.com"
 ## representing the host/domain names that your users can enter in
 ## their browsers to access Zulip.  This is a security measure; for
 ## details, see the Django documentation:
-## https://docs.djangoproject.com/en/5.0/ref/settings/#allowed-hosts
+## https://docs.djangoproject.com/en/5.2/ref/settings/#allowed-hosts
 ##
 ## Zulip automatically adds to this list "localhost", "127.0.0.1", and
 ## patterns representing EXTERNAL_HOST and subdomains of it.  If you are
@@ -285,6 +285,10 @@ AUTH_LDAP_USER_ATTR_MAP = {
     # "org_membership": "department",
 }
 
+## Set this if the attribute configured as unique_account_id has binary
+## values, such as Active Directory's objectSid.
+# LDAP_UNIQUE_ACCOUNT_ID_IS_BINARY = True
+
 ## Whether to automatically deactivate users not found in LDAP. If LDAP
 ## is the only authentication method, then this setting defaults to
 ## True.  If other authentication methods are enabled, it defaults to
@@ -449,6 +453,13 @@ SOCIAL_AUTH_OIDC_ENABLED_IDPS: dict[str, Any] = {
         ## These attributes will be available for synchronizing user
         ## profile fields in SOCIAL_AUTH_SYNC_ATTRS_DICT.
         # "extra_attrs": ["title", "mobilePhone", "zulip_role"],
+        ##
+        ## When enabled, users are identified by their permanent OIDC
+        ## "sub" claim rather than by email. This allows Zulip to
+        ## automatically update users' email addresses when they
+        ## change at the IdP. See:
+        ## https://zulip.readthedocs.io/en/latest/production/authentication-methods.html#synchronizing-email-addresses-with-oidc
+        # "enable_external_auth_id_auth": True,
     },
     ## Example: Microsoft Entra ID (AzureAD) OIDC configuration.
     ## This is the recommended approach for Entra ID SSO on self-hosted servers.
@@ -713,6 +724,9 @@ SOCIAL_AUTH_SAML_SUPPORT_CONTACT = {
 # REDIS_HOST = "127.0.0.1"
 ## For a different Redis port set the REDIS_PORT here.
 # REDIS_PORT = 6379
+## To use a Redis database number other than 0, for example when sharing
+## a Redis server with other applications, set REDIS_DB here.
+# REDIS_DB = 0
 ## If you set redis_password in zulip-secrets.conf, Zulip will use that password
 ## to connect to the Redis server.
 
@@ -793,6 +807,15 @@ SOCIAL_AUTH_SAML_SUPPORT_CONTACT = {
 ## You must also set video_webex_client_secret in
 ## /etc/zulip/zulip-secrets.conf to enable Webex as a call provider.
 # VIDEO_WEBEX_CLIENT_ID = "<your Webex client ID>"
+
+## Controls the Google Meet video call integration.  See:
+## https://zulip.readthedocs.io/en/latest/production/video-calls.html
+## You must also set video_google_meet_client_secret in
+## /etc/zulip/zulip-secrets.conf to enable Google Meet as a call provider.
+# VIDEO_GOOGLE_MEET_CLIENT_ID = "<your Google Meet client ID>"
+## Whether the audience type configured for your Google Meet client app
+## is internal, and restricted to a specific Google Workspace, or not.
+# VIDEO_GOOGLE_MEET_AUDIENCE_INTERNAL = False
 
 ## Controls the Jitsi Meet video call integration.  By default, the
 ## integration uses the SaaS https://meet.jit.si server.  You can specify

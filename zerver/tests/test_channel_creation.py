@@ -176,6 +176,9 @@ class TestCreateStreams(ZulipTestCase):
         stream = get_stream("stream1", realm)
 
         self.assertEqual(stream.rendered_description, "<p>#<strong>core&gt;testing</strong></p>")
+        latest_message_content = self.get_last_message().rendered_content
+        assert latest_message_content is not None
+        self.assertIn("<p>#<strong>core&gt;testing</strong></p>", latest_message_content)
 
         self.subscribe(user, "core")
 
@@ -189,6 +192,12 @@ class TestCreateStreams(ZulipTestCase):
         self.assertEqual(
             stream.rendered_description,
             f'<p><a class="stream-topic" data-stream-id="{core_stream.id}" href="/#narrow/channel/{core_stream.id}-core/topic/testing/with/{msg_id}">#{core_stream.name} &gt; testing</a></p>',
+        )
+        latest_message_content = self.get_last_message().rendered_content
+        assert latest_message_content is not None
+        self.assertIn(
+            f'<a class="stream-topic" data-stream-id="{core_stream.id}" href="/#narrow/channel/{core_stream.id}-core/topic/testing/with/{msg_id}">#{core_stream.name} &gt; testing</a>',
+            latest_message_content,
         )
 
     def test_history_public_to_subscribers_on_stream_creation(self) -> None:
@@ -329,7 +338,7 @@ class TestCreateStreams(ZulipTestCase):
         self.assertEqual(message.sender_id, self.notification_bot(user_profile.realm).id)
         expected_message_content = (
             f"**Public** channel created by @_**{user_profile.full_name}|{user_profile.id}**. **Description:**\n"
-            "```` quote\ntest channel\n````"
+            "```quote\ntest channel\n```"
         )
         self.assertEqual(message.content, expected_message_content)
 
@@ -1462,3 +1471,32 @@ class TestCreateStreams(ZulipTestCase):
         self.assert_json_success(result)
         stream = get_stream("push_create_via_channels_api", realm)
         self.assertTrue(stream.default_push_notifications)
+
+    def test_default_code_block_language_on_stream_creation(self) -> None:
+        hamlet = self.example_user("hamlet")
+        realm = get_realm("zulip")
+
+        subscriptions = [{"name": "new_stream1", "description": ""}]
+        result = self.subscribe_via_post(hamlet, subscriptions)
+        self.assert_json_success(result)
+        stream = get_stream("new_stream1", realm)
+        self.assertEqual(stream.default_code_block_language, "")
+
+        subscriptions = [{"name": "new_stream2", "description": ""}]
+        extra_post_data = {"default_code_block_language": "rust"}
+        result = self.subscribe_via_post(hamlet, subscriptions, extra_post_data)
+        self.assert_json_success(result)
+        stream = get_stream("new_stream2", realm)
+        self.assertEqual(stream.default_code_block_language, "rust")
+
+        result = self.create_channel_via_post(hamlet, name="new_stream3")
+        self.assert_json_success(result)
+        stream = get_stream("new_stream3", realm)
+        self.assertEqual(stream.default_code_block_language, "")
+
+        result = self.create_channel_via_post(
+            hamlet, name="new_stream4", extra_post_data={"default_code_block_language": "rust"}
+        )
+        self.assert_json_success(result)
+        stream = get_stream("new_stream4", realm)
+        self.assertEqual(stream.default_code_block_language, "rust")

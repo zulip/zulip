@@ -7,6 +7,7 @@ import {TabItem, Tabs} from "@astrojs/starlight/components";
 import FlattenedSteps from "../../components/FlattenedSteps.astro";
 import NavigationSteps from "../../components/NavigationSteps.astro";
 import ChannelActions from "../include/_ChannelActions.mdx";
+import ChannelActionsNavbarTip from "../include/_ChannelActionsNavbarTip.mdx";
 import ChannelSettingsNavbarTip from "../include/_ChannelSettingsNavbarTip.mdx";
 import SelectChannelViewPersonal from "../include/_SelectChannelViewPersonal.mdx";
 
@@ -23,6 +24,8 @@ channel. Changing a channel's color does not change it for anyone else.
       1. Click **Confirm** to save and apply the color change.
       1. Click outside the box to close the menu.
     </FlattenedSteps>
+
+    <ChannelActionsNavbarTip />
   </TabItem>
 
   <TabItem label="Via channel settings">

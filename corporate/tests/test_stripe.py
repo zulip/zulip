@@ -47,6 +47,7 @@ from corporate.models.plans import (
     get_current_plan_by_customer,
     get_current_plan_by_realm,
 )
+from corporate.models.sponsorships import ZulipSponsorshipRequest
 from corporate.models.stripe_state import Event, Invoice
 from zerver.actions.create_realm import do_create_realm
 from zerver.actions.realm_settings import do_deactivate_realm, do_reactivate_realm
@@ -69,8 +70,8 @@ class StripeTest(StripeTestCase):
             plan=plan,
             is_renewal=True,
             event_time=self.now,
-            licenses=licenses_purchased,
-            licenses_at_next_renewal=licenses_purchased,
+            workplace_licenses=licenses_purchased,
+            workplace_licenses_at_next_renewal=licenses_purchased,
         )
 
     def test_catch_stripe_errors(self) -> None:
@@ -942,7 +943,6 @@ class StripeTest(StripeTestCase):
             )
 
             # Customer pays the invoice
-            assert invoice.id is not None
             stripe.Invoice.pay(invoice.id, paid_out_of_band=True)
             self.send_stripe_webhook_events(cursor, "invoice.paid")
 
@@ -983,7 +983,6 @@ class StripeTest(StripeTestCase):
         customer = Customer.objects.get(realm=user.realm)
         stripe_customer_id = assert_is_not_none(customer.stripe_customer_id)
         [stripe_invoice] = iter(stripe.Invoice.list(customer=stripe_customer_id))
-        assert stripe_invoice.id is not None
         self.assertEqual(stripe_invoice.status, "open")
 
         invoice = Invoice.objects.get(customer=customer, stripe_invoice_id=stripe_invoice.id)
@@ -1072,8 +1071,8 @@ class StripeTest(StripeTestCase):
             plan=plan,
             is_renewal=True,
             event_time=self.now,
-            licenses=10,
-            licenses_at_next_renewal=10,
+            workplace_licenses=10,
+            workplace_licenses_at_next_renewal=10,
         )
         # No Invoice object exists for the plan.
         billing_session = RealmBillingSession(realm=realm)
@@ -1208,7 +1207,6 @@ class StripeTest(StripeTestCase):
 
             cursor = self.pin_event_cursor()
             # Customer pays the invoice
-            assert invoice.id is not None
             stripe.Invoice.pay(invoice.id, paid_out_of_band=True)
             self.send_stripe_webhook_events(cursor, "invoice.paid")
 
@@ -1244,7 +1242,6 @@ class StripeTest(StripeTestCase):
             with time_machine.travel(self.now, tick=False):
                 self.billing_session.do_update_plan(update_plan_request)
             self.check_last_ledger_entry_license_counts(plan, 123, 125)
-
             invoice_plans_as_needed(free_trial_end_date)
             customer_plan.refresh_from_db()
             realm.refresh_from_db()
@@ -1395,7 +1392,6 @@ class StripeTest(StripeTestCase):
 
             # Customer decides to pay later
             cursor = self.pin_event_cursor()
-            assert invoice.id is not None
             stripe.Invoice.pay(invoice.id, paid_out_of_band=True)
             self.send_stripe_webhook_events(cursor, "invoice.paid")
 
@@ -1680,7 +1676,6 @@ class StripeTest(StripeTestCase):
         with self.assertLogs("corporate.stripe", "WARNING"):
             self.send_stripe_webhook_events(cursor_before_upgrade)
 
-        assert hamlet_invoice.id is not None
         self.assert_details_of_valid_invoice_payment_from_event_status_endpoint(
             hamlet_invoice.id,
             {
@@ -2217,7 +2212,6 @@ class StripeTest(StripeTestCase):
         stripe_customer_id = customer.stripe_customer_id
         assert stripe_customer_id is not None
         stripe_invoice = stripe.Invoice.create(customer=stripe_customer_id)
-        assert stripe_invoice.id is not None
         stripe.InvoiceItem.create(
             invoice=stripe_invoice.id, amount=5000, currency="usd", customer=stripe_customer_id
         )
@@ -2521,11 +2515,17 @@ class StripeTest(StripeTestCase):
         self.assert_length(annual_ledger_entries, 2)
         self.assertEqual(annual_ledger_entries[0].is_renewal, True)
         self.assertEqual(
-            annual_ledger_entries.values_list("licenses", "licenses_at_next_renewal")[0], (20, 20)
+            annual_ledger_entries.values_list(
+                "workplace_licenses", "workplace_licenses_at_next_renewal"
+            )[0],
+            (20, 20),
         )
         self.assertEqual(annual_ledger_entries[1].is_renewal, False)
         self.assertEqual(
-            annual_ledger_entries.values_list("licenses", "licenses_at_next_renewal")[1], (25, 25)
+            annual_ledger_entries.values_list(
+                "workplace_licenses", "workplace_licenses_at_next_renewal"
+            )[1],
+            (25, 25),
         )
         audit_log = RealmAuditLog.objects.get(
             event_type=AuditLogEventType.CUSTOMER_SWITCHED_FROM_MONTHLY_TO_ANNUAL_PLAN
@@ -2687,7 +2687,9 @@ class StripeTest(StripeTestCase):
         self.assert_length(annual_ledger_entries, 1)
         self.assertEqual(annual_ledger_entries[0].is_renewal, True)
         self.assertEqual(
-            annual_ledger_entries.values_list("licenses", "licenses_at_next_renewal")[0],
+            annual_ledger_entries.values_list(
+                "workplace_licenses", "workplace_licenses_at_next_renewal"
+            )[0],
             (num_licenses, num_licenses),
         )
         self.assertEqual(annual_plan.invoiced_through, None)
@@ -2746,7 +2748,6 @@ class StripeTest(StripeTestCase):
         self.assertEqual(annual_plan.automanage_licenses, True)
         self.assertEqual(annual_plan.billing_schedule, CustomerPlan.BILLING_SCHEDULE_ANNUAL)
 
-        assert self.now is not None
         with (
             self.assertLogs("corporate.stripe", "INFO") as m,
             time_machine.travel(self.now, tick=False),
@@ -2840,11 +2841,17 @@ class StripeTest(StripeTestCase):
         self.assert_length(monthly_ledger_entries, 2)
         self.assertEqual(monthly_ledger_entries[0].is_renewal, True)
         self.assertEqual(
-            monthly_ledger_entries.values_list("licenses", "licenses_at_next_renewal")[0], (25, 25)
+            monthly_ledger_entries.values_list(
+                "workplace_licenses", "workplace_licenses_at_next_renewal"
+            )[0],
+            (25, 25),
         )
         self.assertEqual(monthly_ledger_entries[1].is_renewal, False)
         self.assertEqual(
-            monthly_ledger_entries.values_list("licenses", "licenses_at_next_renewal")[1], (25, 25)
+            monthly_ledger_entries.values_list(
+                "workplace_licenses", "workplace_licenses_at_next_renewal"
+            )[1],
+            (25, 25),
         )
         audit_log = RealmAuditLog.objects.get(
             event_type=AuditLogEventType.CUSTOMER_SWITCHED_FROM_ANNUAL_TO_MONTHLY_PLAN
@@ -3729,7 +3736,6 @@ class StripeTest(StripeTestCase):
             days_until_due=30,
             statement_descriptor="Zulip Cloud Standard",
         )
-        assert stripe_invoice.id is not None
         stripe.InvoiceItem.create(
             invoice=stripe_invoice.id,
             currency="usd",
@@ -3749,7 +3755,6 @@ class StripeTest(StripeTestCase):
             days_until_due=30,
             statement_descriptor="Zulip Cloud Standard",
         )
-        assert stripe_invoice.id is not None
         stripe.InvoiceItem.create(
             invoice=stripe_invoice.id,
             currency="usd",
@@ -3800,7 +3805,6 @@ class StripeTest(StripeTestCase):
                 days_until_due=DEFAULT_INVOICE_DAYS_UNTIL_DUE,
                 statement_descriptor="Zulip Cloud Standard",
             )
-            assert invoice.id is not None
             stripe.InvoiceItem.create(
                 invoice=invoice.id,
                 amount=10000,
@@ -4028,8 +4032,8 @@ class StripeTest(StripeTestCase):
             plan=plan,
             is_renewal=True,
             event_time=timezone_now(),
-            licenses=9,
-            licenses_at_next_renewal=9,
+            workplace_licenses=9,
+            workplace_licenses_at_next_renewal=9,
         )
         realm.plan_type = Realm.PLAN_TYPE_STANDARD
         realm.save(update_fields=["plan_type"])
@@ -4445,6 +4449,40 @@ class RequiresBillingAccessTest(StripeTestCase):
             if pat.startswith("json/") and not (pat.startswith(("json/realm/", "json/server/")))
         }
         self.assert_length(json_endpoints, len(tested_endpoints))
+
+    def test_json_endpoints_for_demo_organizations(self) -> None:
+        demo_owner = self.create_demo_organization_owner()
+        realm = demo_owner.realm
+        self.assertTrue(demo_owner.has_billing_access)
+
+        for url in [
+            "/json/billing/upgrade",
+            "/json/billing/session/start_card_update_session",
+            "/json/upgrade/session/start_card_update_session",
+        ]:
+            result = self.client_post(url, {}, subdomain=realm.subdomain)
+            self.assert_json_error(result, "Not allowed for demo organizations")
+        result = self.client_patch("/json/billing/plan", {}, subdomain=realm.subdomain)
+        self.assert_json_error(result, "Not allowed for demo organizations")
+        result = self.client_get("/json/billing/event/status", {}, subdomain=realm.subdomain)
+        self.assert_json_error(result, "Not allowed for demo organizations")
+
+        # Test sponsorship view with valid data.
+        sponsorship_data = {
+            "organization_type": Realm.ORG_TYPES["opensource"]["id"],
+            "website": "https://example.com/",
+            "description": "Demo example sponsorship request.",
+            "expected_total_users": "10",
+            "plan_to_use_zulip": "For chat.",
+            "paid_users_count": "1",
+            "paid_users_description": "We have 1 paid staff member.",
+        }
+        result = self.client_post(
+            "/json/billing/sponsorship", sponsorship_data, subdomain=realm.subdomain
+        )
+        self.assert_json_error(result, "Not allowed for demo organizations")
+        self.assertIsNone(get_customer_by_realm(realm))
+        self.assertFalse(ZulipSponsorshipRequest.objects.exists())
 
     @mock_stripe()
     def test_billing_page_permissions(self, *mocks: Mock) -> None:

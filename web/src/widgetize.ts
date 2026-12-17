@@ -39,6 +39,17 @@ export function get_message_ids(): number[] {
     return generic_widget_map.keys().toArray();
 }
 
+export function get_message_ids_of_polls_with_voters(user_ids: Set<number>): number[] {
+    return generic_widget_map
+        .entries()
+        .filter(([, generic_widget]) => {
+            const widget_data = generic_widget.get_widget_data();
+            return widget_data.widget_type === "poll" && widget_data.data.has_voter_in(user_ids);
+        })
+        .map(([message_id]) => message_id)
+        .toArray();
+}
+
 function set_widget_in_message($row: JQuery, $widget_elem: JQuery): void {
     const $content_holder = $row.find(".message_content");
     $content_holder.empty().append($widget_elem);
@@ -99,6 +110,24 @@ export function render(in_opts: {
     });
 }
 
+export function rerender(in_opts: {post_to_server: PostToServerFunction; message: Message}): void {
+    const {message, post_to_server} = in_opts;
+    const generic_widget = generic_widget_map.get(message.id);
+    const $message_row = message_lists.current?.get_row(message.id);
+    if (!generic_widget || !$message_row || $message_row.length === 0) {
+        return;
+    }
+
+    const $widget_elem = $message_row.find(".widget-content");
+    render_widget_instance({
+        post_to_server,
+        $widget_elem,
+        message,
+        widget_data: generic_widget.get_widget_data(),
+        rerender: true,
+    });
+}
+
 export function handle_event(
     widget_event: Event & {
         post_to_server: PostToServerFunction;
@@ -106,7 +135,6 @@ export function handle_event(
     },
 ): void {
     const generic_widget = generic_widget_map.get(widget_event.message.id);
-    const $message_row = message_lists.current?.get_row(widget_event.message.id);
     if (!generic_widget) {
         return;
     }
@@ -118,14 +146,5 @@ export function handle_event(
     // It is common for submessage events to arrive on
     // messages that we don't yet have in view. We
     // just ignore them completely here.
-    if ($message_row && $message_row.length > 0) {
-        const $widget_elem = $message_row.find(".widget-content");
-        render_widget_instance({
-            post_to_server: widget_event.post_to_server,
-            $widget_elem,
-            message: widget_event.message,
-            widget_data: generic_widget.get_widget_data(),
-            rerender: true,
-        });
-    }
+    rerender(widget_event);
 }

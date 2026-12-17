@@ -677,9 +677,9 @@ class ZulipLDAPSearch(_LDAPUser):
         super().__init__(LDAPBackend(), username="")
 
     def do_search(
-        self, ldap_search: LDAPSearch, kwargs_dict: dict[str, str]
+        self, ldap_search: LDAPSearch, kwargs_dict: dict[str, str], escape: bool = True
     ) -> list[tuple[str, dict[str, list[object]]]]:
-        return ldap_search.execute(self.connection, kwargs_dict)
+        return ldap_search.execute(self.connection, kwargs_dict, escape=escape)
 
 
 class LDAPReverseEmailSearch(ZulipLDAPSearch):
@@ -734,6 +734,30 @@ def ldap_external_auth_id_sync_enabled() -> bool:
         )
 
     return True
+
+
+def binary_ldap_attr_value_to_hex(value: str | bytes) -> str:
+    """
+    django-auth-ldap decodes attribute values from utf-8 when it can, and leaves
+    them as raw bytes when it can't - so the values of a binary attribute reach us
+    as either type, depending on the individual value. Both forms represent the
+    underlying bytes losslessly; we convert them to hex, as binary data can't be
+    stored in a text field.
+    """
+    if isinstance(value, str):
+        value = value.encode()
+
+    return value.hex()
+
+
+def hex_to_escaped_ldap_filter_value(value: str) -> str:
+    r"""
+    Binary values have to be matched in an ldap search filter as escaped octets,
+    e.g. \01\05\00 - see RFC 4515.
+
+    Raises ValueError if the value isn't valid hex.
+    """
+    return "".join(f"\\{byte:02x}" for byte in bytes.fromhex(value))
 
 
 class ZulipLDAPSettings(LDAPSettings):
@@ -797,15 +821,34 @@ def get_and_sync_user_profile_by_external_auth_id(
         ).user
     except ExternalAuthID.DoesNotExist:
         user_profile = common_get_active_user(email, realm, return_data)
-        if user_profile is not None:
-            # If we found an account with the matching email, but no ExternalAuthID, then this account hasn't
-            # yet had its external_auth_id stored - we need to do this now.
-            ExternalAuthID.objects.create(
-                external_auth_method_name=external_auth_method_name,
-                external_auth_id=external_auth_id,
-                realm=realm,
-                user=user_profile,
+        if user_profile is None:
+            return None
+
+        existing_external_auth_id = ExternalAuthID.objects.filter(
+            user=user_profile, external_auth_method_name=external_auth_method_name
+        ).first()
+        if existing_external_auth_id is not None:
+            # The account with the matching email is already linked to a different
+            # external_auth_id. This can mean the account was recreated in the external
+            # auth directory, but it can also mean the email address was reassigned
+            # to a different person there, so we can't safely relink the account.
+            logger.warning(
+                "Can't log in user %s via ExternalAuthID %s: account is already linked to ExternalAuthID %s",
+                user_profile.id,
+                external_auth_id,
+                existing_external_auth_id.external_auth_id,
             )
+            return_data["external_auth_id_conflict"] = True
+            return None
+
+        # If we found an account with the matching email, but no ExternalAuthID, then this account hasn't
+        # yet had its external_auth_id stored - we need to do this now.
+        ExternalAuthID.objects.create(
+            external_auth_method_name=external_auth_method_name,
+            external_auth_id=external_auth_id,
+            realm=realm,
+            user=user_profile,
+        )
         return user_profile
 
     assert user_profile is not None
@@ -1265,6 +1308,8 @@ class ZulipLDAPAuthBackend(ZulipLDAPAuthBackendBase):
             raise ZulipLDAPError("Realm has been deactivated")
         if return_data.get("inactive_user"):
             raise ZulipLDAPError("User has been deactivated")
+        if return_data.get("external_auth_id_conflict"):
+            raise ZulipLDAPError("User is already linked to a different ExternalAuthID")
         # An invalid_subdomain `return_data` value here is ignored,
         # since that just means we're trying to create an account in a
         # second realm on the server (`ldap_auth_enabled(realm)` would
@@ -1373,7 +1418,15 @@ class ZulipLDAPUser(_LDAPUser):
             return self.dn
 
         external_auth_id = self.attrs[attr_name][0]
-        assert isinstance(external_auth_id, str)
+        if settings.LDAP_UNIQUE_ACCOUNT_ID_IS_BINARY:
+            return binary_ldap_attr_value_to_hex(external_auth_id)
+
+        if not isinstance(external_auth_id, str):
+            raise AssertionError(
+                f"Attribute {attr_name} configured as unique_account_id has non-string values. "
+                "You might need to set LDAP_UNIQUE_ACCOUNT_ID_IS_BINARY to True."
+            )
+
         return external_auth_id
 
     # We intentionally want to create a transaction savepoint here. This only
@@ -1603,16 +1656,39 @@ def prepare_ldap_user_for_sync_by_external_auth_id(
     base_dn = ldap_user_search_obj.base_dn
     scope = ldap_user_search_obj.scope
 
+    escape_filter_value = True
     if not dn_as_external_auth_id:
         ldap_search_args = (base_dn, scope, f"({attr_name}=%(external_auth_id)s)")
-        search_kwargs_dict = {"external_auth_id": ldap_external_auth_id}
+        if settings.LDAP_UNIQUE_ACCOUNT_ID_IS_BINARY:
+            # Values of a binary attribute are stored hex-encoded, and have to be
+            # matched in the search filter as escaped octets - which django-auth-ldap
+            # must therefore not escape again.
+            escape_filter_value = False
+            try:
+                search_value = hex_to_escaped_ldap_filter_value(ldap_external_auth_id)
+            except ValueError:
+                # This can happen with an ExternalAuthID record created before the
+                # unique_account_id attribute was configured as binary. Syncing the user
+                # via their email address will fix up the record.
+                logger.warning(
+                    "ExternalAuthID %s for user %s is not a valid value of the binary attribute %s",
+                    external_auth_id_obj.id,
+                    user_profile.id,
+                    attr_name,
+                )
+                return None
+        else:
+            search_value = ldap_external_auth_id
+        search_kwargs_dict = {"external_auth_id": search_value}
     else:
         # Searching by the DN has a different structure than by a normal attribute.
         ldap_search_args = (ldap_external_auth_id, ldap.SCOPE_BASE, "(objectClass=*)")
         search_kwargs_dict = {}
 
     try:
-        results = ZulipLDAPSearch().do_search(LDAPSearch(*ldap_search_args), search_kwargs_dict)
+        results = ZulipLDAPSearch().do_search(
+            LDAPSearch(*ldap_search_args), search_kwargs_dict, escape=escape_filter_value
+        )
     except ldap.NO_SUCH_OBJECT:
         # This can happen when doing a DN-based lookup when the matching LDAP entry doesn't exist.
         # In the ldap protocol, SCOPE_BASE lookup returns an error (rather than just empty results)
@@ -1698,8 +1774,6 @@ def sync_user_from_ldap(user_profile: UserProfile, logger: logging.Logger) -> bo
             return False
         ldap_user = ZulipLDAPUser(backend, ldap_username, realm=user_profile.realm)
 
-    assert ldap_user is not None
-
     # What one would expect to see like to do here is just a call to
     # `backend.populate_user`, which in turn just creates the
     # `_LDAPUser` object and calls `ldap_user.populate_user()` on
@@ -1739,9 +1813,16 @@ def query_ldap(email: str) -> list[str]:
         ldap_attrs = _LDAPUser(backend, ldap_username).attrs
 
         for django_field, ldap_field in settings.AUTH_LDAP_USER_ATTR_MAP.items():
-            value = ldap_attrs.get(ldap_field, ["LDAP field not present"])[0]
+            if ldap_field not in ldap_attrs:
+                values.append(f"{django_field}: LDAP field not present")
+                continue
+
+            value = ldap_attrs[ldap_field][0]
             if django_field == "avatar" and isinstance(value, bytes):
                 value = "(An avatar image file)"
+            elif django_field == "unique_account_id" and settings.LDAP_UNIQUE_ACCOUNT_ID_IS_BINARY:
+                # Display the value the way it gets stored in the ExternalAuthID record.
+                value = binary_ldap_attr_value_to_hex(value)
             values.append(f"{django_field}: {value}")
         if settings.LDAP_EMAIL_ATTR is not None:
             values.append("{}: {}".format("email", ldap_attrs[settings.LDAP_EMAIL_ATTR][0]))
@@ -2400,7 +2481,7 @@ def social_auth_sync_user_attributes(
             attr_value = extra_attrs.get(attr_name)
             if not attr_value:
                 continue
-            if attr_value not in UserProfile.ROLE_API_NAME_TO_ID:
+            if not isinstance(attr_value, str) or attr_value not in UserProfile.ROLE_API_NAME_TO_ID:
                 backend.logger.warning(
                     "Ignoring unsupported role value %s for user %s in SOCIAL_AUTH_SYNC_ATTRS_DICT",
                     attr_value,
@@ -2695,6 +2776,7 @@ def social_auth_finish(
     invalid_email = return_data.get("invalid_email")
     auth_failed_reason = return_data.get("social_auth_failed_reason")
     email_not_associated = return_data.get("email_not_associated")
+    external_auth_id_conflict = return_data.get("external_auth_id_conflict")
 
     if invalid_realm:
         # User has passed an invalid subdomain param - this shouldn't happen in the normal flow,
@@ -2704,7 +2786,13 @@ def social_auth_finish(
         return HttpResponseRedirect(reverse("find_account"))
 
     realm = Realm.objects.get(id=return_data["realm_id"])
-    if auth_backend_disabled or inactive_realm or no_verified_email or email_not_associated:
+    if (
+        auth_backend_disabled
+        or inactive_realm
+        or no_verified_email
+        or email_not_associated
+        or external_auth_id_conflict
+    ):
         # Redirect to login page. We can't send to registration
         # workflow with these errors. We will redirect to login page.
         return redirect_to_login(realm)
@@ -4098,6 +4186,10 @@ class GenericOpenIdConnectBackend(SocialAuthMixin, OpenIdConnectAuth):
 
     REDIS_EXPIRATION_SECONDS = DEFAULT_REDIS_EXPIRATION_SECONDS_FOR_TRANSIENT_STATE
 
+    # PKCE protects against authorization code interception and
+    # injection; python-social-auth leaves it off by default for OIDC.
+    DEFAULT_USE_PKCE = True
+
     available_for_cloud_plans = [Realm.PLAN_TYPE_PLUS]
 
     full_name_validated = getattr(settings, "SOCIAL_AUTH_OIDC_FULL_NAME_VALIDATED", False)
@@ -4159,8 +4251,9 @@ class GenericOpenIdConnectBackend(SocialAuthMixin, OpenIdConnectAuth):
             value = get_value(extra_attr_name)
             # Empty fields are skipped. Careful not to skip other falsy values
             # like 0 or False.
-            if value is not None and (isinstance(value, str) and value.strip() != ""):
-                extra_attrs[extra_attr_name] = value
+            if value is None or (isinstance(value, str) and value.strip() == ""):
+                continue
+            extra_attrs[extra_attr_name] = value
 
         result = {
             **user_details,
@@ -4174,16 +4267,21 @@ class GenericOpenIdConnectBackend(SocialAuthMixin, OpenIdConnectAuth):
         # Unlike the shared social IdPs (Google/GitHub), a generic OIDC IdP
         # is a single, administrator-configured identity source. email_verified
         # is an optional OIDC claim: when the IdP omits it, we accept the email.
-        # We reject only when the IdP explicitly tells us the address is
-        # reported as unverified, since otherwise a user could log in with
-        # an email they have not proven they control.
+        # When the claim is present, we accept the email only if the claim
+        # says it is verified, since otherwise a user could log in with an
+        # email they have not proven they control.
         # We expected this to be a very rare situation - a reasonably-configured
         # IdP for OIDC should only send us trustable email values.
+        #
+        # Accepting the string "true" is a workaround for providers that
+        # don't comply with OIDC Core, which requires email_verified to be
+        # a boolean. For example, Amazon Cognito's UserInfo endpoint sends
+        # it as the string "true" or "false".
         details = kwargs["details"]
         email_verified = details.get("email_verified")
-        if email_verified is not None and not email_verified:
-            return []
-        return [details["email"]]
+        if email_verified is None or email_verified is True or email_verified == "true":
+            return [details["email"]]
+        return []
 
     @override
     def get_key_and_secret(self) -> tuple[str, str]:
@@ -4192,6 +4290,46 @@ class GenericOpenIdConnectBackend(SocialAuthMixin, OpenIdConnectAuth):
         secret = self.settings_dict.get("secret", "")
         assert isinstance(secret, str)
         return client_id, secret
+
+    @override
+    def get_authenticated_user(
+        self,
+        email: str,
+        realm: Realm,
+        return_data: dict[str, Any],
+        **kwargs: Any,
+    ) -> UserProfile | None:
+        idp_name = self.get_idp_name()
+
+        if not self.settings_dict.get("enable_external_auth_id_auth", False):
+            return common_get_active_user(email, realm, return_data)
+
+        sub = self.get_user_id(kwargs["details"], kwargs["response"])
+        assert sub
+
+        # self.id_token is declared as None in the base class, but is set by request_access_token.
+        id_token = cast(dict[str, Any] | None, self.id_token)
+        assert id_token is not None
+        iss = id_token["iss"]
+        # The sub value is supposed to be unique, but only within the specific issuer. Theoretically,
+        # the same sub value can correspond to two different users for two different issuers. This could
+        # cause very bad bugs if a server administrator changes the underlying issuer in the OIDC config
+        # without changing the idp_name.
+        # We prevent this by including the iss value in the ExternalAuthID entries.
+        external_auth_method_name = f"oidc:<{idp_name}>:<{iss}>"
+        user_profile = get_and_sync_user_profile_by_external_auth_id(
+            external_auth_method_name=external_auth_method_name,
+            external_auth_id=sub,
+            email=email,
+            realm=realm,
+            return_data=return_data,
+            logger=self.logger,
+        )
+        return_data["external_auth_id_dict_for_registration"] = {
+            "external_auth_method_name": external_auth_method_name,
+            "external_auth_id": sub,
+        }
+        return user_profile
 
     # Discovery endpoint for the superclass to read all the appropriate
     # configuration from.

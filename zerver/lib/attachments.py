@@ -31,11 +31,16 @@ def user_attachments(user_profile: UserProfile) -> list[dict[str, Any]]:
 
 
 def access_attachment_by_id(
-    user_profile: UserProfile, attachment_id: int, needs_owner: bool = False
+    user_profile: UserProfile,
+    attachment_id: int,
+    needs_owner: bool = False,
+    lock_attachment: bool = False,
 ) -> Attachment:
     query = Attachment.objects.filter(id=attachment_id)
     if needs_owner:
         query = query.filter(owner=user_profile)
+    if lock_attachment:
+        query = query.select_for_update(no_key=False)
 
     attachment = query.first()
     if attachment is None:
@@ -135,7 +140,7 @@ def validate_attachment_request(
             is_realm_public=Exists(
                 Message.objects.filter(
                     # Uses index: zerver_attachment_messages_attachment_id_message_id_key
-                    realm_id=user_profile.realm_id,
+                    realm_id=attachment.realm_id,
                     attachment=OuterRef("id"),
                     recipient__stream__invite_only=False,
                 ),
@@ -212,6 +217,11 @@ def validate_attachment_request(
         # history is public to subscribers.
         if channel.id in subscribed_channel_ids and channel.is_history_public_to_subscribers():
             return True, attachment
+
+    if user_profile.is_guest:
+        # All existing groups granting content access have
+        # allow_everyone_group=False, so they never grant guests access.
+        return False, attachment
 
     user_recursive_group_ids = set(
         get_recursive_membership_groups(user_profile).values_list("id", flat=True)

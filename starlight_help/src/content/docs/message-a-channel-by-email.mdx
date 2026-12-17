@@ -9,6 +9,8 @@ import ZulipTip from "../../components/ZulipTip.astro";
 import ChannelSettingsNavbarTip from "../include/_ChannelSettingsNavbarTip.mdx";
 import SelectChannelViewGeneral from "../include/_SelectChannelViewGeneral.mdx";
 
+import CopyIcon from "~icons/zulip-icon/copy";
+
 <ZulipTip>
   This feature is not available on self-hosted Zulip servers where
   the [incoming email gateway][email-gateway] has not been
@@ -46,17 +48,22 @@ API](/api/send-message).
   1. Select **Who should be the sender of the Zulip messages for this email
      address**.
   1. Toggle the configuration options as desired.
-  1. Click **Copy address** to add the channel email address to your clipboard.
+  1. *(optional)* If the channel email address is blank, click **Generate
+     email address**.
+  1. Click the **copy email address** (<CopyIcon />) icon to add the channel
+     email address to your clipboard.
   1. Send an email to that address.
 </FlattenedSteps>
 
 <ChannelSettingsNavbarTip />
 
-The email subject will become the Zulip topic, and the email body will
-become the Zulip message.
+The email subject will become the Zulip [topic](/help/introduction-to-topics),
+and the email body will become the Zulip message. Any attached emails (e.g.,
+an email forwarded as an attachment) will be quoted after the body. Note that it
+may take up to one minute for the message to show up in Zulip.
 
-Note that it may take up to one minute for the message to show
-up in Zulip.
+When sending a test email, be aware that an email with nothing in the body
+and no attachments will not result in a Zulip message.
 
 ## Configuration options
 

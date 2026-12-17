@@ -3,6 +3,7 @@ import assert from "minimalistic-assert";
 import * as z from "zod/mini";
 
 import render_message_reaction from "../templates/message_reaction.hbs";
+import render_message_reaction_vote_list from "../templates/message_reaction_vote_list.hbs";
 import render_message_reactions from "../templates/message_reactions.hbs";
 
 import * as blueslip from "./blueslip.ts";
@@ -13,7 +14,12 @@ import type {EmojiRenderingDetails} from "./emoji.ts";
 import {$t} from "./i18n.ts";
 import * as message_lists from "./message_lists.ts";
 import * as message_store from "./message_store.ts";
-import type {Message, MessageCleanReaction, RawMessage} from "./message_store.ts";
+import type {
+    Message,
+    MessageCleanReaction,
+    MessageReactionForRendering,
+    RawMessage,
+} from "./message_store.ts";
 import {page_params} from "./page_params.ts";
 import * as people from "./people.ts";
 import {get_retry_backoff_seconds} from "./retry_backoff.ts";
@@ -128,16 +134,13 @@ function send_reaction_request(
         error(xhr: JQuery.jqXHR) {
             // Network drop (status 0) and gateway/server errors deserve some
             // retries with exponential backoff.
-            const is_transient_error = xhr.status === 0 || xhr.status >= 500;
+            const is_transient_error = channel.xhr_error_is_transient(xhr);
+            const code = channel.xhr_error_code(xhr);
             let parsed;
             if (xhr.readyState === 0) {
                 // client cancelled the request
                 waiting_for_server_request_ids.delete(reaction_request_id);
-            } else if (
-                (parsed = z.object({code: z.string()}).safeParse(xhr.responseJSON)).success &&
-                (parsed.data.code === "REACTION_ALREADY_EXISTS" ||
-                    parsed.data.code === "REACTION_DOES_NOT_EXIST")
-            ) {
+            } else if (code === "REACTION_ALREADY_EXISTS" || code === "REACTION_DOES_NOT_EXIST") {
                 // Don't send error report for simple precondition failures caused by race
                 // conditions; the user already got what they wanted
                 waiting_for_server_request_ids.delete(reaction_request_id);
@@ -243,6 +246,7 @@ export function process_reaction_click(message_id: number, local_id: string): vo
 }
 
 function generate_title(emoji_name: string, user_ids: number[]): string {
+    user_ids = people.merge_loading_user_ids(user_ids);
     const usernames = people.get_display_full_names(
         user_ids.filter((user_id) => user_id !== current_user.user_id),
     );
@@ -337,9 +341,9 @@ export function get_add_reaction_button(message_id: number): JQuery {
     return $add_button;
 }
 
-export let set_reaction_vote_text = ($reaction: JQuery, vote_text: string): void => {
+export let set_reaction_vote_text = ($reaction: JQuery, vote_list: string[]): void => {
     const $count_element = $reaction.find(".message_reaction_count");
-    $count_element.text(vote_text);
+    $count_element.html(render_message_reaction_vote_list({vote_list}));
 };
 
 export function rewire_set_reaction_vote_text(value: typeof set_reaction_vote_text): void {
@@ -454,7 +458,7 @@ export let insert_new_reaction = (
         local_id: get_local_reaction_id(clean_reaction_object),
         emoji_alt_code: user_settings.emojiset === "text",
         is_realm_emoji,
-        vote_text: "", // Updated below
+        vote_list: [], // Updated below
         class: reaction_class,
     };
 
@@ -500,11 +504,7 @@ export let remove_reaction = (event: ReactionEvent): void => {
 
     const clean_reaction_object = message.clean_reactions.get(local_id);
 
-    if (!clean_reaction_object) {
-        return;
-    }
-
-    if (!clean_reaction_object.user_ids.includes(user_id)) {
+    if (!clean_reaction_object?.user_ids.includes(user_id)) {
         return;
     }
 
@@ -587,9 +587,13 @@ export function get_emojis_used_by_user_for_message_id(message_id: number): stri
     return names;
 }
 
-export function get_message_reactions(message: Message): MessageCleanReaction[] {
+export function get_message_reactions(message: Message): MessageReactionForRendering[] {
     update_clean_reactions(message);
-    return message.clean_reactions.values().toArray();
+    const emoji_alt_code = user_settings.emojiset === "text";
+    return message.clean_reactions
+        .values()
+        .map((clean_reaction) => ({...clean_reaction, emoji_alt_code}))
+        .toArray();
 }
 
 export function generate_clean_reactions(
@@ -692,7 +696,6 @@ function make_clean_reaction({
         emoji_code,
         reaction_type,
     });
-    const emoji_alt_code = user_settings.emojiset === "text";
     const is_realm_emoji =
         emoji_details.reaction_type === "realm_emoji" ||
         emoji_details.reaction_type === "zulip_extra_emoji";
@@ -701,7 +704,6 @@ function make_clean_reaction({
         local_id,
         user_ids,
         ...emoji_details,
-        emoji_alt_code,
         is_realm_emoji,
         ...build_reaction_data(user_ids, emoji_name, should_display_reactors),
     };
@@ -715,7 +717,7 @@ function build_reaction_data(
     count: number;
     label: string;
     class: string;
-    vote_text: string;
+    vote_list: string[];
 } {
     return {
         count: user_ids.length,
@@ -723,9 +725,9 @@ function build_reaction_data(
         class: user_ids.includes(current_user.user_id)
             ? "message_reaction reacted"
             : "message_reaction",
-        // The vote_text field set here is used directly in the Handlebars
+        // The vote_list field set here is used directly in the Handlebars
         // template for rendering (or rerendering!) a message.
-        vote_text: get_vote_text(user_ids, should_display_reactors),
+        vote_list: get_vote_list(user_ids, should_display_reactors),
     };
 }
 
@@ -762,17 +764,24 @@ function get_reaction_counts_and_user_ids(message: Message): ReactionUserIdAndCo
         .toArray();
 }
 
-export function get_vote_text(user_ids: number[], should_display_reactors: boolean): string {
+export function get_vote_list(user_ids: number[], should_display_reactors: boolean): string[] {
     if (should_display_reactors) {
-        return comma_separated_usernames(user_ids);
+        return get_reactor_names(user_ids);
     }
-    return `${user_ids.length}`;
+    return [`${user_ids.length}`];
 }
 
 function check_should_display_reactors(
     reaction_counts_and_user_ids: ReactionUserIdAndCount[],
 ): boolean {
     if (!user_settings.display_emoji_reaction_users) {
+        return false;
+    }
+
+    const has_loading_full_name = reaction_counts_and_user_ids.some(({user_ids}) =>
+        user_ids.some((user_id) => people.is_display_full_name_loading(user_id)),
+    );
+    if (has_loading_full_name) {
         return false;
     }
 
@@ -783,18 +792,17 @@ function check_should_display_reactors(
     return total_reactions <= 3;
 }
 
-function comma_separated_usernames(user_list: number[]): string {
-    const usernames = people.get_display_full_names(user_list);
-    const current_user_has_reacted = user_list.includes(current_user.user_id);
+function get_reactor_names(user_ids: number[]): string[] {
+    const usernames = people.get_display_full_names(user_ids);
+    const current_user_has_reacted = user_ids.includes(current_user.user_id);
 
     if (current_user_has_reacted) {
-        const current_user_index = user_list.indexOf(current_user.user_id);
+        const current_user_index = user_ids.indexOf(current_user.user_id);
         usernames[current_user_index] = $t({
             defaultMessage: "You",
         });
     }
-    const comma_separated_usernames = usernames.join(", ");
-    return comma_separated_usernames;
+    return usernames;
 }
 
 export let update_vote_text_on_message = (message: Message): void => {
@@ -807,11 +815,11 @@ export let update_vote_text_on_message = (message: Message): void => {
     const should_display_reactors = check_should_display_reactors(reaction_counts_and_user_ids);
     for (const [reaction, clean_reaction] of message.clean_reactions) {
         const reaction_elem = find_reaction(message.id, clean_reaction.local_id);
-        const vote_text = get_vote_text(clean_reaction.user_ids, should_display_reactors);
+        const vote_list = get_vote_list(clean_reaction.user_ids, should_display_reactors);
         const message_clean_reaction = message.clean_reactions.get(reaction);
         assert(message_clean_reaction !== undefined);
-        message_clean_reaction.vote_text = vote_text;
-        set_reaction_vote_text(reaction_elem, vote_text);
+        message_clean_reaction.vote_list = vote_list;
+        set_reaction_vote_text(reaction_elem, vote_list);
     }
 };
 
@@ -821,15 +829,23 @@ export function rewire_update_vote_text_on_message(
     update_vote_text_on_message = value;
 }
 
-export function update_user_full_name(user_id: number): void {
+export function update_user_full_names(user_ids: Set<number>): void {
     // When a user's full name changes, we need to re-render the
     // vote text on any reaction pill that includes that user, since
     // vote text may contain display names.
     for (const msg_list of message_lists.all_rendered_message_lists()) {
         for (const message of msg_list.all_messages()) {
-            if (message.clean_reactions.values().some((r) => r.user_ids.includes(user_id))) {
+            if (
+                message.clean_reactions
+                    .values()
+                    .some((r) => r.user_ids.some((user_id) => user_ids.has(user_id)))
+            ) {
                 update_vote_text_on_message(message);
             }
         }
     }
+}
+
+export function update_user_full_name(user_id: number): void {
+    update_user_full_names(new Set([user_id]));
 }

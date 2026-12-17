@@ -64,6 +64,7 @@ export const stream_schema = z.object({
     stream_id: z.number(),
     stream_post_policy: z.enum(StreamPostPolicy),
     topics_policy: stream_topics_policy_schema,
+    default_code_block_language: z.string(),
 });
 
 export const stream_specific_notification_settings_schema = z.object({
@@ -96,6 +97,7 @@ export const stream_properties_schema = z.object({
     color: z.string(),
     is_muted: z.boolean(),
     pin_to_top: z.boolean(),
+    web_left_sidebar_topics_order: z.number(),
 });
 
 // This is the raw data we get from the server for a subscription.

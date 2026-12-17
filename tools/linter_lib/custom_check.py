@@ -490,7 +490,19 @@ python_rules = RuleList(
                     "with transaction.atomic(savepoint=True):",
                 ),
                 (
-                    "zerver/tests/test_subs.py",
+                    "zerver/tests/test_cache.py",
+                    "with transaction.atomic(savepoint=True):",
+                ),
+                (
+                    "zerver/tests/test_cache.py",
+                    "with self.assertRaises(RuntimeError), transaction.atomic(savepoint=True):",
+                ),
+                (
+                    "zerver/tests/test_cache.py",
+                    'with self.assertLogs("", level="INFO") as logs, transaction.atomic(savepoint=True):',
+                ),
+                (
+                    "zerver/tests/test_user_groups.py",
                     "with transaction.atomic(savepoint=True), self.assertRaises(JsonableError):",
                 ),
                 (
@@ -569,6 +581,7 @@ html_rules: list["Rule"] = [
             "templates/corporate/jobs.html",
             "templates/corporate/zulip-cloud.html",
             "templates/corporate/for/business.html",
+            "templates/corporate/slack-alternative.html",
             "templates/corporate/support/support_request.html",
             "templates/corporate/support/support_request_thanks.html",
             "templates/zerver/emails/support_request.html",

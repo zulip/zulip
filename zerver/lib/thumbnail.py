@@ -21,6 +21,13 @@ DEFAULT_AVATAR_SIZE = 100
 MEDIUM_AVATAR_SIZE = 500
 DEFAULT_EMOJI_SIZE = 64
 
+# Organization logos are scaled down to fit inside these bounds, which
+# are unrelated to the avatar sizes above.  Their 10:1 shape matches
+# the area the web app renders the logo into, so that logos of every
+# shape keep the same amount of detail on high-density displays.
+MAX_REALM_LOGO_WIDTH = 1000
+MAX_REALM_LOGO_HEIGHT = 100
+
 # We refuse to deal with any image whose total pixelcount exceeds
 # this.  This is chosen to be around a quarter of a gigabyte for a
 # 24-bit (3bpp) image.
@@ -220,17 +227,17 @@ def resize_realm_icon(image_data: bytes) -> bytes:
 
 def resize_logo(image_data: bytes) -> bytes:
     # This will only scale the image down, and will resize it to
-    # preserve aspect ratio and be contained within 8*AVATAR by AVATAR
-    # pixels; it does not add any padding to make it exactly that
-    # size.  A 1000x10 pixel image will end up as 800x8; a 10x10 will
+    # preserve aspect ratio and be contained within the maximum logo
+    # dimensions; it does not add any padding to make it exactly that
+    # size.  A 2000x10 pixel image will end up as 1000x5; a 10x10 will
     # end up 10x10.
     # The resizing dimensions should be kept in sync with the client-side
     # resizing code in web/upload_widget.ts.
     with libvips_check_image(image_data):
         return pyvips.Image.thumbnail_buffer(
             image_data,
-            8 * DEFAULT_AVATAR_SIZE,
-            height=DEFAULT_AVATAR_SIZE,
+            MAX_REALM_LOGO_WIDTH,
+            height=MAX_REALM_LOGO_HEIGHT,
             size=pyvips.Size.DOWN,
         ).write_to_buffer(".png")
 
@@ -592,14 +599,21 @@ def process_inline_images_to_thumbnails(
 
     if to_delete and path_id in to_delete:
         # This was not a valid thumbnail target, for some reason.
-        # Trim out the whole "message_inline_image" div, or the "image"
-        # element, since it's not going be renderable by clients
-        # either.
+        # Trim out the whole "message_inline_image" div, since it's
+        # not going to be renderable by clients either. Replace a
+        # `![...](...)` image with the link that re-rendering produces
+        # once the ImageAttachment row is deleted.
         if inline_image_div is not None:
             inline_image_div.decompose()
         else:
-            assert placeholder_image_tag is not None
-            placeholder_image_tag.decompose()
+            src = placeholder_image_tag["data-original-src"]
+            alt = placeholder_image_tag.get("alt", "")
+            assert isinstance(src, str) and isinstance(alt, str)
+            link = Tag(name="a", attrs={"href": src})
+            if (title := placeholder_image_tag.get("title")) is not None:
+                link["title"] = title
+            link.string = alt if alt.strip() else src
+            placeholder_image_tag.replace_with(link)
 
         return True, None
 

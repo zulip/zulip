@@ -1,8 +1,9 @@
 from typing import Any
-from unittest import mock
 
 from django.utils.timezone import now as timezone_now
 
+from zerver.actions.realm_settings import do_set_realm_property
+from zerver.actions.streams import do_change_default_code_block_language
 from zerver.lib.cache import cache_delete, to_dict_cache_key_id
 from zerver.lib.display_recipient import get_display_recipient
 from zerver.lib.markdown import version as markdown_version
@@ -218,36 +219,24 @@ class MessageDictTest(ZulipTestCase):
         self.assertEqual(message.rendered_content, expected_content)
         self.assertEqual(message.rendered_content_version, markdown_version)
 
-    @mock.patch("zerver.lib.message_cache.render_message_markdown")
-    def test_applying_markdown_invalid_format(self, convert_mock: Any) -> None:
-        # pretend the converter returned an invalid message without raising an exception
-        convert_mock.return_value = None
+    def test_applying_markdown_uses_channel_code_block_language(self) -> None:
         sender = self.example_user("othello")
-        receiver = self.example_user("hamlet")
-        direct_message_group = get_or_create_direct_message_group(
-            id_list=[sender.id, receiver.id],
-        )
-        sending_client = make_client(name="test suite")
-        message = Message(
-            sender=sender,
-            recipient=direct_message_group.recipient,
-            realm=receiver.realm,
-            content="hello **world**",
-            date_sent=timezone_now(),
-            sending_client=sending_client,
-            last_edit_time=timezone_now(),
-            edit_history="[]",
-        )
-        message.set_topic_name("whatever")
-        message.save()
+        realm = sender.realm
+        do_set_realm_property(realm, "default_code_block_language", "javascript", acting_user=None)
+        stream = self.make_stream("test channel")
+        self.subscribe(sender, stream.name)
+        do_change_default_code_block_language(stream, "python", acting_user=sender)
 
-        # An important part of this test is to get the message through this exact code path,
-        # because there is an ugly hack we need to cover.  So don't just say "row = message".
-        dct = MessageDict.ids_to_dict([message.id])[0]
-        error_content = (
-            "<p>[Zulip note: Sorry, we could not understand the formatting of your message]</p>"
-        )
-        self.assertEqual(dct["rendered_content"], error_content)
+        msg_id = self.send_stream_message(sender, stream.name, "```\nprint('hello')\n```")
+
+        # Simulate a Markdown version bump, so that building the
+        # message dict re-renders and re-saves the message.
+        Message.objects.filter(id=msg_id).update(rendered_content_version=markdown_version - 1)
+
+        dct = MessageDict.ids_to_dict([msg_id])[0]
+        self.assertIn('data-code-language="Python"', dct["rendered_content"])
+        message = Message.objects.get(id=msg_id)
+        self.assertEqual(message.rendered_content, dct["rendered_content"])
 
     def test_topic_links_use_stream_realm(self) -> None:
         # Set up a realm filter on 'zulip' and assert that messages

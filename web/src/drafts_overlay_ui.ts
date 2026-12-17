@@ -24,12 +24,13 @@ import * as overlays from "./overlays.ts";
 import * as people from "./people.ts";
 import {postprocess_content} from "./postprocess_content.ts";
 import * as rendered_markdown from "./rendered_markdown.ts";
+import * as settings_components from "./settings_components.ts";
 import * as stream_data from "./stream_data.ts";
 import type {StreamSubscription} from "./sub_store.ts";
 import * as user_card_popover from "./user_card_popover.ts";
 import * as user_group_popover from "./user_group_popover.ts";
 
-let draft_undo_delete_list: LocalStorageDraft[] = [];
+let draft_undo_delete_list: {id: string; draft: LocalStorageDraft}[] = [];
 
 function clear_undo_list(): void {
     draft_undo_delete_list = [];
@@ -41,8 +42,10 @@ function undo_draft_deletion(): void {
         return;
     }
 
-    for (const draft of draft_undo_delete_list) {
-        drafts.draft_model.addDraft(draft);
+    // Restoring a draft under its original id keeps it in sync with
+    // the compose box if the draft is open there.
+    for (const {id, draft} of draft_undo_delete_list) {
+        drafts.draft_model.undeleteDraft(id, draft);
     }
 
     clear_undo_list();
@@ -122,22 +125,20 @@ function restore_draft(draft_id: string): void {
 
 function remove_drafts($draft_rows: JQuery): void {
     // Deletes the drafts and removes it from the list
-    const deleted_drafts: LocalStorageDraft[] = [];
-    const draft_ids: string[] = [];
+    const deleted_drafts: {id: string; draft: LocalStorageDraft}[] = [];
 
     $draft_rows.each(function () {
         const draft_id = $(this).attr("data-draft-id")!;
 
         const draft = drafts.draft_model.getDraft(draft_id);
         if (draft) {
-            deleted_drafts.push(draft);
-            draft_ids.push(draft_id);
+            deleted_drafts.push({id: draft_id, draft});
             $(this).remove();
         }
     });
 
     if (deleted_drafts.length > 0) {
-        drafts.draft_model.deleteDrafts(draft_ids);
+        drafts.draft_model.deleteDrafts(deleted_drafts.map((deleted) => deleted.id));
         draft_undo_delete_list.push(...deleted_drafts);
         show_delete_banner();
     }
@@ -284,9 +285,17 @@ function fetch_server_rendered_drafts(formatted_drafts: FormattedDraft[]): void 
     // for it.
     for (const draft of formatted_drafts) {
         if (markdown.contains_backend_only_syntax(draft.raw_content)) {
+            const sub =
+                draft.is_stream && draft.stream_id !== undefined
+                    ? stream_data.get_sub_by_id(draft.stream_id)
+                    : undefined;
             void channel.post({
                 url: "/json/messages/render",
-                data: {content: draft.raw_content},
+                data: {
+                    content: draft.raw_content,
+                    default_code_block_language:
+                        settings_components.get_default_code_block_language(sub),
+                },
                 success(response_data) {
                     if (!overlays.drafts_open()) {
                         return;
@@ -348,11 +357,8 @@ function render_widgets(
 
 function setup_event_handlers(): void {
     $("#drafts_table .restore-overlay-message").on("click", function (e) {
-        if (mouse_drag.is_drag(e)) {
-            return;
-        }
-
         if (
+            mouse_drag.is_drag(e) ||
             messages_overlay_ui.handle_overlay_media_click(
                 e,
                 "drafts",
@@ -437,6 +443,9 @@ function rerender_drafts(): void {
 }
 
 export function launch(): void {
+    // Save any current draft, so that the drafts list is accurate.
+    drafts.update_draft({no_notify: true});
+
     const {narrow_drafts, other_drafts, narrow_drafts_header} = get_formatted_drafts_data();
 
     $("#drafts_table").empty();

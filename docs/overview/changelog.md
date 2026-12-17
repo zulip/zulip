@@ -3,21 +3,547 @@
 This page contains the release history for the Zulip server. See also
 the [Zulip release lifecycle](../overview/release-lifecycle.md).
 
-## Zulip Server 13.x series (development)
+## Zulip Server 14.x series (development)
 
-This section is an incomplete draft of the release notes for the next
-major release, and is only updated occasionally. See the [commit
-log][commit-log] for an up-to-date list of all changes.
-
-## Zulip Server 13.0-dev
+### Zulip Server 14.0-dev
 
 _Unreleased_
 
-### Upgrade notes for 13.0
+### Upgrade notes for 14.0
 
 - None yet.
 
+## Zulip Server 13.x series
+
+### Zulip Server 13.5
+
+_Released 2026-12-11_
+
+- CVE-2026-111182, CVE-2026-111186, CVE-2026-111189, CVE-2026-120505,
+  CVE-2026-120506: The `orjson` JSON library used by the Zulip server
+  has several security vulnerabilities, including heap buffer
+  overflows, and no fixed `orjson` release is available. Replaced
+  `orjson` with `meteorjson`, a fork of `orjson` by Trail of Bits that
+  includes fixes for them.
+
+### Zulip Server 13.4
+
+_Released 2026-12-08_
+
+- GHSA-m6r3-3498-4vwm: Anyone who knew the link to a file uploaded
+  from the web or desktop app could permanently delete the file,
+  without logging in. Such links are visible to anyone who can see a
+  message containing the file, which for files posted in web-public
+  channels includes anyone on the Internet. This vulnerability was
+  discovered in an internal audit, and independently reported by
+  Anton Klingspor.
+- GHSA-rx59-fqm2-mv9x: A user could send a crafted link to an image,
+  video, or audio file that viewers' browsers loaded directly from a
+  server the user chose, bypassing the Camo proxy. That server could
+  learn the IP address and browser of everyone who viewed the message.
+  This vulnerability was discovered in an internal audit, and
+  independently reported by Aditya Sunny (aditay kumar).
+- GHSA-63wh-292r-p77f: Opening a linked external image in the image
+  viewer loaded it directly from the external server, bypassing the
+  Camo proxy. This revealed the viewer's IP address and browser to
+  that server.
+- GHSA-fm99-v63h-q6wv: Files could stay downloadable by users who
+  can't access any message linking to them, if they knew the file's
+  URL. This happened when a message linking a file was edited to
+  remove the link, or deleted while the file was still linked from
+  other messages. If that message was in a public channel, members who
+  aren't guests could still download the file; if it was in a
+  web-public channel, anyone could. In organizations imported from
+  Slack, Mattermost, Rocket.Chat, or Microsoft Teams, members who
+  aren't guests could download any imported file. This vulnerability
+  was reported by Mitchell Benjamin of Revamp Studio, @JebeenLee,
+  @R3tro16, and @varnit7002-tech.
+- GHSA-gfjf-c5f3-846x: OpenID Connect logins accepted email addresses
+  that the identity provider reported as unverified, if the provider
+  sent the `email_verified` claim as a string rather than the boolean
+  required by the OpenID Connect specification, as non-compliant
+  providers such as Amazon Cognito do. With such a provider, a user
+  who could set their email address at the provider to one they don't
+  control could log in to the Zulip account with that address. This
+  vulnerability was reported by smily (@Ra-inskyy).
+
+### Zulip Server 13.3
+
+_Released 2026-11-19_
+
+- GHSA-f7qf-999g-f6h9: On servers that store uploaded files on local
+  disk (the default), any user, including guests, could make the server
+  read, append data to, or delete arbitrary files accessible to the
+  `zulip` user. This could be used to obtain the server's secrets and
+  to run arbitrary code on the server. Servers that store uploaded files
+  in S3 were not affected. This vulnerability was reported by Thibault
+  Herard (@ThibHrrd) of OWN.
+- GHSA-6c7c-7xjc-qm48: Any user, including guests, could obtain a copy
+  of a file uploaded by another user, including one in another
+  organization on the same server, if they knew the file's URL. They
+  did not need access to the message the file was shared in. This
+  affected files uploaded through the resumable upload API, which the
+  web and desktop apps use for all uploads.
+- GHSA-2fx7-3vcm-hg62: On servers that allow importing from Slack while
+  creating an organization, anyone could obtain the confirmation link of
+  a person creating an organization that way, and take over that
+  organization, including its imported data. Users with an account on
+  the server could also delete another person's uploaded Slack export,
+  or obtain a copy of it (on local disk, even while it was still
+  uploading). Importing from Slack while creating an organization is
+  disabled by default on self-hosted servers.
+- OpenID Connect logins now always use PKCE. If your identity provider
+  rejects PKCE for Zulip's client, enable PKCE for that client, or set
+  `SOCIAL_AUTH_OIDC_USE_PKCE = False` in `/etc/zulip/settings.py` to
+  turn it off for all OpenID Connect providers. Turning it off is not
+  recommended, because PKCE protects against an authorization code
+  injection attack caused by a `python-social-auth` bug
+  ([GHSA-h2r5-x5m7-3935](https://github.com/advisories/GHSA-h2r5-x5m7-3935)).
+- Updated translations. New Croatian (hr) translation.
+
+### Zulip Server 13.2
+
+_Released 2026-11-13_
+
+- Fixed new installs failing because PostgreSQL could not start. This was caused
+  by a [bug in postgresql-common 294](https://bugs.debian.org/1153884), which
+  leaves `/var/log/postgresql` owned by root. Upgrades were not affected.
+
+### Zulip Server 13.1
+
+_Released 2026-11-12_
+
+- Fixed an error that stopped Zulip update announcements from being
+  sent after upgrading to 13.0.
+
+### Zulip Server 13.0
+
+_Released 2026-11-12_
+
+#### Highlights
+
+- You can now see how a topic is connected to other conversations. The new View
+  links option in the topic actions menu lists the topics it links to, and the
+  topics that link to it.
+- You can now hide link previews one message at a time. Use Hide link previews in
+  the message actions menu, or press Shift+L.
+- After reaching the end of a conversation, you can now click a button to go to
+  the next unread topic or direct message conversation, without returning to the
+  left sidebar or Inbox.
+- Added a `date:` search operator for viewing messages around a given date.
+- It's now easier to search a channel's topics, using a new Search topics button
+  next to the channel you're viewing. You can also now search recent topics across
+  all your channels from the left sidebar filter, by starting your search with
+  `topic:` or choosing **Search all topics for '…'** just below the filter.
+- Organization administrators can now configure a channel so that mobile
+  notifications are enabled by default for new subscribers.
+- Visual improvements across the app, including redesigned buttons in modals,
+  underlined links in messages, updated icons, and a slimmer loading indicator at
+  the top of the message feed.
+
+#### Full feature changelog
+
+- The compose box now saves drafts automatically while you type.
+- The `<time:…>` global time syntax now only accepts ISO 8601
+  timestamps; UNIX timestamps and human-readable dates (e.g.,
+  `<time:August 06 2024, 5:00 PM BST>`) are no longer converted.
+- Added `Ctrl+]` and `Ctrl+[` (`Cmd` on Mac) keyboard shortcuts for
+  indenting and unindenting list items when composing or editing a
+  message. Continuing a list now preserves its indentation.
+- The keyboard shortcuts, message formatting, and search filters help
+  overlays can now be printed using `Ctrl+P` (`Cmd+P` on Mac).
+- Empty search results now offer a **Search all public channels**
+  button when message history may be incomplete.
+- The Combined feed now offers to view all messages in public channels
+  once you reach its oldest messages.
+- Reporting a message now sends the reporter a confirmation message.
+- Notification Bot now sends a direct message to users who are
+  unsubscribed from a channel by someone else. The
+  `MAX_BULK_NEW_SUBSCRIPTION_MESSAGES` setting has been renamed to
+  `MAX_BULK_SUBSCRIPTION_MESSAGES`, and now also limits these
+  messages.
+- The OpenID Connect integration can now synchronize users' names,
+  roles, custom profile fields, and group memberships when they log in.
+  It can also optionally update users' email addresses when they change
+  at the identity provider.
+- Redesigned the buttons in modals across the app, and the compose
+  box's **Send** button to match. Irreversible deletions (e.g., deleting
+  a topic) now use a red button labeled with the action.
+- Redesigned the loading indicator at the top of the message feed. The
+  Zulip logo that used to sit above the first message took up space
+  when nothing was loading. It has been replaced by a thin loading line.
+- Text links in messages are now underlined, and their colors have
+  been updated.
+- Replaced many remaining FontAwesome icons with Zulip's own icons,
+  including in settings, poll and todo widgets, and message controls.
+- Renamed the "Subscription permissions" section of channel settings
+  and the channel creation form to "Subscription management".
+- Message previews in the compose box and message edit box now include
+  link previews, which appear as they load.
+- The **Quote message** and **Forward message** options in the message
+  actions menu now act on the selected text or messages, when that
+  message is part of the selection.
+- Copying a selection spanning several messages now copies only what
+  you selected, and formats it more clearly.
+- Copied global times now paste into the compose box as global times.
+- Hovering over an emoji in a message or a user's status now shows an
+  enlarged preview of the emoji, with its name.
+- Improved search suggestions for multi-word channel and topic names.
+- Improved how users and channels are ranked in typeahead suggestions,
+  including sorting users by the recency of your direct messages with
+  them.
+- The web app now renders linkifiers using RE2JS, a JavaScript port of
+  the RE2 engine that the server uses, so linkifiers in newly sent
+  messages match the server's rendering more closely.
+- Fixed organization logos wider than 10:1 being distorted, and the
+  logo upload crop box now opens in the shape in which the logo is
+  displayed.
+- Marking messages as read or unread, and adding or removing emoji
+  reactions, now retry automatically after temporary server or network
+  failures.
+- Further improved the reliability of loading the web app on poor
+  network connections.
+- Improved accessibility and keyboard navigation, including labels for
+  icon-only buttons, keeping keyboard focus inside overlays, focus
+  styling in Inbox and Recent conversations, and arrow-key navigation
+  in the **Set status** dialog.
+- Alert words are now highlighted in topic links. Search highlights
+  and alert words also have better contrast in the dark theme.
+- Added Google Meet as a video call provider option; see the
+  [setup instructions](../production/video-calls.md#google-meet).
+- Added a new webhook integration for Gong.
+- The Heroku integration now uses Heroku's app webhooks, with support
+  for build and release events; Heroku's legacy deploy hooks are no
+  longer supported.
+- Improved several webhook integrations, including GitHub (clearer
+  review request removal messages), Linear (ignoring comments on
+  documents), Jira (simpler issue creation messages), and Redmine
+  (crediting the editor of an issue). Fixed
+  Buildbot and TeamCity integrations failing on unrecognized events or
+  build results.
+- Fixed the Azure DevOps, Linear, OpenProject, Redmine, and RhodeCode
+  integrations ignoring the `only_events` and `exclude_events` event
+  filters.
+- Improved the Slack data import tool: each thread's first message now
+  stays in the channel's main topic, with a link to the thread's own
+  topic, and thread topic names are cleaner.
+- Fixed several bugs in the beta Microsoft Teams data import tool,
+  including mangled bulleted lists, broken image syntax, and
+  attachments being lost when importing with multiple processes.
+- Fixed several data import bugs, including Slack and Microsoft Teams
+  imports failing when the channel they would use for announcements
+  was archived, Rocket.Chat archived channels being imported as active
+  channels, and messages being marked as having attachments that were
+  not imported.
+- Importing an organization is now faster on servers that store
+  uploaded files in S3, since files are uploaded in parallel.
+- Data export file names now include the organization's subdomain and
+  the export time. Exporting large organizations is faster, and the new
+  `--remove-files-while-archiving` option for `manage.py export`
+  reduces the disk space it needs.
+- Fixed **Mark as read** at the top of a view leaving some older unread
+  messages in that view unread.
+- Fixed searches with the `sender:`, `mentions:`, `dm:`, and
+  `dm-including:` operators being rejected when given a single-word or
+  quoted user name.
+- Fixed topic follow and mute settings being reset when a topic is
+  renamed with only a change in capitalization.
+- When some of a topic's messages are moved to a new topic, follow and
+  mute settings now carry over for users who took part in those
+  messages.
+- Fixed digest emails featuring topics that the recipient had muted.
+- Fixed images embedded with `![alt](url)` syntax appearing broken in
+  message notification emails; they are now shown as links.
+- Fixed channel email addresses continuing to post messages after the
+  user or bot set as their sender was deactivated.
+- Improved how HTML emails sent to a channel's email address are
+  converted into messages. Paragraphs are no longer broken into short
+  lines, and images become links labeled with their alt text.
+- Fixed email replies to group direct message notifications being lost
+  if a participant had been deactivated.
+- Fixed a scheduled message that was edited while being sent possibly
+  being sent twice.
+- Fixed the web app getting stuck on its loading screen for guests who
+  can't see most of a large organization's users.
+- Fixed several live-update issues, including renamed users in direct
+  message recipient bars, the navbar, and Recent conversations, unread
+  counts in Recent conversations, collapsing or expanding a message in
+  another tab or device, deactivated users staying in the user list,
+  and direct message conversations staying in the left sidebar after
+  their last message was deleted.
+- Fixed incorrect "You subscribed" and "You unsubscribed" dividers in
+  channels containing messages moved from another channel.
+- Fixed several bugs with loading channel subscriber data in large
+  organizations, including new channels and groups missing some
+  members if the form was submitted while subscribers were still
+  loading, and loading indicators that never went away.
+- Fixed links with parentheses or spaces in their URLs briefly
+  rendering incorrectly in message previews and newly sent messages.
+- Fixed several bugs with links to direct message conversations and to
+  `sender:`, `mentions:`, and `dm-including:` views, and a malformed
+  `#topics` link that could leave the web app stuck on its loading
+  screen.
+- Fixed explicit Markdown links with the `file://` scheme being
+  rendered even when `ENABLE_FILE_LINKS` is disabled.
+- Added an `nginx_server_name` option to the `[application_server]`
+  section of `/etc/zulip/zulip.conf`, for setting the hostnames that
+  Zulip's nginx configuration matches.
+- The incoming email gateway's local delivery mode now accepts mail
+  over IPv6 as well as IPv4 by default, and its listen address is now
+  configurable.
+- Added a `dedicated_soft_reactivation_queue` option to the
+  `[application_server]` section of `/etc/zulip/zulip.conf`, for large
+  servers to process soft reactivations of returning inactive users in
+  their own queue.
+- Added a `dedicated_deferred_work_high_latency_queue` option to the
+  `[application_server]` section of `/etc/zulip/zulip.conf`, for large
+  servers to process slow background jobs, such as data exports and
+  Slack imports, in their own queue.
+- API requests now get a JSON error response, rather than an HTML error
+  page, when the Zulip server is temporarily unavailable.
+- The installer now rejects a non-ASCII hostname before installing
+  anything.
+- Fixed background jobs that take longer than 30 minutes (e.g., large
+  Slack imports) being run a second time.
+- Improved the reliability of connections to memcached, RabbitMQ, and
+  Apple's push notification service.
+- Reduced the memory usage of the thumbnailing worker on larger
+  servers, especially those with many CPU cores.
+- Implemented several performance optimizations, including for
+  fetching recent messages in large topics, fetching messages for
+  users with many muted topics, and muting users.
+- Updated all dependencies.
+
+### Upgrade notes for 13.0
+
+- Migrations that add or remove database indexes no longer use
+  PostgreSQL's `CONCURRENTLY` option by default, so they lock the
+  table while they run. This does not affect the standard upgrade
+  process, which stops the server before running migrations. If you
+  run migrations while your server is running, set
+  `MIGRATIONS_ADD_REMOVE_INDEXES_CONCURRENTLY = True` in
+  `/etc/zulip/settings.py` before upgrading.
+- This release rebuilds four indexes on the zerver_message table (migrations
+  `0808_message_topic_indexes_nulls_first` and
+  `0809_remove_message_nulls_last_topic_indexes`). On installations with many
+  messages, expect these migrations to take a while, and make sure the database
+  server has enough free disk space for a second copy of these indexes, since the
+  old ones are only dropped after the new ones are built.
+- The Heroku integration now only accepts Heroku app webhooks. If you had
+  configured a Heroku deploy hook for Zulip, you will need to set up the
+  integration again following the updated instructions.
+
 ## Zulip Server 12.x series
+
+### Zulip Server 12.7
+
+_Released 2026-12-11_
+
+- CVE-2026-111182, CVE-2026-111186, CVE-2026-111189, CVE-2026-120505,
+  CVE-2026-120506: The `orjson` JSON library used by the Zulip server
+  has several security vulnerabilities, including heap buffer
+  overflows, and no fixed `orjson` release is available. Replaced
+  `orjson` with `meteorjson`, a fork of `orjson` by Trail of Bits that
+  includes fixes for them.
+
+### Zulip Server 12.6
+
+_Released 2026-12-08_
+
+- GHSA-m6r3-3498-4vwm: Anyone who knew the link to a file uploaded
+  from the web or desktop app could permanently delete the file,
+  without logging in. Such links are visible to anyone who can see a
+  message containing the file, which for files posted in web-public
+  channels includes anyone on the Internet. This vulnerability was
+  discovered in an internal audit, and independently reported by
+  Anton Klingspor.
+- GHSA-rx59-fqm2-mv9x: A user could send a crafted link to an image,
+  video, or audio file that viewers' browsers loaded directly from a
+  server the user chose, bypassing the Camo proxy. That server could
+  learn the IP address and browser of everyone who viewed the message.
+  This vulnerability was discovered in an internal audit, and
+  independently reported by Aditya Sunny (aditay kumar).
+- GHSA-63wh-292r-p77f: Opening a linked external image in the image
+  viewer loaded it directly from the external server, bypassing the
+  Camo proxy. This revealed the viewer's IP address and browser to
+  that server.
+- GHSA-fm99-v63h-q6wv: Files could stay downloadable by users who
+  can't access any message linking to them, if they knew the file's
+  URL. This happened when a message linking a file was edited to
+  remove the link, or deleted while the file was still linked from
+  other messages. If that message was in a public channel, members who
+  aren't guests could still download the file; if it was in a
+  web-public channel, anyone could. In organizations imported from
+  Slack, Mattermost, Rocket.Chat, or Microsoft Teams, members who
+  aren't guests could download any imported file. This vulnerability
+  was reported by Mitchell Benjamin of Revamp Studio, @JebeenLee,
+  @R3tro16, and @varnit7002-tech.
+- GHSA-gfjf-c5f3-846x: OpenID Connect logins accepted email addresses
+  that the identity provider reported as unverified, if the provider
+  sent the `email_verified` claim as a string rather than the boolean
+  required by the OpenID Connect specification, as non-compliant
+  providers such as Amazon Cognito do. With such a provider, a user
+  who could set their email address at the provider to one they don't
+  control could log in to the Zulip account with that address. This
+  vulnerability was reported by smily (@Ra-inskyy).
+
+### Zulip Server 12.5
+
+_Released 2026-11-19_
+
+- GHSA-f7qf-999g-f6h9: On servers that store uploaded files on local
+  disk (the default), any user, including guests, could make the server
+  read, append data to, or delete arbitrary files accessible to the
+  `zulip` user. This could be used to obtain the server's secrets and
+  to run arbitrary code on the server. Servers that store uploaded files
+  in S3 were not affected. This vulnerability was reported by Thibault
+  Herard (@ThibHrrd) of OWN.
+- GHSA-6c7c-7xjc-qm48: Any user, including guests, could obtain a copy
+  of a file uploaded by another user, including one in another
+  organization on the same server, if they knew the file's URL. They
+  did not need access to the message the file was shared in. This
+  affected files uploaded through the resumable upload API, which the
+  web and desktop apps use for all uploads.
+- GHSA-2fx7-3vcm-hg62: On servers that allow importing from Slack while
+  creating an organization, anyone could obtain the confirmation link of
+  a person creating an organization that way, and take over that
+  organization, including its imported data. Users with an account on
+  the server could also delete another person's uploaded Slack export,
+  or obtain a copy of it (on local disk, even while it was still
+  uploading). Importing from Slack while creating an organization is
+  disabled by default on self-hosted servers.
+- OpenID Connect logins now always use PKCE. If your identity provider
+  rejects PKCE for Zulip's client, enable PKCE for that client, or set
+  `SOCIAL_AUTH_OIDC_USE_PKCE = False` in `/etc/zulip/settings.py` to
+  turn it off for all OpenID Connect providers. Turning it off is not
+  recommended, because PKCE protects against an authorization code
+  injection attack caused by a `python-social-auth` bug
+  ([GHSA-h2r5-x5m7-3935](https://github.com/advisories/GHSA-h2r5-x5m7-3935)).
+
+### Zulip Server 12.4
+
+_Released 2026-11-06_
+
+- GHSA-c9j8-628c-f7rm: A crafted link could pass Zulip's check that it
+  pointed to Dropbox, while making the server fetch a page from another
+  host to generate the link's preview. A page served from that host
+  could then trigger memory corruption in the server process rendering
+  the message, crashing it. It may be possible to exploit this memory
+  corruption to run arbitrary code on the server. Any user who could
+  send messages could exploit this in organizations with previews of
+  linked images and videos enabled, which is the default. This
+  vulnerability was reported by Alex Bouffard (mixbo@pebwalker.com).
+- GHSA-fphq-r53h-f8qj: A bot's owner could make another user the bot's
+  owner while keeping a working copy of its API key, and then use the
+  bot to post in any channel the new owner can post in, and to list the
+  new owner's private channels. The original owner was not able to read
+  messages in the new owner's private channels. A deactivated user could
+  gain similar access if an administrator reactivated one of their bots,
+  since reactivation makes the administrator the bot's owner. Only
+  organization administrators can now change a bot's owner, and
+  reactivating such a bot generates a new API key, and removes the old
+  API key. This vulnerability was discovered by Ada Logics using
+  Google's security automation tooling, and later also independently
+  reported by Yves Soete of Blacksight LLC (@yssoe).
+- GHSA-xgvh-hg6v-gwjm: In organizations with only external
+  authentication methods (e.g., SAML) enabled, anyone with a reusable
+  invitation link could create an account without using any of those
+  methods, as long as they controlled an email address the organization
+  allows. By default, only administrators can create reusable
+  invitation links.
+- GHSA-v36w-q3m9-2xm2: A guest included in a channel's **Who can
+  subscribe to this channel** or **Who can subscribe anyone to this
+  channel** permission could download files uploaded to that channel
+  without being subscribed to it, if they knew the file's URL. The guest
+  could not read the channel's messages, and both permissions are set
+  to nobody by default. This vulnerability was reported by Varnit Yadav
+  (@varnit7002-tech).
+- GHSA-m2g9-5v7r-xqcg: Organization exports with member consent treated
+  deleted users as having consented, so they included every direct
+  message conversation a deleted user had been part of, even messages
+  from participants who had not consented. Creating such an export
+  requires administrator permissions, and deleting a user (as opposed
+  to deactivating them) requires the `manage.py delete_user` management
+  command. This vulnerability was reported by Thai Son Dinh (@sondt99)
+  of VinSOC Labs (R&D).
+- GHSA-m9rx-7c4r-chrc: Organization exports with member consent
+  included private channels that a consenting user had left or been
+  removed from. In channels with shared history, this included messages
+  and files that members who had not consented sent after the
+  consenting user stopped being a member of the channel. Creating such
+  an export requires administrator permissions. This vulnerability was
+  reported by Md Ohidul Islam (@mdohidulserniabat).
+- Updated Python dependencies, including `certifi`, which removes the
+  affected eMudhra root certificate from its CA bundle following the
+  eMudhra CA key compromise.
+- Fixed a bug where messages with several Dropbox folder or file links
+  would fail to send; previews for those links are now fetched after
+  the message is sent.
+- Fixed a bug where re-attaching a file after closing the compose box
+  would get stuck at "Uploading…" until the page was reloaded.
+- Fixed a bug where importing an organization would regenerate the
+  Jdenticon default profile pictures of users in every other
+  organization on the server, changing those pictures and slowing down
+  the import.
+
+### Zulip Server 12.3
+
+_Released 2026-09-21_
+
+- GHSA-42mq-rxcr-wj72: An organization member could send a group
+  direct message that appeared to come from another user, with no
+  indication to recipients that it was forged; this also allowed
+  bypassing restrictions on who may send or initiate direct messages.
+  Exploiting this required using the API with a forged client
+  identifier, and was not possible through the Zulip apps. It was also
+  limited to organizations that restrict sign-ups to a list of email
+  domains, and, unless the organization's hostname is one of those
+  domains, only users whose email address is visible to everyone could
+  be forged as the sender. The forged message could only be placed in
+  a conversation that already included the attacker, and gave no
+  access to data they could not already see. This vulnerability was
+  discovered by Ada Logics using Google's security automation tooling.
+- GHSA-7w3h-65w5-m522: When messages were moved from a public
+  channel to a private channel, users who had received those messages
+  in the public channel, but were not subscribed to the private
+  channel, continued to receive the content of later edits to them.
+  Any topic such a user had muted or followed was also carried into
+  the private channel, exposing its ID and the new topic name. The
+  practical impact of this bug was limited by the fact that only a
+  message's sender can edit its content, and only within the
+  organization's time limit for doing so (10 minutes by default), so
+  the content leak generally required the move and the edit to happen
+  soon after the message was sent. This vulnerability was discovered
+  in an internal audit and independently reported by @bruhdev1290.
+- GHSA-wj5v-8mqg-gvqw: The typing notifications endpoint did not
+  check whether the sender is allowed to access the recipients,
+  allowing a guest to gain access to the user ID and Zulip API email
+  address of every user in the organization. This issue only
+  impacted organizations that limit user visibility for guests, as
+  otherwise that information is normally accessible. This
+  vulnerability was reported by @JebeenLee.
+- GHSA-3x2r-gh27-7h4f: The CSP violation reporting endpoint logged
+  several attacker-controlled fields verbatim. Since the endpoint is
+  unauthenticated, anyone could forge log entries, inject terminal
+  escape sequences into the server logs, or grow them without bound.
+  This vulnerability was reported by bugwizard12 via our HackerOne
+  program.
+- Added a startup check that the `JITSI_SERVER_URL` setting is a
+  valid URL; previously, an invalid value caused the web app to fail
+  to load, with no indication of the cause.
+- Fixed incorrect UTC offsets in the time zone picker in personal
+  settings: the offsets did not account for daylight saving time,
+  and were also wrong for time zones with negative fractional-hour
+  offsets (e.g., `America/St_Johns`).
+- Restored the integration for self-hosted Bitbucket, removed in
+  Zulip 12.0 when Bitbucket Server was discontinued; its successor,
+  Bitbucket Data Center, sends identical webhook payloads, and thus
+  the original integration works with it unchanged.
+- Fixed viewing a message's edit history in organizations
+  configured to show move history only.
+- Fixed the Mattermost import tool crashing when the export contains
+  channels whose names differ only in capitalization.
+- Updated Python dependencies.
 
 ### Zulip Server 12.2
 
@@ -1035,7 +1561,7 @@ _Released 2025-03-20_
   Permissions panel showing all the permissions that membership in the
   group grants.
 - Channel administration permissions have been restructured to be
-  based on groups, with new settings for administrering channels,
+  based on groups, with new settings for administering channels,
   adding subscribers, removing them, and being able to join channels.
 - The access control model for message content in channels has been
   generalized to allow users to be able to join a private channel at
@@ -1241,7 +1767,7 @@ _Released 2025-03-20_
   which collection of messages to move.
 - Improved compose user mention typeahead to de-prioritize bots.
 - Improved internationalization (emoji picker categories, joining
-  lists of names without hardcoding `,` as a the separator, etc.)
+  lists of names without hardcoding `,` as the separator, etc.)
 - Fixed a bug where new user accounts joining an organization that had
   been idle in recent months would be created with very few messages
   in their combined feed.
@@ -1992,7 +2518,7 @@ _Released 2023-12-15_
 - Linkifiers are now processed in a defined, editable order.
 - Scheduled messages are now displayed when viewing the conversation
   where they will be sent.
-- Message edit history has a Shift+H keyboard shortuct and is now
+- Message edit history has a Shift+H keyboard shortcut and is now
   accessed via the mouse exclusively by clicking on EDITED/MOVED
   notices, simplifying the main message actions popover.
 - Users can now delete messages sent by bots that they control as
@@ -2410,7 +2936,7 @@ _Released 2023-05-31_
   been migrated from a custom format string to RFC 6570 URL
   templates. A database migration will automatically migrate existing
   linkifiers correctly in the vast majority of cases, but some fancier
-  linkfiers may require manual adjustment to generate correct URLs
+  linkifiers may require manual adjustment to generate correct URLs
   following this upgrade.
 - PostgreSQL 11 is no longer supported; if you are currently using it, you will
   need to [upgrade PostgreSQL](../production/upgrade.md#upgrading-postgresql)
@@ -5599,7 +6125,8 @@ _Released 2015-10-19_
 This section links to the upgrade notes from past releases, so you can
 easily read them all when upgrading across multiple releases.
 
-- [Draft upgrade notes for 13.0](#upgrade-notes-for-130)
+- [Draft upgrade notes for 14.0](#upgrade-notes-for-140)
+- [Upgrade notes for 13.0](#upgrade-notes-for-130)
 - [Upgrade notes for 12.0](#upgrade-notes-for-120)
 - [Upgrade notes for 11.0](#upgrade-notes-for-110)
 - [Upgrade notes for 10.0](#upgrade-notes-for-100)

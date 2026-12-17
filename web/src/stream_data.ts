@@ -513,6 +513,13 @@ export function update_default_push_notifications(
     sub.default_push_notifications = default_push_notifications;
 }
 
+export function update_default_code_block_language(
+    sub: StreamSubscription,
+    default_code_block_language: string,
+): void {
+    sub.default_code_block_language = default_code_block_language;
+}
+
 export function update_stream_permission_group_setting(
     setting_name: StreamPermissionGroupSetting,
     sub: StreamSubscription,
@@ -590,11 +597,7 @@ export function has_metadata_access(sub: StreamSubscription): boolean {
         return true;
     }
 
-    if (sub.subscribed) {
-        return true;
-    }
-
-    if (can_administer_channel(sub)) {
+    if (sub.subscribed || can_administer_channel(sub)) {
         return true;
     }
 
@@ -815,16 +818,19 @@ export function can_view_subscribers(sub: StreamSubscription): boolean {
     return has_metadata_access(sub);
 }
 
+export function can_view_personal_settings(sub: StreamSubscription): boolean {
+    return sub.subscribed && !sub.is_archived;
+}
+
 export function can_subscribe_others(sub: StreamSubscription): boolean {
     if (!has_content_access(sub)) {
         return false;
     }
 
-    if (settings_data.can_subscribe_others_to_all_accessible_streams()) {
-        return true;
-    }
-
-    if (can_administer_channel(sub)) {
+    if (
+        settings_data.can_subscribe_others_to_all_accessible_streams() ||
+        can_administer_channel(sub)
+    ) {
         return true;
     }
 
@@ -894,11 +900,7 @@ export let can_post_messages_in_stream = function (
     stream: StreamSubscription,
     sender_id: number = current_user.user_id,
 ): boolean {
-    if (stream.is_archived) {
-        return false;
-    }
-
-    if (page_params.is_spectator) {
+    if (stream.is_archived || page_params.is_spectator) {
         return false;
     }
 
@@ -996,11 +998,7 @@ export function is_topic_creation_enabled(stream_id: number | undefined): boolea
 }
 
 export function user_can_move_messages_out_of_channel(stream: StreamSubscription): boolean {
-    if (page_params.is_spectator) {
-        return false;
-    }
-
-    if (stream.is_archived) {
+    if (page_params.is_spectator || stream.is_archived) {
         return false;
     }
 
@@ -1025,11 +1023,7 @@ export function user_can_move_messages_out_of_channel(stream: StreamSubscription
 }
 
 export function user_can_move_messages_within_channel(stream: StreamSubscription): boolean {
-    if (page_params.is_spectator) {
-        return false;
-    }
-
-    if (stream.is_archived) {
+    if (page_params.is_spectator || stream.is_archived) {
         return false;
     }
 
@@ -1055,7 +1049,7 @@ export function user_can_move_messages_within_channel(stream: StreamSubscription
 
 export function is_subscribed(stream_id: number): boolean {
     const sub = sub_store.get(stream_id);
-    return sub ? sub.subscribed : false;
+    return sub?.subscribed ?? false;
 }
 
 export function get_stream_privacy_policy(stream_id: number): string {
@@ -1074,12 +1068,12 @@ export function is_stream_archived_by_id(stream_id: number): boolean {
     // If you've already got a channel object, you can just use
     // `sub.is_archived` directly instead of calling this function.
     const sub = sub_store.get(stream_id);
-    return sub ? sub.is_archived : false;
+    return sub?.is_archived ?? false;
 }
 
 export function is_web_public(stream_id: number): boolean {
     const sub = sub_store.get(stream_id);
-    return sub ? sub.is_web_public : false;
+    return sub?.is_web_public ?? false;
 }
 
 export function is_invite_only_by_stream_id(stream_id: number): boolean {
@@ -1206,6 +1200,7 @@ export function create_sub_from_server_data(
         newly_subscribed: false,
         is_muted: false,
         pin_to_top: false,
+        web_left_sidebar_topics_order: settings_config.web_left_sidebar_topics_order_inherit,
         desktop_notifications: null,
         audible_notifications: null,
         push_notifications: null,

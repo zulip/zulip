@@ -8,8 +8,10 @@ from django.http import HttpResponseRedirect
 from django.test import override_settings
 from typing_extensions import override
 
+from zerver.actions.realm_settings import do_set_realm_property
 from zerver.lib.test_classes import ZulipTestCase
 from zerver.lib.url_encoding import append_url_query_string
+from zerver.models import Realm
 
 
 @override_settings(VIDEO_ZOOM_SERVER_TO_SERVER_ACCOUNT_ID=None)
@@ -19,6 +21,12 @@ class ZoomVideoCallTestUserAuth(ZulipTestCase):
         super().setUp()
         self.user = self.example_user("hamlet")
         self.login_user(self.user)
+        do_set_realm_property(
+            self.user.realm,
+            "video_chat_provider",
+            Realm.VIDEO_CHAT_PROVIDERS["zoom"]["id"],
+            acting_user=None,
+        )
 
     def test_register_zoom_request_no_settings(self) -> None:
         with self.settings(VIDEO_ZOOM_CLIENT_ID=None):
@@ -100,7 +108,6 @@ class ZoomVideoCallTestUserAuth(ZulipTestCase):
             responses.calls[-1].request.url,
             "https://api.zoom.us/v2/users/me/meetings",
         )
-        assert responses.calls[-1].request.body is not None
         self.assertEqual(
             orjson.loads(responses.calls[-1].request.body),
             {
@@ -223,6 +230,58 @@ class ZoomVideoCallTestUserAuth(ZulipTestCase):
         )
         self.assert_json_success(response)
 
+    def test_create_zoom_realm_provider_mismatch(self) -> None:
+        do_set_realm_property(
+            self.user.realm,
+            "video_chat_provider",
+            Realm.VIDEO_CHAT_PROVIDERS["disabled"]["id"],
+            acting_user=None,
+        )
+        response = self.client_post("/json/calls/zoom/create")
+        self.assert_json_error(
+            response,
+            "This organization is not configured to use Zoom (General OAuth) for video calls.",
+        )
+
+    def test_create_zoom_rejects_server_to_server_realm_id(self) -> None:
+        do_set_realm_property(
+            self.user.realm,
+            "video_chat_provider",
+            Realm.VIDEO_CHAT_PROVIDERS["zoom_server_to_server"]["id"],
+            acting_user=None,
+        )
+        response = self.client_post("/json/calls/zoom/create")
+        self.assert_json_error(
+            response,
+            "This organization is not configured to use Zoom (General OAuth) for video calls.",
+        )
+
+    def test_register_zoom_realm_provider_mismatch(self) -> None:
+        do_set_realm_property(
+            self.user.realm,
+            "video_chat_provider",
+            Realm.VIDEO_CHAT_PROVIDERS["disabled"]["id"],
+            acting_user=None,
+        )
+        response = self.client_get("/calls/zoom/register")
+        self.assert_json_error(
+            response,
+            "This organization is not configured to use Zoom (General OAuth) for video calls.",
+        )
+
+    def test_register_zoom_rejects_server_to_server_realm_id(self) -> None:
+        do_set_realm_property(
+            self.user.realm,
+            "video_chat_provider",
+            Realm.VIDEO_CHAT_PROVIDERS["zoom_server_to_server"]["id"],
+            acting_user=None,
+        )
+        response = self.client_get("/calls/zoom/register")
+        self.assert_json_error(
+            response,
+            "This organization is not configured to use Zoom (General OAuth) for video calls.",
+        )
+
 
 class WebexVideoCallTestOAuth(ZulipTestCase):
     @override
@@ -230,6 +289,12 @@ class WebexVideoCallTestOAuth(ZulipTestCase):
         super().setUp()
         self.user = self.example_user("hamlet")
         self.login_user(self.user)
+        do_set_realm_property(
+            self.user.realm,
+            "video_chat_provider",
+            Realm.VIDEO_CHAT_PROVIDERS["webex"]["id"],
+            acting_user=None,
+        )
 
     def test_register_webex_request_no_settings(self) -> None:
         with self.settings(VIDEO_WEBEX_CLIENT_ID=None):
@@ -371,6 +436,32 @@ class WebexVideoCallTestOAuth(ZulipTestCase):
 
         self.assert_json_error(response, "Failed to create Webex public room.")
 
+    def test_create_webex_realm_provider_mismatch(self) -> None:
+        do_set_realm_property(
+            self.user.realm,
+            "video_chat_provider",
+            Realm.VIDEO_CHAT_PROVIDERS["disabled"]["id"],
+            acting_user=None,
+        )
+        response = self.client_post("/json/calls/webex/create")
+        self.assert_json_error(
+            response,
+            "This organization is not configured to use Webex for video calls.",
+        )
+
+    def test_register_webex_realm_provider_mismatch(self) -> None:
+        do_set_realm_property(
+            self.user.realm,
+            "video_chat_provider",
+            Realm.VIDEO_CHAT_PROVIDERS["disabled"]["id"],
+            acting_user=None,
+        )
+        response = self.client_get("/calls/webex/register")
+        self.assert_json_error(
+            response,
+            "This organization is not configured to use Webex for video calls.",
+        )
+
 
 class ZoomVideoCallTestServerAuth(ZulipTestCase):
     @override
@@ -380,6 +471,12 @@ class ZoomVideoCallTestServerAuth(ZulipTestCase):
         self.login_user(self.user)
         self.user_zoom_meeting_url = (
             f"https://api.zoom.us/v2/users/{self.user.delivery_email}/meetings"
+        )
+        do_set_realm_property(
+            self.user.realm,
+            "video_chat_provider",
+            Realm.VIDEO_CHAT_PROVIDERS["zoom_server_to_server"]["id"],
+            acting_user=None,
         )
 
     @responses.activate
@@ -515,6 +612,32 @@ class ZoomVideoCallTestServerAuth(ZulipTestCase):
         json = self.assert_json_success(response)
         self.assertEqual(json["url"], "example.com")
 
+    def test_zoom_server_to_server_realm_provider_mismatch(self) -> None:
+        do_set_realm_property(
+            self.user.realm,
+            "video_chat_provider",
+            Realm.VIDEO_CHAT_PROVIDERS["disabled"]["id"],
+            acting_user=None,
+        )
+        response = self.client_post("/json/calls/zoom/create")
+        self.assert_json_error(
+            response,
+            "This organization is not configured to use Zoom (Server-to-Server OAuth) for video calls.",
+        )
+
+    def test_zoom_server_to_server_rejects_oauth_realm_id(self) -> None:
+        do_set_realm_property(
+            self.user.realm,
+            "video_chat_provider",
+            Realm.VIDEO_CHAT_PROVIDERS["zoom"]["id"],
+            acting_user=None,
+        )
+        response = self.client_post("/json/calls/zoom/create")
+        self.assert_json_error(
+            response,
+            "This organization is not configured to use Zoom (Server-to-Server OAuth) for video calls.",
+        )
+
 
 class BigBlueButtonVideoCallTest(ZulipTestCase):
     @override
@@ -522,6 +645,12 @@ class BigBlueButtonVideoCallTest(ZulipTestCase):
         super().setUp()
         self.user = self.example_user("hamlet")
         self.login_user(self.user)
+        do_set_realm_property(
+            self.user.realm,
+            "video_chat_provider",
+            Realm.VIDEO_CHAT_PROVIDERS["big_blue_button"]["id"],
+            acting_user=None,
+        )
         self.signer = Signer()
         self.signed_bbb_a_object = self.signer.sign_object(
             {
@@ -679,6 +808,24 @@ class BigBlueButtonVideoCallTest(ZulipTestCase):
         )
 
     @responses.activate
+    def test_join_bigbluebutton_too_many_redirects(self) -> None:
+        url = "https://bbb.example.com/bigbluebutton/api/create?meetingID=a&name=a&lockSettingsDisableCam=True&checksum=33349e6374ca9b2d15a0c6e51a42bc3e8f770de13f88660815c6449859856e20"
+        responses.add(
+            responses.GET,
+            url,
+            status=302,
+            headers={"Location": url},
+            body="Redirecting",
+        )
+        response = self.client_get(
+            "/calls/bigbluebutton/join",
+            {"bigbluebutton": self.signed_bbb_a_object},
+        )
+        self.assert_json_error(
+            response, "Error connecting to the BigBlueButton server: HTTP 302: Redirecting"
+        )
+
+    @responses.activate
     def test_join_bigbluebutton_redirect_error_by_server(self) -> None:
         # Simulate bbb server error
         responses.add(
@@ -702,6 +849,19 @@ class BigBlueButtonVideoCallTest(ZulipTestCase):
             )
             self.assert_json_error(response, "BigBlueButton credentials have not been configured")
 
+    def test_create_bigbluebutton_realm_provider_mismatch(self) -> None:
+        do_set_realm_property(
+            self.user.realm,
+            "video_chat_provider",
+            Realm.VIDEO_CHAT_PROVIDERS["disabled"]["id"],
+            acting_user=None,
+        )
+        response = self.client_get("/json/calls/bigbluebutton/create", {"meeting_name": "test"})
+        self.assert_json_error(
+            response,
+            "This organization is not configured to use BigBlueButton for video calls.",
+        )
+
 
 class ConstructorGroupsVideoCallTest(ZulipTestCase):
     @override
@@ -709,6 +869,12 @@ class ConstructorGroupsVideoCallTest(ZulipTestCase):
         super().setUp()
         self.user_profile = self.example_user("hamlet")
         self.login_user(self.user_profile)
+        do_set_realm_property(
+            self.user_profile.realm,
+            "video_chat_provider",
+            Realm.VIDEO_CHAT_PROVIDERS["constructor_groups"]["id"],
+            acting_user=None,
+        )
 
         self.base_api_url = "https://example.constructor.app/api/groups/xapi"
 
@@ -845,6 +1011,19 @@ class ConstructorGroupsVideoCallTest(ZulipTestCase):
             self.assertEqual(str(cm.exception.msg), "Failed to create Constructor Groups call")
             self.assertIn("Constructor Groups API request failed", error_log.output[0])
 
+    def test_create_constructor_groups_realm_provider_mismatch(self) -> None:
+        do_set_realm_property(
+            self.user_profile.realm,
+            "video_chat_provider",
+            Realm.VIDEO_CHAT_PROVIDERS["disabled"]["id"],
+            acting_user=None,
+        )
+        response = self.client_post("/json/calls/constructorgroups/create")
+        self.assert_json_error(
+            response,
+            "This organization is not configured to use Constructor Groups for video calls.",
+        )
+
 
 class NextcloudVideoCallTest(ZulipTestCase):
     @override
@@ -852,6 +1031,12 @@ class NextcloudVideoCallTest(ZulipTestCase):
         super().setUp()
         self.user = self.example_user("hamlet")
         self.login_user(self.user)
+        do_set_realm_property(
+            self.user.realm,
+            "video_chat_provider",
+            Realm.VIDEO_CHAT_PROVIDERS["nextcloud_talk"]["id"],
+            acting_user=None,
+        )
         self.nextcloud_api_url = "https://nextcloud.example.com/ocs/v2.php/apps/spreed/api/v4/room"
 
     @responses.activate
@@ -1004,3 +1189,173 @@ class NextcloudVideoCallTest(ZulipTestCase):
 
         json = self.assert_json_success(response)
         self.assertEqual(json["url"], "https://nextcloud.example.com/index.php/call/abc123token")
+
+    def test_create_nextcloud_talk_realm_provider_mismatch(self) -> None:
+        do_set_realm_property(
+            self.user.realm,
+            "video_chat_provider",
+            Realm.VIDEO_CHAT_PROVIDERS["disabled"]["id"],
+            acting_user=None,
+        )
+        response = self.client_post("/json/calls/nextcloud_talk/create", {"room_name": "test"})
+        self.assert_json_error(
+            response,
+            "This organization is not configured to use Nextcloud Talk for video calls.",
+        )
+
+
+@override_settings(
+    VIDEO_GOOGLE_MEET_CLIENT_ID="google_client_id",
+    VIDEO_GOOGLE_MEET_CLIENT_SECRET="google_client_secret",
+    VIDEO_GOOGLE_MEET_OAUTH_URL="https://googleoauth.example.com/o/oauth2/v2/auth",
+    VIDEO_GOOGLE_MEET_TOKEN_URL="https://googletoken.example.com/token",
+    VIDEO_GOOGLE_MEET_API_URL="https://meet.example.com/v2/spaces",
+)
+class GoogleMeetVideoCallTest(ZulipTestCase):
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.user = self.example_user("hamlet")
+        self.login_user(self.user)
+        do_set_realm_property(
+            self.user.realm,
+            "video_chat_provider",
+            Realm.VIDEO_CHAT_PROVIDERS["google_meet"]["id"],
+            acting_user=None,
+        )
+
+    def test_register_google_meet_no_settings(self) -> None:
+        with self.settings(VIDEO_GOOGLE_MEET_CLIENT_ID=None):
+            response = self.client_get("/calls/google_meet/register")
+            self.assert_json_error(
+                response,
+                "Google Meet credentials have not been configured",
+            )
+
+    def test_register_google_meet_request(self) -> None:
+        response = self.client_get("/calls/google_meet/register")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(
+            "https://googleoauth.example.com/o/oauth2/v2/auth",
+            response["Location"],
+        )
+        self.assertIn("access_type=offline", response["Location"])
+        self.assertIn("prompt=consent", response["Location"])
+
+    @responses.activate
+    def test_create_google_meet_link(self) -> None:
+        responses.add(
+            responses.POST,
+            "https://googletoken.example.com/token",
+            json={"access_token": "token", "expires_in": 3600},
+        )
+
+        response = self.client_get(
+            "/calls/google_meet/complete",
+            {"code": "code", "state": '{"realm":"zulip","sid":""}'},
+        )
+        self.assertEqual(response.status_code, 200)
+
+        responses.add(
+            responses.POST,
+            "https://meet.example.com/v2/spaces",
+            json={"meetingUri": "https://meet.google.com/abc-mnop-xyz"},
+        )
+
+        response = self.client_post("/json/calls/google_meet/create")
+        self.assertEqual(
+            responses.calls[-1].request.url,
+            "https://meet.example.com/v2/spaces",
+        )
+        self.assertEqual(
+            responses.calls[-1].request.headers["Authorization"],
+            "Bearer token",
+        )
+        json = self.assert_json_success(response)
+        self.assertEqual(json["url"], "https://meet.google.com/abc-mnop-xyz")
+
+        # Token is cleared on logout; subsequent call must re-authorize.
+        self.logout()
+        self.login_user(self.user)
+
+        response = self.client_post("/json/calls/google_meet/create")
+        self.assert_json_error(response, "Invalid Google Meet access token")
+
+    def test_create_google_meet_realm_redirect(self) -> None:
+        response = self.client_get(
+            "/calls/google_meet/complete",
+            {"code": "code", "state": '{"realm":"zephyr","sid":"somesid"}'},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("http://zephyr.testserver/", response["Location"])
+        self.assertIn("somesid", response["Location"])
+
+    def test_create_google_meet_sid_error(self) -> None:
+        response = self.client_get(
+            "/calls/google_meet/complete",
+            {"code": "code", "state": '{"realm":"zulip","sid":"bad"}'},
+        )
+        self.assert_json_error(response, "Invalid Google Meet session identifier")
+
+    @responses.activate
+    def test_create_google_meet_credential_error(self) -> None:
+        responses.add(
+            responses.POST,
+            "https://googletoken.example.com/token",
+            status=400,
+        )
+
+        response = self.client_get(
+            "/calls/google_meet/complete",
+            {"code": "code", "state": '{"realm":"zulip","sid":""}'},
+        )
+        self.assert_json_error(response, "Invalid Google Meet credentials")
+
+    @responses.activate
+    def test_create_google_meet_refresh_error(self) -> None:
+        responses.add(
+            responses.POST,
+            "https://googletoken.example.com/token",
+            json={"access_token": "token", "expires_in": -60},
+        )
+
+        response = self.client_get(
+            "/calls/google_meet/complete",
+            {"code": "code", "state": '{"realm":"zulip","sid":""}'},
+        )
+        self.assertEqual(response.status_code, 200)
+
+        responses.replace(
+            responses.POST,
+            "https://googletoken.example.com/token",
+            status=400,
+        )
+
+        response = self.client_post("/json/calls/google_meet/create")
+        self.assert_json_error(response, "Invalid Google Meet access token")
+
+    def test_create_google_meet_realm_provider_mismatch(self) -> None:
+        do_set_realm_property(
+            self.user.realm,
+            "video_chat_provider",
+            Realm.VIDEO_CHAT_PROVIDERS["disabled"]["id"],
+            acting_user=None,
+        )
+        response = self.client_post("/json/calls/google_meet/create")
+        self.assert_json_error(
+            response,
+            "This organization is not configured to use Google Meet for video calls.",
+        )
+
+    def test_register_google_meet_realm_provider_mismatch(self) -> None:
+        do_set_realm_property(
+            self.user.realm,
+            "video_chat_provider",
+            Realm.VIDEO_CHAT_PROVIDERS["disabled"]["id"],
+            acting_user=None,
+        )
+        response = self.client_get("/calls/google_meet/register")
+        self.assert_json_error(
+            response,
+            "This organization is not configured to use Google Meet for video calls.",
+        )

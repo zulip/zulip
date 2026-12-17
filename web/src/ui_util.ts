@@ -5,9 +5,23 @@ import type * as tippy from "tippy.js";
 import * as blueslip from "./blueslip.ts";
 import * as hash_parser from "./hash_parser.ts";
 import * as keydown_util from "./keydown_util.ts";
+import * as util from "./util.ts";
 
 // Add functions to this that have no non-trivial
 // dependencies other than jQuery.
+
+export function is_caret_at_end(element: HTMLElement, selection: Selection | null): boolean {
+    if (!selection?.isCollapsed || selection.rangeCount === 0) {
+        return false;
+    }
+
+    const remaining = selection.getRangeAt(0).cloneRange();
+    if (!element.contains(remaining.startContainer)) {
+        return false;
+    }
+    remaining.setEnd(element, element.childNodes.length);
+    return remaining.toString().trim() === "";
+}
 
 // https://stackoverflow.com/questions/4233265/contenteditable-set-caret-at-the-end-of-the-text-cross-browser
 export function place_caret_at_end(el: HTMLElement): void {
@@ -54,24 +68,13 @@ export function convert_emoji_element_to_unicode($emoji_elt: JQuery): string {
         return $emoji_elt.text();
     }
 
-    const emoji_code_parts = emoji_code_hex_string.split("-");
-    const emoji_unicode = emoji_code_parts
-        .map((emoji_code) => {
-            const emoji_code_int = Number.parseInt(emoji_code, 16);
-            // Validate the parameter passed to String.fromCodePoint() (here, emoji_code_int).
-            // "An integer between 0 and 0x10FFFF (inclusive) representing a Unicode code point."
-            // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/fromCodePoint
-            // for details.
-            if (
-                Number.isNaN(emoji_code_int) ||
-                !(emoji_code_int >= 0 && emoji_code_int <= 0x10ffff)
-            ) {
-                blueslip.error("Invalid unicode codepoint for emoji", {emoji_code_int});
-                return $emoji_elt.text();
-            }
-            return String.fromCodePoint(emoji_code_int);
-        })
-        .join("");
+    const emoji_unicode = util.convert_emoji_code_to_unicode(emoji_code_hex_string);
+    if (emoji_unicode === undefined) {
+        blueslip.error("Invalid unicode codepoint for emoji", {
+            emoji_code: emoji_code_hex_string,
+        });
+        return $emoji_elt.text();
+    }
     return emoji_unicode;
 }
 
@@ -110,7 +113,7 @@ export function is_user_said_paragraph($element: JQuery): boolean {
     }
     const $message_link = $element.find("a[href]").filter((_index, element) => {
         const href = $(element).attr("href")!;
-        return href ? hash_parser.is_same_server_message_link(href) : false;
+        return href !== "" && hash_parser.is_same_server_message_link(href);
     });
     if ($message_link.length !== 1) {
         return false;
@@ -181,6 +184,10 @@ export function update_unread_count_in_dom($unread_count_elem: JQuery, count: nu
     if (count === 0) {
         $unread_count_span.addClass("hide");
         $unread_count_span.text("");
+        // A new-unread highlight normally ends with the count's pulse
+        // animation, which never runs if the count wasn't rendered
+        // (e.g., the left sidebar was hidden) before the message was read.
+        end_new_unread_animation($unread_count_elem);
         return;
     }
 
@@ -203,7 +210,18 @@ export function update_unread_mention_info_in_dom(
     $unread_mention_info_span.text("@");
 }
 
+const new_unread_highlight_removal_timeouts = new WeakMap<
+    HTMLElement,
+    ReturnType<typeof setTimeout>
+>();
+
 export function do_new_unread_animation($target: JQuery): void {
+    // A previous new unread's pending removal of
+    // .new-unread-highlight would cut short this
+    // one's fade-out.
+    for (const elem of $target) {
+        clearTimeout(new_unread_highlight_removal_timeouts.get(elem));
+    }
     // The .new-unread-highlight class manages the
     // transition on the target element's background.
     // The pulse effect on unread counts, by contrast,
@@ -216,18 +234,30 @@ export function do_new_unread_animation($target: JQuery): void {
     // and any other effects. Doing so also gives us
     // very smooth rendering, as no visual properties
     // get tied to JavaScript's event loop.
-    $target.on("animationend animationcancel", (): void => {
-        $target.removeClass("new-unread");
-        // We remove the transition-managing highlight
-        // some time after the animation has run; how
-        // long after doesn't really matter, as the
-        // transition will run as soon as .new-unread
-        // is removed above. This just ensures that we
-        // *do* see a transition on the background color.
-        setTimeout(() => {
-            $target.removeClass("new-unread-highlight");
-        }, 2000);
-    });
+    $target
+        .off("animationend.new_unread animationcancel.new_unread")
+        .on("animationend.new_unread animationcancel.new_unread", (): void => {
+            end_new_unread_animation($target);
+        });
+}
+
+function end_new_unread_animation($target: JQuery): void {
+    if (!$target.hasClass("new-unread")) {
+        return;
+    }
+    $target.removeClass("new-unread");
+    // We remove the transition-managing highlight
+    // some time after removing .new-unread; how
+    // long after doesn't really matter, as the
+    // transition will run as soon as .new-unread
+    // is removed above. This just ensures that we
+    // *do* see a transition on the background color.
+    const timeout = setTimeout(() => {
+        $target.removeClass("new-unread-highlight");
+    }, 2000);
+    for (const elem of $target) {
+        new_unread_highlight_removal_timeouts.set(elem, timeout);
+    }
 }
 
 /**

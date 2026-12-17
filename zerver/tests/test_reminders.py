@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from unittest import mock
 
 import time_machine
+from typing_extensions import override
 
 from zerver.actions.realm_settings import do_deactivate_realm
 from zerver.actions.scheduled_messages import (
@@ -25,6 +26,13 @@ if TYPE_CHECKING:
 
 
 class RemindersTest(ZulipTestCase):
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        # populate_db schedules messages for a year after the test
+        # database was built, which may already be due.
+        ScheduledMessage.objects.all().delete()
+
     def do_schedule_reminder(
         self,
         message_id: int,
@@ -639,6 +647,34 @@ class RemindersTest(ZulipTestCase):
             f"{message_id}):\n"
             f"```quote\n{content}\n```",
         )
+
+    def test_reminder_for_message_with_code_block(self) -> None:
+        content = "Look at this:\n```\nprint('hello')\n```\nDoes it work?"
+        message_id = self.send_channel_message_for_hamlet(content)
+        result = self.do_schedule_reminder(message_id, int(time.time() + 86400))
+        self.assert_json_success(result)
+        scheduled_message = self.last_scheduled_reminder()
+
+        self.assertEqual(
+            scheduled_message.content,
+            f"""
+You requested a reminder for the following message.
+
+@_**King Hamlet|10** [said](http://zulip.testserver/#narrow/channel/3-Verona/topic/test/near/{message_id}) in [#Verona > test](#narrow/channel/3-Verona/topic/test/with/{message_id}):
+````quote
+Look at this:
+```
+print('hello')
+```
+Does it work?
+````
+""".strip(),
+        )
+        self.assertIn(
+            '<blockquote>\n<p>Look at this:</p>\n<div class="codehilite"',
+            scheduled_message.rendered_content,
+        )
+        self.assertIn("<p>Does it work?</p>\n</blockquote>", scheduled_message.rendered_content)
 
     def test_schedule_reminder_ones_own_message(self) -> None:
         content = "Test message"

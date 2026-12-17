@@ -1,14 +1,15 @@
 # Documented in https://zulip.readthedocs.io/en/latest/subsystems/sending-messages.html#soft-deactivation
 import logging
+from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Sequence
+from collections.abc import Set as AbstractSet
 from typing import Any, TypedDict
 
 import sentry_sdk
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Exists, F, Max, OuterRef, QuerySet
-from django.db.models.functions import Greatest
+from django.db.models import Exists, Max, OuterRef, QuerySet
 from django.utils.timezone import now as timezone_now
 
 from zerver.lib.logging_util import log_to_file
@@ -39,7 +40,6 @@ class MissingMessageDict(TypedDict):
 
 
 def filter_by_subscription_history(
-    user_profile: UserProfile,
     all_stream_messages: defaultdict[int, list[MissingMessageDict]],
     all_stream_subscription_logs: defaultdict[int, list[RealmAuditLog]],
 ) -> list[int]:
@@ -236,19 +236,78 @@ def add_missing_messages(user_profile: UserProfile) -> None:
     # This function does not perform any SQL related task and gets all the data
     # required for its operation in its params.
     message_ids_to_insert = filter_by_subscription_history(
-        user_profile, stream_messages, all_stream_subscription_logs
+        stream_messages, all_stream_subscription_logs
     )
 
-    # Doing a bulk create for all the UserMessage objects stored for creation.
+    # Each batch is committed on its own, so that a catch-up which is
+    # interrupted partway through keeps the batches it has saved.
     while len(message_ids_to_insert) > 0:
-        message_ids, message_ids_to_insert = (
-            message_ids_to_insert[0:BULK_CREATE_BATCH_SIZE],
-            message_ids_to_insert[BULK_CREATE_BATCH_SIZE:],
+        with transaction.atomic(durable=True):
+            # Concurrent catch-ups of the same user take turns saving
+            # batches, each skipping what the others have saved.
+            locked_user = (
+                UserProfile.objects.select_for_update(no_key=True)
+                .only("id", "long_term_idle", "last_active_message_id")
+                .get(id=user_profile.id)
+            )
+            if not locked_user.long_term_idle:
+                return
+            assert locked_user.last_active_message_id is not None
+            message_ids_to_insert = message_ids_to_insert[
+                bisect_right(message_ids_to_insert, locked_user.last_active_message_id) :
+            ]
+            if len(message_ids_to_insert) == 0:
+                return
+            message_ids, message_ids_to_insert = (
+                message_ids_to_insert[0:BULK_CREATE_BATCH_SIZE],
+                message_ids_to_insert[BULK_CREATE_BATCH_SIZE:],
+            )
+            bulk_insert_all_ums(user_ids=[user_profile.id], message_ids=message_ids, flags=0)
+            UserProfile.objects.filter(id=user_profile.id).update(
+                last_active_message_id=message_ids[-1]
+            )
+
+
+def get_soft_deactivated_users_missing_message(
+    message: Message, user_ids: AbstractSet[int]
+) -> set[int]:
+    """Takes subscribers to a channel message's channel who don't have
+    a UserMessage row for it, and returns those whom add_missing_messages
+    would give one when they return: those who were soft-deactivated
+    and subscribed to the channel when it was sent.
+    """
+    assert message.is_channel_message
+    stream_id = message.recipient.type_id
+    subscription_logs = (
+        RealmAuditLog.objects.filter(
+            modified_user_id__in=user_ids,
+            modified_user__last_active_message_id__lt=message.id,
+            modified_stream_id=stream_id,
+            # Uses the zerver_realmauditlog_user_subscriptions_idx index.
+            event_type__in=[
+                AuditLogEventType.SUBSCRIPTION_CREATED,
+                AuditLogEventType.SUBSCRIPTION_DEACTIVATED,
+                AuditLogEventType.SUBSCRIPTION_ACTIVATED,
+            ],
         )
-        bulk_insert_all_ums(user_ids=[user_profile.id], message_ids=message_ids, flags=0)
-        UserProfile.objects.filter(id=user_profile.id).update(
-            last_active_message_id=Greatest(F("last_active_message_id"), message_ids[-1])
+        # filter_by_subscription_history needs the logs in this order.
+        .order_by("event_last_message_id", "id")
+        .only("modified_user_id", "event_type", "event_last_message_id")
+    )
+    subscription_logs_by_user: defaultdict[int, list[RealmAuditLog]] = defaultdict(list)
+    for log in subscription_logs:
+        subscription_logs_by_user[assert_is_not_none(log.modified_user_id)].append(log)
+
+    stream_messages = defaultdict(
+        list, {stream_id: [MissingMessageDict(id=message.id, recipient__type_id=stream_id)]}
+    )
+    return {
+        user_id
+        for user_id, user_subscription_logs in subscription_logs_by_user.items()
+        if filter_by_subscription_history(
+            stream_messages, defaultdict(list, {stream_id: user_subscription_logs})
         )
+    }
 
 
 def do_soft_deactivate_user(user_profile: UserProfile) -> None:
@@ -322,20 +381,25 @@ def reactivate_user_if_soft_deactivated(user_profile: UserProfile) -> UserProfil
     if not user_profile.long_term_idle:
         return None
 
-    with transaction.atomic(savepoint=False):
-        # Lock the row and re-read the flag so concurrent reactivations of the
-        # same user run the expensive backfill at most once.
+    # Our copy may be stale: since it was loaded, another caller may
+    # have reactivated this user, or saved part of the catch-up.
+    user_profile.refresh_from_db(fields=["long_term_idle", "last_active_message_id"])
+    if user_profile.long_term_idle:
+        add_missing_messages(user_profile)
+
+    with transaction.atomic(durable=True):
+        # Lock the row and re-read the flag, so that the reactivation
+        # is recorded only once even if several run concurrently.
         locked_user = (
             UserProfile.objects.select_for_update(no_key=True)
             .only("id", "long_term_idle")
             .get(id=user_profile.id)
         )
         if not locked_user.long_term_idle:
-            # Another caller reactivated this user while we waited; sync our copy.
+            # Another caller has reactivated this user; sync our copy.
             user_profile.long_term_idle = False
             return None
 
-        add_missing_messages(user_profile)
         user_profile.long_term_idle = False
         user_profile.save(update_fields=["long_term_idle"])
         RealmAuditLog.objects.create(

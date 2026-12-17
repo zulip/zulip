@@ -2,10 +2,17 @@
 
 const assert = require("node:assert/strict");
 
-const {mock_esm, zrequire} = require("./lib/namespace.cjs");
+const {JSDOM} = require("jsdom");
+
+const {mock_esm, set_global, zrequire} = require("./lib/namespace.cjs");
 const {run_test} = require("./lib/test.cjs");
 const blueslip = require("./lib/zblueslip.cjs");
 const {$} = require("./lib/zjquery.cjs");
+
+// One JSDOM window, so links we build share the `HTMLAnchorElement`
+// the module's `instanceof` check needs.
+const {window} = new JSDOM("");
+set_global("HTMLAnchorElement", window.HTMLAnchorElement);
 
 const message_store = mock_esm("../src/message_store");
 const rows = mock_esm("../src/rows");
@@ -67,20 +74,41 @@ function make_image({img_src, parent_href, parent_aria_label, img_attrs = {}}) {
     return {$img, $parent, media: make_media_element($img, img_src)};
 }
 
-run_test("parse_media_data server-rendered image uses parent href", () => {
+run_test("parse_media_data server-rendered external image uses camo src", () => {
+    const camo_url = "https://example.com/external_content/abc/123";
     const {media} = make_image({
-        img_src: "https://example.com/thumbnail.jpg",
-        parent_href: "https://example.com/original.jpg",
+        img_src: camo_url,
+        parent_href: "https://remote.example.com/original.jpg",
         parent_aria_label: "Image title",
     });
     const result = lightbox.parse_media_data(media);
 
     assert.equal(result.type, "image");
-    assert.equal(result.url, "https://example.com/original.jpg");
-    assert.equal(result.source, "https://example.com/original.jpg");
-    assert.equal(result.preview, "https://example.com/thumbnail.jpg");
+    // url is the original, used for the open and download links.
+    assert.equal(result.url, "https://remote.example.com/original.jpg");
+    // The lightbox displays the image through camo.
+    assert.equal(result.source, camo_url);
+    assert.equal(result.preview, camo_url);
     assert.equal(result.title, "Image title");
     assert.equal(result.user, "Test User");
+});
+
+run_test("parse_media_data uploaded thumbnail uses original", () => {
+    const thumbnail_url =
+        "http://zulip.zulipdev.com/user_uploads/thumbnail/2/ab/photo.png/840x560.webp";
+    const {media} = make_image({
+        img_src: thumbnail_url,
+        parent_href: "/user_uploads/2/ab/photo.png",
+    });
+    const anchor = window.document.createElement("a");
+    anchor.href = "/user_uploads/2/ab/photo.png";
+    media.parentElement = anchor;
+    const result = lightbox.parse_media_data(media);
+
+    assert.equal(result.type, "image");
+    assert.equal(result.url, "/user_uploads/2/ab/photo.png");
+    assert.equal(result.source, "/user_uploads/2/ab/photo.png");
+    assert.equal(result.preview, thumbnail_url);
 });
 
 run_test("parse_media_data bare image without parent link", () => {

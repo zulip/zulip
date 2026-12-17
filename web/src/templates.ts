@@ -247,6 +247,22 @@ Handlebars.registerHelper(
 
 Handlebars.registerHelper("numberFormat", (number: number) => number.toLocaleString());
 
+// Shimmer widths vary so a list reads as names of different lengths. We
+// base the width on the user ID so that it does not change on a redraw.
+const loading_shimmer_width_classes = [
+    "loading-shimmer-width-0",
+    "loading-shimmer-width-1",
+    "loading-shimmer-width-2",
+    "loading-shimmer-width-3",
+    "loading-shimmer-width-4",
+];
+
+Handlebars.registerHelper(
+    "loading_shimmer_width_class",
+    (user_id: number) =>
+        loading_shimmer_width_classes[user_id % loading_shimmer_width_classes.length]!,
+);
+
 Handlebars.registerHelper("tooltip_hotkey_hints", (...args) => {
     args.pop(); // Handlebars options
     const hotkeys: string[] = args;

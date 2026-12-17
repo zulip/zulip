@@ -48,8 +48,8 @@ import * as unread_ops from "./unread_ops.ts";
 import {user_settings} from "./user_settings.ts";
 import * as util from "./util.ts";
 
-// In this module, we manage stream popovers
-// that pop up from the left sidebar.
+// In this module, we manage stream popovers that pop up from the
+// left sidebar, Inbox and the navbar.
 let stream_widget_value: number | undefined;
 let move_topic_to_stream_topic_typeahead: Typeahead<string> | undefined;
 const last_propagate_mode_for_conversation = new Map<string, string>();
@@ -114,14 +114,20 @@ function build_stream_popover(opts: {elt: HTMLElement; stream_id: number}): void
     }
 
     const is_triggered_from_inbox = elt.classList.contains("inbox-stream-menu");
+    const is_triggered_from_message_view_header =
+        popover_menus.is_message_view_header_channel_button(elt);
     const stream_hash = hash_util.channel_url_by_user_setting(stream_id);
+    // In the left sidebar, clicking the channel opens the user's default
+    // channel view, so the menu there doesn't offer it again.
+    const offer_default_channel_view =
+        is_triggered_from_inbox || is_triggered_from_message_view_header;
     const show_go_to_channel_feed =
-        (is_triggered_from_inbox ||
+        (offer_default_channel_view ||
             user_settings.web_channel_default_view !==
                 web_channel_default_view_values.channel_feed.code) &&
         !stream_data.is_empty_topic_only_channel(stream_id);
     const show_go_to_list_of_topics =
-        (is_triggered_from_inbox ||
+        (offer_default_channel_view ||
             user_settings.web_channel_default_view !==
                 web_channel_default_view_values.list_of_topics.code) &&
         !stream_data.is_empty_topic_only_channel(stream_id);
@@ -136,7 +142,10 @@ function build_stream_popover(opts: {elt: HTMLElement; stream_id: number}): void
 
     const can_change_permissions =
         stream_data.can_change_permissions_requiring_metadata_access(sub);
-    const settings_section = can_change_permissions ? "general" : "personal";
+    const settings_section =
+        can_change_permissions || !stream_data.can_view_personal_settings(sub)
+            ? "general"
+            : "personal";
     const stream_edit_hash = hash_util.channels_settings_edit_url(sub, settings_section);
 
     const content = render_left_sidebar_stream_actions_popover({
@@ -149,6 +158,9 @@ function build_stream_popover(opts: {elt: HTMLElement; stream_id: number}): void
         has_unread_messages,
         show_go_to_channel_feed,
         show_go_to_list_of_topics,
+        subscribers_count: peer_data.get_subscriber_count(stream_id),
+        show_subscribers_count: is_triggered_from_message_view_header,
+        is_triggered_from_message_view_header,
     });
 
     popover_menus.toggle_popover_menu(
@@ -158,7 +170,9 @@ function build_stream_popover(opts: {elt: HTMLElement; stream_id: number}): void
             // `onShow` is called after `hideOnClick`.
             // See https://github.com/atomiks/tippyjs/issues/230 for more details.
             delay: [100, 0],
-            ...left_sidebar_tippy_options,
+            ...(is_triggered_from_message_view_header
+                ? popover_menus.get_message_view_header_tippy_options(elt)
+                : left_sidebar_tippy_options),
             onCreate(instance) {
                 const $popover = $(instance.popper);
                 $popover.addClass("stream-popover-root");
@@ -256,7 +270,7 @@ function build_stream_popover(opts: {elt: HTMLElement; stream_id: number}): void
             get_focus_return_element(reference) {
                 // When the popover is triggered from the left sidebar,
                 // return focus to the whole row. From inbox channel
-                // headers there is no `.selectable_sidebar_block`
+                // headers or the navbar there is no `.selectable_sidebar_block`
                 // ancestor, so fall back to the nearest focusable
                 // ancestor (or the reference itself) rather than
                 // crashing in `util.the`.
@@ -581,6 +595,7 @@ export async function build_move_topic_to_stream_popover(
     }
 
     let curr_selected_stream: number;
+    let latest_warning_run_id = 0;
 
     function get_messages_to_be_moved(
         propagate_mode: string,
@@ -615,6 +630,8 @@ export async function build_move_topic_to_stream_popover(
     // Warn if any sender of the messages being moved is NOT subscribed
     // to the destination stream.
     async function warn_unsubscribed_participants(selected_propagate_mode: string): Promise<void> {
+        latest_warning_run_id += 1;
+        const warning_run_id = latest_warning_run_id;
         $("#move_topic_modal .unsubscribed-participants-warning").remove();
 
         const destination_stream_id = stream_widget_value;
@@ -644,10 +661,9 @@ export async function build_move_topic_to_stream_popover(
             }
         }
 
-        if (destination_stream_id !== curr_selected_stream) {
-            // If user selects another stream after the above await finishes
-            // but before the function finishes, we should NOT show
-            // the banner, as it would belong to the previously selected stream.
+        if (warning_run_id !== latest_warning_run_id) {
+            // The user changed the destination channel or which messages
+            // to move while we were waiting, so this banner is outdated.
             return;
         }
 
@@ -1297,6 +1313,36 @@ export function initialize(): void {
         function (this: HTMLElement, e) {
             if (keydown_util.is_enter_event(e)) {
                 on_sidebar_menu_icon_press(this, e);
+            }
+        },
+    );
+
+    function on_message_view_header_channel_button_press(
+        element: HTMLElement,
+        e: JQuery.ClickEvent | JQuery.KeyDownEvent,
+    ): void {
+        e.preventDefault();
+        e.stopPropagation();
+
+        build_stream_popover({
+            elt: element,
+            stream_id: elem_to_stream_id($(element)),
+        });
+    }
+    $("#message_view_header").on(
+        "click",
+        ".message-header-channel-button",
+        function (this: HTMLElement, e) {
+            on_message_view_header_channel_button_press(this, e);
+        },
+    );
+
+    $("#message_view_header").on(
+        "keydown",
+        ".message-header-channel-button",
+        function (this: HTMLElement, e) {
+            if (keydown_util.is_enter_event(e)) {
+                on_message_view_header_channel_button_press(this, e);
             }
         },
     );

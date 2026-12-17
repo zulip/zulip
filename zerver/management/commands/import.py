@@ -53,7 +53,7 @@ import a database dump from one or more JSON files."""
         parser.add_argument(
             "--processes",
             default=settings.DEFAULT_DATA_EXPORT_IMPORT_PARALLELISM,
-            help="Number of processes to use for uploading Avatars to S3 in parallel",
+            help="Number of processes to use for parallel parts of the import",
         )
         parser.formatter_class = argparse.RawTextHelpFormatter
 

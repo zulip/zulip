@@ -164,21 +164,16 @@ function is_from_excel(html_fragment: HTMLBodyElement): boolean {
             (meta.name === "ProgId" && meta.content === "Excel.Sheet") ||
             (meta.name === "Generator" && meta.content?.includes("Microsoft Excel")),
     );
-    if (!has_excel_metadata) {
-        return false;
-    }
-
-    if (!html_tag.querySelector("[class^='xl']")) {
+    if (!has_excel_metadata || !html_tag.querySelector("[class^='xl']")) {
         return false;
     }
 
     const html_outer = html_tag.outerHTML;
 
-    if (!html_outer.includes("<!--StartFragment-->")) {
-        return false;
-    }
-
-    if (excel_namespaces.every((ns) => !html_outer.includes(ns))) {
+    if (
+        !html_outer.includes("<!--StartFragment-->") ||
+        excel_namespaces.every((ns) => !html_outer.includes(ns))
+    ) {
         return false;
     }
 
@@ -248,6 +243,38 @@ function get_code_block_language(
 }
 
 export const MENTION_SELECTOR = ".user-mention, .user-group-mention, .topic-mention";
+
+function is_absolute_http_url(url: string): boolean {
+    try {
+        const parsed = new URL(url);
+        return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+        return false;
+    }
+}
+
+// The visible text is a raw URL when it equals the serialized href.
+// It is also considered as the raw URL when it equals
+// the href attribute and is an absolute http or https URL.
+// Serialization adds a trailing slash to an empty path, so the
+// attribute can match the visible text when the serialized href
+// does not. A relative reference can equal the attribute without
+// being the resolved URL, which is something we want to avoid classifying
+// as raw URL link text (see comment below for example).
+function is_raw_url_link_text(content: string, node: HTMLAnchorElement): boolean {
+    if (content === node.href) {
+        return true;
+    }
+    const href_attr = node.getAttribute("href") ?? "";
+
+    // For something like `<a href="#usage">#usage</a>`,
+    // `node.href` will be the page URL plus `#usage`, like
+    // `http://zulip.zulipdev.com/#usage`. Emitting `#usage` raw,
+    // just because it is equal to the href would drop that URL.
+    // so we use this check to make it stay
+    // `[#usage](http://zulip.zulipdev.com/#usage)`.
+    return content === href_attr && is_absolute_http_url(content);
+}
 
 export function paste_handler_converter(
     paste_html: string,
@@ -321,10 +348,11 @@ export function paste_handler_converter(
                 // Look up canonical full_name from the people store so the markdown
                 // doesn't depend on the display text (which can include suffixes
                 // like "(guest)" added by rendered_markdown.ts). Fall back to the
-                // id-only @**|id** syntax if the user can't be resolved locally;
-                // the backend will resolve it on send.
+                // id-only @**|id** syntax if the user can't be resolved locally
+                // or their data hasn't loaded yet. The backend will resolve it
+                // on send.
                 const user = people.maybe_get_user_by_id(Number(user_id), true);
-                if (user !== undefined) {
+                if (user !== undefined && !user.is_placeholder_user) {
                     return people.get_mention_syntax(
                         user.full_name,
                         Number(user_id),
@@ -394,12 +422,16 @@ export function paste_handler_converter(
         filter: ["a"],
         replacement(content, node) {
             assert(node instanceof HTMLAnchorElement);
-            if (node.href === content) {
-                // Checks for raw links without custom text.
+            // Checks for raw links without custom text.
+            if (is_raw_url_link_text(content, node)) {
                 return content;
             }
             if (node.childNodes.length === 1 && node.firstChild!.nodeName === "IMG") {
                 // ignore link's url if it only has an image
+                return content;
+            }
+            if (compose_ui.reverse_linkify_text(node.href) === content.trim()) {
+                // The link text is already the linkifier syntax for its URL.
                 return content;
             }
             return "[" + content + "](" + node.href + ")";

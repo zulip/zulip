@@ -90,6 +90,7 @@ class ChannelInfo:
     channel_id: int
     recipient_id: int
     history_public_to_subscribers: bool
+    topics_policy: int
     # TODO: Track whether the current user has only metadata access or
     # content access, so that we can allow mentioning channels with
     # only metadata access, while still enforcing content access to
@@ -98,8 +99,8 @@ class ChannelInfo:
 
 class MentionBackend:
     # Be careful about reuse: MentionBackend contains caches which are
-    # designed to only have the lifespan of a sender user (typically a
-    # single request).
+    # designed to only have the lifespan of a sender user and acting
+    # user (typically a single request).
     #
     # In particular, user_cache is not robust to message_sender
     # within the lifetime of a single MentionBackend lifetime.
@@ -108,7 +109,22 @@ class MentionBackend:
         self.realm_id = realm_id
         self.user_cache: dict[tuple[int, str], FullNameInfo] = {}
         self.stream_cache: dict[str, ChannelInfo] = {}
+        # Maps topics to the latest message in them that the acting
+        # user can access, if any. Callers that already know that can
+        # store it with add_topic_to_cache to save a query.
         self.topic_cache: dict[ChannelTopicInfo, int | None] = {}
+
+    def add_user_to_cache(self, user_profile: UserProfile) -> None:
+        # Unlike get_full_name_info_list, this doesn't check that the
+        # message sender can access the user, so callers must.
+        self.user_cache[(user_profile.id, user_profile.full_name)] = FullNameInfo(
+            id=user_profile.id, full_name=user_profile.full_name, is_active=user_profile.is_active
+        )
+
+    def add_topic_to_cache(
+        self, channel_name: str, topic_name: str, latest_message_id: int | None
+    ) -> None:
+        self.topic_cache[ChannelTopicInfo(channel_name, topic_name)] = latest_message_id
 
     def get_full_name_info_list(
         self, user_filters: list[UserFilter], message_sender: UserProfile | None
@@ -203,11 +219,15 @@ class MentionBackend:
                     "name",
                     "recipient_id",
                     "history_public_to_subscribers",
+                    "topics_policy",
                 )
             )
             for row in rows:
                 self.stream_cache[row["name"]] = ChannelInfo(
-                    row["id"], row["recipient_id"], row["history_public_to_subscribers"]
+                    row["id"],
+                    row["recipient_id"],
+                    row["history_public_to_subscribers"],
+                    row["topics_policy"],
                 )
                 result[row["name"]] = row["id"]
         else:
@@ -227,7 +247,10 @@ class MentionBackend:
             for stream in content_access_streams:
                 assert stream.recipient_id is not None
                 self.stream_cache[stream.name] = ChannelInfo(
-                    stream.id, stream.recipient_id, stream.history_public_to_subscribers
+                    stream.id,
+                    stream.recipient_id,
+                    stream.history_public_to_subscribers,
+                    stream.topics_policy,
                 )
                 result[stream.name] = stream.id
 
@@ -286,6 +309,15 @@ class MentionBackend:
             result[channel_topic] = topic_latest_message
 
         return result
+
+
+def get_mention_backend_with_user(
+    user_profile: UserProfile, message_sender: UserProfile
+) -> MentionBackend:
+    assert not get_inaccessible_user_ids([user_profile.id], message_sender)
+    mention_backend = MentionBackend(user_profile.realm_id)
+    mention_backend.add_user_to_cache(user_profile)
+    return mention_backend
 
 
 def user_mention_matches_topic_wildcard(mention: str) -> bool:
@@ -457,10 +489,24 @@ class MentionData:
     def get_group_members(self, user_group_id: int) -> set[int]:
         return self.user_group_members.get(user_group_id, set())
 
+    def get_group_member_ids(self) -> set[int]:
+        """
+        Returns the IDs of members of the user groups that might have
+        been mentioned by this content. Like get_user_ids, this will
+        overestimate, since it doesn't know about escaping/code blocks.
+        """
+        member_ids: set[int] = set()
+        for members in self.user_group_members.values():
+            member_ids |= members
+        return member_ids
+
     def get_stream_name_map(
         self, stream_names: set[str], acting_user: UserProfile | None
     ) -> dict[str, int]:
         return self.mention_backend.get_stream_name_map(stream_names, acting_user=acting_user)
+
+    def get_channel_info(self, name: str) -> ChannelInfo | None:
+        return self.mention_backend.stream_cache.get(name)
 
     def get_topic_info_map(
         self, channel_topics: set[ChannelTopicInfo], acting_user: UserProfile | None

@@ -140,6 +140,18 @@ export function compare_function(
         return diff;
     }
 
+    // Place offline users with unread direct messages above other offline users
+    if (!user_is_recently_active(a)) {
+        const a_has_unread = get_num_unread(a) > 0;
+        const b_has_unread = get_num_unread(b) > 0;
+        if (a_has_unread && !b_has_unread) {
+            return -1;
+        }
+        if (!a_has_unread && b_has_unread) {
+            return 1;
+        }
+    }
+
     // Sort equivalent direct message names alphabetically
     const person_a = people.maybe_get_user_by_id(a);
     const person_b = people.maybe_get_user_by_id(b);
@@ -151,7 +163,6 @@ export function compare_function(
 }
 
 export function sort_users(user_ids: number[], conversation_participants: Set<number>): number[] {
-    // TODO sort by unread count first, once we support that
     const stream_id = narrow_state.stream_id(narrow_state.filter(), true);
     const pm_ids_set = narrow_state.pm_ids_set();
     user_ids.sort((a, b) =>
@@ -218,10 +229,31 @@ export type BuddyUserInfo = {
         WITH_AVATAR: boolean;
     };
     should_add_guest_user_indicator: boolean;
+    is_unsubscribed_participant: boolean;
     faded?: boolean;
 };
 
-export function info_for(user_id: number, direct_message_recipients: Set<number>): BuddyUserInfo {
+export function user_is_unsubscribed_participant(
+    user_id: number,
+    conversation_participants: Set<number>,
+): boolean {
+    if (!conversation_participants.has(user_id)) {
+        return false;
+    }
+    const stream_id = narrow_state.stream_id(narrow_state.filter(), true);
+    // For large channels, we may only have partial subscriber data, in
+    // which case we can't tell whether a participant is unsubscribed.
+    if (stream_id === undefined || !peer_data.has_full_subscriber_data(stream_id)) {
+        return false;
+    }
+    return !stream_data.is_user_loaded_and_subscribed(stream_id, user_id);
+}
+
+export function info_for(
+    user_id: number,
+    direct_message_recipients: Set<number>,
+    conversation_participants: Set<number>,
+): BuddyUserInfo {
     const is_deactivated = !people.is_person_active(user_id);
     const is_dm = direct_message_recipients.has(user_id);
 
@@ -249,6 +281,10 @@ export function info_for(user_id: number, direct_message_recipients: Set<number>
         has_status_text: Boolean(status_text),
         user_list_style,
         should_add_guest_user_indicator: people.should_add_guest_user_indicator(user_id),
+        is_unsubscribed_participant: user_is_unsubscribed_participant(
+            user_id,
+            conversation_participants,
+        ),
     };
 }
 
@@ -258,12 +294,14 @@ export type TitleData = {
     third_line: string;
     show_you?: boolean;
     is_deactivated?: boolean;
+    is_unsubscribed_participant?: boolean;
 };
 
 export function get_title_data(
     user_ids_string: string,
     is_group: boolean,
     should_show_status: boolean,
+    conversation_participants = new Set<number>(),
 ): TitleData {
     if (is_group) {
         // For groups, just return a string with recipient names.
@@ -321,6 +359,11 @@ export function get_title_data(
         };
     }
 
+    const is_unsubscribed_participant = user_is_unsubscribed_participant(
+        user_id,
+        conversation_participants,
+    );
+
     // Users has a status.
     if (user_status.get_status_text(user_id)) {
         return {
@@ -328,6 +371,7 @@ export function get_title_data(
             second_line: should_show_status ? user_status.get_status_text(user_id) : "",
             third_line: last_seen,
             show_you: is_my_user,
+            is_unsubscribed_participant,
         };
     }
 
@@ -337,12 +381,16 @@ export function get_title_data(
         second_line: last_seen,
         third_line: "",
         show_you: is_my_user,
+        is_unsubscribed_participant,
     };
 }
 
 export function get_items_for_users(user_ids: number[]): BuddyUserInfo[] {
     const direct_message_recipients = narrow_state.pm_ids_set();
-    const user_info = user_ids.map((user_id) => info_for(user_id, direct_message_recipients));
+    const conversation_participants = get_conversation_participants_callback()();
+    const user_info = user_ids.map((user_id) =>
+        info_for(user_id, direct_message_recipients, conversation_participants),
+    );
     return user_info;
 }
 
@@ -385,7 +433,8 @@ function maybe_shrink_list(
                 pm_ids_set,
                 filter_by_stream_id ? stream_id : undefined,
             ) ||
-            conversation_participants.has(user_id),
+            conversation_participants.has(user_id) ||
+            get_num_unread(user_id) > 0,
     );
 
     return user_ids;
@@ -469,6 +518,13 @@ function get_filtered_user_id_list(
             base_user_id_list = [...base_user_id_set];
         }
 
+        // Always show users with unread direct messages, even without presence data.
+        const user_ids_with_unread_dms = unread.get_user_ids_with_unread_one_on_one_dms();
+        if (user_ids_with_unread_dms.size > 0) {
+            const base_user_id_set = new Set([...base_user_id_list, ...user_ids_with_unread_dms]);
+            base_user_id_list = [...base_user_id_set];
+        }
+
         // We want to show subscribers even if they're inactive, if there are few
         // enough subscribers in the channel.
         const stream_id = narrow_state.stream_id(narrow_state.filter(), true);
@@ -499,7 +555,9 @@ export function get_conversation_participants_callback(): () => Set<number> {
         ) {
             return new Set<number>();
         }
-        return message_lists.current.data.participants.visible();
+        // Users who are hidden from the buddy list don't count as
+        // participants either.
+        return new Set(filter_user_ids("", [...message_lists.current.data.participants.visible()]));
     };
 }
 

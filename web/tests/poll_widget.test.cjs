@@ -135,6 +135,8 @@ run_test("PollData my question", () => {
         ],
         question: "best plan?",
     });
+    assert.ok(data_holder.has_voter_in(new Set([alice.user_id])));
+    assert.ok(!data_holder.has_voter_in(new Set([101])));
 
     const invalid_vote_event = {
         type: "vote",
@@ -183,6 +185,8 @@ run_test("PollData my question", () => {
         ],
         question: "best plan?",
     });
+    // A vote that was taken back doesn't count.
+    assert.ok(!data_holder.has_voter_in(new Set([me.user_id])));
 });
 
 run_test("wrong person editing question", () => {

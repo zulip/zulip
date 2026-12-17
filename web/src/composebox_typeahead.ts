@@ -27,8 +27,9 @@ import type {PseudoMentionUser, User} from "./people.ts";
 import * as pm_conversations from "./pm_conversations.ts";
 import * as realm_playground from "./realm_playground.ts";
 import * as rows from "./rows.ts";
+import * as settings_components from "./settings_components.ts";
 import * as settings_data from "./settings_data.ts";
-import {current_user, realm} from "./state_data.ts";
+import {current_user} from "./state_data.ts";
 import * as stream_data from "./stream_data.ts";
 import type {StreamPillData} from "./stream_pill.ts";
 import * as stream_topic_history from "./stream_topic_history.ts";
@@ -51,6 +52,11 @@ import * as util from "./util.ts";
 
 /* Maximum channel name length + link syntax (#**>**) + some topic characters */
 const MAX_LOOKBACK_FOR_TYPEAHEAD_COMPLETION = 60 + 6 + 20;
+
+function starts_with_terminating_punctuation(link_tokens: RegExpExecArray | null): boolean {
+    const query = link_tokens?.at(-1) ?? "";
+    return /^\p{P}/u.test(query);
+}
 
 // **********************************
 // AN IMPORTANT NOTE ABOUT TYPEAHEADS
@@ -288,8 +294,11 @@ function handle_bulleting_or_numbering(
     $textarea: JQuery<HTMLTextAreaElement>,
     e: JQuery.KeyDownEvent,
 ): void {
-    // We only want this functionality if the cursor is not in a code block
+    // We only want this functionality if the cursor is not in a code
+    // block; there, we just insert a newline.
     if (compose_ui.cursor_inside_code_block($textarea)) {
+        compose_ui.insert_and_scroll_into_view("\n", $textarea);
+        e.preventDefault();
         return;
     }
     // handles automatic insertion or removal of bulleting or numbering
@@ -981,6 +990,7 @@ export function get_candidates(
     query: string,
     input_element: TypeaheadInputElement,
     typeahead_instance: Typeahead<TypeaheadSuggestion>,
+    default_code_block_language: string,
 ): TypeaheadSuggestion[] {
     const split = split_at_cursor(query, input_element.$element);
     let current_token: string | boolean = tokenize_compose_str(split[0]);
@@ -1028,10 +1038,9 @@ export function get_candidates(
         completing = "syntax";
         token = current_token;
 
-        const default_language = realm.realm_default_code_block_language;
         const language_list = realm_playground.get_pygments_typeahead_list_for_composebox();
-        if (default_language) {
-            language_list.unshift(default_language);
+        if (default_code_block_language) {
+            language_list.unshift(default_code_block_language);
         }
         compose_ui.set_code_formatting_button_triggered(false);
         const matcher = get_language_matcher(token);
@@ -1040,7 +1049,7 @@ export function get_candidates(
             language,
             type: "syntax",
         }));
-        return typeahead_helper.sort_languages(matches_list, token);
+        return typeahead_helper.sort_languages(matches_list, token, default_code_block_language);
     }
 
     // Only start the emoji autocompleter if : is directly after one
@@ -1142,6 +1151,8 @@ export function get_candidates(
         // completion. The query must start immediately after the link —
         // leading whitespace is rejected so an older link on the line
         // can't match across message text and suppress other typeaheads.
+        // A query that starts with punctuation is not a topic, see
+        // starts_with_terminating_punctuation.
         // It excludes `>` to stay non-overlapping with topic_jump above.
         const complete_stream_regex = /#\*\*([^*>]+)\*\*((?!\s)[^*>\n]*)$/;
         // Matches the '[#channel](url)' fallback link for special characters.
@@ -1155,13 +1166,19 @@ export function get_candidates(
         // completion while the typeahead is already open (the reopen flow
         // after picking a channel), not when the cursor lands after an
         // existing link.
-        const typeahead_already_shown = compose_ui.compose_textarea_typeahead?.shown ?? false;
-        const complete_channel_link_tokens = typeahead_already_shown
+        const typeahead_already_shown = typeahead_instance.shown;
+        let complete_channel_link_tokens = typeahead_already_shown
             ? complete_stream_regex.exec(split[0])
             : null;
-        const complete_fallback_link_tokens = typeahead_already_shown
+        let complete_fallback_link_tokens = typeahead_already_shown
             ? complete_fallback_stream_regex.exec(split[0])
             : null;
+        if (starts_with_terminating_punctuation(complete_channel_link_tokens)) {
+            complete_channel_link_tokens = null;
+        }
+        if (starts_with_terminating_punctuation(complete_fallback_link_tokens)) {
+            complete_fallback_link_tokens = null;
+        }
         const tokens =
             partial_stream_topic_tokens ?? // #**channel>topic
             topic_shortcut_tokens ?? // #>topic
@@ -1210,14 +1227,31 @@ export function get_candidates(
             }
             // If we aren't composing to a channel, `sub` would be undefined.
             if (sub !== undefined) {
-                if (
-                    is_complete_channel_link &&
-                    stream_data.is_empty_topic_only_channel(sub.stream_id)
-                ) {
-                    // This channel only allows the empty topic, so the
-                    // complete channel link is the final form; don't offer
-                    // topic completion.
-                    return [];
+                if (stream_data.is_empty_topic_only_channel(sub.stream_id)) {
+                    if (is_complete_channel_link) {
+                        // The complete channel link is the final form, so
+                        // don't open topic completion by default; the user
+                        // must press ">" to reach the empty topic.
+                        return [];
+                    }
+                    // The user asked for a topic with ">", but this channel
+                    // only allows the empty topic, so offer just that single
+                    // topic rather than offering or creating named ones.
+                    const empty_topic_suggestion: TopicSuggestion = {
+                        topic: "",
+                        topic_display_name: util.get_final_topic_display_name(""),
+                        is_empty_string_topic: true,
+                        type: "topic_list",
+                        is_channel_link: false,
+                        used_syntax_prefix,
+                        stream_data: {
+                            ...sub,
+                            type: "stream",
+                            rendered_description: "",
+                        },
+                        is_new_topic: false,
+                    };
+                    return [empty_topic_suggestion];
                 }
                 // We always show topic suggestions after the user types a stream, and let them
                 // pick between just showing the stream (the first option, when nothing follows ">")
@@ -1320,6 +1354,7 @@ export function get_candidates(
 
 export function content_item_html(
     _query: string,
+    default_code_block_language: string,
 ): (item: TypeaheadSuggestion) => string | undefined {
     return function (item: TypeaheadSuggestion): string | undefined {
         switch (item.type) {
@@ -1342,8 +1377,7 @@ export function content_item_html(
                 return typeahead_helper.render_typeahead_item({
                     primary: item.language,
                     is_default_language:
-                        item.language !== "" &&
-                        item.language === realm.realm_default_code_block_language,
+                        item.language !== "" && item.language === default_code_block_language,
                 });
             case "topic_jump":
                 return typeahead_helper.render_typeahead_item({primary: item.message});
@@ -1626,10 +1660,7 @@ export function should_suppress_topic_typeahead(
     query: string,
     items: (string | UserPillData)[],
 ): boolean {
-    if (!query) {
-        return false;
-    }
-    if (items.some((item) => typeof item !== "string")) {
+    if (!query || items.some((item) => typeof item !== "string")) {
         return false;
     }
     const topics = items.filter((item): item is string => typeof item === "string");
@@ -1742,7 +1773,10 @@ function set_recipient_from_typeahead(item: UserGroupPillData | UserPillData): v
     }
 }
 
-export function initialize_compose_typeahead($element: JQuery<HTMLTextAreaElement>): void {
+export function initialize_compose_typeahead(
+    $element: JQuery<HTMLTextAreaElement>,
+    get_default_code_block_language: () => string,
+): void {
     const bootstrap_typeahead_input: TypeaheadInputElement = {
         $element,
         type: "textarea",
@@ -1756,8 +1790,14 @@ export function initialize_compose_typeahead($element: JQuery<HTMLTextAreaElemen
             // matching and sorting inside the `source` field to avoid
             // O(n) behavior in the number of users in the organization
             // inside the typeahead library.
-            source: get_candidates,
-            item_html: content_item_html,
+            source: (query, input_element, typeahead_instance) =>
+                get_candidates(
+                    query,
+                    input_element,
+                    typeahead_instance,
+                    get_default_code_block_language(),
+                ),
+            item_html: (query) => content_item_html(query, get_default_code_block_language()),
             matcher(_query: string) {
                 return () => true;
             },
@@ -1780,7 +1820,7 @@ export function initialize_compose_typeahead($element: JQuery<HTMLTextAreaElemen
                 } else if (item.type === "syntax") {
                     if (
                         item.language !== "" &&
-                        item.language === realm.realm_default_code_block_language
+                        item.language === get_default_code_block_language()
                     ) {
                         return `<em>${$t({defaultMessage: "(default)"})}</em>`;
                     }
@@ -1975,5 +2015,7 @@ export function initialize({
         stopAdvance: true, // Do not advance to the next field on a Tab or Enter
     });
 
-    initialize_compose_typeahead($("textarea#compose-textarea"));
+    initialize_compose_typeahead($("textarea#compose-textarea"), () =>
+        settings_components.get_default_code_block_language(compose_state.stream()),
+    );
 }

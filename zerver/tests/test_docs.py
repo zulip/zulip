@@ -325,6 +325,9 @@ class DocPageTest(ZulipTestCase):
         self._test("/use-cases/", ["Use cases and customer stories"])
         self._test("/case-studies/", ["Case studies"])
         self._test("/why-zulip/", ["Why Zulip?"])
+        self._test("/choosing-a-team-chat-app/", ["3 team chat apps to consider"])
+        self._test("/slack-alternative/", ["Will my team actually work better?"])
+        self._test("/try-zulip/", ["More ways to try Zulip"])
         # /for/... pages
         self._test("/for/open-source/", ["for open source projects"])
         self._test("/for/events/", ["for conferences and events"])
@@ -368,7 +371,15 @@ class DocPageTest(ZulipTestCase):
         self.assert_not_in_success_response(["Zulip Dev"], result)
 
         do_set_realm_property(realm, "description", "Some description", acting_user=None)
-        self._test("/communities/", ["Open communities directory", "Zulip Dev", "Some description"])
+        self._test(
+            "/communities/",
+            [
+                "Open communities directory",
+                "Zulip Dev",
+                "Some description",
+                'rel="nofollow"',
+            ],
+        )
 
         # No org with research type so research category not displayed.
         result = self.client_get("/communities/")
@@ -388,6 +399,17 @@ class DocPageTest(ZulipTestCase):
         self.assert_not_in_success_response(
             ["Zulip Dev", "Some description", 'data-category="research"'], result
         )
+
+        # Reset
+        realm.demo_organization_scheduled_deletion_date = None
+        realm.save(update_fields=["demo_organization_scheduled_deletion_date"])
+        self._test("/communities/", ["Open communities directory", "Zulip Dev", "Some description"])
+
+        # Deactivated organizations are not shown.
+        realm.deactivated = True
+        realm.save(update_fields=["deactivated"])
+        result = self.client_get("/communities/")
+        self.assert_not_in_success_response(["Zulip Dev"], result)
 
     def test_integration_doc_endpoints(self) -> None:
         images_in_docs = set()
@@ -605,7 +627,6 @@ class CustomShorthandLinksTest(ZulipTestCase):
 class IntegrationTest(ZulipTestCase):
     def test_check_if_every_integration_has_logo_that_exists(self) -> None:
         for integration in INTEGRATIONS.values():
-            assert integration.logo_url is not None
             path = urlsplit(integration.logo_url).path
             self.assertTrue(os.path.isfile(settings.DEPLOY_ROOT + path), integration.name)
 

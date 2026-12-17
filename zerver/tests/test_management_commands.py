@@ -2,6 +2,7 @@ import fcntl
 import os
 import re
 import tempfile
+import uuid
 from datetime import timedelta
 from typing import Any
 from unittest import mock, skipUnless
@@ -10,24 +11,36 @@ from urllib.parse import quote, quote_plus
 
 from django.apps import apps
 from django.conf import settings
+from django.core import mail
+from django.core.mail.message import EmailMultiAlternatives
 from django.core.management import call_command, find_commands
 from django.core.management.base import BaseCommand, CommandError
 from django.db.models import Q
 from django.db.models.functions import Lower
 from django.test import override_settings
+from django.utils.timezone import now as timezone_now
 from typing_extensions import override
 
 from confirmation.models import Confirmation, generate_realm_creation_url
+from corporate.lib.stripe import BILLING_SUPPORT_EMAIL
 from zerver.actions.create_user import do_create_user
 from zerver.actions.user_settings import do_change_user_setting
 from zerver.lib.management import ZulipBaseCommand, skip_unless_locked
 from zerver.lib.test_classes import ZulipTestCase
 from zerver.lib.test_helpers import most_recent_message, stdout_suppressed
-from zerver.models import Realm, RealmAuditLog, Recipient, UserProfile
+from zerver.models import (
+    IdempotentRequest,
+    Realm,
+    RealmAuditLog,
+    Recipient,
+    UserMessage,
+    UserProfile,
+)
 from zerver.models.realm_audit_logs import AuditLogEventType
 from zerver.models.realms import get_realm
 from zerver.models.streams import get_stream
-from zerver.models.users import get_user_profile_by_email
+from zerver.models.users import ExternalAuthID, get_user_profile_by_email
+from zilencer.models import PreregistrationRemoteServerBillingUser
 
 
 class TestWarnNoEmail(ZulipTestCase):
@@ -559,6 +572,7 @@ class TestExport(ZulipTestCase):
                 percent_callback=mock.ANY,
                 upload=False,
                 export_as_active=None,
+                remove_files_while_archiving=False,
             )
 
         self.assertEqual(
@@ -619,6 +633,72 @@ class TestSendCustomEmail(ZulipTestCase):
         # Verify log entries not created in dry-run
         audit_logs = RealmAuditLog.objects.filter(event_type=AuditLogEventType.CUSTOM_EMAIL_SENT)
         self.assert_length(audit_logs, 0)
+
+    def test_custom_email_to_remote_servers(self) -> None:
+        path = "zerver/tests/fixtures/email/custom_emails/email_base_headers_custom_test.md"
+
+        call_command(
+            self.COMMAND_NAME,
+            "--remote-servers",
+            f"--path={path}",
+            "--campaign-name=test_remote_servers",
+        )
+        self.assert_length(mail.outbox, 1)
+        msg = mail.outbox[0]
+        self.assertEqual(msg.to, ["remotezulipserver@zulip.com"])
+        self.assertEqual(msg.extra_headers["From"], f"TestFrom <{BILLING_SUPPORT_EMAIL}>")
+
+        mail.outbox = []
+        call_command(
+            self.COMMAND_NAME,
+            "--remote-servers",
+            f"--path={path}",
+            "--campaign-name=test_remote_servers",
+            "--from-address=security@example.com",
+        )
+        self.assert_length(mail.outbox, 1)
+        msg = mail.outbox[0]
+        self.assertEqual(msg.to, ["remotezulipserver@zulip.com"])
+        self.assertEqual(msg.extra_headers["From"], "TestFrom <security@example.com>")
+
+    def test_custom_email_to_remote_servers_without_footer(self) -> None:
+        path = "zerver/tests/fixtures/email/custom_emails/email_base_headers_custom_test.md"
+
+        call_command(
+            self.COMMAND_NAME,
+            "--remote-servers",
+            f"--path={path}",
+            "--campaign-name=test_remote_servers_without_footer",
+            "--no-footer",
+        )
+        self.assert_length(mail.outbox, 1)
+        msg = mail.outbox[0]
+        assert isinstance(msg, EmailMultiAlternatives)
+        self.assertEqual(msg.to, ["remotezulipserver@zulip.com"])
+        self.assertIn("Test body with", msg.body)
+        html = str(msg.alternatives[0][0])
+        for content in [msg.body, html]:
+            self.assertNotIn("You are receiving this email", content)
+            self.assertNotIn("Unsubscribe", content)
+        self.assertNotIn("List-Unsubscribe", msg.extra_headers)
+        # No link to deactivate the server's registration was made.
+        self.assertFalse(PreregistrationRemoteServerBillingUser.objects.exists())
+
+    def test_custom_email_no_footer_requires_remote_servers(self) -> None:
+        path = "zerver/tests/fixtures/email/custom_emails/email_base_headers_custom_test.md"
+        hamlet = self.example_user("hamlet")
+
+        with self.assertRaisesRegex(
+            CommandError, "^--no-footer can only be used with --remote-servers$"
+        ):
+            call_command(
+                self.COMMAND_NAME,
+                f"--path={path}",
+                "--campaign-name=test_no_footer_requires_remote_servers",
+                f"-u={hamlet.delivery_email}",
+                "--no-footer",
+            )
+        self.assert_length(mail.outbox, 0)
 
     def test_custom_email_duplicate_prevention_by_user(self) -> None:
         path = "zerver/tests/fixtures/email/custom_emails/email_base_headers_custom_test.md"
@@ -841,6 +921,37 @@ class TestSendZulipUpdateAnnouncements(ZulipTestCase):
         self.assertEqual(realm.zulip_update_announcements_level, 5)
 
 
+class TestDeleteOldIdempotentRequests(ZulipTestCase):
+    def test_delete_old_idempotent_requests_in_batches(self) -> None:
+        hamlet = self.example_user("hamlet")
+
+        def create_idempotent_request(age: timedelta) -> IdempotentRequest:
+            return IdempotentRequest.objects.create(
+                realm=hamlet.realm,
+                user=hamlet,
+                idempotency_key=uuid.uuid4(),
+                timestamp=timezone_now() - age,
+            )
+
+        expired_requests = [
+            create_idempotent_request(IdempotentRequest.RETENTION_PERIOD + timedelta(hours=hours))
+            for hours in range(1, 4)
+        ]
+        fresh_request = create_idempotent_request(
+            IdempotentRequest.RETENTION_PERIOD - timedelta(hours=1)
+        )
+
+        with (
+            patch(
+                "zerver.management.commands.delete_old_idempotent_requests.BATCH_SIZE",
+                len(expired_requests) - 1,
+            ),
+            stdout_suppressed(),
+        ):
+            call_command("delete_old_idempotent_requests")
+        self.assertEqual(list(IdempotentRequest.objects.all()), [fresh_request])
+
+
 class TestUserChangeNotifications(ZulipTestCase):
     def test_bulk_change_user_name_sends_notifications(self) -> None:
         hamlet = self.example_user("hamlet")
@@ -848,11 +959,7 @@ class TestUserChangeNotifications(ZulipTestCase):
         realm = hamlet.realm
 
         # Count bot messages before changes
-        from zerver.models import Message
-
-        bot_messages_before = Message.objects.filter(
-            realm_id=realm.id, recipient__type_id=bot.id
-        ).count()
+        bot_messages_before = UserMessage.objects.filter(user_profile=bot).count()
 
         import tempfile
 
@@ -884,9 +991,7 @@ class TestUserChangeNotifications(ZulipTestCase):
             self.assertEqual(bot.full_name, "New Bot Name")
 
             # Verify bot did NOT receive a notification
-            bot_messages_after = Message.objects.filter(
-                realm_id=realm.id, recipient__type_id=bot.id
-            ).count()
+            bot_messages_after = UserMessage.objects.filter(user_profile=bot).count()
             self.assertEqual(bot_messages_before, bot_messages_after)
         finally:
             os.unlink(data_file)
@@ -918,11 +1023,7 @@ class TestUserChangeNotifications(ZulipTestCase):
         bot = self.example_user("default_bot")
 
         # Count bot messages before changes
-        from zerver.models import Message
-
-        bot_messages_before = Message.objects.filter(
-            realm_id=realm.id, recipient__type_id=bot.id
-        ).count()
+        bot_messages_before = UserMessage.objects.filter(user_profile=bot).count()
 
         with stdout_suppressed():
             call_command(
@@ -934,7 +1035,47 @@ class TestUserChangeNotifications(ZulipTestCase):
         self.assertEqual(bot.role, UserProfile.ROLE_MODERATOR)
 
         # Verify bot did NOT receive a notification
-        bot_messages_after = Message.objects.filter(
-            realm_id=realm.id, recipient__type_id=bot.id
-        ).count()
+        bot_messages_after = UserMessage.objects.filter(user_profile=bot).count()
         self.assertEqual(bot_messages_before, bot_messages_after)
+
+
+class TestDeleteExternalAuthIDs(ZulipTestCase):
+    def test_delete_external_auth_ids(self) -> None:
+        hamlet = self.example_user("hamlet")
+        othello = self.example_user("othello")
+        mit_user = self.mit_user("sipbtest")
+        for user, auth_method, external_auth_id in [
+            (hamlet, "ldap", "hamlet-id"),
+            (othello, "ldap", "othello-id"),
+            (hamlet, "saml:okta", "hamlet-okta-id"),
+            (mit_user, "ldap", "sipbtest-id"),
+        ]:
+            ExternalAuthID.objects.create(
+                user=user,
+                realm=user.realm,
+                external_auth_method_name=auth_method,
+                external_auth_id=external_auth_id,
+            )
+
+        with self.assertRaises(CommandError) as e:
+            call_command("delete_external_auth_ids", "--auth-method=saml:okt", "--realm=zulip")
+        self.assertEqual(
+            str(e.exception),
+            "No ExternalAuthIDs for 'saml:okt'. Present:\n  ldap (2)\n  saml:okta (1)",
+        )
+
+        with patch("builtins.print") as mock_print:
+            call_command("delete_external_auth_ids", "--auth-method=ldap", "--realm=zulip")
+        mock_print.assert_called_once_with("Deleted 2 ExternalAuthIDs for ldap.")
+        self.assertEqual(
+            set(ExternalAuthID.objects.values_list("user_id", "external_auth_method_name")),
+            {(hamlet.id, "saml:okta"), (mit_user.id, "ldap")},
+        )
+
+        with patch("builtins.print") as mock_print:
+            call_command("delete_external_auth_ids", "--auth-method=ldap", "--all-realms")
+        mock_print.assert_called_once_with("Deleted 1 ExternalAuthIDs for ldap.")
+        self.assertEqual(
+            set(ExternalAuthID.objects.values_list("user_id", "external_auth_method_name")),
+            {(hamlet.id, "saml:okta")},
+        )

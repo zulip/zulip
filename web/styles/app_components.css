@@ -169,7 +169,7 @@ textarea::-webkit-resizer {
             background-color: var(
                 --color-background-tab-switcher-ind-tab-selected
             );
-            color: hsl(0deg 0% 100%);
+            color: var(--color-text-on-solid);
             border: 1px solid var(--color-border-tab-switcher-ind-tab-selected);
             z-index: 2;
         }
@@ -509,7 +509,7 @@ input.settings_text_input {
 }
 
 .animated-purple-button {
-    color: hsl(0deg 0% 100%);
+    color: var(--color-text-on-solid);
     transition: 80ms linear;
     transition-property: background-color, box-shadow;
     box-shadow: none;
@@ -554,10 +554,10 @@ input.settings_text_input {
     &:hover {
         cursor: pointer;
         background-color: var(--color-background-animated-button-hover);
-        color: hsl(0deg 0% 100%);
+        color: var(--color-text-on-solid);
 
         .color-animated-button-text {
-            color: hsl(0deg 0% 100%);
+            color: var(--color-text-on-solid);
             transition: color 0.2s ease;
         }
 
@@ -650,6 +650,10 @@ input.settings_text_input {
         th {
             background-color: var(--color-background-tbody-th-odd);
         }
+    }
+
+    tbody > tr:nth-child(even) td {
+        background-color: var(--color-background-tbody-td-even);
     }
 
     /* Force the actions column to use the minimum space necessary */
@@ -838,7 +842,7 @@ input.settings_text_input {
             position: absolute;
             top: 10px;
             right: 10px;
-            color: hsl(0deg 0% 67%);
+            color: var(--color-text-overlay-header-control);
             cursor: pointer;
 
             .exit-sign {
@@ -876,7 +880,7 @@ input.settings_text_input {
    for other modals that currently employ flexbox. */
 .overlay-messages-container.drafts-container {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
 
     /* min-height: 0 lets the tab pane shrink inside the 1fr grid row
        (grid items default to min-height: auto). */
@@ -923,10 +927,13 @@ input.settings_text_input {
         }
 
         .messagebox-content {
-            grid-template: auto / auto max-content;
-            grid-template-areas:
-                "message controls"
-                "message .       ";
+            /* The min-content effectively cinches to the
+               height of the per-draft controls, while the
+               second row accommodates the full message. */
+            grid-template:
+                "message controls" min-content
+                "message .       " minmax(0, 1fr)
+                / minmax(0, 1fr) max-content;
             /* to space from restore draft button */
             column-gap: 5px;
             padding: 10px;
@@ -975,14 +982,8 @@ input.settings_text_input {
 
             .delete-overlay-message {
                 cursor: pointer;
-                color: hsl(357deg 52% 57%);
-                opacity: 0.7;
                 padding: 0;
                 font-size: 1.2em;
-
-                &:hover {
-                    opacity: 1;
-                }
             }
         }
 
@@ -1251,7 +1252,7 @@ div.overlay .flex.overlay-content > .overlay-container,
 }
 
 .text-error {
-    color: hsl(1.06deg 44.66% 50.39%);
+    color: var(--color-text-danger);
 }
 
 .sticky-bottom-option-button {
@@ -1436,6 +1437,79 @@ input.invalid-input {
         &:focus-visible {
             background-color: hsl(0deg 0% 100% / 50%);
         }
+    }
+}
+
+@keyframes shimmer {
+    0% {
+        background-position: 200% 0;
+    }
+
+    100% {
+        background-position: -200% 0;
+    }
+}
+
+%loading-shimmer-static {
+    animation: none;
+    background-position: 50% 0;
+}
+
+.loading-shimmer,
+.pill-loading-shimmer::before {
+    background: linear-gradient(
+        90deg,
+        var(--shimmer-color-base) 25%,
+        var(--shimmer-color-highlight) 50%,
+        var(--shimmer-color-base) 75%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 2.5s infinite linear;
+
+    /* Detect if a user has enabled a setting on their device
+       to minimize the amount of non-essential motion. */
+    @media (prefers-reduced-motion) {
+        @extend %loading-shimmer-static;
+    }
+}
+
+/* While requests for users are failing, the data may not arrive,
+   so the shimmer stops moving until a request succeeds. */
+.users-fetch-failing .loading-shimmer,
+.users-fetch-failing .pill-loading-shimmer::before {
+    @extend %loading-shimmer-static;
+}
+
+.loading-shimmer {
+    --shimmer-color-base: var(--color-fill-loading-shimmer-base);
+    --shimmer-color-highlight: var(--color-fill-loading-shimmer-highlight);
+
+    display: inline-block;
+    height: 1em;
+    width: 6em;
+    border-radius: 4px;
+    vertical-align: middle;
+
+    /* In lists of users, the width varies from user to user, so
+       that the shimmers read as names of different lengths. */
+    &.loading-shimmer-width-0 {
+        width: 5em;
+    }
+
+    &.loading-shimmer-width-1 {
+        width: 7.5em;
+    }
+
+    &.loading-shimmer-width-2 {
+        width: 4.5em;
+    }
+
+    &.loading-shimmer-width-3 {
+        width: 6.5em;
+    }
+
+    &.loading-shimmer-width-4 {
+        width: 7em;
     }
 }
 

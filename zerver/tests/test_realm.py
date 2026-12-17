@@ -15,6 +15,7 @@ import orjson
 import time_machine
 from django.conf import settings
 from django.core import mail
+from django.db import IntegrityError
 from django.test import override_settings
 from django.utils.timezone import now as timezone_now
 from typing_extensions import override
@@ -54,6 +55,7 @@ from zerver.actions.user_groups import (
     do_change_user_group_permission_setting,
 )
 from zerver.actions.user_settings import do_change_avatar_fields
+from zerver.actions.user_topics import do_set_user_topic_visibility_policy
 from zerver.lib.cache import cache_delete, realm_rendered_description_cache_key
 from zerver.lib.markdown import version as markdown_version
 from zerver.lib.realm_description import get_realm_rendered_description, get_realm_text_description
@@ -67,6 +69,7 @@ from zerver.lib.test_helpers import (
 )
 from zerver.lib.thumbnail import ThumbnailFormat
 from zerver.lib.upload import upload_avatar_image, upload_message_attachment
+from zerver.lib.user_topics import topic_has_visibility_policy
 from zerver.models import (
     Attachment,
     CustomProfileField,
@@ -85,6 +88,7 @@ from zerver.models import (
     UserGroupMembership,
     UserMessage,
     UserProfile,
+    UserTopic,
 )
 from zerver.models.groups import SystemGroups
 from zerver.models.realm_audit_logs import AuditLogEventType
@@ -128,6 +132,13 @@ class RealmTest(ZulipTestCase):
             self.assertRaises(AssertionError),
         ):
             do_create_realm("zulipselfhosting", "Test Realm")
+
+    def test_realm_creation_unexpected_integrity_error(self) -> None:
+        with (
+            mock.patch.object(Realm, "save", side_effect=IntegrityError("unexpected error")),
+            self.assertRaises(IntegrityError),
+        ):
+            do_create_realm("new-realm-subdomain", "New Realm")
 
     def test_permission_for_education_non_profit_organization(self) -> None:
         realm = do_create_realm(
@@ -906,6 +917,14 @@ class RealmTest(ZulipTestCase):
         self.send_stream_message(cordelia, "Atlantis")
         atlantis = get_stream("Atlantis", realm)
 
+        hamlet = self.example_user("hamlet")
+        do_set_user_topic_visibility_policy(
+            cordelia, atlantis, "test", visibility_policy=UserTopic.VisibilityPolicy.MUTED
+        )
+        do_set_user_topic_visibility_policy(
+            hamlet, atlantis, "TEST", visibility_policy=UserTopic.VisibilityPolicy.FOLLOWED
+        )
+
         stats = merge_streams(realm, denmark, denmark)
         self.assertEqual(stats, (0, 0, 0))
 
@@ -913,6 +932,17 @@ class RealmTest(ZulipTestCase):
         self.assertEqual(stats, (1, 1, 1))
 
         self.assertEqual(get_stream("Atlantis", realm).deactivated, True)
+        self.assertFalse(UserTopic.objects.filter(stream=atlantis).exists())
+        self.assertTrue(
+            topic_has_visibility_policy(
+                cordelia, denmark.id, "test", UserTopic.VisibilityPolicy.MUTED
+            )
+        )
+        self.assertTrue(
+            topic_has_visibility_policy(
+                hamlet, denmark.id, "test", UserTopic.VisibilityPolicy.FOLLOWED
+            )
+        )
 
         stats = merge_streams(realm, denmark, new_stream_announcements_stream)
         realm.refresh_from_db()
@@ -978,7 +1008,6 @@ class RealmTest(ZulipTestCase):
         realm.save(update_fields=["signup_announcements_stream"])
 
         signup_announcements_stream = realm.signup_announcements_stream
-        assert signup_announcements_stream is not None
         self.assertEqual(signup_announcements_stream, verona)
         do_deactivate_stream(signup_announcements_stream, acting_user=None)
         realm.refresh_from_db()
@@ -1053,7 +1082,6 @@ class RealmTest(ZulipTestCase):
         realm.save(update_fields=["zulip_update_announcements_stream"])
 
         zulip_update_announcements_stream = realm.zulip_update_announcements_stream
-        assert zulip_update_announcements_stream is not None
         self.assertEqual(zulip_update_announcements_stream, verona)
         do_deactivate_stream(zulip_update_announcements_stream, acting_user=None)
         realm.refresh_from_db()
@@ -1121,7 +1149,6 @@ class RealmTest(ZulipTestCase):
         realm.save(update_fields=["moderation_request_channel"])
 
         moderation_request_channel = realm.moderation_request_channel
-        assert moderation_request_channel is not None
         self.assertEqual(moderation_request_channel, verona)
         do_deactivate_stream(moderation_request_channel, acting_user=None)
         realm.refresh_from_db()
@@ -1388,6 +1415,24 @@ class RealmTest(ZulipTestCase):
             webex_provider_id,
         )
 
+        google_meet_provider_id = Realm.VIDEO_CHAT_PROVIDERS["google_meet"]["id"]
+        req = {"video_chat_provider": f"{google_meet_provider_id}"}
+
+        with self.settings(VIDEO_GOOGLE_MEET_CLIENT_ID=None):
+            result = self.client_patch("/json/realm", req)
+            self.assert_json_error(result, f"Invalid video_chat_provider {google_meet_provider_id}")
+
+        with self.settings(VIDEO_GOOGLE_MEET_CLIENT_SECRET=None):
+            result = self.client_patch("/json/realm", req)
+            self.assert_json_error(result, f"Invalid video_chat_provider {google_meet_provider_id}")
+
+        result = self.client_patch("/json/realm", req)
+        self.assert_json_success(result)
+        self.assertEqual(
+            get_realm("zulip").video_chat_provider,
+            google_meet_provider_id,
+        )
+
     def test_data_deletion_schedule_when_deactivating_realm(self) -> None:
         self.login("desdemona")
 
@@ -1460,6 +1505,7 @@ class RealmTest(ZulipTestCase):
         with (
             mock.patch("zerver.actions.realm_settings.do_scrub_realm") as mock_scrub_realm,
             self.assertLogs(level="INFO"),
+            self.assertLogs("zerver.worker.deferred_work", level="INFO") as worker_logs,
         ):
             do_deactivate_realm(
                 lear,
@@ -1470,6 +1516,12 @@ class RealmTest(ZulipTestCase):
             )
             self.assertTrue(lear.deactivated)
             mock_scrub_realm.assert_called_once_with(lear, acting_user=None)
+        self.assertTrue(
+            worker_logs.output[0].startswith(
+                "INFO:zerver.worker.deferred_work:"
+                "deferred_work processed scrub_deactivated_realm event"
+            )
+        )
 
         do_reactivate_realm(lear)
 
@@ -1480,6 +1532,32 @@ class RealmTest(ZulipTestCase):
         ):
             clean_deactivated_realm_data()
             mock_scrub_realm.assert_called_once_with(zephyr, acting_user=None)
+
+    @override_settings(DEDICATED_DEFERRED_WORK_HIGH_LATENCY_QUEUE=True)
+    def test_scrub_uses_dedicated_queue_when_enabled(self) -> None:
+        lear = get_realm("lear")
+        with (
+            mock.patch("zerver.actions.realm_settings.do_scrub_realm") as mock_scrub_realm,
+            self.assertLogs(level="INFO") as root_logs,
+            self.assertLogs(
+                "zerver.worker.deferred_work_high_latency", level="INFO"
+            ) as worker_logs,
+        ):
+            do_deactivate_realm(
+                lear,
+                acting_user=None,
+                deletion_delay_days=0,
+                deactivation_reason="owner_request",
+                email_owners=False,
+            )
+        mock_scrub_realm.assert_called_once_with(lear, acting_user=None)
+        self.assertEqual(root_logs.output, [f"INFO:root:Scrubbed realm {lear.id}"])
+        self.assertTrue(
+            worker_logs.output[0].startswith(
+                "INFO:zerver.worker.deferred_work_high_latency:"
+                "deferred_work_high_latency processed scrub_deactivated_realm event"
+            )
+        )
 
     def test_delete_expired_demo_organizations(self) -> None:
         demo_organization_owner = self.create_demo_organization_owner()
@@ -2760,6 +2838,7 @@ class RealmAPITest(ZulipTestCase):
             demote_inactive_streams=UserProfile.DEMOTE_STREAMS_CHOICES,
             web_mark_read_on_scroll_policy=UserProfile.WEB_MARK_READ_ON_SCROLL_POLICY_CHOICES,
             web_channel_default_view=UserProfile.WEB_CHANNEL_DEFAULT_VIEW_CHOICES,
+            web_left_sidebar_topics_order=UserProfile.WEB_LEFT_SIDEBAR_TOPICS_ORDER_CHOICES,
             user_list_style=UserProfile.USER_LIST_STYLE_CHOICES,
             web_animate_image_previews=["always", "on_hover", "never"],
             web_stream_unreads_count_display_policy=UserProfile.WEB_STREAM_UNREADS_COUNT_DISPLAY_POLICY_CHOICES,

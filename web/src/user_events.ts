@@ -14,10 +14,15 @@ import * as compose_pm_pill from "./compose_pm_pill.ts";
 import * as compose_recipient from "./compose_recipient.ts";
 import * as message_live_update from "./message_live_update.ts";
 import * as message_view_header from "./message_view_header.ts";
+import * as narrow_banner from "./narrow_banner.ts";
+import * as narrow_state from "./narrow_state.ts";
+import * as narrow_title from "./narrow_title.ts";
 import * as navbar_alerts from "./navbar_alerts.ts";
 import * as people from "./people.ts";
 import * as pm_list from "./pm_list.ts";
 import * as reactions from "./reactions.ts";
+import * as recent_view_ui from "./recent_view_ui.ts";
+import * as rendered_markdown from "./rendered_markdown.ts";
 import * as settings from "./settings.ts";
 import * as settings_account from "./settings_account.ts";
 import * as settings_bots from "./settings_bots.ts";
@@ -33,6 +38,8 @@ import * as settings_streams from "./settings_streams.ts";
 import * as settings_users from "./settings_users.ts";
 import {current_user, realm} from "./state_data.ts";
 import * as stream_events from "./stream_events.ts";
+import * as submessage from "./submessage.ts";
+import * as typing_events from "./typing_events.ts";
 import * as user_group_edit from "./user_group_edit.ts";
 import * as user_profile from "./user_profile.ts";
 
@@ -207,8 +214,18 @@ export const update_person = function update(event: UserUpdate): void {
         }
 
         message_live_update.update_avatar(user.user_id, event.avatar_url);
-        buddy_list.insert_or_move([event.user_id]);
+        buddy_list.insert_or_move([event.user_id], activity_ui.get_filter_text());
         user_profile.update_profile_modal_ui(user, event);
+    }
+
+    if (
+        "full_name" in event ||
+        "new_email" in event ||
+        "delivery_email" in event ||
+        "role" in event ||
+        "avatar_url" in event
+    ) {
+        recent_view_ui.rerender_conversations_with_users(new Set([event.user_id]));
     }
 
     if ("custom_profile_field" in event) {
@@ -279,7 +296,7 @@ export const update_person = function update(event: UserUpdate): void {
             user_group_edit.remove_deactivated_user_from_all_groups(event.user_id);
             settings_users.update_view_on_deactivate(event.user_id, is_bot_user);
         }
-        buddy_list.insert_or_move([event.user_id]);
+        buddy_list.insert_or_move([event.user_id], activity_ui.get_filter_text());
         // Update UI elements to reflect the user's deactivated/reactivated status
         pm_list.update_private_messages();
         compose_pm_pill.update_user_pill_active_status(user, event.is_active);
@@ -301,3 +318,24 @@ export const update_person = function update(event: UserUpdate): void {
         settings_panel_menu.update_imported_users_tab(true, true);
     }
 };
+
+function refresh_ui_after_users_fetched(user_ids: number[]): void {
+    message_live_update.update_full_names_and_avatars(
+        user_ids.map((user_id) => people.get_by_user_id(user_id)),
+    );
+    reactions.update_user_full_names(new Set(user_ids));
+    rendered_markdown.update_placeholder_user_mentions(user_ids);
+    submessage.rerender_polls_with_voters(new Set(user_ids));
+    if (narrow_state.is_message_feed_visible()) {
+        narrow_title.update_narrow_title(narrow_state.filter());
+        narrow_banner.handle_users_fetched(user_ids);
+        typing_events.render_notifications_for_narrow();
+    }
+}
+
+export function initialize(): void {
+    people.set_users_fetch_failing_callback((is_failing) => {
+        $("body").toggleClass("users-fetch-failing", is_failing);
+    });
+    people.set_users_fetched_callback(refresh_ui_after_users_fetched);
+}

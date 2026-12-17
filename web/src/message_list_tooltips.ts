@@ -9,13 +9,17 @@ import render_narrow_tooltip from "../templates/narrow_tooltip.hbs";
 import render_narrow_tooltip_list_of_topics from "../templates/narrow_tooltip_list_of_topics.hbs";
 
 import * as compose_validate from "./compose_validate.ts";
+import {show_emoji_tooltip} from "./emoji_tooltip.ts";
 import * as flatpickr from "./flatpickr.ts";
 import {$t} from "./i18n.ts";
 import * as message_lists from "./message_lists.ts";
 import * as popover_menus from "./popover_menus.ts";
 import * as reactions from "./reactions.ts";
 import * as rows from "./rows.ts";
-import {message_edit_history_visibility_policy_values} from "./settings_config.ts";
+import {
+    message_edit_history_visibility_policy_values,
+    web_channel_default_view_values,
+} from "./settings_config.ts";
 import {realm} from "./state_data.ts";
 import * as timerender from "./timerender.ts";
 import {
@@ -24,6 +28,7 @@ import {
     topic_visibility_policy_tooltip_props,
 } from "./tippyjs.ts";
 import {parse_html} from "./ui_util.ts";
+import {user_settings} from "./user_settings.ts";
 
 type Config = {
     attributes: boolean;
@@ -169,8 +174,37 @@ function get_time_string(timestamp: number): string {
 export function initialize(): void {
     message_list_tooltip(".tippy-narrow-tooltip", {
         delay: LONG_HOVER_DELAY,
+        onShow(instance) {
+            assert(message_lists.current !== undefined);
+            const current_filter = message_lists.current.data.filter;
+            // Don't show "Go to conversation" narrow tooltip in the recipient
+            // row if we're currently narrowed to that conversation.
+            if (
+                current_filter.is_conversation_view() &&
+                (instance.reference.matches(".narrows_by_topic") ||
+                    instance.reference.matches(
+                        ".message_header_private_message .narrows_by_recipient",
+                    ))
+            ) {
+                return false;
+            }
+            // Don't show "Go to channel" narrow tooltip in the recipient
+            // row if we're currently narrowed to that channel and the
+            // user's web_channel_default_view isn't the list of topics.
+            // In channel views, only the report message modal's preview
+            // has a recipient row with a channel link.
+            if (
+                current_filter.is_channel_view() &&
+                instance.reference.matches(".narrows_by_recipient") &&
+                user_settings.web_channel_default_view !==
+                    web_channel_default_view_values.list_of_topics.code
+            ) {
+                return false;
+            }
+            return undefined;
+        },
         onCreate(instance) {
-            // We sniff the href, rather than looking up the user's settings
+            // We sniff the href, rather than looking at the user's settings
             // so that the tooltip always matches the link.
             if (
                 instance.reference.hasAttribute("href") &&
@@ -186,6 +220,27 @@ export function initialize(): void {
             instance.setContent(
                 parse_html(render_narrow_tooltip({content: instance.props.content})),
             );
+        },
+    });
+
+    // Enlarged emoji preview in message content. Reactions are excluded
+    // (they live in `.message_reaction`, not `.message_content`) since
+    // their tooltip shows who reacted.
+    message_list_tooltip(".message_content .emoji", {
+        delay: LONG_HOVER_DELAY,
+        onTrigger(instance) {
+            // Remove the native `title` on hover-start so it can't flash
+            // alongside Tippy, but only when the tooltip will actually show:
+            // message_list_tooltip skips showing with no current message list
+            // (e.g. an overlay opened from Inbox), where stripping the title
+            // would leave the emoji with no tooltip at all.
+            if (message_lists.current !== undefined) {
+                instance.reference.removeAttribute("title");
+            }
+        },
+        onShow: show_emoji_tooltip,
+        onHidden(instance) {
+            instance.destroy();
         },
     });
 

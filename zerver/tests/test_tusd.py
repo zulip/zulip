@@ -19,7 +19,7 @@ from zerver.lib.upload import (
 )
 from zerver.lib.upload.s3 import S3UploadBackend
 from zerver.lib.utils import assert_is_not_none
-from zerver.models import Attachment, PreregistrationRealm, Realm
+from zerver.models import Attachment, PreregistrationRealm, Realm, UserProfile
 from zerver.models.realms import get_realm
 from zerver.views.tusd import TusEvent, TusHook, TusHTTPRequest, TusUpload
 
@@ -334,8 +334,9 @@ class TusdPreCreateTest(ZulipTestCase):
         self.assertEqual(result_json.get("HttpResponse", None), None)
         self.assertEqual(result_json.get("RejectUpload", False), False)
         self.assertEqual(list(result_json["ChangeFileInfo"].keys()), ["ID"])
-        filename = f"import/{prereg_realm.id}/slack.zip"
-        self.assertTrue(result_json["ChangeFileInfo"]["ID"].endswith(filename))
+        filename = result_json["ChangeFileInfo"]["ID"]
+        self.assertTrue(filename.startswith(f"import/{prereg_realm.id}/"))
+        self.assertTrue(filename.endswith("/slack.zip"))
 
         info = TusUpload(
             id=filename,
@@ -367,6 +368,13 @@ class TusdPreCreateTest(ZulipTestCase):
             ),
         )
 
+        # Simulate a failed import of a previously uploaded file.
+        prereg_realm.data_import_metadata["invalid_file_error_message"] = (
+            "Uploaded zip file is not a valid Slack export."
+        )
+        prereg_realm.data_import_metadata["invalid_user_emails"] = ["alexmv@zulip.c"]
+        prereg_realm.save()
+
         # Post the hook saying the file is in place
         result = self.client_post(
             "/api/internal/tusd",
@@ -379,6 +387,24 @@ class TusdPreCreateTest(ZulipTestCase):
         self.assertTrue(
             prereg_realm.data_import_metadata["uploaded_import_file_name"].endswith(filename)
         )
+        self.assertEqual(
+            prereg_realm.data_import_metadata["uploaded_import_file_path_id"], filename
+        )
+        self.assertNotIn("invalid_file_error_message", prereg_realm.data_import_metadata)
+        self.assertNotIn("invalid_user_emails", prereg_realm.data_import_metadata)
+
+        # A second upload replaces the first one.
+        info.id = f"import/{prereg_realm.id}/second/slack.zip"
+        with mock.patch("zerver.views.tusd.delete_message_attachment") as mock_delete:
+            result = self.client_post(
+                "/api/internal/tusd",
+                request.model_dump(),
+                content_type="application/json",
+            )
+        self.assertEqual(result.status_code, 200)
+        mock_delete.assert_called_once_with(filename)
+        prereg_realm.refresh_from_db()
+        self.assertEqual(prereg_realm.data_import_metadata["uploaded_import_file_path_id"], info.id)
 
     def test_realm_import_data_upload_size_is_deferred(self) -> None:
         # Choose import from slack
@@ -844,57 +870,96 @@ class TusdPreTerminateTest(ZulipTestCase):
             ),
         )
 
-    def test_tusd_pre_terminate_hook(self) -> None:
-        self.login("hamlet")
-        hamlet = self.example_user("hamlet")
-
-        # Act like tusd does -- put the file and its .info in place
-        path_id = generate_message_upload_path(str(hamlet.realm.id), sanitize_name("zulip.txt"))
-        store_message_attachment(
-            path_id, "zulip.txt", "text/plain", b"zulip!", hamlet, hamlet.realm
-        )
-
-        info = TusUpload(
-            id=path_id,
+    def upload_info(self, upload_id: str, meta_data: dict[str, str]) -> TusUpload:
+        return TusUpload(
+            id=upload_id,
             size=len("zulip!"),
             offset=0,
             size_is_deferred=False,
-            meta_data={
-                "filename": "zulip.txt",
-                "filetype": "text/plain",
-                "name": "zulip.txt",
-                "type": "text/plain",
-            },
+            meta_data=meta_data,
             is_final=False,
             is_partial=False,
             partial_uploads=None,
             storage=None,
         )
 
-        # Try to terminate the upload before it's in Attachments
+    def store_upload(self, user_profile: UserProfile) -> TusUpload:
+        # Act like tusd does -- put the file and its .info in place
+        path_id = generate_message_upload_path(
+            str(user_profile.realm_id), sanitize_name("zulip.txt")
+        )
+        store_message_attachment(
+            path_id, "zulip.txt", "text/plain", b"zulip!", user_profile, user_profile.realm
+        )
+        return self.upload_info(
+            path_id,
+            {
+                "filename": "zulip.txt",
+                "filetype": "text/plain",
+                "name": "zulip.txt",
+                "type": "text/plain",
+            },
+        )
+
+    def check_pre_terminate(self, info: TusUpload, *, rejected: bool) -> None:
         result = self.client_post(
             "/api/internal/tusd",
             self.request(info).model_dump(),
             content_type="application/json",
         )
         self.assertEqual(result.status_code, 200)
-        self.assertEqual(result.json(), {})
+        self.assertEqual(result.json(), {"RejectTermination": True} if rejected else {})
+
+    def test_tusd_pre_terminate_hook(self) -> None:
+        self.login("hamlet")
+        hamlet = self.example_user("hamlet")
+        info = self.store_upload(hamlet)
+
+        # Try to terminate the upload before it's in Attachments
+        self.check_pre_terminate(info, rejected=False)
 
         # Make the attachment
-        create_attachment(
-            "zulip.txt",
-            path_id,
-            "text/plain",
-            b"zulip!",
-            hamlet,
-            hamlet.realm,
-        )
+        create_attachment("zulip.txt", info.id, "text/plain", b"zulip!", hamlet, hamlet.realm)
 
         # The terminate should get rejected now
-        result = self.client_post(
-            "/api/internal/tusd",
-            self.request(info).model_dump(),
-            content_type="application/json",
+        self.check_pre_terminate(info, rejected=True)
+
+    def test_tusd_pre_terminate_hook_unauthenticated(self) -> None:
+        hamlet = self.example_user("hamlet")
+        info = self.store_upload(hamlet)
+
+        # Unauthenticated terminations are rejected, both before and
+        # after the upload is in Attachments.
+        self.check_pre_terminate(info, rejected=True)
+        create_attachment("zulip.txt", info.id, "text/plain", b"zulip!", hamlet, hamlet.realm)
+        self.check_pre_terminate(info, rejected=True)
+
+    def test_tusd_pre_terminate_hook_realm_import(self) -> None:
+        email = "ete-slack-import@zulip.com"
+        self.submit_realm_creation_form(
+            email,
+            realm_subdomain="ete-slack-import",
+            realm_name="Slack import end to end",
+            import_from="slack",
         )
-        self.assertEqual(result.status_code, 200)
-        self.assertEqual(result.json(), {"RejectTermination": True})
+        prereg_realm = PreregistrationRealm.objects.get(email=email)
+        confirmation_key = find_key_by_email(email)
+        assert confirmation_key is not None
+
+        # Even with a valid realm-creation key, terminations are rejected.
+        info = self.upload_info(
+            f"import/{prereg_realm.id}/abcdef/slack.zip",
+            {"filename": "slack.zip", "key": confirmation_key},
+        )
+        self.check_pre_terminate(info, rejected=True)
+
+    def test_tusd_pre_terminate_hook_other_realm(self) -> None:
+        self.login("hamlet")
+
+        # Uploads outside the user's realm can't be terminated, even
+        # before they are in Attachments.
+        info = self.store_upload(self.lear_user("cordelia"))
+        self.check_pre_terminate(info, rejected=True)
+
+        info = self.upload_info("import/1/abcdef/slack.zip", {"filename": "slack.zip"})
+        self.check_pre_terminate(info, rejected=True)

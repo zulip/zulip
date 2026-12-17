@@ -8,7 +8,9 @@ const {mock_esm, zrequire} = require("./lib/namespace.cjs");
 const {run_test, noop} = require("./lib/test.cjs");
 const blueslip = require("./lib/zblueslip.cjs");
 
-const channel = mock_esm("../src/channel");
+const channel = mock_esm("../src/channel", {
+    xhr_error_code: (xhr) => xhr.responseJSON?.code,
+});
 const reload = mock_esm("../src/reload");
 const reload_state = mock_esm("../src/reload_state");
 const sent_messages = mock_esm("../src/sent_messages", {
@@ -178,6 +180,18 @@ run_test("reply_message_stream", ({override}) => {
         content: "@**Alice** hello",
         topic: "lunch",
     });
+
+    // The mention of a placeholder sender always has their ID.
+    people.add_active_user(
+        make_user({
+            user_id: stream_message.sender_id,
+            email: "user123@example.com",
+            full_name: "Loading…",
+            is_placeholder_user: true,
+        }),
+    );
+    transmit.reply_message(stream_message, content);
+    assert.equal(send_message_args.content, "@**Alice|123** hello");
 });
 
 run_test("reply_message_private", ({override}) => {

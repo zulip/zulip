@@ -17,6 +17,7 @@ import type {Filter} from "./filter.ts";
 import * as hash_util from "./hash_util.ts";
 import {$t} from "./i18n.ts";
 import * as message_viewport from "./message_viewport.ts";
+import * as muted_users from "./muted_users.ts";
 import * as narrow_state from "./narrow_state.ts";
 import * as padded_widget from "./padded_widget.ts";
 import {page_params} from "./page_params.ts";
@@ -66,6 +67,50 @@ function get_total_human_subscriber_count(
     return 0;
 }
 
+// Muted users are hidden from the buddy list, so the section counts
+// leave them out. When we only have part of a channel's subscriber
+// list, we can't tell whether a muted user we haven't loaded is
+// subscribed, so they stay counted. Fetching every subscriber isn't
+// worth it for a header count.
+function get_muted_humans_sections_count(
+    current_sub: StreamSubscription | undefined,
+    pm_ids_set: Set<number>,
+): {
+    matching_view: number;
+    others: number;
+} {
+    let matching_view = 0;
+    let others = 0;
+    for (const user_id of muted_users.get_muted_user_ids()) {
+        if (people.is_valid_bot_user(user_id)) {
+            continue;
+        }
+        // Deactivated users are shown in direct message views.
+        if (pm_ids_set.has(user_id)) {
+            matching_view += 1;
+            continue;
+        }
+        if (!people.is_active_user(user_id)) {
+            continue;
+        }
+        if (
+            buddy_data.user_matches_narrow_using_loaded_data(
+                user_id,
+                pm_ids_set,
+                current_sub?.stream_id,
+            )
+        ) {
+            matching_view += 1;
+        } else if (
+            current_sub === undefined ||
+            peer_data.has_full_subscriber_data(current_sub.stream_id)
+        ) {
+            others += 1;
+        }
+    }
+    return {matching_view, others};
+}
+
 function should_hide_headers(
     current_sub: StreamSubscription | undefined,
     pm_ids_set: Set<number>,
@@ -84,7 +129,6 @@ type BuddyListRenderData = {
     // some counting bugs in the headers. This shouldn't show up in
     // production.
     total_human_subscribers_count: number;
-    other_users_count: number;
     hide_headers: boolean;
     // Might include unsubscribed participants
     get_all_participant_ids: () => Set<number>;
@@ -95,7 +139,6 @@ function get_render_data(): BuddyListRenderData {
     const pm_ids_set = narrow_state.pm_ids_set();
 
     const total_human_subscribers_count = get_total_human_subscriber_count(current_sub, pm_ids_set);
-    const other_users_count = people.get_active_human_count() - total_human_subscribers_count;
     const hide_headers = should_hide_headers(current_sub, pm_ids_set);
     const get_all_participant_ids = buddy_data.get_conversation_participants_callback();
 
@@ -103,7 +146,6 @@ function get_render_data(): BuddyListRenderData {
         current_sub,
         pm_ids_set,
         total_human_subscribers_count,
-        other_users_count,
         hide_headers,
         get_all_participant_ids,
     };
@@ -191,6 +233,7 @@ export class BuddyList extends BuddyListConf {
             await this.non_participant_users_matching_view_count();
         const total_human_subscribers_count = (): number =>
             this.render_data.total_human_subscribers_count;
+        const other_users_count = (): number => this.other_users_count();
 
         async function set_tooltip_text(instance: tippy.Instance): Promise<void> {
             let tooltip_text;
@@ -285,14 +328,12 @@ export class BuddyList extends BuddyListConf {
                             // Set the tooltip without awaiting for the async function to return.
                             void set_tooltip_text(instance);
                         } else {
-                            const other_users_count =
-                                people.get_active_human_count() - total_human_subscribers_count();
                             const tooltip_text = $t(
                                 {
                                     defaultMessage:
                                         "{N, plural, one {# other user} other {# other users}}",
                                 },
-                                {N: other_users_count},
+                                {N: other_users_count()},
                             );
                             instance.setContent(tooltip_text);
                         }
@@ -327,12 +368,19 @@ export class BuddyList extends BuddyListConf {
     }
 
     async non_participant_users_matching_view_count(): Promise<number | null> {
-        const {current_sub, get_all_participant_ids} = this.render_data;
+        const {current_sub, pm_ids_set, get_all_participant_ids} = this.render_data;
         // We don't show "participants" for DMs, we just show the
         // "in this narrow" section (i.e. everyone in the conversation).
         // Confusingly, we do call this "participants" in the UI.
         if (current_sub === undefined) {
-            return this.render_data.total_human_subscribers_count;
+            const muted_humans_sections_count = get_muted_humans_sections_count(
+                current_sub,
+                pm_ids_set,
+            );
+            return (
+                this.render_data.total_human_subscribers_count -
+                muted_humans_sections_count.matching_view
+            );
         }
         const participant_ids_list = [...get_all_participant_ids()];
         const subscribed_human_participant_ids = [];
@@ -350,8 +398,36 @@ export class BuddyList extends BuddyListConf {
                 subscribed_human_participant_ids.push(user_id);
             }
         }
+        const muted_humans_sections_count = get_muted_humans_sections_count(
+            current_sub,
+            pm_ids_set,
+        );
         return (
-            this.render_data.total_human_subscribers_count - subscribed_human_participant_ids.length
+            this.render_data.total_human_subscribers_count -
+            subscribed_human_participant_ids.length -
+            muted_humans_sections_count.matching_view
+        );
+    }
+
+    other_users_count(): number {
+        const {current_sub, pm_ids_set, total_human_subscribers_count} = this.render_data;
+        const muted_humans_sections_count = get_muted_humans_sections_count(
+            current_sub,
+            pm_ids_set,
+        );
+        // Deactivated users are shown in direct message views, so they
+        // are in total_human_subscribers_count but not in the active
+        // user count.
+        let deactivated_recipient_count = 0;
+        for (const user_id of pm_ids_set) {
+            if (!people.is_active_user(user_id) && !people.is_valid_bot_user(user_id)) {
+                deactivated_recipient_count += 1;
+            }
+        }
+        return (
+            people.get_active_human_count() -
+            (total_human_subscribers_count - deactivated_recipient_count) -
+            muted_humans_sections_count.others
         );
     }
 
@@ -424,7 +500,7 @@ export class BuddyList extends BuddyListConf {
             // the user specified otherwise.
             this.set_section_collapse(
                 "#buddy-list-other-users-container",
-                this.render_data.hide_headers ? false : this.other_users_section.is_collapsed,
+                !this.render_data.hide_headers && this.other_users_section.is_collapsed,
             );
         }
 
@@ -508,7 +584,7 @@ export class BuddyList extends BuddyListConf {
     }
 
     async update_section_header_counts(): Promise<void> {
-        const {other_users_count, current_sub} = this.render_data;
+        const {current_sub} = this.render_data;
         const all_participant_ids = this.render_data.get_all_participant_ids();
 
         // Hide the counts until we have the data
@@ -523,6 +599,9 @@ export class BuddyList extends BuddyListConf {
         if (non_participant_users_matching_view_count === null) {
             return;
         }
+        // The fetch above may have loaded the full subscriber list,
+        // which this count depends on.
+        const other_users_count = this.other_users_count();
         const formatted_matching_users_count = get_formatted_user_count(
             non_participant_users_matching_view_count,
         );
@@ -751,14 +830,14 @@ export class BuddyList extends BuddyListConf {
         // `hide_headers === true` means that we're only showing one section, like
         // for Inbox view. We hide all headers and show only users from the "others"
         // section and should hide the other two sections.
-        const {hide_headers, other_users_count, get_all_participant_ids} = this.render_data;
+        const {hide_headers, get_all_participant_ids} = this.render_data;
 
         const hide_participants = hide_headers || get_all_participant_ids().size === 0;
         // We always show the users matching view section, even if there's nobody in it,
         // since it can be confusing to see "others" out of context of the main population
         // of that narrow.
         const hide_users_matching_view = hide_headers;
-        const hide_other_users = other_users_count === 0;
+        const hide_other_users = this.other_users_count() === 0;
 
         $("#buddy-list-users-matching-view-container").toggleClass(
             "no-display",
@@ -777,7 +856,7 @@ export class BuddyList extends BuddyListConf {
             return;
         }
 
-        const {current_sub, other_users_count} = this.render_data;
+        const {current_sub} = this.render_data;
         const non_participant_users_matching_view_count =
             await this.non_participant_users_matching_view_count();
         // This means a request failed and we can't calculate the counts. We choose
@@ -785,6 +864,9 @@ export class BuddyList extends BuddyListConf {
         if (non_participant_users_matching_view_count === null) {
             return;
         }
+        // The fetch above may have loaded the full subscriber list,
+        // which this count depends on.
+        const other_users_count = this.other_users_count();
         const has_inactive_users_matching_view =
             non_participant_users_matching_view_count >
             this.users_matching_view_section.user_ids.length;
@@ -959,32 +1041,30 @@ export class BuddyList extends BuddyListConf {
     }
 
     maybe_remove_user_id(opts: {user_id: number}): void {
-        let was_removed = false;
-        for (const user_id_list of [
-            this.participants_section.user_ids,
-            this.users_matching_view_section.user_ids,
-            this.other_users_section.user_ids,
-        ]) {
-            const pos = user_id_list.indexOf(opts.user_id);
-            if (pos !== -1) {
-                user_id_list.splice(pos, 1);
-                was_removed = true;
-                break;
-            }
-        }
-        if (!was_removed) {
+        const pos = this.all_user_ids.indexOf(opts.user_id);
+        if (pos === -1) {
             return;
         }
-        const pos = this.all_user_ids.indexOf(opts.user_id);
         this.all_user_ids.splice(pos, 1);
 
         if (pos < this.render_count) {
+            for (const user_id_list of [
+                this.participants_section.user_ids,
+                this.users_matching_view_section.user_ids,
+                this.other_users_section.user_ids,
+            ]) {
+                const section_pos = user_id_list.indexOf(opts.user_id);
+                if (section_pos !== -1) {
+                    user_id_list.splice(section_pos, 1);
+                    break;
+                }
+            }
             this.render_count -= 1;
             const $li = this.find_li({key: opts.user_id});
             assert($li !== undefined);
             $li.remove();
-            this.update_padding();
         }
+        this.update_padding();
     }
 
     find_position(opts: {user_id: number; user_id_list: number[]}): number {
@@ -1094,21 +1174,37 @@ export class BuddyList extends BuddyListConf {
         this.update_padding();
     }
 
-    insert_or_move(user_ids: number[]): void {
+    insert_or_move(user_ids: number[], user_filter_text: string): void {
         // TODO: Further optimize this function by clubbing DOM updates from
         // multiple insertions/movements into a single update.
 
         const all_participant_ids = this.render_data.get_all_participant_ids();
         const users = buddy_data.get_items_for_users(user_ids);
+        // The old positions of these users may be out of order now, which
+        // would confuse find_position, so remove them all before
+        // inserting any of them.
+        for (const user_id of user_ids) {
+            this.maybe_remove_user_id({user_id});
+        }
         for (const user of users) {
             const user_id = user.user_id;
 
-            this.maybe_remove_user_id({user_id});
+            if (!buddy_data.matches_filter(user_filter_text, user_id)) {
+                continue;
+            }
 
             const new_pos_in_all_users = this.find_position({
                 user_id,
                 user_id_list: this.all_user_ids,
             });
+
+            if (new_pos_in_all_users > this.render_count) {
+                // render_more will render this user when the list is
+                // scrolled down to them.
+                this.all_user_ids.splice(new_pos_in_all_users, 0, user_id);
+                this.update_padding();
+                continue;
+            }
 
             const stream_id = narrow_state.stream_id(narrow_state.filter(), true);
             const pm_ids_set = narrow_state.pm_ids_set();
@@ -1148,14 +1244,15 @@ export class BuddyList extends BuddyListConf {
         }
 
         this.display_or_hide_sections();
-        this.clear_avatar_preload_backgrounds();
+        // Users who moved below the rendered part of the list may have
+        // left room on the screen for more users.
+        this.fill_screen_with_content();
         background_task.run_async_function_without_await(
             this.update_empty_list_placeholders.bind(this),
         );
-        background_task.run_async_function_without_await(this.render_section_headers.bind(this));
     }
 
-    rerender_participants(): void {
+    rerender_participants(user_filter_text: string): void {
         if (page_params.is_spectator) {
             return;
         }
@@ -1166,7 +1263,10 @@ export class BuddyList extends BuddyListConf {
         // We are just moving the users around since we still want to show the
         // user in buddy list regardless of if they are a participant, so we
         // call `insert_or_move` on both removed and added users.
-        this.insert_or_move([...existing_participant_ids.symmetricDifference(all_participant_ids)]);
+        this.insert_or_move(
+            [...existing_participant_ids.symmetricDifference(all_participant_ids)],
+            user_filter_text,
+        );
     }
 
     fill_screen_with_content(): void {

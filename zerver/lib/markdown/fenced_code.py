@@ -86,7 +86,7 @@ from django.utils.html import escape
 from markdown import Markdown
 from markdown.extensions import Extension, codehilite
 from markdown.extensions.codehilite import CodeHiliteExtension, parse_hl_lines
-from markdown.preprocessors import Preprocessor
+from markdown.preprocessors import NormalizeWhitespace, Preprocessor
 from pygments.lexers import find_lexer_class_by_name
 from pygments.util import ClassNotFound
 from typing_extensions import override
@@ -156,9 +156,12 @@ def get_unused_fence(content: str) -> str:
     # Define the regular expression pattern to match ``` fences
     fence_length_re = re.compile(r"^ {0,3}(`{3,})", re.MULTILINE)
 
+    # Markdown normalizes whitespace before parsing fenced blocks.
+    lines = NormalizeWhitespace(Markdown()).run(content.split("\n"))
+
     # Initialize the length variable to 3, corresponding to default fence length
     length = 3
-    matches = fence_length_re.findall(content)
+    matches = fence_length_re.findall("\n".join(lines))
     for match in matches:
         length = max(length, len(match) + 1)
 
@@ -441,6 +444,14 @@ class FencedBlockPreprocessor(Preprocessor):
     def pop(self) -> None:
         self.handlers.pop()
 
+    def handle_lines(
+        self, lines: Iterable[str], output: MutableSequence[str], default_language: str | None
+    ) -> None:
+        self.handlers: list[ZulipBaseHandler] = []
+        self.push(OuterHandler(self, output, self.run_content_validators, default_language))
+        for line in lines:
+            self.handlers[-1].handle_line(line)
+
     @override
     def run(self, lines: Iterable[str]) -> list[str]:
         """Match and store Fenced Code Blocks in the HtmlStash."""
@@ -449,17 +460,10 @@ class FencedBlockPreprocessor(Preprocessor):
 
         output: list[str] = []
 
-        processor = self
-        self.handlers: list[ZulipBaseHandler] = []
-
         default_language = None
-        if isinstance(self.md, ZulipMarkdown) and self.md.zulip_realm is not None:
-            default_language = self.md.zulip_realm.default_code_block_language
-        handler = OuterHandler(processor, output, self.run_content_validators, default_language)
-        self.push(handler)
-
-        for line in lines:
-            self.handlers[-1].handle_line(line)
+        if isinstance(self.md, ZulipMarkdown):
+            default_language = self.md.default_code_block_language
+        self.handle_lines(lines, output, default_language)
 
         while self.handlers:
             self.handlers[-1].done()
@@ -587,6 +591,80 @@ class FencedBlockPreprocessor(Preprocessor):
         txt = txt.replace(">", "&gt;")
         txt = txt.replace('"', "&quot;")
         return txt
+
+
+class UnclosedFenceFinder(FencedBlockPreprocessor):
+    """Finds the fenced blocks that content leaves open, using the same
+    handlers that parse fenced blocks when rendering a message. Blocks
+    that content closes aren't used, so this skips formatting them.
+    Formatting code and math blocks is slow, and formatting a quote or
+    spoiler block copies the text of every block nested in it, so deeply
+    nested blocks take time that grows faster than the content's length.
+    """
+
+    @override
+    def format_code(self, lang: str | None, text: str) -> str:
+        return ""
+
+    @override
+    def format_quote(self, text: str) -> str:
+        return ""
+
+    @override
+    def format_spoiler(self, header: str | None, text: str) -> str:
+        return ""
+
+    @override
+    def format_tex(self, text: str) -> str:
+        return ""
+
+    def get_unclosed_fences(self, content: str, default_language: str | None) -> list[str]:
+        # Markdown normalizes whitespace before parsing fenced blocks.
+        lines = NormalizeWhitespace(self.md).run(content.split("\n"))
+        self.handle_lines(lines, [], default_language)
+        return [handler.fence for handler in reversed(self.handlers) if handler.fence is not None]
+
+
+def close_unclosed_fences(content: str, default_language: str | None = None) -> str:
+    """Appends a closing fence for each fenced block that content leaves
+    open, so that the blocks can't swallow text placed after content.
+    default_language is the realm's default code block language, used
+    for fences that don't name a language.
+    """
+    unclosed_fences = UnclosedFenceFinder(Markdown()).get_unclosed_fences(content, default_language)
+    return "\n".join([content, *unclosed_fences])
+
+
+def wrap_in_quote_block(content: str, *, default_language: str | None) -> str:
+    """Wraps content in a quote block that nothing in content can end
+    early or extend past its closing fence. default_language is the
+    realm's default code block language, which applies to fences
+    nested in a quote block.
+    """
+    fence = get_unused_fence(content)
+    content = close_unclosed_fences(content, default_language)
+    return f"{fence}quote\n{content}\n{fence}"
+
+
+def wrap_in_spoiler_block(content: str, header: str) -> str:
+    """Wraps content in a spoiler block that nothing in content can end
+    early or extend past its closing fence. header must not contain
+    backticks or tildes, which would keep the opening fence from
+    being recognized.
+    """
+    fence = get_unused_fence(content)
+    # The realm's default code block language doesn't apply to fences
+    # nested in a spoiler block.
+    content = close_unclosed_fences(content)
+    return f"{fence}spoiler {header}\n{content}\n{fence}"
+
+
+def wrap_in_code_block(content: str) -> str:
+    """Wraps content in a code block that nothing in content can end
+    early.
+    """
+    fence = get_unused_fence(content)
+    return f"{fence}\n{content}\n{fence}"
 
 
 def makeExtension(*args: Any, **kwargs: Any) -> FencedCodeExtension:

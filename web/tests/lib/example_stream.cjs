@@ -24,6 +24,7 @@ exports.make_stream = (opts = {}) => {
         /* This is rarely going to be the case, but a valid possibility. */
         creator_id: null,
         date_created: Date.now(),
+        default_code_block_language: "",
         description: `Description of ${name}`,
         desktop_notifications: false,
         email_address: "channel-email-address@example.com",
@@ -49,6 +50,7 @@ exports.make_stream = (opts = {}) => {
         /* Most tests want to work with a channel the current user is subscribed to. */
         subscribed: true,
         topics_policy: "inherit",
+        web_left_sidebar_topics_order: 0,
         wildcard_mentions_notify: false,
         folder_id: null,
     };

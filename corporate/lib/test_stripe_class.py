@@ -666,7 +666,7 @@ class StripeTestCase(ZulipTestCase):
         stripe_setup_intent = stripe.SetupIntent.create(
             payment_method=payment_method.id,
             confirm=True,
-            payment_method_types=checkout_setup_intent.payment_method_types,
+            allowed_payment_method_types=checkout_setup_intent.payment_method_types,
             customer=checkout_setup_intent.customer,
             metadata=checkout_setup_intent.metadata,
             usage=usage,
@@ -1054,6 +1054,6 @@ class StripeTestCase(ZulipTestCase):
     ) -> LicenseLedger:
         ledger_entry = LicenseLedger.objects.filter(plan=plan).order_by("-id").first()
         assert ledger_entry is not None
-        self.assertEqual(ledger_entry.licenses, licenses)
-        self.assertEqual(ledger_entry.licenses_at_next_renewal, licenses_at_next_renewal)
+        self.assertEqual(ledger_entry.workplace_licenses, licenses)
+        self.assertEqual(ledger_entry.workplace_licenses_at_next_renewal, licenses_at_next_renewal)
         return ledger_entry

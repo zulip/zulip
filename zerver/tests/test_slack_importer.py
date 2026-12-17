@@ -18,7 +18,10 @@ from attr import dataclass
 from django.conf import settings
 from django.db import IntegrityError
 from django.http import HttpResponse
+from django.test import override_settings
 from django.utils.timezone import now as timezone_now
+from requests.adapters import HTTPAdapter
+from requests.exceptions import RetryError
 from requests.models import PreparedRequest
 
 from confirmation import settings as confirmation_settings
@@ -32,6 +35,7 @@ from zerver.data_import.import_util import (
     UploadFileRequest,
     UploadRecordData,
     ZerverFieldsT,
+    _data_import_session,
     build_defaultstream,
     build_usermessages,
     build_zerver_realm,
@@ -67,17 +71,27 @@ from zerver.data_import.slack import (
     process_message_files,
     slack_emoji_name_to_codepoint,
     slack_workspace_to_realm,
+    thread_parent_map,
     users_to_zerver_userprofile,
 )
-from zerver.lib.exceptions import SlackImportInvalidFileError
+from zerver.lib.exceptions import InvalidEmailsInImportError, SlackImportInvalidFileError
 from zerver.lib.import_realm import do_import_realm
 from zerver.lib.mime_types import INLINE_MIME_TYPES
+from zerver.lib.queue import high_latency_queue_name
+from zerver.lib.send_email import FromAddress
 from zerver.lib.test_classes import ZulipTestCase
 from zerver.lib.test_helpers import find_key_by_email, read_test_image_file
 from zerver.lib.thumbnail import THUMBNAIL_ACCEPT_IMAGE_TYPES, BadImageError
 from zerver.lib.topic import EXPORT_TOPIC_NAME
 from zerver.lib.topic_link_util import get_stream_topic_link_syntax
-from zerver.models import Message, PreregistrationRealm, Realm, RealmAuditLog, UserProfile
+from zerver.models import (
+    Attachment,
+    Message,
+    PreregistrationRealm,
+    Realm,
+    RealmAuditLog,
+    UserProfile,
+)
 from zerver.models.realm_audit_logs import AuditLogEventType
 from zerver.models.realms import get_realm
 
@@ -278,6 +292,7 @@ class SlackImporter(ZulipTestCase):
                 thread_counter=thread_counter,
                 thread_map=thread_map,
                 thread_reply_counts=thread_reply_counts,
+                slack_file_id_to_attachment={},
             )
 
     @responses.activate
@@ -487,6 +502,10 @@ class SlackImporter(ZulipTestCase):
         self.assertEqual(
             exception_for("xoxq-unknown"),
             "Invalid token. Valid tokens start with xoxb-.",
+        )
+        self.assertEqual(
+            exception_for("xoxp-user-token"),
+            "Slack user tokens are not supported. Please use a Bot User OAuth Token, which starts with xoxb-.",
         )
 
         with self.assertLogs(level="INFO"):
@@ -966,10 +985,11 @@ class SlackImporter(ZulipTestCase):
         # Importer should raise error when user emails are malformed
         bad_email1 = user_data[0]["profile"]["email"] = "jon@gmail,com"
         bad_email2 = user_data[1]["profile"]["email"] = "jane@gmail.m"
-        with self.assertRaises(Exception) as e, self.assertLogs(level="INFO"):
+        with self.assertLogs(level="INFO"), self.assertRaises(InvalidEmailsInImportError) as e:
             users_to_zerver_userprofile(slack_data_dir, user_data, 1, timestamp, "test_domain")
+        self.assertEqual(e.exception.invalid_emails, [bad_email1, bad_email2])
         error_message = str(e.exception)
-        expected_error_message = f"['Invalid email format, please fix the following email(s) and try again: {bad_email1}, {bad_email2}']"
+        expected_error_message = f"Invalid email format, please fix the following email(s) and try again: {bad_email1}, {bad_email2}"
         self.assertEqual(error_message, expected_error_message)
 
         # Test converting unknown user data format that doesn't have
@@ -1053,12 +1073,7 @@ class SlackImporter(ZulipTestCase):
         realm: ZerverFieldsT = {"zerver_userpresence": [], "zerver_realm": [dict()]}
         zerver_realm = realm["zerver_realm"]
 
-        with (
-            self.assertLogs(level="INFO"),
-            mock.patch(
-                "zerver.data_import.slack.SLACK_DEFAULT_ANNOUNCEMENTS_CHANNEL_NAME", "random"
-            ),
-        ):
+        with self.assertLogs(level="INFO"):
             (
                 realm,
                 added_channels,
@@ -1141,13 +1156,47 @@ class SlackImporter(ZulipTestCase):
         self.assertEqual(zerver_stream[0]["realm"], realm_id)
         self.assertEqual(zerver_stream[2]["id"], test_added_channels[zerver_stream[2]["name"]][1])
 
-        self.assertEqual(
-            zerver_realm[0]["zulip_update_announcements_stream"], zerver_stream[0]["id"]
-        )
-        self.assertEqual(zerver_realm[0]["new_stream_announcements_stream"], zerver_stream[0]["id"])
+        general_channel_id = test_added_channels["general"][1]
+        self.assertEqual(zerver_realm[0]["zulip_update_announcements_stream"], general_channel_id)
+        self.assertEqual(zerver_realm[0]["new_stream_announcements_stream"], general_channel_id)
 
         self.assertEqual(self.get_set(realm["zerver_huddle"], "id"), {0, 1, 2, 3, 4, 5, 6})
         self.assertEqual(realm["zerver_userpresence"], [])
+
+    def test_channels_to_zerver_stream_archived_announcements_channel(self) -> None:
+        slack_user_id_to_zulip_user_id = {
+            "U061A1R2R": 1,
+            "U061A3E0G": 8,
+            "U061A5N1G": 7,
+            "U064KUGRJ": 5,
+        }
+        zerver_userprofile = [{"id": 1}, {"id": 8}, {"id": 7}, {"id": 5}]
+        realm: ZerverFieldsT = {"zerver_userpresence": [], "zerver_realm": [dict()]}
+
+        with (
+            self.assertLogs(level="INFO"),
+            mock.patch(
+                "zerver.data_import.slack.SLACK_DEFAULT_ANNOUNCEMENTS_CHANNEL_NAME", "random"
+            ),
+        ):
+            realm, added_channels, _, _, _ = channels_to_zerver_stream(
+                self.fixture_file_name("", "slack_fixtures"),
+                3,
+                realm,
+                slack_user_id_to_zulip_user_id,
+                zerver_userprofile,
+            )
+
+        # The "random" channel is archived in the fixture data, so it
+        # shouldn't be used as the announcements channel.
+        random_channel_id = added_channels["random"][1]
+        [random_channel] = [
+            channel for channel in realm["zerver_stream"] if channel["id"] == random_channel_id
+        ]
+        self.assertTrue(random_channel["deactivated"])
+        zerver_realm = realm["zerver_realm"]
+        self.assertNotIn("zulip_update_announcements_stream", zerver_realm[0])
+        self.assertNotIn("new_stream_announcements_stream", zerver_realm[0])
 
     @mock.patch(
         "zerver.data_import.slack.users_to_zerver_userprofile", return_value=[[], [], {}, [], []]
@@ -1366,6 +1415,7 @@ class SlackImporter(ZulipTestCase):
                 "channel_name": "random",
                 "files": [
                     {
+                        "id": "F0APPLE",
                         "url_private": "https://files.slack.com/apple.png",
                         "title": "Apple",
                         "name": "apple.png",
@@ -1409,6 +1459,7 @@ class SlackImporter(ZulipTestCase):
             thread_counter=defaultdict(int),
             thread_map={},
             thread_reply_counts=count_thread_replies(iter(all_messages), False),
+            slack_file_id_to_attachment={},
         )
 
         zerver_message = conversion_result.zerver_message
@@ -1485,8 +1536,8 @@ class SlackImporter(ZulipTestCase):
 
         self.assert_length(attachment, 1)
         self.assertEqual(attachment[0].file_name, "apple.png")
-        self.assertEqual(attachment[0].is_realm_public, True)
-        self.assertEqual(attachment[0].is_web_public, False)
+        self.assertIsNone(attachment[0].is_realm_public)
+        self.assertIsNone(attachment[0].is_web_public)
         self.assertEqual(attachment[0].content_type, "image/png")
 
         self.assertEqual(zerver_message[9]["has_image"], True)
@@ -1548,26 +1599,26 @@ class SlackImporter(ZulipTestCase):
 
         ### THREAD 2 CONVERSATION ###
         # Test thread topic name contains message snippet
-        expected_thread_2_topic_name = "2015-06-12 message body text"
+        expected_thread_2_topic_name = "2018-10-18 another thread message"
         thread_2_topic_link_syntax = get_stream_topic_link_syntax(
             slack_recipient_name_to_zulip_recipient_id["random"],
             "random",
             expected_thread_2_topic_name,
         )
-        original_thread_2_message_1_content = "message body text"
+        original_thread_2_message_1_content = "another thread message"
         expected_thread_2_message_1_content = f"""
 {original_thread_2_message_1_content}
 
 *1 reply in {thread_2_topic_link_syntax}*
 """.strip()
 
-        self.assertEqual(zerver_message[1]["content"], expected_thread_2_message_1_content)
-        self.assertEqual(zerver_message[1][EXPORT_TOPIC_NAME], MAIN_SLACK_IMPORT_TOPIC)
+        self.assertEqual(zerver_message[3]["content"], expected_thread_2_message_1_content)
+        self.assertEqual(zerver_message[3][EXPORT_TOPIC_NAME], MAIN_SLACK_IMPORT_TOPIC)
 
         # Thread reply is in the correct thread topic
-        expected_thread_2_message_2_content = "random"
-        self.assertEqual(zerver_message[2]["content"], expected_thread_2_message_2_content)
-        self.assertEqual(zerver_message[2][EXPORT_TOPIC_NAME], expected_thread_2_topic_name)
+        expected_thread_2_message_2_content = "another reply"
+        self.assertEqual(zerver_message[4]["content"], expected_thread_2_message_2_content)
+        self.assertEqual(zerver_message[4][EXPORT_TOPIC_NAME], expected_thread_2_topic_name)
 
     def test_thread_cross_link_across_chunk_boundary(self) -> None:
         # A thread's parent message and its replies are not necessarily
@@ -1844,6 +1895,49 @@ message body text
         self.assertEqual(zerver_message[0][EXPORT_TOPIC_NAME], MAIN_SLACK_IMPORT_TOPIC)
         self.assertEqual(zerver_message[1][EXPORT_TOPIC_NAME], expected_thread_1_topic_name)
 
+    def test_convert_thread_topic_name_with_whitespace(self) -> None:
+        slack_recipient_name_to_zulip_recipient_id = {
+            "random": 2,
+            "general": 1,
+        }
+        conversion_result = self.run_channel_message_to_zerver_message_with_fixtures(
+            ["threads_with_whitespace_in_topic_name"],
+            slack_recipient_name_to_zulip_recipient_id=slack_recipient_name_to_zulip_recipient_id,
+        )
+
+        zerver_message = conversion_result.zerver_message
+
+        self.assert_length(zerver_message, 4)
+
+        ### THREAD 1 CONVERSATION ###
+        # Newlines and tabs are not valid topic name characters, so each run
+        # of whitespace in the message snippet becomes a single space.
+        expected_thread_1_topic_name = "2015-08-18 Hi there friend"
+        thread_1_topic_link_syntax = get_stream_topic_link_syntax(
+            slack_recipient_name_to_zulip_recipient_id["random"],
+            "random",
+            expected_thread_1_topic_name,
+        )
+        original_thread_1_message_1_content = "Hi\n\nthere\tfriend"
+        expected_thread_1_message_1_content = f"""
+{original_thread_1_message_1_content}
+
+*1 reply in {thread_1_topic_link_syntax}*
+""".strip()
+
+        # The message itself keeps its original whitespace; only the topic
+        # name derived from it is collapsed.
+        self.assertEqual(zerver_message[0]["content"], expected_thread_1_message_1_content)
+        self.assertEqual(zerver_message[0][EXPORT_TOPIC_NAME], MAIN_SLACK_IMPORT_TOPIC)
+        self.assertEqual(zerver_message[1][EXPORT_TOPIC_NAME], expected_thread_1_topic_name)
+
+        ### THREAD 2 CONVERSATION ###
+        # Collapsing happens before truncation, so a long run of blank lines
+        # in the middle of the message doesn't consume the whole snippet.
+        expected_thread_2_topic_name = "2019-01-10 Release notes: - fixed the thing"
+        self.assertEqual(zerver_message[2][EXPORT_TOPIC_NAME], MAIN_SLACK_IMPORT_TOPIC)
+        self.assertEqual(zerver_message[3][EXPORT_TOPIC_NAME], expected_thread_2_topic_name)
+
     @mock.patch("zerver.data_import.slack.build_usermessages", return_value=(2, 4))
     def test_channel_message_to_zerver_message_with_integration_bots(
         self, mock_build_usermessage: mock.Mock
@@ -2118,6 +2212,7 @@ message body text
             thread_counter=defaultdict(int),
             thread_map={},
             thread_reply_counts=count_thread_replies(iter(all_messages), True),
+            slack_file_id_to_attachment={},
         )
 
         zerver_message = conversion_result.zerver_message
@@ -2279,7 +2374,6 @@ To Do
         self.assertEqual(test_reactions, reactions)
 
     @responses.activate
-    @mock.patch("zerver.data_import.slack.build_attachment", return_value=[])
     @mock.patch("zerver.data_import.slack.build_avatar_url", return_value=("", ""))
     @mock.patch("zerver.data_import.slack.build_avatar")
     @mock.patch("zerver.data_import.slack.get_slack_api_data")
@@ -2290,7 +2384,6 @@ To Do
         mock_get_slack_api_data: mock.Mock,
         mock_build_avatar_url: mock.Mock,
         mock_build_avatar: mock.Mock,
-        mock_attachment: mock.Mock,
     ) -> None:
         test_slack_dir = os.path.join(
             settings.DEPLOY_ROOT, "zerver", "tests", "fixtures", "slack_fixtures"
@@ -2346,10 +2439,16 @@ To Do
             status=200,
         )
 
+        # A conversion must not read thread state cached by an earlier
+        # import in the same process; see reset_import_state.
+        thread_parent_map["0000000000.000000"] = "USTALEPARENT"
+
         with self.assertLogs(level="INFO"), self.settings(EXTERNAL_HOST="zulip.example.com"):
             # We need to mock EXTERNAL_HOST to be a valid domain because Slack's importer
             # uses it to generate email addresses for users without an email specified.
             do_convert_zipfile(test_slack_zip_file, output_dir, token, processes=1)
+
+        self.assertNotIn("0000000000.000000", thread_parent_map)
 
         realm_id = 0
         uploads_folder = os.path.join(output_dir, "uploads", str(realm_id))
@@ -2404,7 +2503,14 @@ To Do
         # All auth backends are enabled initially.
         self.assertTrue(all(realm.authentication_methods_dict().values()))
 
-        Realm.objects.filter(name=test_realm_subdomain).delete()
+        attachments = Attachment.objects.filter(realm=realm)
+        self.assertSetEqual(
+            {attachment.file_name for attachment in attachments}, {"IMG_0677.JPG", "dirac72.md"}
+        )
+        for attachment in attachments:
+            [message] = attachment.messages.all()
+            self.assertIn(f"/user_uploads/{attachment.path_id})", message.content)
+            self.assertTrue(message.has_attachment)
 
         remove_folder(output_dir)
         self.assertFalse(os.path.exists(output_dir))
@@ -2419,6 +2525,7 @@ To Do
         )
         files = [
             dict(
+                id="F0APPLE",
                 url_private="https://files.slack.com/apple.png",
                 title="Apple",
                 name="apple.png",
@@ -2434,6 +2541,7 @@ To Do
             # A Slack-hosted non-image after the image guards against
             # has_image getting reassigned to False.
             dict(
+                id="F0NOTES",
                 url_private="https://files.slack.com/notes.pdf",
                 title="Notes",
                 name="notes.pdf",
@@ -2458,6 +2566,8 @@ To Do
 
         zerver_attachment: list[AttachmentRecordData] = []
         uploads_list: list[UploadRecordData] = []
+        download_requests: list[UploadFileRequest] = []
+        slack_file_id_to_attachment: dict[str, AttachmentRecordData] = {}
 
         info = process_message_files(
             message=message,
@@ -2469,10 +2579,12 @@ To Do
             slack_user_id_to_zulip_user_id=slack_user_id_to_zulip_user_id,
             zerver_attachment=zerver_attachment,
             uploads_list=uploads_list,
-            do_download_and_export_upload_file=lambda request: None,
+            do_download_and_export_upload_file=download_requests.append,
+            slack_file_id_to_attachment=slack_file_id_to_attachment,
         )
         self.assert_length(zerver_attachment, 2)
         self.assert_length(uploads_list, 2)
+        self.assert_length(download_requests, 2)
 
         image_path = zerver_attachment[0].path_id
         pdf_path = zerver_attachment[1].path_id
@@ -2489,6 +2601,48 @@ To Do
         self.assertEqual(uploads_list[0].s3_path, image_path)
         self.assertEqual(uploads_list[0].realm_id, realm_id)
         self.assertEqual(uploads_list[0].user_profile_id, alice_id)
+
+        # A file shared again in a later message is attached to it
+        # without being downloaded again.
+        info = process_message_files(
+            message=dict(user=alice_id, files=files[:1]),
+            domain_name=domain_name,
+            realm_id=realm_id,
+            message_id=100,
+            slack_user_id=slack_user_id,
+            users=users,
+            slack_user_id_to_zulip_user_id=slack_user_id_to_zulip_user_id,
+            zerver_attachment=zerver_attachment,
+            uploads_list=uploads_list,
+            do_download_and_export_upload_file=download_requests.append,
+            slack_file_id_to_attachment=slack_file_id_to_attachment,
+        )
+        self.assert_length(zerver_attachment, 2)
+        self.assert_length(uploads_list, 2)
+        self.assert_length(download_requests, 2)
+        self.assertEqual(zerver_attachment[0].messages, [99, 100])
+        self.assertEqual(zerver_attachment[1].messages, [99])
+        self.assertEqual(info["content"], f"[Apple](/user_uploads/{image_path})")
+        self.assertTrue(info["has_link"])
+        self.assertTrue(info["has_image"])
+
+        # A message that lists the same file twice is attached to it
+        # only once.
+        process_message_files(
+            message=dict(user=alice_id, files=[files[0], files[0]]),
+            domain_name=domain_name,
+            realm_id=realm_id,
+            message_id=101,
+            slack_user_id=slack_user_id,
+            users=users,
+            slack_user_id_to_zulip_user_id=slack_user_id_to_zulip_user_id,
+            zerver_attachment=zerver_attachment,
+            uploads_list=uploads_list,
+            do_download_and_export_upload_file=download_requests.append,
+            slack_file_id_to_attachment=slack_file_id_to_attachment,
+        )
+        self.assert_length(download_requests, 2)
+        self.assertEqual(zerver_attachment[0].messages, [99, 100, 101])
 
     def test_bot_duplicates(self) -> None:
         self.assertEqual(
@@ -2671,13 +2825,19 @@ To Do
         self.assertEqual(prereg_realm.data_import_metadata["import_from"], "slack")
         self.assertEqual(prereg_realm.data_import_metadata["slack_access_token"], access_token)
 
-        # Assume user uploaded a file.
+        # Assume user uploaded a file, after an earlier import attempt failed.
         prereg_realm.data_import_metadata["uploaded_import_file_name"] = "test_slack_importer.zip"
+        prereg_realm.data_import_metadata["uploaded_import_file_path_id"] = (
+            f"import/{prereg_realm.id}/test/slack.zip"
+        )
+        prereg_realm.data_import_metadata["invalid_file_error_message"] = (
+            "Uploaded zip file is not a valid Slack export."
+        )
         prereg_realm.save()
 
         # Set by the user performing the import.
         importer_set_email_address_visibility = UserProfile.EMAIL_ADDRESS_VISIBILITY_NOBODY
-        # Check that deferred_work for import is queued.
+        # Check that the import is queued.
         with mock.patch("zerver.views.registration.queue_json_publish_rollback_unsafe") as m:
             result = self.client_post(
                 "/new/import/slack/",
@@ -2690,18 +2850,17 @@ To Do
             self.assert_in_success_response(["Import progress"], result)
             prereg_realm.refresh_from_db()
             self.assertTrue(prereg_realm.data_import_metadata["is_import_work_queued"])
+            self.assertNotIn("invalid_file_error_message", prereg_realm.data_import_metadata)
             self.assertTrue(
                 prereg_realm.data_import_metadata["email_address_visibility"],
                 importer_set_email_address_visibility,
             )
 
         m.assert_called_once_with(
-            "deferred_work",
+            high_latency_queue_name(),
             {
                 "type": "import_slack_data",
                 "preregistration_realm_id": prereg_realm.id,
-                "filename": f"import/{prereg_realm.id}/slack.zip",
-                "slack_access_token": access_token,
             },
         )
 
@@ -2755,12 +2914,10 @@ To Do
             from zerver.lib.queue import queue_json_publish_rollback_unsafe
 
             queue_json_publish_rollback_unsafe(
-                "deferred_work",
+                high_latency_queue_name(),
                 {
                     "type": "import_slack_data",
                     "preregistration_realm_id": prereg_realm.id,
-                    "filename": f"import/{prereg_realm.id}/slack.zip",
-                    "slack_access_token": access_token,
                 },
             )
         self.assertTrue(mocked_save_attachment.called)
@@ -2863,6 +3020,13 @@ To Do
         result = self.client_get(f"/realm/import/post_process/{confirmation_key}")
         self.assert_in_success_response(["Select your account"], result)
 
+    @override_settings(DEDICATED_DEFERRED_WORK_HIGH_LATENCY_QUEUE=True)
+    def test_end_to_end_slack_import_with_dedicated_queue(self) -> None:
+        """test_end_to_end_slack_import checks that the import is queued on
+        high_latency_queue_name(), and processes it from that queue."""
+        self.assertEqual(high_latency_queue_name(), "deferred_work_high_latency")
+        self.test_end_to_end_slack_import()
+
     @mock.patch("zerver.actions.data_import.do_import_realm")
     @mock.patch("zerver.actions.data_import.do_convert_zipfile")
     @mock.patch("zerver.actions.data_import.save_attachment_contents")
@@ -2876,7 +3040,11 @@ To Do
             string_id="test-realm-slack-import",
             name="Test Realm",
             email="test_import_slack_data_user@example.com",
-            data_import_metadata={"import_from": "slack"},
+            data_import_metadata={
+                "import_from": "slack",
+                "slack_access_token": "xoxb-valid-token",
+                "uploaded_import_file_path_id": "import/test/slack.zip",
+            },
         )
 
         # do_import_realm creates the realm (with the importing user) during
@@ -2897,15 +3065,13 @@ To Do
 
         event = {
             "preregistration_realm_id": prereg_realm.id,
-            "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         import_slack_data(event)
 
         mock_save_attachment_contents.assert_called_once()
         mock_do_convert_zipfile.assert_called_once_with(
-            mock.ANY, mock.ANY, event["slack_access_token"], convert_slack_threads=True
+            mock.ANY, mock.ANY, "xoxb-valid-token", convert_slack_threads=True
         )
         mock_do_import_realm.assert_called_once_with(
             mock.ANY, prereg_realm.string_id, on_realm_created=mock.ANY
@@ -2939,7 +3105,11 @@ To Do
             string_id="test-realm-inactive-owner",
             name="Test Realm",
             email="importer@example.com",
-            data_import_metadata={"import_from": "slack"},
+            data_import_metadata={
+                "import_from": "slack",
+                "slack_access_token": "xoxb-valid-token",
+                "uploaded_import_file_path_id": "import/test/slack.zip",
+            },
         )
 
         def fake_do_import_realm(*args: object, **kwargs: object) -> Realm:
@@ -2957,8 +3127,6 @@ To Do
         mock_do_import_realm.side_effect = fake_do_import_realm
         event = {
             "preregistration_realm_id": prereg_realm.id,
-            "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         import_slack_data(event)
@@ -2989,7 +3157,11 @@ To Do
             string_id="test-realm-bot-owner",
             name="Test Realm",
             email="bot-importer@example.com",
-            data_import_metadata={"import_from": "slack"},
+            data_import_metadata={
+                "import_from": "slack",
+                "slack_access_token": "xoxb-valid-token",
+                "uploaded_import_file_path_id": "import/test/slack.zip",
+            },
         )
 
         def fake_do_import_realm(*args: object, **kwargs: object) -> Realm:
@@ -3011,8 +3183,6 @@ To Do
         mock_do_import_realm.side_effect = fake_do_import_realm
         event = {
             "preregistration_realm_id": prereg_realm.id,
-            "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         import_slack_data(event)
@@ -3051,6 +3221,9 @@ To Do
         confirmation_key = find_key_by_email(email)
         assert confirmation_key is not None
         prereg_realm = PreregistrationRealm.objects.get(email=email)
+        prereg_realm.data_import_metadata["slack_access_token"] = "xoxb-valid-token"
+        prereg_realm.data_import_metadata["uploaded_import_file_path_id"] = "import/test/slack.zip"
+        prereg_realm.save(update_fields=["data_import_metadata"])
 
         # do_import_realm creates the realm during the import; mock it to do
         # so, matching production where the realm does not exist until the
@@ -3065,15 +3238,13 @@ To Do
 
         event = {
             "preregistration_realm_id": prereg_realm.id,
-            "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         import_slack_data(event)
 
         mock_save_attachment_contents.assert_called_once()
         mock_do_convert_zipfile.assert_called_once_with(
-            mock.ANY, mock.ANY, event["slack_access_token"], convert_slack_threads=True
+            mock.ANY, mock.ANY, "xoxb-valid-token", convert_slack_threads=True
         )
         mock_do_import_realm.assert_called_once_with(
             mock.ANY, prereg_realm.string_id, on_realm_created=mock.ANY
@@ -3151,14 +3322,16 @@ To Do
             string_id="test-realm",
             name="Test Realm",
             email="test@example.com",
-            data_import_metadata={"import_from": "slack"},
+            data_import_metadata={
+                "import_from": "slack",
+                "slack_access_token": "xoxb-valid-token",
+                "uploaded_import_file_path_id": "import/test/slack.zip",
+            },
         )
         mock_do_import_realm.side_effect = SlackImportInvalidFileError("Invalid file")
 
         event = {
             "preregistration_realm_id": prereg_realm.id,
-            "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         with (
@@ -3174,6 +3347,166 @@ To Do
             prereg_realm.data_import_metadata["invalid_file_error_message"], "Invalid file"
         )
         self.assertFalse(Realm.objects.filter(string_id="test-realm").exists())
+
+    @mock.patch("zerver.data_import.slack.get_slack_api_data")
+    @mock.patch("zerver.data_import.slack.check_slack_token_access")
+    @mock.patch("zerver.actions.data_import.save_attachment_contents")
+    def test_import_slack_data_invalid_user_emails(
+        self,
+        mock_save_attachment_contents: mock.Mock,
+        mock_check_slack_token_access: mock.Mock,
+        mock_get_slack_api_data: mock.Mock,
+    ) -> None:
+        """
+        An import that fails on invalid Slack user emails lists them
+        on the import page, and the user can start the import again
+        with the same uploaded file after correcting them in Slack.
+        """
+        prereg_realm = PreregistrationRealm.objects.create(
+            string_id="test-realm",
+            name="Test Realm",
+            email="test@example.com",
+            data_import_metadata={
+                "import_from": "slack",
+                "slack_access_token": "xoxb-valid-token",
+                "uploaded_import_file_name": "slack.zip",
+                "uploaded_import_file_path_id": "import/test/slack.zip",
+                "is_import_work_queued": True,
+            },
+        )
+
+        test_slack_zip_file = os.path.join(
+            settings.DEPLOY_ROOT,
+            "zerver",
+            "tests",
+            "fixtures",
+            "slack_fixtures",
+            "test_unicode_slack_importer.zip",
+        )
+        with open(test_slack_zip_file, "rb") as f:
+            zip_contents = f.read()
+        mock_save_attachment_contents.side_effect = lambda path_id, fh: fh.write(zip_contents)
+
+        user_data_fixture = orjson.loads(
+            self.fixture_data("unicode_user_data.json", type="slack_fixtures")
+        )
+        [slack_user] = [user for user in user_data_fixture["members"] if user["name"] == "alexmv"]
+        slack_user["profile"]["email"] = "alexmv@zulip.c"
+        mock_get_slack_api_data.side_effect = [user_data_fixture["members"], {}]
+
+        event = {
+            "preregistration_realm_id": prereg_realm.id,
+        }
+        with (
+            self.assertLogs("zulip.registration", "INFO") as logs,
+            self.assertLogs(level="INFO"),
+            # The importer makes up email addresses for bots in the
+            # EXTERNAL_HOST domain, which needs to be valid here.
+            self.settings(EXTERNAL_HOST="zulip.example.com"),
+        ):
+            import_slack_data(event)
+        self.assertEqual([record.levelname for record in logs.records], ["INFO"] * 3)
+        self.assertEqual(
+            logs.output[0],
+            "INFO:zulip.registration:(test-realm) Starting Slack import from import/test/slack.zip",
+        )
+        self.assertEqual(
+            logs.output[-1],
+            "INFO:zulip.registration:"
+            "(test-realm) Slack import has invalid user emails: alexmv@zulip.c",
+        )
+
+        prereg_realm.refresh_from_db()
+        self.assertIsNone(prereg_realm.created_realm)
+        self.assertFalse(prereg_realm.data_import_metadata["is_import_work_queued"])
+        self.assertEqual(
+            prereg_realm.data_import_metadata["invalid_user_emails"], ["alexmv@zulip.c"]
+        )
+
+        confirmation_key = create_confirmation_link(
+            prereg_realm,
+            Confirmation.NEW_REALM_USER_REGISTRATION,
+            no_associated_realm_object=True,
+        ).split("/")[-1]
+        result = self.client_get(f"/json/realm/import/status/{confirmation_key}")
+        response_dict = self.assert_json_success(result)
+        self.assertEqual(
+            response_dict["status"],
+            "1 Slack user has an invalid email address. Correct it in Slack, "
+            "then start the import again. If you can't correct it, "
+            f"contact {FromAddress.SUPPORT} for help. Invalid address: alexmv@zulip.c",
+        )
+        self.assertEqual(response_dict["redirect"], f"/accounts/do_confirm/{confirmation_key}")
+
+        prereg_realm.data_import_metadata["invalid_user_emails"] = [
+            "alexmv@zulip.c",
+            "jane@yahoo.c",
+        ]
+        prereg_realm.save()
+        result = self.client_get(f"/json/realm/import/status/{confirmation_key}")
+        self.assertEqual(
+            self.assert_json_success(result)["status"],
+            "2 Slack users have invalid email addresses. Correct them in Slack, "
+            "then start the import again. If you can't correct them, "
+            f"contact {FromAddress.SUPPORT} for help. "
+            "Invalid addresses: alexmv@zulip.c, jane@yahoo.c",
+        )
+
+        # The redirect leads back to the upload page, which shows the
+        # error and lets the user start the import again with the
+        # file they already uploaded.
+        result = self.client_get(response_dict["redirect"])
+        self.assert_in_success_response(["new/import/slack"], result)
+        result = self.client_post("/new/import/slack/", {"key": confirmation_key})
+        self.assert_in_success_response(["Invalid addresses: alexmv@zulip.c, jane@yahoo.c"], result)
+        self.assert_not_in_success_response(['class="register-button" disabled>'], result)
+        with mock.patch("zerver.views.registration.queue_json_publish_rollback_unsafe") as m:
+            result = self.client_post(
+                "/new/import/slack/", {"key": confirmation_key, "start_slack_import": "true"}
+            )
+        self.assert_in_success_response(["Import progress"], result)
+        m.assert_called_once()
+        prereg_realm.refresh_from_db()
+        self.assertTrue(prereg_realm.data_import_metadata["is_import_work_queued"])
+        self.assertNotIn("invalid_user_emails", prereg_realm.data_import_metadata)
+
+    def test_slack_import_page_after_invalid_file_error(self) -> None:
+        """
+        Unlike invalid user emails, an invalid export file must be
+        replaced before the import can start again.
+        """
+        prereg_realm = PreregistrationRealm.objects.create(
+            string_id="test-realm",
+            name="Test Realm",
+            email="test@example.com",
+            data_import_metadata={
+                "import_from": "slack",
+                "slack_access_token": "xoxb-valid-token",
+                "uploaded_import_file_name": "slack.zip",
+                "is_import_work_queued": False,
+                "invalid_file_error_message": "Uploaded zip file is not a valid Slack export.",
+            },
+        )
+        confirmation_key = create_confirmation_link(
+            prereg_realm,
+            Confirmation.NEW_REALM_USER_REGISTRATION,
+            no_associated_realm_object=True,
+        ).split("/")[-1]
+
+        result = self.client_get(f"/json/realm/import/status/{confirmation_key}")
+        self.assertEqual(
+            self.assert_json_success(result)["status"],
+            "Uploaded zip file is not a valid Slack export.",
+        )
+
+        result = self.client_post("/new/import/slack/", {"key": confirmation_key})
+        self.assert_in_success_response(
+            [
+                "Uploaded zip file is not a valid Slack export.",
+                'class="register-button" disabled>',
+            ],
+            result,
+        )
 
     @mock.patch("zerver.actions.data_import.do_import_realm")
     @mock.patch("zerver.actions.data_import.do_convert_zipfile")
@@ -3191,7 +3524,11 @@ To Do
             string_id="test-realm",
             name="Test Realm",
             email="test@example.com",
-            data_import_metadata={"import_from": "slack"},
+            data_import_metadata={
+                "import_from": "slack",
+                "slack_access_token": "xoxb-valid-token",
+                "uploaded_import_file_path_id": "import/test/slack.zip",
+            },
         )
 
         def create_realm_then_fail(*args: object, **kwargs: object) -> Realm:
@@ -3201,8 +3538,6 @@ To Do
         mock_do_import_realm.side_effect = create_realm_then_fail
         event = {
             "preregistration_realm_id": prereg_realm.id,
-            "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         with (
@@ -3235,7 +3570,11 @@ To Do
             string_id="test-realm",
             name="Test Realm",
             email="test@example.com",
-            data_import_metadata={"import_from": "slack"},
+            data_import_metadata={
+                "import_from": "slack",
+                "slack_access_token": "xoxb-valid-token",
+                "uploaded_import_file_path_id": "import/test/slack.zip",
+            },
         )
 
         def create_realm_then_conflict(*args: object, **kwargs: object) -> Realm:
@@ -3250,8 +3589,6 @@ To Do
         mock_do_import_realm.side_effect = create_realm_then_conflict
         event = {
             "preregistration_realm_id": prereg_realm.id,
-            "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         with (
@@ -3292,7 +3629,11 @@ To Do
             string_id="test-realm",
             name="Test Realm",
             email="test@example.com",
-            data_import_metadata={"import_from": "slack"},
+            data_import_metadata={
+                "import_from": "slack",
+                "slack_access_token": "xoxb-valid-token",
+                "uploaded_import_file_path_id": "import/test/slack.zip",
+            },
         )
 
         def create_realm_then_unrelated_conflict(*args: object, **kwargs: object) -> Realm:
@@ -3302,8 +3643,6 @@ To Do
         mock_do_import_realm.side_effect = create_realm_then_unrelated_conflict
         event = {
             "preregistration_realm_id": prereg_realm.id,
-            "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         with (
@@ -3352,8 +3691,6 @@ To Do
         )
         event = {
             "preregistration_realm_id": prereg_realm.id,
-            "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         with self.assertLogs("zulip.registration", "ERROR") as logs:
@@ -3391,7 +3728,12 @@ To Do
             string_id="test-realm",
             name="Test Realm",
             email="test@example.com",
-            data_import_metadata={"import_from": "slack", "is_import_work_queued": True},
+            data_import_metadata={
+                "import_from": "slack",
+                "slack_access_token": "xoxb-valid-token",
+                "uploaded_import_file_path_id": "import/test/slack.zip",
+                "is_import_work_queued": True,
+            },
         )
         # The orphan left behind by the crashed prior attempt, stamped as ours.
         orphan = do_create_realm(string_id=prereg_realm.string_id, name=prereg_realm.name)
@@ -3412,8 +3754,6 @@ To Do
         mock_do_import_realm.side_effect = reimport
         event = {
             "preregistration_realm_id": prereg_realm.id,
-            "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         with self.assertLogs("zulip.registration", "INFO") as logs:
@@ -3458,8 +3798,6 @@ To Do
         prereg_realm.save(update_fields=["created_realm"])
         event = {
             "preregistration_realm_id": prereg_realm.id,
-            "filename": "import/test/slack.zip",
-            "slack_access_token": "xoxb-valid-token",
         }
 
         with self.assertLogs("zulip.registration", "INFO") as logs:
@@ -3737,6 +4075,54 @@ To Do
         self.assertEqual("Failed downloading file.", str(e.exception))
 
     @responses.activate
+    def test_download_and_export_upload_file_rate_limited(self) -> None:
+        request_url = "https://files.slack.com/files-pri/ABC/DEF.png?token=xoxe-AAA-BBB-CCC-DDD"
+        output_dir = self.make_import_output_dir("slack")
+
+        for _ in range(6):
+            responses.add(responses.GET, request_url, status=429)
+        responses.add(responses.GET, request_url, body=b"file contents")
+        download_and_export_upload_file(
+            output_dir,
+            UploadFileRequest(
+                output_file_path_id="DEF.png",
+                request_url=request_url,
+                params=None,
+                headers=None,
+                kwargs={},
+            ),
+        )
+        self.assert_length(responses.calls, 7)
+        with open(os.path.join(output_dir, "uploads", "DEF.png"), "rb") as f:
+            self.assertEqual(f.read(), b"file contents")
+
+        # A 7th rate-limited response gives up on the file.
+        responses.reset()
+        for _ in range(7):
+            responses.add(responses.GET, request_url, status=429)
+        with self.assertRaises(RetryError):
+            download_and_export_upload_file(
+                output_dir,
+                UploadFileRequest(
+                    output_file_path_id="GHI.png",
+                    request_url=request_url,
+                    params=None,
+                    headers=None,
+                    kwargs={},
+                ),
+            )
+        self.assert_length(responses.calls, 7)
+
+        # responses doesn't sleep between retries, so check the retry
+        # settings that determine the backoff instead.
+        adapter = _data_import_session.get_adapter(request_url)
+        assert isinstance(adapter, HTTPAdapter)
+        self.assertEqual(adapter.max_retries.total, 6)
+        self.assertEqual(adapter.max_retries.backoff_factor, 2)
+        self.assertEqual(adapter.max_retries.backoff_jitter, 4)
+        self.assertTrue(adapter.max_retries.respect_retry_after_header)
+
+    @responses.activate
     def test_slack_get_emojis(self) -> None:
         @dataclass
         class FileFixture:
@@ -3779,7 +4165,6 @@ To Do
                         realm_id,
                     )
 
-                    assert emoji_result.filename is not None
                     self.assertFalse(emoji_result.filename.startswith(emoji_name))
                     self.assertRegex(emoji_result.filename, r"^[a-f0-9]{8}\.\w+$")
                     self.assertTrue(
@@ -3857,7 +4242,6 @@ To Do
                 logs.output,
             )
 
-            assert emoji_result.filename is not None
             self.assertFalse(emoji_result.filename.startswith(emoji_name))
             self.assertRegex(emoji_result.filename, r"^[a-f0-9]{8}\.\w+$")
             self.assertTrue(emoji_result.filename.endswith(".gif"))

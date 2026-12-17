@@ -284,7 +284,7 @@ On **aarch64 (ARM) hosts**, you must set `PUPPETEER_EXECUTABLE_PATH`
 (see "Environment details" below):
 
 ```bash
-PUPPETEER_EXECUTABLE_PATH=$(echo ~/.cache/ms-playwright/chromium-*/chrome-linux/chrome) \
+PUPPETEER_EXECUTABLE_PATH=$(echo ~/.cache/ms-playwright/chromium-*/chrome-linux-arm64/chrome) \
     ./tools/test-js-with-puppeteer _claude_<feature>_test
 ```
 

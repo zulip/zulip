@@ -345,6 +345,34 @@ def fix_datetime_fields(data: ImportedTableData, table: TableName) -> None:
                 item[field_name] = datetime.fromtimestamp(item[field_name], tz=timezone.utc)
 
 
+def clear_archived_moderation_or_announcement_channels(data: ImportedTableData) -> None:
+    """
+    Zulip can't send messages to an archived channel, so
+    do_deactivate_stream unsets these settings when archiving a
+    channel. Third-party converters don't go through that path, so we
+    unset them here in case one points them at an archived channel.
+    """
+    archived_channel_ids = {
+        channel["id"] for channel in data["zerver_stream"] if channel["deactivated"]
+    }
+    realm_dict = data["zerver_realm"][0]
+    for field in Realm.MODERATION_OR_ANNOUNCEMENT_CHANNEL_SETTINGS:
+        if realm_dict.get(field) in archived_channel_ids:
+            realm_dict[field] = None
+
+
+def fix_message_has_attachment(data: ImportedTableData) -> None:
+    """
+    A message can be flagged as having an attachment that isn't in the
+    export: third-party converters may flag one whose download failed,
+    and Zulip keeps the flag when a user deletes an uploaded file. Only
+    messages that some imported attachment belongs to have an
+    attachment.
+    """
+    for message in data["zerver_message"]:
+        message["has_attachment"] = message["id"] in message_id_to_attachments["zerver_message"]
+
+
 def fix_upload_links(data: ImportedTableData, message_table: TableName) -> None:
     """
     Because the URLs for uploaded files encode the realm ID of the
@@ -666,7 +694,11 @@ def fix_message_edit_history(
 
         edit_history = orjson.loads(edit_history_json)
         for edit_history_message_dict in edit_history:
-            edit_history_message_dict["user_id"] = user_id_map[edit_history_message_dict["user_id"]]
+            # Edits from before March 2017 don't record who made them.
+            if edit_history_message_dict["user_id"] is not None:
+                edit_history_message_dict["user_id"] = user_id_map[
+                    edit_history_message_dict["user_id"]
+                ]
 
         fix_message_content_attributes(
             realm,
@@ -1166,14 +1198,18 @@ class UploadPlan:
 
 
 class UploadDestination:
-    # None means "honor the caller's `processes`"; an int caps it.
-    max_workers: int | None = None
+    # Upper bound on the caller's `processes`.
+    max_workers: int
 
     def execute(self, plan: UploadPlan) -> None:
         raise NotImplementedError
 
 
 class S3Destination(UploadDestination):
+    # Imports often run on a server that is also serving users, and
+    # too many parallel uploads can overload it.
+    max_workers = 4
+
     def __init__(self, bucket_name: str) -> None:
         self.bucket = get_bucket(bucket_name)
 
@@ -1377,7 +1413,7 @@ def import_uploads(
             metadata=metadata,
         )
 
-    workers = destination_cls.max_workers if destination_cls.max_workers is not None else processes
+    workers = min(processes, destination_cls.max_workers)
 
     upload_plans = [build_plan(sanitized_record) for sanitized_record in sanitized_records]
     with run_parallel_queue(
@@ -1529,6 +1565,8 @@ def do_import_realm(
         new_user_id = get_system_bot(item["email"], internal_realm.id).id
         update_id_map(table="user_profile", old_id=item["id"], new_id=new_user_id)
         crossrealm_user_ids.add(new_user_id)
+
+    clear_archived_moderation_or_announcement_channels(data)
 
     # We first do a pass of updating model IDs for the cluster of
     # major models that have foreign keys into each other.
@@ -2452,6 +2490,7 @@ def _process_message_file(
     re_map_foreign_keys(data, "zerver_message", "recipient", related_table="recipient")
     re_map_foreign_keys(data, "zerver_message", "sending_client", related_table="client")
     fix_datetime_fields(data, "zerver_message")
+    fix_message_has_attachment(data)
     fix_upload_links(data, "zerver_message")
 
     # We already create mappings for zerver_message ids
@@ -2491,6 +2530,12 @@ def import_attachments(data: ImportedTableData) -> None:
     fix_datetime_fields(data, "zerver_attachment")
     re_map_foreign_keys(data, "zerver_attachment", "owner", related_table="user_profile")
     re_map_foreign_keys(data, "zerver_attachment", "realm", related_table="realm")
+
+    # The is_realm_public and is_web_public caches in the export may
+    # be stale or incorrect, so unset them to be recomputed on access.
+    for attachment in data["zerver_attachment"]:
+        attachment["is_realm_public"] = None
+        attachment["is_web_public"] = None
 
     # Configure ourselves.  Django models many-to-many (m2m)
     # relations asymmetrically. The parent here refers to the

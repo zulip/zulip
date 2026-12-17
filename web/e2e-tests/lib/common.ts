@@ -257,6 +257,40 @@ export async function get_internal_email_from_name(
     }, name);
 }
 
+// For setting up state that the test doesn't do through the UI, such as
+// changes made from another device.
+export async function call_json_api(
+    page: Page,
+    method: string,
+    path: string,
+    params: Record<string, string>,
+): Promise<void> {
+    await page.evaluate(
+        async (method: string, path: string, params: Record<string, string>) => {
+            const csrf = document.querySelector<HTMLInputElement>(
+                "input[name=csrfmiddlewaretoken]",
+            )?.value;
+            if (!csrf) {
+                throw new Error("Expected csrf token");
+            }
+            const res = await fetch(`/json${path}`, {
+                method,
+                headers: {
+                    "X-CSRFToken": csrf,
+                    "Content-Type": "application/x-www-form-urlencoded",
+                },
+                body: new URLSearchParams(params),
+            });
+            if (!res.ok) {
+                throw new Error(`${method} ${path} failed: ${res.status}`);
+            }
+        },
+        method,
+        path,
+        params,
+    );
+}
+
 export async function log_in(
     page: Page,
     credentials: {username: string; password: string} = test_credentials.default_user,
@@ -359,15 +393,7 @@ export async function wait_for_fully_processed_message(page: Page, content: stri
                       re-rendered based on server info?
             */
             const last_msg = zulip_test.current_msg_list?.last();
-            if (last_msg === undefined) {
-                return false;
-            }
-
-            if (last_msg.raw_content !== content) {
-                return false;
-            }
-
-            if (last_msg.locally_echoed) {
+            if (last_msg?.raw_content !== content || last_msg.locally_echoed) {
                 return false;
             }
 
@@ -494,6 +520,7 @@ export async function send_multiple_messages(page: Page, msgs: Message[]): Promi
  * This method returns a array, which is formatted as:
  *  [
  *    ['stream > topic', ['message 1', 'message 2']],
+ *    ['topic', ['message 1', 'message 2']],
  *    ['You and Cordelia, Lear's daughter', ['message 1', 'message 2']]
  *  ]
  *
@@ -509,16 +536,23 @@ export async function get_rendered_messages(
     return Promise.all(
         recipient_rows.map(async (element): Promise<[string, string[]]> => {
             const stream_label = await element.$(".stream_label");
-            const stream_name = (await get_element_text(stream_label!)).trim();
             const topic_label = await element.$(".stream_topic a");
             const topic_name =
                 topic_label === null ? "" : (await get_element_text(topic_label)).trim();
-            let key = stream_name;
-            if (topic_name !== "") {
-                // If topic_name is '', then this is direct messages, so only
-                // append > topic_name if we are not in 1:1 or group direct
-                // messages.
-                key = `${stream_name} > ${topic_name}`;
+            let key: string;
+            if (stream_label === null) {
+                // Channel and topic views omit the channel name from
+                // recipient rows, since the navbar displays it.
+                key = topic_name;
+            } else {
+                const stream_name = (await get_element_text(stream_label)).trim();
+                key = stream_name;
+                if (topic_name !== "") {
+                    // If topic_name is '', then this is direct messages, so only
+                    // append > topic_name if we are not in 1:1 or group direct
+                    // messages.
+                    key = `${stream_name} > ${topic_name}`;
+                }
             }
 
             const messages = await Promise.all(
@@ -534,7 +568,8 @@ export async function get_rendered_messages(
 
 // This method takes in page, table to fetch the messages
 // from, and expected messages. The format of expected
-// message is { "stream > topic": [messages] }.
+// message is { "stream > topic": [messages] }, or
+// { "topic": [messages] } in channel and topic views.
 // The method will only check that all the messages in the
 // messages array passed exist in the order they are passed.
 export async function check_messages_sent(
@@ -601,13 +636,6 @@ export async function select_item_via_typeahead(
     assert.ok(entry);
     await entry.hover();
     await entry.click();
-}
-
-export async function wait_for_modal_to_close(page: Page): Promise<void> {
-    // This function will ensure that the mouse events are enabled for the background for further tests.
-    await page.waitForFunction(
-        () => document.querySelector(".overlay.show")?.getAttribute("style") === null,
-    );
 }
 
 export async function wait_for_micromodal_to_open(page: Page): Promise<void> {

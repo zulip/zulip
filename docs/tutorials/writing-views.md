@@ -35,7 +35,7 @@ or JSON (data for Zulip clients on all platforms, custom bots, and
 integrations).
 
 The format of the URL patterns in Django is [documented
-here](https://docs.djangoproject.com/en/5.0/topics/http/urls/), and
+here](https://docs.djangoproject.com/en/5.2/topics/http/urls/), and
 the Zulip specific details for these are discussed in detail in the
 [life of a request doc](life-of-a-request.md#options).
 
@@ -93,7 +93,7 @@ specific to Zulip.
 def home(request: HttpRequest) -> HttpResponse:
 ```
 
-[login-required-link]: https://docs.djangoproject.com/en/5.0/topics/auth/default/#django.contrib.auth.decorators.login_required
+[login-required-link]: https://docs.djangoproject.com/en/5.2/topics/auth/default/#django.contrib.auth.decorators.login_required
 
 ### Writing a template
 
@@ -169,7 +169,7 @@ The `typed_endpoint` decorator parses the declared
 of the decorated function, and for each argument that has been declared,
 it extracts the HTTP parameter with that name from the request,
 parses it according to the type annotation, and then passes it to
-the function. It will return an nicely JSON formatted HTTP 400 error
+the function. It will return a nicely formatted JSON HTTP 400 error
 in the event that an argument is missing, doesn't parse as JSON, or
 otherwise is invalid.
 
@@ -271,13 +271,9 @@ it happens automatically in the implementation of `rest_dispatch`--see
 [zerver/lib/rest.py](https://github.com/zulip/zulip/blob/main/zerver/lib/rest.py)
 for more.
 
-If you're creating new data, try to figure out if the thing you are
-creating is uniquely identifiable. For example, if you're creating a
-user, there's only one user per email. If you can find a unique ID,
-you should use PUT for the view. If you want to create the data multiple
-times for multiple requests (for example, requesting the send_message
-view multiple times with the same content should send multiple
-messages), you should use POST.
+If you're creating new data, you should use POST for the view. For
+example, requesting the send_message view multiple times with the same
+content should send multiple messages.
 
 If you're updating existing data, use PATCH.
 

@@ -1,3 +1,7 @@
+from collections.abc import Callable
+from typing import Any
+
+import orjson
 from django.conf import settings
 from django.db import transaction
 from django.http import HttpRequest, HttpResponse
@@ -5,7 +9,7 @@ from django.utils.translation import gettext as _
 from django.utils.translation import override as override_language
 from pydantic import Json
 
-from zerver.actions.message_send import do_send_messages, internal_prep_private_message
+from zerver.actions.message_send import do_send_messages, internal_prep_private_messages
 from zerver.actions.user_groups import (
     add_subgroups_to_user_group,
     bulk_add_members_to_user_groups,
@@ -20,7 +24,7 @@ from zerver.actions.user_groups import (
 )
 from zerver.decorator import require_non_guest_user, require_user_group_create_permission
 from zerver.lib.exceptions import JsonableError
-from zerver.lib.mention import MentionBackend, silent_mention_syntax_for_user
+from zerver.lib.mention import silent_mention_syntax_for_user
 from zerver.lib.response import json_success
 from zerver.lib.typed_endpoint import PathOnly, typed_endpoint
 from zerver.lib.types import UserGroupMembersData
@@ -50,7 +54,23 @@ from zerver.lib.users import access_user_by_id, user_ids_to_users
 from zerver.models import NamedUserGroup, UserProfile
 from zerver.models.groups import SystemGroups
 from zerver.models.users import get_system_bot
-from zerver.views.streams import compose_views
+
+
+def compose_views(thunks: list[Callable[[], HttpResponse]]) -> dict[str, Any]:
+    """
+    This takes a series of thunks and calls them in sequence, and it
+    smushes all the json results into a single response when
+    everything goes right.  (This helps clients avoid extra latency
+    hops.)  It rolls back the transaction when things go wrong in any
+    one of the composed methods.
+    """
+
+    json_dict: dict[str, Any] = {}
+    with transaction.atomic(savepoint=False):
+        for thunk in thunks:
+            response = thunk()
+            json_dict.update(orjson.loads(response.content))
+    return json_dict
 
 
 @transaction.atomic(durable=True)
@@ -301,9 +321,8 @@ def notify_for_user_group_subscription_changes(
     send_unsubscription_message: bool = False,
 ) -> None:
     realm = acting_user.realm
-    mention_backend = MentionBackend(realm.id)
 
-    notifications = []
+    direct_messages: list[tuple[UserProfile, str]] = []
     notification_bot = get_system_bot(settings.NOTIFICATION_BOT, realm.id)
     for recipient_user in recipient_users:
         if recipient_user.id == acting_user.id:
@@ -327,18 +346,14 @@ def notify_for_user_group_subscription_changes(
                     group_name=f"@_*{user_group.name}*",
                 )
 
-        notifications.append(
-            internal_prep_private_message(
-                sender=notification_bot,
-                recipient_user=recipient_user,
-                content=message,
-                mention_backend=mention_backend,
-                acting_user=acting_user,
+        direct_messages.append((recipient_user, message))
+
+    if len(direct_messages) > 0:
+        do_send_messages(
+            internal_prep_private_messages(
+                realm, notification_bot, direct_messages, acting_user=acting_user
             )
         )
-
-    if len(notifications) > 0:
-        do_send_messages(notifications)
 
 
 def add_members_to_group_backend(

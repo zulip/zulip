@@ -1,5 +1,5 @@
 import copy
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import datetime
 from email.headerregistry import Address
 from typing import Any, TypedDict
@@ -25,6 +25,30 @@ class RawReactionRow(TypedDict):
     message_id: int
     reaction_type: str
     user_profile_id: int
+
+
+class SenderInfoRow(TypedDict):
+    full_name: str
+    delivery_email: str
+    email: str
+    realm__string_id: str
+    avatar_source: str
+    avatar_version: int
+    is_mirror_dummy: bool
+    email_address_visibility: int
+
+
+def get_sender_info_row(sender: UserProfile) -> SenderInfoRow:
+    return SenderInfoRow(
+        full_name=sender.full_name,
+        delivery_email=sender.delivery_email,
+        email=sender.email,
+        realm__string_id=sender.realm.string_id,
+        avatar_source=sender.avatar_source,
+        avatar_version=sender.avatar_version,
+        is_mirror_dummy=sender.is_mirror_dummy,
+        email_address_visibility=sender.email_address_visibility,
+    )
 
 
 def sew_messages_and_reactions(
@@ -71,33 +95,52 @@ def stringify_message_dict(message_dict: dict[str, Any]) -> bytes:
 
 
 @cache_with_key(to_dict_cache_key, timeout=3600 * 24, pickled_tupled=False)
-def message_to_encoded_cache(message: Message, realm_id: int | None = None) -> bytes:
-    return MessageDict.messages_to_encoded_cache([message], realm_id)[message.id]
+def message_to_encoded_cache(message: Message) -> bytes:
+    return MessageDict.messages_to_encoded_cache([message])[message.id]
 
 
 def update_message_cache(
-    changed_messages: Iterable[Message], realm_id: int | None = None
-) -> list[int]:
+    changed_messages: Iterable[Message],
+    realm_id: int | None = None,
+    *,
+    new_message_submessages: Mapping[int, list[dict[str, Any]]] | None = None,
+) -> dict[int, bytes]:
     """Updates the message as stored in the to_dict cache (for serving
-    messages)."""
+    messages).
+
+    For messages that are being sent, pass the submessages created
+    while sending them as new_message_submessages, to save querying
+    for their submessages and reactions."""
     items_for_remote_cache = {}
-    changed_messages_to_dict = MessageDict.messages_to_encoded_cache(changed_messages, realm_id)
+    changed_messages_to_dict = MessageDict.messages_to_encoded_cache(
+        changed_messages, realm_id, new_message_submessages=new_message_submessages
+    )
     for msg_id, msg in changed_messages_to_dict.items():
         items_for_remote_cache[to_dict_cache_key_id(msg_id)] = msg
 
     cache_set_many(items_for_remote_cache)
-    return list(changed_messages_to_dict.keys())
+    return changed_messages_to_dict
 
 
 def save_message_rendered_content(message: Message, content: str) -> str:
-    rendering_result = render_message_markdown(message, content, realm=message.get_realm())
-    rendered_content = None
-    if rendering_result is not None:
-        rendered_content = rendering_result.rendered_content
-    message.rendered_content = rendered_content
+    # Import here to avoid circular imports
+    from zerver.lib.message import get_default_code_block_language
+
+    realm = message.get_realm()
+    stream = None
+    if message.recipient.type == Recipient.STREAM:
+        stream = Stream.objects.get(id=message.recipient.type_id)
+
+    rendering_result = render_message_markdown(
+        message,
+        content,
+        realm=message.get_realm(),
+        default_code_block_language=get_default_code_block_language(stream, realm),
+    )
+    message.rendered_content = rendering_result.rendered_content
     message.rendered_content_version = markdown_version
     message.save_rendered_content()
-    return rendered_content
+    return rendering_result.rendered_content
 
 
 class ReactionDict:
@@ -115,14 +158,15 @@ class MessageDict:
     """MessageDict is the core class responsible for marshalling Message
     objects obtained from the database into a format that can be sent
     to clients via the Zulip API, whether via `GET /messages`,
-    outgoing webhooks, or other code paths.  There are two core flows through
+    outgoing webhooks, or other code paths. There are two core flows through
     which this class is used:
 
-    * For just-sent messages, we construct a single `wide_dict` object
-      containing all the data for the message and the related
-      UserProfile models (sender_info and recipient_info); this object
-      can be stored in queues, caches, etc., and then later turned
-      into an API-format JSONable dictionary via finalize_payload.
+    * For just-sent messages, wide_dicts_for_new_messages constructs a
+      wide dict for each message, containing all the data for the
+      message and the related UserProfile models (sender_info and
+      recipient_info); these dicts can be stored in queues, caches,
+      etc., and then later turned into an API-format JSONable
+      dictionary via finalize_payload.
 
     * When fetching messages from the database, we fetch their data in
       bulk using messages_for_ids, which makes use of caching, bulk
@@ -134,25 +178,46 @@ class MessageDict:
     """
 
     @staticmethod
-    def wide_dict(message: Message, realm_id: int | None = None) -> dict[str, Any]:
+    def wide_dict(message: Message) -> dict[str, Any]:
         """
         The next two lines get the cacheable field related
         to our message object, with the side effect of
         populating the cache.
         """
-        encoded_object_bytes = message_to_encoded_cache(message, realm_id)
+        encoded_object_bytes = message_to_encoded_cache(message)
         obj = extract_message_dict(encoded_object_bytes)
 
-        """
-        The steps below are similar to what we do in
-        post_process_dicts(), except we don't call finalize_payload(),
-        since that step happens later in the queue
-        processor.
-        """
         MessageDict.bulk_hydrate_sender_info([obj])
         MessageDict.bulk_hydrate_recipient_info([obj])
 
         return obj
+
+    @staticmethod
+    def wide_dicts_for_new_messages(
+        messages: list[Message],
+        realm_id: int,
+        recipient_dm_user_ids: Mapping[int, set[int]],
+        submessages: Mapping[int, list[dict[str, Any]]],
+    ) -> dict[int, dict[str, Any]]:
+        encoded_messages = update_message_cache(
+            messages, realm_id, new_message_submessages=submessages
+        )
+        objs = [
+            extract_message_dict(encoded_message) for encoded_message in encoded_messages.values()
+        ]
+
+        # The steps below are similar to what we do in
+        # post_process_dicts(), except we don't call finalize_payload(),
+        # since that step happens later in the queue processor. The
+        # messages' sender objects are already loaded, so we build the
+        # sender info from them.
+        sender_dict = {
+            message.sender_id: get_sender_info_row(message.sender) for message in messages
+        }
+        MessageDict.hydrate_sender_info(objs, sender_dict)
+        MessageDict.bulk_hydrate_recipient_info(objs, recipient_dm_user_ids)
+
+        return {obj["id"]: obj for obj in objs}
 
     @staticmethod
     def post_process_dicts(
@@ -279,15 +344,23 @@ class MessageDict:
 
     @staticmethod
     def messages_to_encoded_cache(
-        messages: Iterable[Message], realm_id: int | None = None
+        messages: Iterable[Message],
+        realm_id: int | None = None,
+        *,
+        new_message_submessages: Mapping[int, list[dict[str, Any]]] | None = None,
     ) -> dict[int, bytes]:
-        messages_dict = MessageDict.messages_to_encoded_cache_helper(messages, realm_id)
+        messages_dict = MessageDict.messages_to_encoded_cache_helper(
+            messages, realm_id, new_message_submessages=new_message_submessages
+        )
         encoded_messages = {msg["id"]: stringify_message_dict(msg) for msg in messages_dict}
         return encoded_messages
 
     @staticmethod
     def messages_to_encoded_cache_helper(
-        messages: Iterable[Message], realm_id: int | None = None
+        messages: Iterable[Message],
+        realm_id: int | None = None,
+        *,
+        new_message_submessages: Mapping[int, list[dict[str, Any]]] | None = None,
     ) -> list[dict[str, Any]]:
         # Near duplicate of the build_message_dict + get_raw_db_rows
         # code path that accepts already fetched Message objects
@@ -302,7 +375,7 @@ class MessageDict:
                 return Stream.objects.get(id=message.recipient.type_id).realm_id
             return message.realm_id
 
-        message_rows = [
+        message_rows: list[dict[str, Any]] = [
             {
                 "id": message.id,
                 DB_TOPIC_NAME: message.topic_name(),
@@ -323,7 +396,14 @@ class MessageDict:
             for message in messages
         ]
 
-        MessageDict.sew_submessages_and_reactions_to_msgs(message_rows)
+        if new_message_submessages is None:
+            MessageDict.sew_submessages_and_reactions_to_msgs(message_rows)
+        else:
+            # Messages that are being sent have no reactions yet, and
+            # no submessages other than those created while sending.
+            for row in message_rows:
+                row["submessages"] = new_message_submessages[row["id"]]
+                row["reactions"] = []
         return [MessageDict.build_dict_from_raw_db_row(row) for row in message_rows]
 
     @staticmethod
@@ -428,8 +508,10 @@ class MessageDict:
             edit_history: list[EditHistoryEvent] = orjson.loads(edit_history_json)
             obj["edit_history"] = edit_history
 
-        if Message.need_to_render_content(
-            rendered_content, rendered_content_version, markdown_version
+        if (
+            rendered_content is None
+            or rendered_content_version is None
+            or rendered_content_version < markdown_version
         ):
             # We really shouldn't be rendering objects in this method, but there is
             # a scenario where we upgrade the version of Markdown and fail to run
@@ -441,24 +523,15 @@ class MessageDict:
             # of going to the DB here should be overshadowed by the cost of rendering
             # and updating the row.
             # TODO: see #1379 to eliminate Markdown dependencies
-            message = Message.objects.select_related("sender").get(id=message_id)
+            message = Message.objects.select_related("sender", "recipient").get(id=message_id)
 
-            assert message is not None  # Hint for mypy.
             # It's unfortunate that we need to have side effects on the message
             # in some cases.
             rendered_content = save_message_rendered_content(message, content)
 
-        if rendered_content is not None:
-            obj["rendered_content"] = rendered_content
-        else:
-            obj["rendered_content"] = (
-                "<p>[Zulip note: Sorry, we could not understand the formatting of your message]</p>"
-            )
+        obj["rendered_content"] = rendered_content
 
-        if rendered_content is not None:
-            obj["is_me_message"] = Message.is_status_message(content, rendered_content)
-        else:
-            obj["is_me_message"] = False
+        obj["is_me_message"] = Message.is_status_message(content, rendered_content)
 
         obj["reactions"] = [
             ReactionDict.build_dict_from_raw_db_row(reaction) for reaction in reactions
@@ -487,8 +560,12 @@ class MessageDict:
 
         rows = query_for_ids(query, sender_ids, "zerver_userprofile.id")
 
-        sender_dict = {row["id"]: row for row in rows}
+        MessageDict.hydrate_sender_info(objs, {row["id"]: row for row in rows})
 
+    @staticmethod
+    def hydrate_sender_info(
+        objs: list[dict[str, Any]], sender_dict: Mapping[int, SenderInfoRow]
+    ) -> None:
         for obj in objs:
             sender_id = obj["sender_id"]
             user_row = sender_dict[sender_id]
@@ -544,7 +621,10 @@ class MessageDict:
             obj["stream_id"] = recipient_type_id
 
     @staticmethod
-    def bulk_hydrate_recipient_info(objs: list[dict[str, Any]]) -> None:
+    def bulk_hydrate_recipient_info(
+        objs: list[dict[str, Any]],
+        recipient_dm_user_ids: Mapping[int, set[int]] = {},
+    ) -> None:
         recipient_tuples = {  # We use set to eliminate duplicate tuples.
             (
                 obj["recipient_id"],
@@ -553,7 +633,7 @@ class MessageDict:
             )
             for obj in objs
         }
-        display_recipients = bulk_fetch_display_recipients(recipient_tuples)
+        display_recipients = bulk_fetch_display_recipients(recipient_tuples, recipient_dm_user_ids)
 
         for obj in objs:
             MessageDict.hydrate_recipient_info(obj, display_recipients[obj["recipient_id"]])

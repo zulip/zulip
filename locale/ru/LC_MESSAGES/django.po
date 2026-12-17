@@ -26,9 +26,10 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Zulip\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-04-27 18:51+0000\n"
-"PO-Revision-Date: 2026-04-27 01:48+0000\n"
-"Last-Translator: Lev Shereshevsky <Lev.Shereshevsky@gmail.com>\n"
+"POT-Creation-Date: 2026-11-18 11:46+0000\n"
+"PO-Revision-Date: 2026-11-07 05:51+0000\n"
+"Last-Translator: Lev Shereshevsky <lev.shereshevsky@users.noreply.hosted."
+"weblate.org>\n"
 "Language-Team: Russian <https://hosted.weblate.org/projects/zulip/django/ru/"
 ">\n"
 "Language: ru\n"
@@ -38,7 +39,7 @@ msgstr ""
 "Plural-Forms: nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
 "n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || "
 "(n%100>=11 && n%100<=14)? 2 : 3);\n"
-"X-Generator: Weblate 5.17.1-dev\n"
+"X-Generator: Weblate 2026.11.2.dev0\n"
 
 #: analytics/views/stats.py zerver/decorator.py
 msgid "Not allowed for guest users"
@@ -417,6 +418,7 @@ msgid "Method not allowed (405)"
 msgstr "Метод не разрешен (405)"
 
 #: templates/500.html zerver/actions/scheduled_messages.py zerver/middleware.py
+#: zerver/tornado/views.py
 msgid "Internal server error"
 msgstr "Внутренняя ошибка сервера"
 
@@ -804,17 +806,14 @@ msgid "Open communities directory"
 msgstr "Каталог открытых сообществ"
 
 #: templates/corporate/communities.html
-#: templates/zerver/integrations/catalog.html
 msgid "Filter by category"
 msgstr "Фильтр по категориям"
 
 #: templates/corporate/communities.html
-#: templates/zerver/integrations/catalog.html
 msgid "All"
 msgstr "Все"
 
 #: templates/corporate/communities.html
-#: templates/zerver/integrations/catalog.html
 msgid "Categories"
 msgstr "Категории"
 
@@ -903,7 +902,7 @@ msgstr "Запросить спонсорство"
 
 #: templates/corporate/for/education.html
 msgid "Education pricing"
-msgstr "Цены на образование"
+msgstr "Цены для образования"
 
 #: templates/corporate/for/use-cases.html
 msgid "View pricing"
@@ -959,6 +958,30 @@ msgstr "Ссылка"
 msgid "Ship wheel"
 msgstr "Штурвал"
 
+#: templates/corporate/slack-alternative.html
+#: templates/corporate/zulip-cloud.html
+msgid "Get started"
+msgstr "Начать"
+
+#: templates/corporate/slack-alternative.html
+msgid "See the comparison"
+msgstr "Посмотреть сравнение"
+
+#: templates/corporate/slack-alternative.html
+msgid "A Zulip channel with conversations organized by topic"
+msgstr "Канал Zulip с беседами, разделенными по темам"
+
+#: templates/corporate/slack-alternative.html
+msgid "The Zulip inbox, listing each conversation with unread messages"
+msgstr ""
+"Папка «Входящие» в Zulip со всеми темами, содержащими непрочитанные сообщения"
+
+#: templates/corporate/slack-alternative.html
+#: templates/zerver/development/integrations_dev_panel.html
+#: templates/zerver/portico-header.html zerver/models/realms.py
+msgid "Zulip"
+msgstr "Zulip"
+
 #: templates/corporate/support/support_request.html
 #: templates/zerver/footer.html
 msgid "Contact support"
@@ -1004,10 +1027,6 @@ msgid ""
 msgstr ""
 "Вы можете найти отчеты на частые вопросы в <a href=\"/help/\">центре помощи "
 "Zulip</a>."
-
-#: templates/corporate/zulip-cloud.html
-msgid "Get started"
-msgstr "Начать"
 
 #: templates/corporate/zulipchat_migration_tos.html
 msgid ""
@@ -1108,18 +1127,19 @@ msgstr ""
 
 #: templates/zerver/app/index.html
 msgid ""
-"If this message does not go away, try <a class=\"reload-lnk\">reloading</a> "
-"the page."
+"If this message does not go away, try <a class=\"reload-lnk\" "
+"href=\"\">reloading</a> the page."
 msgstr ""
-"Если это сообщение не пропадает, попробуйте <a class=\"reload-"
-"lnk\">перезагрузить</a> страницу."
+"Если это сообщение не пропадает, попробуйте <a class=\"reload-lnk\" "
+"href=\"\">перезагрузить страницу</a>."
 
 #: templates/zerver/app/index.html
 msgid ""
-"Error loading Zulip. Try <a class=\"reload-lnk\">reloading</a> the page."
+"Error loading Zulip. Try <a class=\"reload-lnk\" href=\"\">reloading</a> the "
+"page."
 msgstr ""
-"Сбой загрузки Zulip. Попробуйте <a class=\"reload-lnk\">перезагрузить</a> "
-"страницу."
+"Сбой загрузки Zulip. Попробуйте <a class=\"reload-lnk\" "
+"href=\"\">перезагрузить</a> страницу."
 
 #: templates/zerver/app/index.html
 msgid "No conversations match your filters."
@@ -1677,11 +1697,6 @@ msgstr "Закрыть"
 #: templates/zerver/slack_import.html
 msgid "Update"
 msgstr "Обновить"
-
-#: templates/zerver/development/integrations_dev_panel.html
-#: templates/zerver/portico-header.html zerver/models/realms.py
-msgid "Zulip"
-msgstr "Zulip"
 
 #: templates/zerver/digest_base.html
 msgid "Digest"
@@ -3326,6 +3341,10 @@ msgid "Why Zulip"
 msgstr "Почему Zulip"
 
 #: templates/zerver/footer.html
+msgid "Switch from Slack"
+msgstr "Перейти со Slack"
+
+#: templates/zerver/footer.html
 msgid "Features"
 msgstr "Возможности"
 
@@ -3490,10 +3509,8 @@ msgid "LinkedIn"
 msgstr "LinkedIn"
 
 #: templates/zerver/footer.html
-#, fuzzy
-#| msgid "Bluesky handle"
 msgid "Bluesky"
-msgstr "Идентификатор Bluesky"
+msgstr "Bluesky"
 
 #: templates/zerver/footer.html
 msgid "Powered by <a href=\"https://zulip.com\">Zulip</a>"
@@ -3510,47 +3527,6 @@ msgstr "Политика конфиденциальности"
 #: templates/zerver/footer.html
 msgid "Website attributions"
 msgstr "Атрибуция веб-сайта"
-
-#: templates/zerver/integrations/catalog.html
-#, python-format
-msgid "Over %(integrations_count_display)s native integrations."
-msgstr "Более %(integrations_count_display)s собственных интеграций."
-
-#: templates/zerver/integrations/catalog.html
-msgid ""
-"And hundreds more through <a href=\"/integrations/zapier\">Zapier</a> and <a "
-"href=\"/integrations/ifttt\">IFTTT</a>."
-msgstr ""
-"И еще сотни с использованием <a href=\"/integrations/zapier\">Zapier</a> и "
-"<a href=\"/integrations/ifttt\">IFTTT</a>."
-
-#: templates/zerver/integrations/catalog.html
-msgid "Search integrations"
-msgstr "Поиск интергаций"
-
-#: templates/zerver/integrations/catalog.html
-msgid "Custom integrations"
-msgstr "Дополнительная интеграция"
-
-#: templates/zerver/integrations/catalog.html
-msgid "Incoming webhooks"
-msgstr "Входящие вебхуки"
-
-#: templates/zerver/integrations/catalog.html zerver/lib/integrations.py
-msgid "Interactive bots"
-msgstr "Интерактивные боты"
-
-#: templates/zerver/integrations/catalog.html
-msgid "REST API"
-msgstr "REST API"
-
-#: templates/zerver/integrations/doc.html
-msgid "Back to list"
-msgstr ""
-
-#: templates/zerver/integrations/doc.html
-msgid "Back"
-msgstr ""
 
 #: templates/zerver/invalid_email.html
 msgid "Invalid email"
@@ -3702,7 +3678,7 @@ msgstr "Нет доступных лицензий"
 
 #: templates/zerver/no_spare_licenses.html
 msgid "Organization cannot accept new members right now"
-msgstr "В данный момент организация не может принять новых членов"
+msgstr "В данный момент организация не может принять новых участников"
 
 #: templates/zerver/no_spare_licenses.html
 #, python-format
@@ -3946,6 +3922,22 @@ msgstr ""
 "href=\"%(self_hosted_login_help)s\">войти для управления тарифом и оплатой.</"
 "a>"
 
+#: templates/zerver/reauth_success.html
+msgid "You have logged in successfully!"
+msgstr "Вы успешно вошли в систему!"
+
+#: templates/zerver/reauth_success.html
+msgid ""
+"A confirmation email has been sent to your new address. Check your inbox to "
+"complete the change."
+msgstr ""
+"На ваш новый адрес отправлено письмо с запросом подтверждения. Проверьте "
+"входящие, чтобы завершить изменения."
+
+#: templates/zerver/reauth_success.html
+msgid "You can now close this tab."
+msgstr "Теперь вы можете закрыть эту вкладку."
+
 #: templates/zerver/reset.html
 msgid "Reset your password"
 msgstr "Сбросить пароль"
@@ -4023,6 +4015,10 @@ msgstr ""
 "<a href=\"https://zulip.com/help/import-from-slack#import-your-data-into-"
 "zulip\"> импорту в Zulip Cloud (через службу поддержки) </a>, для завершения "
 "процедуры."
+
+#: templates/zerver/slack_import.html
+msgid "Start over"
+msgstr "Начать сначала"
 
 #: templates/zerver/slack_import.html
 #, python-format
@@ -4193,6 +4189,25 @@ msgstr ""
 "Вы можете отменить изменения или пересмотреть ваши <a href=\"%(realm_url)s/"
 "#settings/notifications\">настройки оповещений</a>."
 
+#: zerver/actions/bots.py
+#, python-brace-format
+msgid "{user} made you the owner of {bot}."
+msgstr ""
+
+#: zerver/actions/bots.py
+#, python-brace-format
+msgid "You are now the owner of {bot}."
+msgstr ""
+
+#: zerver/actions/bots.py
+#, python-brace-format
+msgid ""
+"The bot's previous owner, {previous_owner}, may still have a copy of its API "
+"key. You can [generate a new API key]({help_link}) to revoke their access, "
+"but any integrations using the current key will stop working until they're "
+"updated."
+msgstr ""
+
 #: zerver/actions/channel_folders.py zerver/actions/custom_profile_fields.py
 msgid "Invalid order mapping."
 msgstr "Неверное размещение заказа."
@@ -4224,15 +4239,15 @@ msgid "{user} accepted your invitation to join Zulip!"
 msgstr "{user} принял/а ваше приглашение присоединиться к Zulip!"
 
 #: zerver/actions/create_user.py
+msgid "Cannot reactivate a deleted user"
+msgstr "Нельзя включить удаленного пользователя"
+
+#: zerver/actions/create_user.py
 msgid ""
 "Cannot activate a placeholder account; ask the user to sign up, instead."
 msgstr ""
 "Нельзя активировать демонстрационную учетную запись, предложите пользователю "
 "зарегистрироваться."
-
-#: zerver/actions/create_user.py
-msgid "Cannot reactivate a deleted user"
-msgstr "Нельзя включить удаленного пользователя"
 
 #: zerver/actions/custom_profile_fields.py zerver/lib/users.py
 msgid ""
@@ -4350,8 +4365,8 @@ msgid "Direct messages cannot have topics."
 msgstr "Личные сообщения не могут иметь тему."
 
 #: zerver/actions/message_edit.py
-msgid "Invalid propagate_mode without topic edit"
-msgstr "Неверный propagate_mode без редактирования темы"
+msgid "Invalid propagate_mode without topic or channel edit"
+msgstr "Неверный propagate_mode без редактирования темы или канала"
 
 #: zerver/actions/message_edit.py
 msgid "General chat cannot be marked as resolved"
@@ -4428,6 +4443,10 @@ msgid ""
 msgstr ""
 "{changed_messages_count} сообщений было перенесено сюда из {old_location} "
 "пользователем {user}."
+
+#: zerver/actions/message_edit.py
+msgid "The time limit for moving this topic has passed."
+msgstr "Разрешенное время для переноса этой темы истекло."
 
 #: zerver/actions/message_edit.py
 msgid "You don't have permission to resolve topics in this channel."
@@ -4516,10 +4535,6 @@ msgstr ""
 "Этот канал присутствует, но на него никто не подписан."
 
 #: zerver/actions/message_send.py
-msgid "You do not have permission to access some of the recipients."
-msgstr "У вас нет права доступа к некоторым получателям."
-
-#: zerver/actions/message_send.py
 msgid "Widgets: API programmer sent invalid JSON content"
 msgstr "Виджеты: программист API послал неверное JSON-содержание"
 
@@ -4555,6 +4570,15 @@ msgstr "Пользовательский эмодзи с таким именем
 #: zerver/actions/realm_emoji.py zerver/lib/upload/__init__.py
 msgid "Invalid image format"
 msgstr "Неверный формат изображения"
+
+#: zerver/actions/realm_export.py
+#, python-brace-format
+msgid ""
+"Your data export is complete. [View and download exports]"
+"({export_settings_link})."
+msgstr ""
+"Выгрузка ваших данных завершена. [Просмотрите и скачайте их]"
+"({export_settings_link})."
 
 #: zerver/actions/realm_linkifiers.py
 msgid "The ordered list must not contain duplicated linkifiers"
@@ -4599,10 +4623,8 @@ msgid "Scheduled message was already sent"
 msgstr "Отложенное сообщение уже отправлено"
 
 #: zerver/actions/scheduled_messages.py
-#, fuzzy
-#| msgid "Reminder does not exist"
 msgid "Reminder could not be sent."
-msgstr "Напоминание отсутствует"
+msgstr "Не удалось отправить напоминание."
 
 #: zerver/actions/scheduled_messages.py
 msgid "Message could not be sent at the scheduled time."
@@ -4696,13 +4718,29 @@ msgid "New description"
 msgstr "Новое описание"
 
 #: zerver/actions/streams.py
+#, fuzzy
+#| msgid "No organization found"
+msgid "Forever (organization default)"
+msgstr "Организация не найдена"
+
+#: zerver/actions/streams.py
 msgid "Forever"
 msgstr "Навсегда"
+
+#: zerver/actions/streams.py
+#, fuzzy, python-brace-format
+#| msgid "{number_of_days} days"
+msgid "{number_of_days} days (organization default)"
+msgstr "{number_of_days} дней"
 
 #: zerver/actions/streams.py
 #, python-brace-format
 msgid "{number_of_days} days"
 msgstr "{number_of_days} дней"
+
+#: zerver/actions/streams.py
+msgid "Messages in this channel will now be retained forever."
+msgstr "Теперь сообщения в этом канале будут храниться постоянно."
 
 #: zerver/actions/streams.py
 #, python-brace-format
@@ -4712,10 +4750,6 @@ msgid ""
 msgstr ""
 "Сообщения в этом канале теперь будут автоматически удаляться через "
 "{number_of_days} д. после отправки."
-
-#: zerver/actions/streams.py
-msgid "Messages in this channel will now be retained forever."
-msgstr "Теперь сообщения в этом канале будут храниться постоянно."
 
 #: zerver/actions/streams.py
 #, python-brace-format
@@ -4794,7 +4828,7 @@ msgid "This endpoint does not accept bot requests."
 msgstr "Конечная точка не принимает запросы бота."
 
 #: zerver/decorator.py
-msgid "Must be an server administrator"
+msgid "Must be a server administrator"
 msgstr "Нужно быть администратором сервера"
 
 #: zerver/decorator.py
@@ -4844,7 +4878,7 @@ msgstr ""
 "Название поддомена должно содержать только латинские строчные буквы, цифры и "
 "знаки '-'."
 
-#: zerver/forms.py
+#: zerver/forms.py zerver/views/registration.py
 msgid "Subdomain is already in use. Please choose a different one."
 msgstr "Поддомен уже используется. Пожалуйста, выберите другой."
 
@@ -4899,22 +4933,6 @@ msgstr ""
 "Новые участники не могут присоединиться к этой организации, потому что все "
 "лицензии Zulip используются. Свяжитесь с тем, который вас пригласил, и "
 "попросите его/ее увеличить количество лицензий, а затем повторите попытку."
-
-#: zerver/forms.py
-msgid "Verified that you're a human user!"
-msgstr "Подтверждено, что вы человек!"
-
-#: zerver/forms.py
-msgid "Verifying that you're not a bot…"
-msgstr "Проверка, что вы не бот…"
-
-#: zerver/forms.py zerver/views/antispam.py
-msgid "Challenges are not enabled."
-msgstr "Антибот-проверки не включены."
-
-#: zerver/forms.py
-msgid "Validation failed, please try again."
-msgstr "Проверка не пройдена, повторите попытку."
 
 #: zerver/forms.py
 msgid "New password"
@@ -4999,6 +5017,22 @@ msgstr ""
 msgid "Message must have recipients!"
 msgstr "У сообщения должен быть получатель!"
 
+#: zerver/lib/captcha.py
+msgid "Verified that you're a human user!"
+msgstr "Подтверждено, что вы человек!"
+
+#: zerver/lib/captcha.py
+msgid "Verifying that you're not a bot…"
+msgstr "Проверка, что вы не бот…"
+
+#: zerver/lib/captcha.py
+msgid "Validation failed, please try again."
+msgstr "Проверка не пройдена, повторите попытку."
+
+#: zerver/lib/captcha.py zerver/views/antispam.py
+msgid "Challenges are not enabled."
+msgstr "Антибот-проверки не включены."
+
 #: zerver/lib/channel_folders.py
 msgid "Channel folder name can't be empty."
 msgstr "Название папки каналов не может быть пустым."
@@ -5015,6 +5049,22 @@ msgstr "Название папки каналов уже используетс
 #: zerver/lib/channel_folders.py
 msgid "Invalid channel folder ID"
 msgstr "Неверный ID папки каналов"
+
+#: zerver/lib/compose_reply.py
+#, python-brace-format
+msgid ""
+"{user_silent_mention} [said]({conversation_url}) in {topic_pretty_link}:"
+msgstr ""
+"{user_silent_mention} [сказал/а]({conversation_url}) в {topic_pretty_link}:"
+
+#: zerver/lib/compose_reply.py
+#, python-brace-format
+msgid ""
+"{user_silent_mention} [said]({conversation_url}) to "
+"{list_of_recipient_mentions}:"
+msgstr ""
+"{user_silent_mention} [сказал/а]({conversation_url}) в адрес "
+"{list_of_recipient_mentions}:"
 
 #: zerver/lib/demo_organizations.py
 msgid "Configure owner account email address."
@@ -5107,8 +5157,20 @@ msgstr ""
 "{error_message}"
 
 #: zerver/lib/email_mirror.py
+msgid "Sending user is not active. Ignoring this channel message email."
+msgstr ""
+"Пользователь-отправитель неактивен. Это письмо с сообщением для канала будет "
+"проигнорировано."
+
+#: zerver/lib/email_mirror.py
 msgid "Email with no subject"
 msgstr "Письмо без темы"
+
+#: zerver/lib/email_mirror.py
+msgid "Sending user is not active. Ignoring this message notification email."
+msgstr ""
+"Пользователь-отправитель неактивен. Это письмо с оповещением будет "
+"проигнорировано."
 
 #: zerver/lib/email_notifications.py
 msgid "Open Zulip to see the spoiler content"
@@ -5272,10 +5334,8 @@ msgid "Must be an organization owner"
 msgstr "Нужно быть владельцем организации"
 
 #: zerver/lib/exceptions.py
-#, fuzzy
-#| msgid "Must be an organization owner"
 msgid "Must be a bot user"
-msgstr "Нужно быть владельцем организации"
+msgstr "Должен быть пользователь бота"
 
 #: zerver/lib/exceptions.py
 msgid "Your username or password is incorrect"
@@ -5460,10 +5520,8 @@ msgid "Server is not configured to use push notification service."
 msgstr "Сервер не настроен на использование службы push-уведомлений."
 
 #: zerver/lib/external_accounts.py
-#, fuzzy
-#| msgid "Already has an account."
 msgid "Atlassian account ID"
-msgstr "Уже имеет учетную запись."
+msgstr "ID учетной записи Atlassian"
 
 #: zerver/lib/external_accounts.py
 msgid "Behance username"
@@ -5553,66 +5611,6 @@ msgstr "Идентификатор YouTube"
 msgid "Invalid external account type"
 msgstr "Неверный тип внешней учетной записи"
 
-#: zerver/lib/integrations.py
-msgid "Integration frameworks"
-msgstr "Фреймворки интерации"
-
-#: zerver/lib/integrations.py
-msgid "Video calling"
-msgstr "Видеозвонки"
-
-#: zerver/lib/integrations.py
-msgid "Continuous integration"
-msgstr "Непрерывная интеграция"
-
-#: zerver/lib/integrations.py
-msgid "Customer support"
-msgstr "Поддержка пользователей"
-
-#: zerver/lib/integrations.py
-msgid "Deployment"
-msgstr "Установка"
-
-#: zerver/lib/integrations.py
-msgid "Entertainment"
-msgstr "Развлечения"
-
-#: zerver/lib/integrations.py
-msgid "Communication"
-msgstr "Общение"
-
-#: zerver/lib/integrations.py
-msgid "Financial"
-msgstr "Финансы"
-
-#: zerver/lib/integrations.py
-msgid "Human resources"
-msgstr "Человеческие ресурсы"
-
-#: zerver/lib/integrations.py
-msgid "Marketing"
-msgstr "Маркетинг"
-
-#: zerver/lib/integrations.py
-msgid "Miscellaneous"
-msgstr "Разное"
-
-#: zerver/lib/integrations.py
-msgid "Monitoring"
-msgstr "Мониторинг"
-
-#: zerver/lib/integrations.py
-msgid "Project management"
-msgstr "Управление проектами"
-
-#: zerver/lib/integrations.py
-msgid "Productivity"
-msgstr "Продуктивность"
-
-#: zerver/lib/integrations.py
-msgid "Version control"
-msgstr "Контроль версий"
-
 #: zerver/lib/message.py zerver/views/welcome_bot_custom_message.py
 msgid "Message must not be empty"
 msgstr "Сообщение не должно быть пустым"
@@ -5674,6 +5672,11 @@ msgstr "[Исходное сообщение]({direct_message_link})"
 #, python-brace-format
 msgid "{fullname} moderation"
 msgstr "Модерация {fullname}"
+
+#: zerver/lib/message_report.py
+#, python-brace-format
+msgid "You reported [a message]({message_url}) for {reason}."
+msgstr "Вы пожаловались на [сообщение]({message_url}) по причине: {reason}."
 
 #: zerver/lib/narrow.py
 #, python-brace-format
@@ -6203,10 +6206,6 @@ msgid "{full_name} mentioned everyone:"
 msgstr "{full_name} упомянул/а всех:"
 
 #: zerver/lib/push_notifications.py
-msgid "New message"
-msgstr "Новое сообщение"
-
-#: zerver/lib/push_notifications.py
 msgid "Test notification"
 msgstr "Проверить оповещение"
 
@@ -6276,6 +6275,10 @@ msgstr "'{email}' больше не использует Zulip."
 msgid "You can't send direct messages outside of your organization."
 msgstr "Вы не можете отправлять личные сообщения за пределы своей организации."
 
+#: zerver/lib/recipient_users.py
+msgid "You do not have permission to access some of the recipients."
+msgstr "У вас нет права доступа к некоторым получателям."
+
 #: zerver/lib/reminders.py
 #, python-brace-format
 msgid "Maximum reminder note length: {max_length} characters"
@@ -6319,27 +6322,11 @@ msgstr ""
 #: zerver/lib/reminders.py
 #, python-brace-format
 msgid ""
-"{user_silent_mention} [said]({conversation_url}) in {topic_pretty_link}:"
-msgstr ""
-"{user_silent_mention} [сказал/а]({conversation_url}) в {topic_pretty_link}:"
-
-#: zerver/lib/reminders.py
-#, python-brace-format
-msgid ""
 "{user_silent_mention} [sent]({conversation_url}) a {widget} to "
 "{list_of_recipient_mentions}."
 msgstr ""
 "{user_silent_mention} [отправил/а]({conversation_url}) {widget} в адрес "
 "{list_of_recipient_mentions}."
-
-#: zerver/lib/reminders.py
-#, python-brace-format
-msgid ""
-"{user_silent_mention} [said]({conversation_url}) to "
-"{list_of_recipient_mentions}:"
-msgstr ""
-"{user_silent_mention} [сказал/а]({conversation_url}) в адрес "
-"{list_of_recipient_mentions}:"
 
 #: zerver/lib/reminders.py
 #, python-brace-format
@@ -6745,6 +6732,10 @@ msgid "Invalid {key} value {value} ({error})"
 msgstr "Для {key} неверное значение {value} ({error})"
 
 #: zerver/lib/users.py
+msgid "Invalid embedded bot name."
+msgstr "Недопустимое имя встроенного бота."
+
+#: zerver/lib/users.py
 msgid "Invalid configuration data!"
 msgstr "Неверные данные конфигурации!"
 
@@ -6757,6 +6748,18 @@ msgid "Invalid interface type"
 msgstr "Неверный тип интерфейса"
 
 #: zerver/lib/users.py
+msgid "Only outgoing-webhook bots have service_payload_url."
+msgstr ""
+
+#: zerver/lib/users.py
+msgid "Only outgoing-webhook bots have service_interface."
+msgstr ""
+
+#: zerver/lib/users.py
+msgid "Only embedded bots have config_data."
+msgstr "Только у встроенных ботов есть config_data."
+
+#: zerver/lib/users.py
 #, python-brace-format
 msgid "Invalid user ID: {user_id}"
 msgstr "Неверный ID пользователя: {user_id}"
@@ -6765,7 +6768,7 @@ msgstr "Неверный ID пользователя: {user_id}"
 msgid "No such bot"
 msgstr "Нет такого бота"
 
-#: zerver/lib/users.py zerver/views/presence.py
+#: zerver/lib/users.py zerver/views/message_send.py zerver/views/presence.py
 msgid "No such user"
 msgstr "Нет такого пользователя"
 
@@ -7232,6 +7235,10 @@ msgstr "События {event_id} не было в этой очереди"
 msgid "Bad event queue ID: {queue_id}"
 msgstr "Недопустимый идентификатор очереди событий: {queue_id}"
 
+#: zerver/tornado/views.py
+msgid "Not found"
+msgstr "Не найдено"
+
 #: zerver/views/antispam.py
 msgid "Failed to generate challenge"
 msgstr "Не удалось создать антибот-проверку"
@@ -7414,17 +7421,9 @@ msgstr "Требуется объяснение."
 msgid "Message reporting is not enabled in this organization."
 msgstr "В этой организации не включена возможность жалоб на сообщения."
 
-#: zerver/views/message_send.py
-msgid "Missing sender"
-msgstr "Не указан отправитель"
-
-#: zerver/views/message_send.py
-msgid "Mirroring not allowed with recipient user IDs"
-msgstr "Зеркалирование не разрешено с ID пользователя получателей"
-
-#: zerver/views/message_send.py
-msgid "Invalid mirrored message"
-msgstr "Неверное зеркалированное сообщение"
+#: zerver/views/message_report.py
+msgid "Failed to send the message report."
+msgstr "Не удалось отправить жалобу на сообщение."
 
 #: zerver/views/message_summary.py
 msgid "AI features are not enabled on this server."
@@ -7687,6 +7686,44 @@ msgid "Invalid playground"
 msgstr "Неверная интерактивная среда"
 
 #: zerver/views/registration.py
+#, python-brace-format
+msgid ""
+"{count} Slack user has an invalid email address. Correct it in Slack, then "
+"start the import again. If you can't correct it, contact {support_email} for "
+"help. Invalid address: {emails}"
+msgid_plural ""
+"{count} Slack users have invalid email addresses. Correct them in Slack, "
+"then start the import again. If you can't correct them, contact "
+"{support_email} for help. Invalid addresses: {emails}"
+msgstr[0] ""
+"У {count} пользователя Slack некорректный адрес электронной почты. Исправьте "
+"его в Slack, затем запустите импорт повторно. Если исправить адрес не "
+"удается, обратитесь за помощью по адресу {support_email}. Некорректный "
+"адрес: {emails}"
+msgstr[1] ""
+"У {count} пользователей Slack некорректные адреса электронной почты. "
+"Исправьте их в Slack, затем запустите импорт повторно. Если исправить адреса "
+"не удается, обратитесь за помощью по адресу {support_email}. Некорректные "
+"адреса: {emails}"
+msgstr[2] ""
+"У {count} пользователей Slack некорректные адреса электронной почты. "
+"Исправьте их в Slack, затем запустите импорт повторно. Если исправить адреса "
+"не удается, обратитесь за помощью по адресу {support_email}. Некорректные "
+"адреса: {emails}"
+msgstr[3] ""
+"У {count} пользователей Slack некорректные адреса электронной почты. "
+"Исправьте их в Slack, затем запустите импорт повторно. Если исправить адреса "
+"не удается, обратитесь за помощью по адресу {support_email}. Некорректные "
+"адреса: {emails}"
+
+#: zerver/views/registration.py
+msgid ""
+"This organization URL is no longer available. Please start over and choose a "
+"different URL."
+msgstr ""
+"Этот URL организации больше недоступен. Начните заново и выберите другой URL."
+
+#: zerver/views/registration.py
 msgid "Unable to cancel import once it has started."
 msgstr "Невозможно отменить импорт после начала."
 
@@ -7718,6 +7755,11 @@ msgstr "Импорт преобразованных данных Slack…"
 #: zerver/views/registration.py
 msgid "Finalizing import…"
 msgstr "Завершение импорта…"
+
+#: zerver/views/registration.py
+msgid ""
+"This organization URL is no longer available. Please choose a different URL."
+msgstr "Этот URL организации больше недоступен. Пожалуйста, выберите другой."
 
 #: zerver/views/registration.py
 msgid "Done!"
@@ -7772,10 +7814,6 @@ msgstr "Требуется доступ к содержимому канала."
 msgid "Channel already has that name."
 msgstr "У канала уже есть такое название."
 
-#: zerver/views/streams.py zerver/views/user_groups.py
-msgid "Nothing to do. Specify at least one of \"add\" or \"delete\"."
-msgstr "Не указано действие. Укажите хотя бы один 'add' или 'delete'."
-
 #: zerver/views/streams.py
 #, python-brace-format
 msgid "{user_full_name} subscribed you to {channel_name}."
@@ -7785,6 +7823,16 @@ msgstr "{user_full_name} подписал/а вас на {channel_name}."
 #, python-brace-format
 msgid "{user_full_name} subscribed you to the following channels:"
 msgstr "{user_full_name} подписал/а вас на следующие каналы:"
+
+#: zerver/views/streams.py
+#, python-brace-format
+msgid "{user_full_name} unsubscribed you from {channel_name}."
+msgstr "{user_full_name} отменил/а вашу подписку на канал {channel_name}."
+
+#: zerver/views/streams.py
+#, python-brace-format
+msgid "{user_full_name} unsubscribed you from the following channels:"
+msgstr "{user_full_name} отменил/а вашу подписку на следующие каналы:"
 
 #: zerver/views/streams.py
 #, python-brace-format
@@ -7836,6 +7884,12 @@ msgstr ""
 #, python-brace-format
 msgid "{property} is not a boolean"
 msgstr "{property} не является булевым значением"
+
+#: zerver/views/streams.py
+#, fuzzy, python-brace-format
+#| msgid "Invalid property {property}"
+msgid "Invalid {property}"
+msgstr "Неверное свойство {property}"
 
 #: zerver/views/streams.py
 #, python-brace-format
@@ -7979,6 +8033,10 @@ msgid "User group {group_id} is not a subgroup of this group."
 msgstr ""
 "Группа пользователей {group_id} не является подгруппой настоящей группы."
 
+#: zerver/views/user_groups.py
+msgid "Nothing to do. Specify at least one of \"add\" or \"delete\"."
+msgstr "Не указано действие. Укажите хотя бы один 'add' или 'delete'."
+
 #: zerver/views/user_settings.py
 msgid "Avatar changes are disabled in this organization."
 msgstr "Изменение аватаров отключено в данной организации."
@@ -8103,10 +8161,6 @@ msgid "Embedded bots are not enabled."
 msgstr "Встроенные боты не включены."
 
 #: zerver/views/users.py
-msgid "Invalid embedded bot name."
-msgstr "Недопустимое имя встроенного бота."
-
-#: zerver/views/users.py
 msgid "User not authorized to create users"
 msgstr "У пользователя нет полномочий для создания пользователей"
 
@@ -8220,15 +8274,6 @@ msgstr "Ошибка: параметр channels_map_to_topics, не являет
 #, python-brace-format
 msgid "Unknown WordPress webhook action: {hook}"
 msgstr "Неизвестное действие вебхука WordPress: {hook}"
-
-#: zerver/worker/deferred_work.py
-#, python-brace-format
-msgid ""
-"Your data export is complete. [View and download exports]"
-"({export_settings_link})."
-msgstr ""
-"Выгрузка ваших данных завершена. [Просмотрите и скачайте их]"
-"({export_settings_link})."
 
 #: zilencer/auth.py
 msgid "The verification secret has expired"
@@ -8384,6 +8429,95 @@ msgstr "Неверный OTP"
 #: zproject/backends.py
 msgid "Can't use both mobile_flow_otp and desktop_flow_otp together."
 msgstr "Нельзя одновременно использовать mobile_flow_otp и desktop_flow_otp."
+
+#, python-format
+#~ msgid "Over %(integrations_count_display)s native integrations."
+#~ msgstr "Более %(integrations_count_display)s собственных интеграций."
+
+#~ msgid ""
+#~ "And hundreds more through <a href=\"/integrations/zapier\">Zapier</a> and "
+#~ "<a href=\"/integrations/ifttt\">IFTTT</a>."
+#~ msgstr ""
+#~ "И еще сотни с использованием <a href=\"/integrations/zapier\">Zapier</a> "
+#~ "и <a href=\"/integrations/ifttt\">IFTTT</a>."
+
+#~ msgid "Search integrations"
+#~ msgstr "Поиск интергаций"
+
+#~ msgid "Custom integrations"
+#~ msgstr "Дополнительная интеграция"
+
+#~ msgid "Incoming webhooks"
+#~ msgstr "Входящие вебхуки"
+
+#~ msgid "Interactive bots"
+#~ msgstr "Интерактивные боты"
+
+#~ msgid "REST API"
+#~ msgstr "REST API"
+
+#~ msgid "Back to list"
+#~ msgstr "Назад к списку"
+
+#~ msgid "Back"
+#~ msgstr "Назад"
+
+#~ msgid "Integration frameworks"
+#~ msgstr "Фреймворки интерации"
+
+#~ msgid "Video calling"
+#~ msgstr "Видеозвонки"
+
+#~ msgid "Continuous integration"
+#~ msgstr "Непрерывная интеграция"
+
+#~ msgid "Customer support"
+#~ msgstr "Поддержка пользователей"
+
+#~ msgid "Deployment"
+#~ msgstr "Установка"
+
+#~ msgid "Entertainment"
+#~ msgstr "Развлечения"
+
+#~ msgid "Communication"
+#~ msgstr "Общение"
+
+#~ msgid "Financial"
+#~ msgstr "Финансы"
+
+#~ msgid "Human resources"
+#~ msgstr "Человеческие ресурсы"
+
+#~ msgid "Marketing"
+#~ msgstr "Маркетинг"
+
+#~ msgid "Miscellaneous"
+#~ msgstr "Разное"
+
+#~ msgid "Monitoring"
+#~ msgstr "Мониторинг"
+
+#~ msgid "Project management"
+#~ msgstr "Управление проектами"
+
+#~ msgid "Productivity"
+#~ msgstr "Продуктивность"
+
+#~ msgid "Version control"
+#~ msgstr "Контроль версий"
+
+#~ msgid "New message"
+#~ msgstr "Новое сообщение"
+
+#~ msgid "Missing sender"
+#~ msgstr "Не указан отправитель"
+
+#~ msgid "Mirroring not allowed with recipient user IDs"
+#~ msgstr "Зеркалирование не разрешено с ID пользователя получателей"
+
+#~ msgid "Invalid mirrored message"
+#~ msgstr "Неверное зеркалированное сообщение"
 
 #~ msgid "X (Twitter)"
 #~ msgstr "X (Twitter)"

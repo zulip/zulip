@@ -46,6 +46,11 @@
     {
         "name": "missing_topic_operand",
         "near_link": "http://testserver/#narrow/channel/13-Denmark/topic",
+        "expected_output": null
+    },
+    {
+        "name": "empty_topic_link",
+        "near_link": "http://testserver/#narrow/channel/13-Denmark/topic/",
         "expected_output": [
             {
                 "operator": "channel",
@@ -86,7 +91,7 @@
         "expected_output": [
             {
                 "operator": "dm",
-                "operand": 95,
+                "operand": [95],
                 "negated": false
             }
         ]
@@ -97,7 +102,7 @@
         "expected_output": [
             {
                 "operator": "dm",
-                "operand": 15,
+                "operand": [15],
                 "negated": false
             },
             {
@@ -113,7 +118,7 @@
         "expected_output": [
             {
                 "operator": "dm",
-                "operand": [15,12,13],
+                "operand": [12,13,15],
                 "negated": false
             }
         ]
@@ -124,7 +129,7 @@
         "expected_output": [
             {
                 "operator": "dm",
-                "operand": [15,12,13],
+                "operand": [12,13,15],
                 "negated": false
             },
             {
@@ -168,8 +173,176 @@
         ]
     },
     {
-        "name": "legacy_channel_slug_unsupported",
+        "name": "broken_link_invalid_topic_encoding",
+        "near_link": "http://testserver/#narrow/channel/13-Denmark/topic/v1.0",
+        "expected_output": null
+    },
+    {
+        "name": "broken_link_invalid_utf8_topic",
+        "near_link": "http://testserver/#narrow/channel/13-Denmark/topic/.FF",
+        "expected_output": null
+    },
+    {
+        "name": "broken_link_invalid_channel_name_encoding",
+        "near_link": "http://testserver/#narrow/channel/13-v1.0",
+        "expected_output": null
+    },
+    {
+        "name": "broken_link_invalid_operator_encoding",
+        "near_link": "http://testserver/#narrow/channel/13-Denmark/.ZZ/desktop",
+        "expected_output": null
+    },
+    {
+        "name": "dm_link_with_undecodable_name",
+        "near_link": "http://testserver/#narrow/dm/9-I.ago",
+        "expected_output": [
+            {
+                "operator": "dm",
+                "operand": [9],
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "feed_link_with_several_operators",
+        "near_link": "http://testserver/#narrow/is/starred/sender/17/-channel/14",
+        "expected_output": [
+            {
+                "operator": "is",
+                "operand": "starred",
+                "negated": false
+            },
+            {
+                "operator": "sender",
+                "operand": 17,
+                "negated": false
+            },
+            {
+                "operator": "channel",
+                "operand": 14,
+                "negated": true
+            }
+        ]
+    },
+    {
+        "name": "channel_link_with_id",
+        "near_link": "http://testserver/#narrow/channel/42",
+        "expected_output": [
+            {
+                "operator": "channel",
+                "operand": 42,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "channel_link_with_name_hint",
+        "near_link": "http://testserver/#narrow/channel/42-design",
+        "expected_output": [
+            {
+                "operator": "channel",
+                "operand": 42,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "legacy_channel_link",
+        "near_link": "http://testserver/#narrow/stream/Denmark/topic/desktop",
+        "channels": {
+            "Denmark": 13
+        },
+        "expected_output": [
+            {
+                "operator": "channel",
+                "operand": 13,
+                "negated": false
+            },
+            {
+                "operator": "topic",
+                "operand": "desktop",
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "legacy_channel_link_ignores_case",
+        "near_link": "http://testserver/#narrow/channel/denmark",
+        "channels": {
+            "Denmark": 13
+        },
+        "expected_output": [
+            {
+                "operator": "channel",
+                "operand": 13,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "legacy_channel_link_with_encoded_name",
+        "near_link": "http://testserver/#narrow/stream/Verona.20Riverside",
+        "channels": {
+            "Verona Riverside": 14
+        },
+        "expected_output": [
+            {
+                "operator": "channel",
+                "operand": 14,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "legacy_channel_link_with_modern_looking_name",
+        "near_link": "http://testserver/#narrow/stream/2016-election",
+        "channels": {
+            "2016-election": 15
+        },
+        "expected_output": [
+            {
+                "operator": "channel",
+                "operand": 15,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "channel_link_preferred_over_legacy_name",
+        "near_link": "http://testserver/#narrow/stream/13",
+        "channels": {
+            "Denmark": 13,
+            "13": 16
+        },
+        "expected_output": [
+            {
+                "operator": "channel",
+                "operand": 13,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "channel_link_preferred_over_modern_looking_legacy_name",
+        "near_link": "http://testserver/#narrow/stream/2016-election",
+        "channels": {
+            "2016-election": 15,
+            "Elections": 2016
+        },
+        "expected_output": [
+            {
+                "operator": "channel",
+                "operand": 2016,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "legacy_channel_link_with_unknown_name",
         "near_link": "http://testserver/#narrow/channel/test-here",
+        "channels": {
+            "Denmark": 13
+        },
         "expected_output": null
     },
     {
@@ -191,5 +364,265 @@
         "name": "broken_link_invalid_message_operand",
         "near_link": "http://testserver/#narrow/near/13-Denmark",
         "expected_output": null
+    },
+    {
+        "name": "channel_link_without_name",
+        "near_link": "http://testserver/#narrow/channel/99",
+        "expected_output": [
+            {
+                "operator": "channel",
+                "operand": 99,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "dm_link_without_tag",
+        "near_link": "http://testserver/#narrow/dm/9,10/near/5",
+        "expected_output": [
+            {
+                "operator": "dm",
+                "operand": [9, 10],
+                "negated": false
+            },
+            {
+                "operator": "near",
+                "operand": 5,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "sender_link_with_multiple_users",
+        "near_link": "http://testserver/#narrow/sender/1,2-group/near/5",
+        "expected_output": [
+            {
+                "operator": "sender",
+                "operand": -1,
+                "negated": false
+            },
+            {
+                "operator": "near",
+                "operand": 5,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "mentions_link_with_invalid_user_id",
+        "near_link": "http://testserver/#narrow/mentions/abc",
+        "expected_output": [
+            {
+                "operator": "mentions",
+                "operand": -1,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "dm_link_with_unknown_user",
+        "near_link": "http://testserver/#narrow/dm/-1",
+        "expected_output": [
+            {
+                "operator": "dm",
+                "operand": [-1],
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "broken_link_channel_with_multiple_ids",
+        "near_link": "http://testserver/#narrow/channel/1,2-foo",
+        "expected_output": null
+    },
+    {
+        "name": "broken_link_empty_dm_operand",
+        "near_link": "http://testserver/#narrow/dm/",
+        "expected_output": null
+    },
+    {
+        "name": "me_operands",
+        "near_link": "http://testserver/#narrow/sender/me/mentions/me/dm/me/dm-including/me",
+        "expected_output": [
+            {
+                "operator": "sender",
+                "operand": "me",
+                "negated": false
+            },
+            {
+                "operator": "mentions",
+                "operand": "me",
+                "negated": false
+            },
+            {
+                "operator": "dm",
+                "operand": "me",
+                "negated": false
+            },
+            {
+                "operator": "dm-including",
+                "operand": "me",
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "broken_link_channel_me",
+        "near_link": "http://testserver/#narrow/channel/me",
+        "expected_output": null
+    },
+    {
+        "name": "dm_link_with_duplicate_users",
+        "near_link": "http://testserver/#narrow/dm/16,9,16-group",
+        "expected_output": [
+            {
+                "operator": "dm",
+                "operand": [9, 16],
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "dm_link_with_unknown_and_known_users",
+        "near_link": "http://testserver/#narrow/dm/-1,15-group",
+        "expected_output": [
+            {
+                "operator": "dm",
+                "operand": [-1, 15],
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "sender_link_with_duplicate_user",
+        "near_link": "http://testserver/#narrow/sender/15,15",
+        "expected_output": [
+            {
+                "operator": "sender",
+                "operand": 15,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "dm_link_with_unsafe_user_id",
+        "near_link": "http://testserver/#narrow/dm/9007199254740992,009007199254740991-group",
+        "expected_output": [
+            {
+                "operator": "dm",
+                "operand": [-1, 9007199254740991],
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "channel_link_with_empty_name",
+        "near_link": "http://testserver/#narrow/channel/13-",
+        "expected_output": [
+            {
+                "operator": "channel",
+                "operand": 13,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "broken_link_unsafe_channel_id",
+        "near_link": "http://testserver/#narrow/channel/9007199254740992-foo",
+        "expected_output": null
+    },
+    {
+        "name": "topic_link_with_message",
+        "near_link": "http://testserver/#narrow/channel/13-Denmark/topic/desktop/with/555",
+        "expected_output": [
+            {
+                "operator": "channel",
+                "operand": 13,
+                "negated": false
+            },
+            {
+                "operator": "topic",
+                "operand": "desktop",
+                "negated": false
+            },
+            {
+                "operator": "with",
+                "operand": 555,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "message_id_link",
+        "near_link": "http://testserver/#narrow/id/555",
+        "expected_output": [
+            {
+                "operator": "id",
+                "operand": 555,
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "broken_link_invalid_with_operand",
+        "near_link": "http://testserver/#narrow/channel/13-Denmark/with/abc",
+        "expected_output": null
+    },
+    {
+        "name": "broken_link_superscript_message_id",
+        "near_link": "http://testserver/#narrow/near/²",
+        "expected_output": null
+    },
+    {
+        "name": "broken_link_fullwidth_message_id",
+        "near_link": "http://testserver/#narrow/id/１２",
+        "expected_output": null
+    },
+    {
+        "name": "combined_feed_link",
+        "near_link": "http://testserver/#narrow",
+        "expected_output": []
+    },
+    {
+        "name": "not_narrow_link",
+        "near_link": "http://testserver/#channels/13/Denmark",
+        "expected_output": null
+    },
+    {
+        "name": "link_without_fragment",
+        "near_link": "http://testserver/help/",
+        "expected_output": null
+    },
+    {
+        "name": "malformed_url",
+        "near_link": "http://[/#narrow/dm/9",
+        "expected_output": null
+    },
+    {
+        "name": "topic_link_with_trailing_slash",
+        "near_link": "http://testserver/#narrow/channel/13-Denmark/topic/desktop/",
+        "expected_output": [
+            {
+                "operator": "channel",
+                "operand": 13,
+                "negated": false
+            },
+            {
+                "operator": "topic",
+                "operand": "desktop",
+                "negated": false
+            }
+        ]
+    },
+    {
+        "name": "link_with_empty_operator",
+        "near_link": "http://testserver/#narrow/channel/13-Denmark//foo/topic/desktop",
+        "expected_output": [
+            {
+                "operator": "channel",
+                "operand": 13,
+                "negated": false
+            }
+        ]
     }
 ]

@@ -359,7 +359,11 @@ def fetch_initial_state_data(
         state["muted_topics"] = [] if user_profile is None else get_topic_mutes(user_profile)
 
     if want("muted_users"):
-        state["muted_users"] = [] if user_profile is None else get_user_mutes(user_profile)
+        state["muted_users"] = (
+            []
+            if user_profile is None
+            else [muted_user.model_dump() for muted_user in get_user_mutes(user_profile)]
+        )
 
     if want("presence"):
         if presence_last_update_id_fetched_by_client is not None or simplified_presence_events:
@@ -575,6 +579,8 @@ def fetch_initial_state_data(
             else server_default_jitsi_server_url
         )
 
+        state["server_google_meet_app_internal"] = settings.VIDEO_GOOGLE_MEET_AUDIENCE_INTERNAL
+
         state["server_can_summarize_topics"] = settings.TOPIC_SUMMARIZATION_MODEL is not None
 
         for channel_field in [
@@ -590,7 +596,7 @@ def fetch_initial_state_data(
 
         state["max_stream_name_length"] = Stream.MAX_NAME_LENGTH
         state["max_stream_description_length"] = Stream.MAX_DESCRIPTION_LENGTH
-        state["max_bulk_new_subscription_messages"] = settings.MAX_BULK_NEW_SUBSCRIPTION_MESSAGES
+        state["max_bulk_subscription_messages"] = settings.MAX_BULK_SUBSCRIPTION_MESSAGES
         state["max_topic_length"] = MAX_TOPIC_NAME_LENGTH
         state["max_message_length"] = settings.MAX_MESSAGE_LENGTH
         state["max_channel_folder_name_length"] = ChannelFolder.MAX_NAME_LENGTH
@@ -941,8 +947,11 @@ def fetch_initial_state_data(
         state["user_topics"] = [] if user_profile is None else get_user_topics(user_profile)
 
     if want("video_calls"):
-        state["has_zoom_token"] = settings_user.third_party_api_state.get("zoom") is not None
+        state["has_google_meet_token"] = (
+            settings_user.third_party_api_state.get("google_meet") is not None
+        )
         state["has_webex_token"] = settings_user.third_party_api_state.get("webex") is not None
+        state["has_zoom_token"] = settings_user.third_party_api_state.get("zoom") is not None
 
     if want("giphy"):
         # Normally, it would be a nasty security bug to send a
@@ -1095,31 +1104,23 @@ def apply_event(
                     break
 
     elif event["type"] == "drafts":
+        # Updates and removals search linearly, since the drafts list
+        # is ordered by last edit time, not id.
         if event["op"] == "add":
-            state["drafts"].extend(event["drafts"])
-        else:
-            if event["op"] == "update":
-                event_draft_idx = event["draft"]["id"]
-
-                def _draft_update_action(i: int) -> None:
-                    state["drafts"][i] = event["draft"]
-
-            elif event["op"] == "remove":
-                event_draft_idx = event["draft_id"]
-
-                def _draft_update_action(i: int) -> None:
-                    del state["drafts"][i]
-
-            # We have to perform a linear search for the draft that
-            # was either edited or removed since we have a list
-            # ordered by the last edited timestamp and not id.
-            state_draft_idx = None
+            state_draft_ids = {draft["id"] for draft in state["drafts"]}
+            state["drafts"].extend(
+                draft for draft in event["drafts"] if draft["id"] not in state_draft_ids
+            )
+        elif event["op"] == "update":
             for idx, draft in enumerate(state["drafts"]):
-                if draft["id"] == event_draft_idx:
-                    state_draft_idx = idx
+                if draft["id"] == event["draft"]["id"]:
+                    state["drafts"][idx] = event["draft"]
                     break
-            assert state_draft_idx is not None
-            _draft_update_action(state_draft_idx)
+        elif event["op"] == "remove":
+            for idx, draft in enumerate(state["drafts"]):
+                if draft["id"] == event["draft_id"]:
+                    del state["drafts"][idx]
+                    break
 
     elif event["type"] == "scheduled_messages":
         if event["op"] == "add":
@@ -1823,6 +1824,9 @@ def apply_event(
     elif event["type"] == "typing_edit_message":
         # Typing message edit notification events are transient and thus ignored
         pass
+    elif event["type"] == "url_embed_data":
+        # URL embed data updates are transient and thus ignored
+        pass
     elif event["type"] == "attachment":
         # Attachment events are just for updating the "uploads" UI;
         # they are not sent directly.
@@ -2022,10 +2026,12 @@ def apply_event(
             state["channel_folders"].sort(key=lambda folder: folder["order"])
         else:
             raise AssertionError("Unexpected event type {type}/{op}".format(**event))
-    elif event["type"] == "has_zoom_token":
-        state["has_zoom_token"] = event["value"]
+    elif event["type"] == "has_google_meet_token":
+        state["has_google_meet_token"] = event["value"]
     elif event["type"] == "has_webex_token":
         state["has_webex_token"] = event["value"]
+    elif event["type"] == "has_zoom_token":
+        state["has_zoom_token"] = event["value"]
     elif event["type"] == "web_reload_client":
         # This is an unlikely race, where the queue was created with a
         # previous Tornado process, which restarted, and subsequently

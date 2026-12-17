@@ -10,6 +10,7 @@ from django.utils.timezone import now as timezone_now
 from django.utils.translation import gettext as _
 
 from zerver.lib.default_streams import get_default_stream_ids_for_realm
+from zerver.lib.event_types import BasicStreamFields, StreamUpdateEvent
 from zerver.lib.exceptions import (
     CannotAdministerChannelError,
     CannotSetTopicsPolicyError,
@@ -19,6 +20,7 @@ from zerver.lib.exceptions import (
     MissingAuthenticationError,
     OrganizationOwnerRequiredError,
 )
+from zerver.lib.internal_event_types import InternalStreamCreateEvent, InternalStreamDeleteEvent
 from zerver.lib.partial import partial
 from zerver.lib.stream_subscription import (
     get_guest_user_ids_for_streams,
@@ -106,6 +108,7 @@ class StreamDict(TypedDict, total=False):
     can_resolve_topics_group: UserGroup | None
     can_subscribe_group: UserGroup | None
     folder: ChannelFolder | None
+    default_code_block_language: str
 
 
 def get_stream_permission_policy_key(
@@ -223,10 +226,12 @@ def send_stream_creation_event(
     anonymous_group_membership: dict[int, UserGroupMembersData] | None = None,
     for_unarchiving: bool = False,
 ) -> None:
-    event = dict(
-        type="stream",
-        op="create",
-        streams=[stream_to_dict(stream, recent_traffic, anonymous_group_membership)],
+    event = InternalStreamCreateEvent(
+        streams=[
+            BasicStreamFields.model_validate(
+                stream_to_dict(stream, recent_traffic, anonymous_group_membership)
+            )
+        ],
         for_unarchiving=for_unarchiving,
     )
     send_event_on_commit(realm, event, user_ids)
@@ -308,15 +313,15 @@ def get_users_dict_with_metadata_access_to_streams_via_permission_groups(
     recursive_subgroups = get_root_id_annotated_recursive_subgroups_for_groups(
         all_permission_group_ids, realm_id
     )
-    subgroup_root_id_dict = {}
-    all_subgroup_ids = set()
+    # A group can be a subgroup of several permission groups, so map
+    # each subgroup to every root it is reachable from.
+    subgroup_root_ids_dict: dict[int, set[int]] = defaultdict(set)
     for group in recursive_subgroups:
-        subgroup_root_id_dict[group.id] = group.root_id  # type: ignore[attr-defined]  # root_id is an annotated field.
-        all_subgroup_ids.add(group.id)
+        subgroup_root_ids_dict[group.id].add(group.root_id)  # type: ignore[attr-defined]  # root_id is an annotated field.
 
     group_members = (
         UserGroupMembership.objects.filter(
-            user_group_id__in=list(all_subgroup_ids), user_profile__is_active=True
+            user_group_id__in=list(subgroup_root_ids_dict), user_profile__is_active=True
         )
         .exclude(
             # allow_everyone_group=False is false for both
@@ -329,8 +334,8 @@ def get_users_dict_with_metadata_access_to_streams_via_permission_groups(
     )
     group_members_dict = defaultdict(set)
     for user_group_id, user_profile_id in group_members:
-        root_id = subgroup_root_id_dict[user_group_id]
-        group_members_dict[root_id].add(user_profile_id)
+        for root_id in subgroup_root_ids_dict[user_group_id]:
+            group_members_dict[root_id].add(user_profile_id)
 
     users_with_metadata_access_dict = defaultdict(set)
     for stream in streams:
@@ -392,6 +397,7 @@ def create_stream_if_needed(
     folder: ChannelFolder | None = None,
     acting_user: UserProfile | None = None,
     anonymous_group_membership: dict[int, UserGroupMembersData] | None = None,
+    default_code_block_language: str = "",
 ) -> tuple[Stream, bool]:
     history_public_to_subscribers = get_default_value_for_history_public_to_subscribers(
         invite_only, history_public_to_subscribers
@@ -446,6 +452,7 @@ def create_stream_if_needed(
             default_push_notifications=default_push_notifications,
             folder=folder,
             topics_policy=topics_policy,
+            default_code_block_language=default_code_block_language,
             **group_setting_values,
         ),
     )
@@ -540,6 +547,7 @@ def create_streams_if_needed(
             folder=stream_dict.get("folder", None),
             acting_user=acting_user,
             anonymous_group_membership=anonymous_group_membership,
+            default_code_block_language=stream_dict.get("default_code_block_language", ""),
         )
 
         if created:
@@ -565,9 +573,7 @@ def is_user_in_can_administer_channel_group(
     # Important: The caller must have verified the acting user is not
     # a guest, to enforce that can_administer_channel_group has
     # allow_everyone_group=False.
-    group_allowed_to_administer_channel_id = stream.can_administer_channel_group_id
-    assert group_allowed_to_administer_channel_id is not None
-    return group_allowed_to_administer_channel_id in user_recursive_group_ids
+    return stream.can_administer_channel_group_id in user_recursive_group_ids
 
 
 def is_user_in_can_add_subscribers_group(
@@ -576,9 +582,7 @@ def is_user_in_can_add_subscribers_group(
     # Important: The caller must have verified the acting user is not
     # a guest, to enforce that can_add_subscribers_group has
     # allow_everyone_group=False.
-    group_allowed_to_add_subscribers_id = stream.can_add_subscribers_group_id
-    assert group_allowed_to_add_subscribers_id is not None
-    return group_allowed_to_add_subscribers_id in user_recursive_group_ids
+    return stream.can_add_subscribers_group_id in user_recursive_group_ids
 
 
 def is_user_in_can_subscribe_group(stream: Stream, user_recursive_group_ids: set[int]) -> bool:
@@ -606,9 +610,7 @@ def is_user_in_can_remove_subscribers_group(
     # Important: The caller must have verified the acting user is not
     # a guest, to enforce that can_remove_subscribers_group has
     # allow_everyone_group=False.
-    group_allowed_to_remove_subscribers_id = stream.can_remove_subscribers_group_id
-    assert group_allowed_to_remove_subscribers_id is not None
-    return group_allowed_to_remove_subscribers_id in user_recursive_group_ids
+    return stream.can_remove_subscribers_group_id in user_recursive_group_ids
 
 
 def check_stream_access_based_on_can_send_message_group(
@@ -1461,10 +1463,8 @@ def get_streams_to_which_user_cannot_add_subscribers(
 def can_administer_accessible_channel(channel: Stream, user_profile: UserProfile) -> bool:
     # IMPORTANT: This function expects its callers to have already
     # checked that the user can access the provided channel.
-    group_id_allowed_to_administer_channel = channel.can_administer_channel_group_id
-    assert group_id_allowed_to_administer_channel is not None
     return user_has_permission_for_group_setting(
-        group_id_allowed_to_administer_channel,
+        channel.can_administer_channel_group_id,
         user_profile,
         Stream.stream_permission_group_settings["can_administer_channel_group"],
     )
@@ -1905,6 +1905,7 @@ def stream_to_dict(
         can_subscribe_group=can_subscribe_group,
         creator_id=stream.creator_id,
         date_created=datetime_to_timestamp(stream.date_created),
+        default_code_block_language=stream.default_code_block_language,
         default_push_notifications=stream.default_push_notifications,
         description=stream.description,
         first_message_id=stream.first_message_id,
@@ -2121,9 +2122,7 @@ def do_get_streams(
 
 
 def notify_stream_is_recently_active_update(stream: Stream, value: bool) -> None:
-    event = dict(
-        type="stream",
-        op="update",
+    event = StreamUpdateEvent(
         property="is_recently_active",
         value=value,
         stream_id=stream.id,
@@ -2166,11 +2165,9 @@ def check_update_all_streams_active_status(
 def send_stream_deletion_event(
     realm: Realm, user_ids: Iterable[int], streams: list[Stream], for_archiving: bool = False
 ) -> None:
-    stream_deletion_event = dict(
-        type="stream",
-        op="delete",
+    stream_deletion_event = InternalStreamDeleteEvent(
         # "streams" is deprecated, kept only for compatibility.
-        streams=[dict(stream_id=stream.id) for stream in streams],
+        streams=[{"stream_id": stream.id} for stream in streams],
         stream_ids=[stream.id for stream in streams],
         for_archiving=for_archiving,
     )

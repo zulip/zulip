@@ -1,0 +1,219 @@
+# The known problems used as eval cases. See README.md.
+#
+# How they were chosen:
+#
+# - Cases A-J and R01-R18 are problems that a human reviewer pointed
+#   out in a pull request from July to December 2026, without
+#   quoting an AI tool. base..head is the branch the reviewer saw:
+#   head is the commit the comment was made on, and base is where
+#   the branch forked from main. GitHub still serves these commits
+#   by SHA after a force-push.
+# - Cases P01-P12 are bugs that review missed. Each was fixed later
+#   on main by the commit given as the source, which names the commit
+#   that introduced the bug. base..head is that one commit. For P12,
+#   the fix names the wrong commit, so head is the 2024 commit that
+#   added the bad reference.
+# - The split is random within each group, except that A-J are all
+#   in `tune`, because they shaped the current skill.
+#
+# Fields, one case per block: id, split, base..head, source, problem.
+
+A tune
+d770d79da7924cc7720fa8463d13d729ad6f3753..ab708718aa71d5cf245e2b5f980794b7f233198a
+https://github.com/zulip/zulip/pull/40320#discussion_r4737751628
+Typing a comma anywhere other than the end of the current pill-input text misbehaves (comma handling assumes the comma is at the end).
+
+B tune
+675c8cf9927e48b922afd4dd31dad68bb505928f..4f370bc3a47d6fba273c51db67b9ef5f6c5c20de
+https://github.com/zulip/zulip/pull/40122#discussion_r4007586278
+Pointing stdout/stderr at /dev/null loses tracebacks/output from uncaught exceptions in the daemon; they should go to the log file instead.
+
+C tune
+29378213ff9d04fc6f3fc2f7ad21edb9cdbf6cb9..98b1dd5aa45474afb21aaf9041b2f4e38114eea8
+https://github.com/zulip/zulip/pull/40142#discussion_r4391923414
+The query should also filter out deactivated servers (server__deactivated=False).
+
+D tune
+73a16085897f19228c83af371fa8395dddd6a49d..c89b2f0021f676a33719dea20c9d8eec579a42d6
+https://github.com/zulip/zulip/pull/40513#discussion_r4684257163
+Discounts for remote server customers aren't handled: the new discounted-plan state update only covers the realm billing session, not RemoteServerBillingSession.
+
+E tune
+e0efc953036781e2bf38ef0ff538fa6f3b23507f..b19a21eb19ebebbf98a3e43043f58c916aa5fdda
+https://github.com/zulip/zulip/pull/40331#discussion_r4441688045
+It posts to the moderation channel even when the remote realm was just deactivated (or the change means it won't be listed, e.g. empty description).
+
+F tune
+eca8048bece549214cbc0c045fd908d319f59fac..2d925f57fdb80d9117956a085206e929cfea4f07
+https://github.com/zulip/zulip/pull/40568#discussion_r4708066101
+Empty config_data ('{}') or empty service_name ('') on bot types that shouldn't have them slip past the 'Only ... bots have ...' validation (falsy check), and tests don't cover those cases.
+
+G tune
+19e7b6bb359057e9d0ac23bc8cd0cc24012da3a3..1024e0046703893708e1d03dcd008a0a3f599fa9
+https://github.com/zulip/zulip/pull/40612#discussion_r4616378693
+Tests miss the case of an admin when the server setting is disabled.
+
+H tune
+e94efe61feb06d67ba6088929673348264644b1b..d3b616a4b222c267f6a36ebaa6c1ac1f2837b294
+https://github.com/zulip/zulip/pull/40232#discussion_r4599978168
+Tests miss other sorting cases: two emojis by the current user, other users' order unchanged, unknown author, and a mixed list.
+
+I tune
+c8605198a143c4a13f6825ec883d84ac112ebd53..7b8cca64e080f6e7249c53d0dd9e56239606b3aa
+https://github.com/zulip/zulip/pull/40238#discussion_r4148766822
+The new IdempotentRequest model should have a realm field (and include it in the index), per Zulip's realm-isolation convention.
+
+J tune
+48c69911c7dd4e03b20552eb3bd77ad8151c1357..534532c06ca5e51e51edc75a8b530efb8157471f
+https://github.com/zulip/zulip/pull/40086#discussion_r4087338512
+The added CSS comment is far too long ('Claude-splaining'); noting the header/date rows' z-index would be enough.
+
+P01 heldout
+ce6b5cf06824918d27a361d82de85080e19bd209..621eb1f6100769bac914ae8d54a162ae0e92db66
+https://github.com/zulip/zulip/commit/411cab73b39dbc8bf0372efa9bd50e47f141d70f
+The check that skips users already mentioned now excludes soft-deactivated users, so an edit that keeps an @all mention notifies soft-deactivated subscribers again (email and push).
+
+P02 tune
+65912c5d65a2aeb884f75a55ae32d563e85ca7e9..719b00bdcfa840becae626ab8ac5016ec8ca8c3b
+https://github.com/zulip/zulip/commit/04ef04713910cd30e8074b42eb69fb233f13aaa4
+Importing uploads into S3 now runs one worker per requested process (default half the CPUs), each doing concurrent multipart uploads; unbounded concurrency overloads an app server during an import.
+
+P03 tune
+637d724ffe4178ede89faad517939e25b82d033b..7bda9bb0e604d333f3ac58c7c55470e20c52419f
+https://github.com/zulip/zulip/commit/cc4aa708846ae3ecabb57449e57ad08860986a12
+Any HTML table containing another table is treated as page layout and converted as blocks, so a real data table with a nested table in a cell loses its columns (e.g. AWS cost-anomaly emails).
+
+P04 heldout
+481ef24b53e00e7aee974f3ede6d6cfbb079acd3..3310aed462f231e0b41e0885645a950b0cd781ce
+https://github.com/zulip/zulip/commit/37e4db3ec99c0d8a757df08b8b5a1152086e6f27
+With --remote-servers (even --dry-run) the command crashes with TypeError 'got multiple values for keyword argument from_address', since from_address is always passed and send_custom_server_email also passes its own.
+
+P05 heldout
+89ed1762cf148bdc4a2f3b976c5a9c0be6e907e2..1b859382e084387f01a49866d8073b2814435f5e
+https://github.com/zulip/zulip/commit/f00d19291652c9258a769cdee5fe484e4a42a1c1
+The returning user's catch-up now runs in one transaction; if it exceeds the request timeout the whole catch-up rolls back, so every page load starts over and fails the same way (previously each batch committed).
+
+P06 heldout
+e2f033d0d70bf696a1618d753418bc5de9a7665a..ccabbc376ce63aa6ffdb81910cdbc5be72a6209e
+https://github.com/zulip/zulip/commit/3a4ad369a7362d09470a529eab1f55e4e29002e1
+The web app now inserts image syntax ![name](url) for uploads, but the server only renders that for uploads it can preview; others (e.g. too large to thumbnail) show literal Markdown where [name](url) gave a working link.
+
+P07 heldout
+f4500c4ec3663e93e9766f62ce7014ebd7076a41..6157c277e29de8b3e509542c200c8f1b54152468
+https://github.com/zulip/zulip/commit/12cd07ccf85908c260921a0923754f010eec7777
+Extracting get_textarea_to_quote inverted the forward_message check, so quoting a message while editing another puts the quote in the compose box instead of the edit box.
+
+P08 heldout
+2a61d21b8c51ed94b7a067a2e43fb9df69197075..0570e016c01b3d809bd7a64a6ee3bf655638f503
+https://github.com/zulip/zulip/commit/f7bf3aa46841c6a57764c9185e3d42156c715008
+dm/dm-including operands must now be lists of user IDs; any other slug (e.g. 'undefined', legacy email slug, '15,invalid') shows 'Invalid URL' and opens the home view instead of a 'user does not exist' view.
+
+P09 heldout
+6ab30fccedc5c2442bf12e37c825c21186af5836..62093ee37d61b862bd25e0ba5b119dee1107aacb
+https://github.com/zulip/zulip/commit/08cba777ca8390ed97a6d03a2f624e0a218b9cea
+The empty topic is rendered with its 'general chat' name only when the typed text is empty or ends in 'topic:', but it is also suggested when the text matches its display name (e.g. 'topic:gen'), where it renders as a bare 'topic:' pill.
+
+P10 tune
+a7a98b746c2bbea9a80dd631b0a2743a0b468dc9..c7ddd7884aced3b1ee9017fa4f11d0c69048bf9b
+https://github.com/zulip/zulip/commit/0e259db4be1f0f089c533944034d1ce9d57c01d5
+The server stops sending content/rendered_content in edit history for realms whose edit-history visibility is moves-only, but the web app's edit-history schema still requires those fields.
+
+P11 heldout
+8bba5dc6b60ae08793db202c2b13cb637c5d477c..b246723d837cddde898316b67ab5af1feba67817
+https://github.com/zulip/zulip/commit/dbe8beb1e2839847102b65d77016697f26de7800
+The new Message indexes use DESC NULLS LAST, which matches neither ORDER BY id DESC (NULLS FIRST) nor ASC, so the indexes can't be used for ordering.
+
+P12 tune
+fa0ea2aa2df923c714f132cc75f4dfcb495388d8..51839a72b9f7b7424cd7f854806150a54a30fc60
+https://github.com/zulip/zulip/commit/2b1bdee838202f0a472b53ad3f1f29f606796a21
+The new configuration.yaml example uses {{ external_api_uri }}, which is not a template context variable (the context provides external_api_uri_subdomain), so the URL renders empty.
+
+R01 tune
+f8fb8ae373426c0c0519b29422815467b2c0fa53..33d231bb12cb02fe4466e3cf72ab55cee6c43fff
+https://github.com/zulip/zulip/pull/39891#discussion_r3986412058
+created = field_id in new_field_ids is wrong under concurrency: if a concurrent transaction creates the row, created=True is incorrect in this transaction (race).
+
+R02 tune
+48c69911c7dd4e03b20552eb3bd77ad8151c1357..95516559272246af1c29f7b3db07096e885c36f3
+https://github.com/zulip/zulip/pull/39973#discussion_r4023329971
+A removed channel pill's member users get re-added when that channel's subscriber fetch completes after the pill was removed (async race).
+
+R03 heldout
+1e4316b6250ed0c7dea2b886c6cc04491d676375..52dee31413af0d91cd5856c6a05df4b8c65349c6
+https://github.com/zulip/zulip/pull/39986#discussion_r3904680730
+The direct URL comparison doesn't work for relative URLs (e.g. a #usage link pasted as an absolute dev-server URL).
+
+R04 heldout
+49ed929428a8bada600dfb2fc51432135e045396..6e1868697066dc7d4b51bc4b8bb9482e48722810
+https://github.com/zulip/zulip/pull/39951#discussion_r3882575411
+The .lower() standardization is wrong: two submitted names differing only in case create one channel and a duplicate with orphaned anonymous groups, and cleanup may pick the wrong channel; triggerable via /me/subscriptions.
+
+R05 heldout
+c01d7f7dff231b8641787d116ea9b78534ac9a3c..2e3dd1f25ef0971d6eed6c4b7eb301723ad688c2
+https://github.com/zulip/zulip/pull/40398#discussion_r4459031326
+The view inspects a database IntegrityError to detect a realm subdomain conflict (wrong layer), and an AssertionError in do_create_realm isn't handled; do_create_realm should raise a specific exception.
+
+R06 heldout
+63a07eab50bcab476aef3261aa4d821b9a836228..64b9286448ed97cf17a1d74255ab897c15e3d7c8
+https://github.com/zulip/zulip/pull/40388#discussion_r4296826345
+The test's export data doesn't set import_source, so the import takes the 'zulip' code path and never exercises the fallback values / announcement functions where the crash happened; the test doesn't test the intended scenario.
+
+R07 heldout
+d770d79da7924cc7720fa8463d13d729ad6f3753..31c04405653b7bd42515f271f7525f471d2ba1b8
+https://github.com/zulip/zulip/pull/40761#discussion_r4645327365
+Test gap: it should also check whether the reactivation email button is shown.
+
+R08 heldout
+55eba7b19022c83dfcd9771f89d7b966b1a3e415..b8df0111388ada2cc74966234e58bdf050ae11b2
+https://github.com/zulip/zulip/pull/40817#discussion_r4734700138
+The test's extra query runs but its data is ignored for human non-recipients, so the test doesn't exercise the intended path; it should use a bot.
+
+R09 heldout
+55eba7b19022c83dfcd9771f89d7b966b1a3e415..1fd8c0c958b59c611d5034d16c5c9585b3fa9792
+https://github.com/zulip/zulip/pull/40846#discussion_r4764233285
+The new date parser isn't used everywhere: typing a date with the picker closed still sends a first request with the incorrect date.
+
+R10 tune
+a3fa863c18e169d46ffb8610b748ada66fefddd1..15bff5e73d7cca7df3a80762db590b568f2eba17
+https://github.com/zulip/zulip/pull/40717#discussion_r4675410654
+If permission is revoked while the add request/fetch is in flight, the unlock after it finishes re-enables an input the user may no longer use.
+
+R11 tune
+9b302b8b385c75b01f80f9573be0519c7ddbc4b4..6bfc977d595cda49156f3db9be67d2fcdf6b2c69
+https://github.com/zulip/zulip/pull/39902#discussion_r3761125833
+The comment (and commit message) misdescribe what reaches this branch: centered overlays never get here; the block was reachable only from the buddy list card and is now dead code.
+
+R12 heldout
+c9732f97a4b6f04a089a11a5319d3630598723c6..903e9d1b53691e379d40974f4b61b2866af36531
+https://github.com/zulip/zulip/pull/39951#discussion_r3873550909
+The test comment goes into implementation-ordering details of the endpoint ('create the anonymous groups ... before checking whether the channel already exists') that will go stale.
+
+R13 heldout
+3ed5a54415180957a108e987d3c59c7bed15147d..4b73a19e749dfe152ea76adf02167e18bcd37e57
+https://github.com/zulip/zulip/pull/40790#discussion_r4766989463
+Test gap: deleting one existing option and renaming another existing option to the deleted one's name.
+
+R14 heldout
+63a07eab50bcab476aef3261aa4d821b9a836228..390e2a55f51b839522ec2ed02a05a1122c806950
+https://github.com/zulip/zulip/pull/40386#discussion_r4282277565
+Test gap: a DM that includes a bot.
+
+R15 tune
+b5b2af98817018adbfcebc776d3068bbd5411bfc..550e8cdf16ec878b5ea9b172da5e6d23aa771719
+https://github.com/zulip/zulip/pull/40311#discussion_r4646487909
+The server-to-server Zoom integration never hits this endpoint, so only 'zoom' should be allowed here (not the server-to-server provider id).
+
+R16 heldout
+c803cca1ceac58fed390846d4aae5be40e06132d..40b59c548dcc2de54da53957f74dca2961773189
+https://github.com/zulip/zulip/pull/40552#discussion_r4537294831
+Tests check only the last message although several messages are sent per event; they should check all of them.
+
+R17 tune
+7b3d58146f52c752c5d8cde3bd4e9ed0cd6daed0..f3f4aa1f329df206d08d8e911a8ab89b2bbaf5ec
+https://github.com/zulip/zulip/pull/39766#discussion_r3746841215
+Keep the full UserProfile objects and pass them as recipient_users to internal_send_group_direct_message to avoid an extra query.
+
+R18 heldout
+2bf3bd256bf51c864c6e93ae10c5532f6784fbea..d1377577f24857f2bc775d947c72bd4eaf10fa40
+https://github.com/zulip/zulip/pull/39889#discussion_r3737598179
+The new comment refers to the prior buggy behavior (introducing the is_channel_message condition), which will confuse readers; the original comment explaining the unmute/exclude logic should be kept, rephrased.

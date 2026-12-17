@@ -175,9 +175,10 @@ def convert_teams_to_channels(
             )
             realm["zerver_subscription"].append(sub)
 
-        # If the org uses the "All company" team, set it as the announcements channel.
+        # If the org has an active "All company" team, use it as the announcements channel.
         if (
             compiled_team_data["Name"] == MICROSOFT_TEAMS_DEFAULT_ANNOUNCEMENTS_CHANNEL_NAME
+            and not channel["deactivated"]
         ):  # nocoverage
             realm["zerver_realm"][0]["new_stream_announcements_stream"] = channel_id
             realm["zerver_realm"][0]["zulip_update_announcements_stream"] = channel_id
@@ -469,14 +470,14 @@ def download_and_export_microsoft_teams_upload_file(
             file_name=os.path.basename(file_output_path),
             # IDs will be assigned later after all uploads have been downloaded.
             id=0,
-            is_realm_public=True,
+            is_realm_public=None,
             messages=[args.message_id],
             owner=args.sender_id,
             path_id=upload_file_request.output_file_path_id,
             realm=args.realm_id,
             scheduled_messages=[],
             size=os.path.getsize(file_output_path),
-            is_web_public=False,
+            is_web_public=None,
         )
     )
 
@@ -588,7 +589,8 @@ def process_messages(
                 content = convert_microsoft_teams_html_to_markdown(message["Body"]["Content"])
             except Exception:  # nocoverage
                 logging.warning(
-                    "Error converting HTML to text for message: '%s'; continuing", content
+                    "Error converting HTML to text for message: '%s'; continuing",
+                    message["Body"]["Content"],
                 )
                 logging.warning(str(message))
                 continue

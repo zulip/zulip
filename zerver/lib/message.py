@@ -16,6 +16,7 @@ from analytics.lib.counts import COUNT_STATS
 from analytics.models import RealmCount
 from zerver.lib.cache import generic_bulk_cached_fetch, to_dict_cache_key_id
 from zerver.lib.display_recipient import get_display_recipient_by_id
+from zerver.lib.event_types import MessageDetails
 from zerver.lib.exceptions import JsonableError, MissingAuthenticationError
 from zerver.lib.markdown import MessageRenderingResult
 from zerver.lib.mention import MentionData, sender_can_mention_group, silent_mention_syntax_for_user
@@ -62,7 +63,7 @@ from zerver.models.recipients import DirectMessageGroup
 
 
 class MessageDetailsDict(TypedDict, total=False):
-    type: str
+    type: Literal["private", "stream"]
     mentioned: bool
     user_ids: list[int]
     stream_id: int
@@ -187,6 +188,8 @@ class SendMessageRequest:
     disable_external_notifications: bool = False
     automatic_new_visibility_policy: int | None = None
     recipients_for_user_creation_events: dict[UserProfile, set[int]] | None = None
+    # None for a channel message or for caller that bypass check_message.
+    dm_involved_user_ids: set[int] | None = None
     reminder_target_message_id: int | None = None
     reminder_note: str | None = None
     # Computed during do_send_messages, for the POST /messages response.
@@ -399,6 +402,7 @@ def access_message(
     lock_message: bool = False,
     *,
     is_modifying_message: bool,
+    fetch_edit_history: bool = False,
 ) -> Message:
     """You can access a message by ID in our APIs that either:
     (1) You received or have previously accessed via starring
@@ -414,9 +418,20 @@ def access_message(
     delete the message during the current transaction, which is
     important to prevent rare race conditions. Callers must only
     pass lock_message when inside a @transaction.atomic block.
+
+    The message's edit history can be large, so it is only fetched
+    if fetch_edit_history is passed; otherwise, accessing it will
+    cause an additional query.
+
+    A channel message's channel is fetched along with it, as
+    message.recipient.stream.
     """
     try:
-        base_query = Message.objects.select_related(*Message.DEFAULT_SELECT_RELATED)
+        base_query = Message.objects.select_related(
+            *Message.DEFAULT_SELECT_RELATED, "recipient__stream"
+        )
+        if not fetch_edit_history:
+            base_query = base_query.defer("edit_history")
         if lock_message:
             # We want to lock only the `Message` row, and not the related fields
             # because the `Message` row only has a possibility of races.
@@ -438,6 +453,7 @@ def access_message(
         user_profile,
         message,
         has_user_message=has_user_message,
+        stream=message.recipient.stream if message.recipient.type == Recipient.STREAM else None,
         user_group_membership_details=user_group_membership_details,
         is_modifying_message=is_modifying_message,
     ):
@@ -454,12 +470,16 @@ def access_message_and_usermessage(
     # Fetches only specified fields from Message and related models.
     # Use for performance-critical paths.
     only_message_fields: OnlyMessageFields | None = None,
+    fetch_edit_history: bool = False,
 ) -> tuple[Message, UserMessage | None]:
     """As access_message, but also returns the usermessage, if any."""
     try:
         if only_message_fields is None:
             base_query = Message.objects.select_related(*Message.DEFAULT_SELECT_RELATED)
+            if not fetch_edit_history:
+                base_query = base_query.defer("edit_history")
         else:
+            assert not fetch_edit_history
             base_query = Message.objects.select_related(*only_message_fields.select_related).only(
                 *only_message_fields.fields
             )
@@ -1287,7 +1307,7 @@ def remove_message_id_from_unread_mgs(state: RawUnreadMessagesResult, message_id
 def format_unread_message_details(
     my_user_id: int,
     raw_unread_data: RawUnreadMessagesResult,
-) -> dict[str, MessageDetailsDict]:
+) -> dict[str, MessageDetails]:
     unread_data = {}
 
     for message_id, private_message_details in raw_unread_data["pm_dict"].items():
@@ -1299,18 +1319,18 @@ def format_unread_message_details(
 
         # Note that user_ids excludes ourself, even for the case we send messages
         # to ourself.
-        message_details = MessageDetailsDict(
+        message_details = MessageDetails(
             type="private",
             user_ids=user_ids,
         )
         if message_id in raw_unread_data["mentions"]:
-            message_details["mentioned"] = True
+            message_details.mentioned = True
         unread_data[str(message_id)] = message_details
 
     for message_id, stream_message_details in raw_unread_data["stream_dict"].items():
         unmuted_stream_msg = message_id in raw_unread_data["unmuted_stream_msgs"]
 
-        message_details = MessageDetailsDict(
+        message_details = MessageDetails(
             type="stream",
             stream_id=stream_message_details["stream_id"],
             topic=stream_message_details["topic"],
@@ -1318,7 +1338,7 @@ def format_unread_message_details(
             unmuted_stream_msg=unmuted_stream_msg,
         )
         if message_id in raw_unread_data["mentions"]:
-            message_details["mentioned"] = True
+            message_details.mentioned = True
         unread_data[str(message_id)] = message_details
 
     for message_id, huddle_message_details in raw_unread_data["huddle_dict"].items():
@@ -1329,12 +1349,12 @@ def format_unread_message_details(
             for s in huddle_message_details["user_ids_string"].split(",")
             if (user_id := int(s)) != my_user_id
         )
-        message_details = MessageDetailsDict(
+        message_details = MessageDetails(
             type="private",
             user_ids=user_ids,
         )
         if message_id in raw_unread_data["mentions"]:
-            message_details["mentioned"] = True
+            message_details.mentioned = True
         unread_data[str(message_id)] = message_details
 
     return unread_data
@@ -1760,3 +1780,9 @@ def get_user_mentions_for_display(user_list: list[UserProfile | UserDisplayRecip
     if len(recipient_list) > 1:
         other_users += ","
     return _("{other_users} and {last_user}").format(other_users=other_users, last_user=last_user)
+
+
+def get_default_code_block_language(stream: Stream | None, realm: Realm) -> str:
+    if stream is not None and stream.default_code_block_language:
+        return stream.default_code_block_language
+    return realm.default_code_block_language

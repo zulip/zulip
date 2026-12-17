@@ -8,7 +8,6 @@ let message_type: "stream" | "private" | undefined;
 let recipient_edited_manually = false;
 let is_content_unedited_restored_draft = false;
 let last_focused_compose_type_input: HTMLTextAreaElement | undefined;
-let preview_render_count = 0;
 let is_processing_forward_message = false;
 
 // We use this variable to keep track of whether user has viewed the topic resolved
@@ -77,14 +76,6 @@ export function get_recipient_guest_ids_for_dm_warning(): number[] {
     return recipient_guest_ids_for_dm_warning;
 }
 
-export function get_preview_render_count(): number {
-    return preview_render_count;
-}
-
-export function set_preview_render_count(count: number): void {
-    preview_render_count = count;
-}
-
 export function set_is_processing_forward_message(val: boolean): void {
     is_processing_forward_message = val;
 }
@@ -144,16 +135,20 @@ export function stream_id(): number | undefined {
     return undefined;
 }
 
-export let stream_name = (): string => {
+export function stream_name(): string {
     const stream_id = selected_recipient_id;
     if (typeof stream_id === "number") {
         return sub_store.maybe_get_stream_name(stream_id) ?? "";
     }
     return "";
-};
+}
 
-export function rewire_stream_name(value: typeof stream_name): void {
-    stream_name = value;
+export function stream(): sub_store.StreamSubscription | undefined {
+    const id = stream_id();
+    if (id !== undefined) {
+        return sub_store.get(id);
+    }
+    return undefined;
 }
 
 export function set_stream_id(stream_id: number | ""): void {
@@ -177,9 +172,18 @@ export const message_content = get_or_set("textarea#compose-textarea", true);
 
 const untrimmed_message_content = get_or_set("textarea#compose-textarea", true, true);
 
+function cursor_at_start_of_content_in_compose(): boolean {
+    return $("textarea#compose-textarea").caret() === 0;
+}
+
 function cursor_at_start_of_whitespace_in_compose(): boolean {
     const cursor_position = $("textarea#compose-textarea").caret();
     return message_content() === "" && cursor_position === 0;
+}
+
+function cursor_at_end_of_content_in_compose(): boolean {
+    const cursor_position = $("textarea#compose-textarea").caret();
+    return cursor_position === untrimmed_message_content().length;
 }
 
 export function focus_in_formatting_buttons(): boolean {
@@ -234,6 +238,27 @@ export function focus_in_empty_compose(
     }
 
     return false;
+}
+
+function focus_in_unedited_restored_draft(): boolean {
+    // A user pressing the Up Arrow at the start, or the Down Arrow at
+    // the end, of an unedited restored draft is most likely trying to
+    // navigate messages. The callers check the cursor position.
+    if (!composing()) {
+        return false;
+    }
+
+    // Only apply this check when focus is in the message textarea. The
+    // arrow keys have different semantics in other compose inputs.
+    return document.activeElement?.id === "compose-textarea" && is_content_unedited_restored_draft;
+}
+
+export function focus_at_start_of_unedited_restored_draft(): boolean {
+    return focus_in_unedited_restored_draft() && cursor_at_start_of_content_in_compose();
+}
+
+export function focus_at_end_of_unedited_restored_draft(): boolean {
+    return focus_in_unedited_restored_draft() && cursor_at_end_of_content_in_compose();
 }
 
 export function private_message_recipient_emails(): string {

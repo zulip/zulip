@@ -60,6 +60,7 @@ from zerver.data_import.slack_message_conversion import (
 from zerver.lib.emoji import codepoint_to_name
 from zerver.lib.exceptions import SlackImportInvalidFileError
 from zerver.lib.export import MESSAGE_BATCH_CHUNK_SIZE, do_common_export_processes
+from zerver.lib.markdown import get_markdown_link_for_url
 from zerver.lib.message import truncate_content
 from zerver.lib.mime_types import guess_type
 from zerver.lib.parallel import run_parallel_queue
@@ -617,7 +618,10 @@ def channels_to_zerver_stream(
             recipient_id_count += 1
             logging.info("%s -> created", channel["name"])
 
-            if channel["name"] == SLACK_DEFAULT_ANNOUNCEMENTS_CHANNEL_NAME:
+            if (
+                channel["name"] == SLACK_DEFAULT_ANNOUNCEMENTS_CHANNEL_NAME
+                and not stream["deactivated"]
+            ):
                 zerver_realm[0]["new_stream_announcements_stream"] = stream["id"]
                 zerver_realm[0]["zulip_update_announcements_stream"] = stream["id"]
                 logging.info(
@@ -820,6 +824,7 @@ def convert_slack_workspace_messages(
     total_uploads: list[UploadRecordData] = []
     thread_counter: dict[str, int] = defaultdict(int)
     thread_map: dict[str, ThreadMetadata] = {}
+    slack_file_id_to_attachment: dict[str, AttachmentRecordData] = {}
 
     dump_file_id = 1
 
@@ -844,6 +849,7 @@ def convert_slack_workspace_messages(
             thread_counter,
             thread_map,
             thread_reply_counts,
+            slack_file_id_to_attachment,
         )
 
         message_json = dict(
@@ -929,6 +935,10 @@ def get_messages_iterator(
 thread_parent_map: dict[str, str] = {}
 
 
+def reset_import_state() -> None:
+    thread_parent_map.clear()
+
+
 def get_parent_user_id_from_thread_message(thread_message: ZerverFieldsT, subtype: str) -> str:
     """
     This retrieves the user id of the sender of the original thread
@@ -966,11 +976,6 @@ def get_parent_user_id_from_thread_message(thread_message: ZerverFieldsT, subtyp
                 return thread_message["bot_id"]
     except KeyError:
         # If Slack doesn't specify the parent user/bot ID in this message, use the cached one.
-        #
-        # TODO: Our caching strategy works under the assumption that we visit thread messages
-        # in the order of oldest-to-newest - so that we see the thread's parent message before
-        # thread replies. If messages are unsorted, we might process a
-        # reply before its parent, resulting in KeyError because the parent’s user ID hasn’t been cached yet.
         return thread_parent_map[thread_message["thread_ts"]]
 
 
@@ -983,10 +988,15 @@ def get_zulip_thread_topic_name(
     e.g "2024-05-22 Hello this is a long message that will be c… (1)"
     """
     thread_date = thread_ts.date().isoformat()
+    # Topic names must be a single line, so collapse each run of whitespace
+    # before truncating; otherwise blank lines in the middle of the message
+    # would consume most of the snippet.
+    content_for_topic_name = " ".join(message_content.split())
+    topic_name_without_counter = f"{thread_date} {content_for_topic_name}".strip()
 
     # Truncate
     truncated_zulip_topic_name = truncate_content(
-        f"{thread_date} {message_content}".strip(), MAX_TOPIC_NAME_LENGTH, "…"
+        topic_name_without_counter, MAX_TOPIC_NAME_LENGTH, "…"
     )
     collision = thread_counter[truncated_zulip_topic_name]
     thread_counter[truncated_zulip_topic_name] += 1
@@ -995,9 +1005,7 @@ def get_zulip_thread_topic_name(
     # Important: The count is at the end, after …, so we need to
     # subtract its length when doing truncation.
     final_topic_name = (
-        truncate_content(
-            f"{thread_date} {message_content}".strip(), MAX_TOPIC_NAME_LENGTH - len(f"{count}"), "…"
-        )
+        truncate_content(topic_name_without_counter, MAX_TOPIC_NAME_LENGTH - len(f"{count}"), "…")
         + f"{count}"
     )
     return final_topic_name
@@ -1125,7 +1133,7 @@ def get_thread_reply_notification(
 def create_topic_name_for_message(
     added_channels: AddedChannelsT,
     channel_name: str | None,
-    content: str,
+    topic_name_content: str,
     convert_slack_threads: bool,
     is_direct_message_type: bool,
     message: ZerverFieldsT,
@@ -1151,7 +1159,9 @@ def create_topic_name_for_message(
         # Send the thread parent message to the main import topic; the
         # cross-linking notice to the thread topic is appended by
         # get_thread_reply_notification.
-        thread_topic_name = get_zulip_thread_topic_name(content, thread_ts_datetime, thread_counter)
+        thread_topic_name = get_zulip_thread_topic_name(
+            topic_name_content, thread_ts_datetime, thread_counter
+        )
 
         thread_map[thread_key] = ThreadMetadata(
             topic_link_syntax=get_stream_topic_link_syntax(
@@ -1189,6 +1199,7 @@ def channel_message_to_zerver_message(
     thread_counter: dict[str, int],
     thread_map: dict[str, ThreadMetadata],
     thread_reply_counts: dict[str, int],
+    slack_file_id_to_attachment: dict[str, AttachmentRecordData],
 ) -> MessageConversionResult:
     zerver_message: list[ZerverFieldsT] = []
     zerver_usermessage: list[ZerverFieldsT] = []
@@ -1267,6 +1278,7 @@ def channel_message_to_zerver_message(
             zerver_attachment=zerver_attachment,
             uploads_list=uploads_list,
             do_download_and_export_upload_file=do_download_and_export_upload_file,
+            slack_file_id_to_attachment=slack_file_id_to_attachment,
         )
 
         has_link = has_link or file_info["has_link"]
@@ -1274,18 +1286,22 @@ def channel_message_to_zerver_message(
         has_attachment = file_info["has_attachment"]
         has_image = file_info["has_image"]
 
+        # Part of the thread topic name is based on the message content. Use the
+        # raw content before we add attachment URLs to reduce the likelihood of
+        # generating topic names with URLs.
+        unannotated_content = content
+        content = "\n".join([part for part in [content, file_info["content"]] if part != ""])
+
         topic_name = create_topic_name_for_message(
             added_channels=added_channels,
             channel_name=channel_name,
-            content=content,
+            topic_name_content=unannotated_content,
             convert_slack_threads=convert_slack_threads,
             is_direct_message_type=is_direct_message_type,
             message=message,
             thread_counter=thread_counter,
             thread_map=thread_map,
         )
-
-        content = "\n".join([part for part in [content, file_info["content"]] if part != ""])
 
         content += get_thread_reply_notification(
             convert_slack_threads, message, thread_map, thread_reply_counts
@@ -1345,6 +1361,7 @@ def process_message_files(
     zerver_attachment: list[AttachmentRecordData],
     uploads_list: list[UploadRecordData],
     do_download_and_export_upload_file: Callable[[UploadFileRequest], None],
+    slack_file_id_to_attachment: dict[str, AttachmentRecordData],
 ) -> dict[str, Any]:
     has_attachment = False
     has_image = False
@@ -1383,6 +1400,20 @@ def process_message_files(
             has_link = True
             has_image = has_image or "image" in fileinfo["mimetype"]
 
+            # A file, like a canvas, can be shared in several messages. If its
+            # download has already been queued, just attach it to each of
+            # those messages.
+            attachment = slack_file_id_to_attachment.get(fileinfo["id"])
+            if attachment is not None:
+                if message_id not in attachment.messages:
+                    attachment.messages.append(message_id)
+                markdown_links.append(
+                    get_markdown_link_for_url(
+                        fileinfo["title"], f"/user_uploads/{attachment.path_id}"
+                    )
+                )
+                continue
+
             attachment_data = get_attachment_path_and_content(
                 link_name=fileinfo["title"], filename=fileinfo["name"], realm_id=realm_id
             )
@@ -1410,7 +1441,7 @@ def process_message_files(
                 ),
             )
 
-            build_attachment(
+            slack_file_id_to_attachment[fileinfo["id"]] = build_attachment(
                 realm_id,
                 {message_id},
                 slack_user_id_to_zulip_user_id[slack_user_id],
@@ -1793,6 +1824,10 @@ def do_convert_directory(
     processes: int = 6,
     convert_slack_threads: bool = False,
 ) -> None:
+    # Start from a clean slate: the module-level id maps below persist across
+    # Slack imports in a long-lived worker, so reset them before touching
+    # anything.
+    reset_import_state()
     check_slack_token_access(token, SLACK_IMPORT_TOKEN_SCOPES)
 
     os.makedirs(output_dir, exist_ok=True)
@@ -1912,9 +1947,7 @@ class SlackTokenValidationError(Exception):
 
 
 def check_slack_token_access(token: str, required_scopes: set[str]) -> None:
-    if token.startswith("xoxp-"):
-        logging.info("This is a Slack user token, which grants all rights the user has!")
-    elif not required_scopes:
+    if not required_scopes:
         raise ValueError("required_scopes shouldn't be empty!")
     elif token.startswith("xoxb-"):
         try:
@@ -1941,6 +1974,10 @@ def check_slack_token_access(token: str, required_scopes: set[str]) -> None:
             raise SlackTokenValidationError(
                 f"Slack token is missing the following required scopes: {sorted(missing_scopes)}"
             )
+    elif token.startswith("xoxp-"):
+        raise SlackTokenValidationError(
+            "Slack user tokens are not supported. Please use a Bot User OAuth Token, which starts with xoxb-."
+        )
     else:
         raise SlackTokenValidationError("Invalid token. Valid tokens start with xoxb-.")
 

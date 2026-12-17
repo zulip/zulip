@@ -415,6 +415,61 @@ For Active Directory installations, the immutable Security Identifier
 [`objectSid`](https://ldapwiki.com/wiki/Wiki.jsp?page=Security%20Identifier)
 is recommended.
 
+Some attributes, including Active Directory's `objectSid`, have binary rather
+than textual values. When using such an attribute, you must additionally set
+`LDAP_UNIQUE_ACCOUNT_ID_IS_BINARY`:
+
+```python
+AUTH_LDAP_USER_ATTR_MAP = {
+    # ...
+    "unique_account_id": "objectSid",
+}
+
+LDAP_UNIQUE_ACCOUNT_ID_IS_BINARY = True
+```
+
+:::{warning}
+
+Changing which attribute `unique_account_id` refers to, or changing
+`LDAP_UNIQUE_ACCOUNT_ID_IS_BINARY`, is unsafe once any Zulip accounts
+are linked to LDAP accounts, which happens when users log in and when
+`manage.py sync_ldap_user_data` runs: a user whose new value matches
+another user's previous one would be logged into that other user's
+Zulip account. To make such a change safely, stop the Zulip server,
+update the configuration, and delete the existing links between Zulip
+accounts and LDAP accounts before starting the server again:
+
+```bash
+/home/zulip/deployments/current/manage.py delete_external_auth_ids --auth-method ldap --all-realms
+```
+
+Users are linked again via their email address the next time they log
+in or `manage.py sync_ldap_user_data` runs, just as when
+`unique_account_id` was first configured.
+
+:::
+
+:::{note}
+
+If a Zulip account is already linked to a different
+`unique_account_id` than the one in LDAP for the same email address,
+Zulip will refuse the login and log a warning, since the email address
+may have been reassigned to a different person. This can happen when
+a user's LDAP account is deleted and recreated, if `unique_account_id`
+is an attribute like `objectSid` that is assigned anew to each
+account.
+
+`manage.py sync_ldap_user_data`, as an explicit tool for syncing
+Zulip with LDAP, handles this case differently. When it finds a Zulip
+account linked to a different `unique_account_id` than the LDAP
+account with the same email address, it logs a warning and relinks
+the Zulip account to the new LDAP account. Running it is thus how to
+let such a user log in again. If you run it in a [regular cron
+job](#synchronizing-data), as recommended, this happens automatically
+on its next run.
+
+:::
+
 #### Manually handling LDAP email changes
 
 If you don't have `unique_account_id` enabled, when a user's email
@@ -829,6 +884,26 @@ attribute — for example, an opaque user ID or UUID. If
 (or left unset), email synchronization will not be active, and email
 changes at the IdP will result in duplicate accounts.
 
+:::{warning}
+
+Changing which attribute `attr_user_permanent_id` refers to is unsafe
+once any Zulip accounts are linked to the IdP, which happens when
+users log in: a user whose new permanent ID matches another user's
+previous one would be logged into that other user's Zulip account. To
+make such a change safely, stop the Zulip server, update the
+configuration, and delete the existing links between Zulip accounts
+and the IdP (replacing `YOUR_IDP_NAME` with its name in
+`SOCIAL_AUTH_SAML_ENABLED_IDPS`) before starting the server again:
+
+```bash
+/home/zulip/deployments/current/manage.py delete_external_auth_ids --auth-method saml:YOUR_IDP_NAME --all-realms
+```
+
+Users are linked again via their email address the next time they log
+in, just as when `attr_user_permanent_id` was first configured.
+
+:::
+
 :::{note}
 
 The first time a user logs in with SAML, the permanent ID is linked to
@@ -836,6 +911,13 @@ their Zulip account. After a change in their email address at the IdP,
 Zulip will update the linked account's email address the next time the
 user logs in. If another Zulip user already has the new email address,
 the email will not be updated, a warning will be logged and the
+administrator should resolve the conflict manually.
+
+If a Zulip account is already linked to a different permanent ID
+than the one the IdP sends for the same email address (for example,
+because the user's account at the IdP was deleted and recreated),
+Zulip will refuse the login and log a warning, since the email
+address may have been reassigned to a different person. The
 administrator should resolve the conflict manually.
 
 :::
@@ -1154,6 +1236,15 @@ using another authentication method. You can configure automatic
 account creation on first login attempt by setting
 `"auto_signup": True` in the IdP configuration dictionary.
 
+:::{warning}
+
+Zulip trusts the email addresses sent by your OIDC provider, unless
+its `email_verified` claim marks one as unverified. If the provider
+lets users register or change their own email address, make sure it
+requires them to verify the address before it's used to sign in.
+
+:::
+
 The global setting `SOCIAL_AUTH_OIDC_FULL_NAME_VALIDATED` controls how
 Zulip uses the Full Name provided by the IdP. By default, Zulip
 prefills that value in the new account creation form, but gives the
@@ -1174,6 +1265,58 @@ in; see [Synchronizing data during
 login](#synchronizing-data-during-login) for details. To synchronize
 user data continuously rather than only at login, consider [SCIM
 provisioning](./scim.md) instead, if your provider offers it.
+
+### Synchronizing email addresses with OIDC
+
+Zulip 13.0+ supports automatically handling changes in email address
+for OIDC-authenticated users. To enable this, set
+`"enable_external_auth_id_auth": True` in your IdP configuration dict
+in `SOCIAL_AUTH_OIDC_ENABLED_IDPS`. When this is enabled, users are
+identified by the standard OIDC `sub` claim (a permanent, unique
+identifier) together with the `iss` (issuer) rather than by email
+address, and Zulip will update user email upon login if the email
+changes.
+
+:::{note}
+
+The first time a user logs in with OIDC, the `sub` claim is linked to
+their Zulip account. After a change in their email address at the IdP,
+Zulip will update the linked account's email address the next time the
+user logs in. If another Zulip user already has the new email address,
+the email will not be updated, a warning will be logged and the
+administrator should resolve the conflict manually.
+
+If a Zulip account is already linked to a different `sub` than the
+one the IdP sends for the same email address, Zulip will refuse the
+login and log a warning, since the email address may have been
+reassigned to a different person. The administrator should resolve
+the conflict manually. This can happen when the user's account at the
+IdP was deleted and recreated.
+
+:::
+
+:::{warning}
+
+If the IdP issues a different `sub` for each application, as Microsoft
+Entra ID does, switching Zulip to a new application registration
+changes every user's `sub`, which makes Zulip refuse all of their
+logins. To avoid that, stop the Zulip server, update `client_id` and
+the secret, and delete the existing links between Zulip accounts and
+the IdP (replacing `YOUR_IDP_NAME` with its name in
+`SOCIAL_AUTH_OIDC_ENABLED_IDPS`, and `ISSUER` with the `iss` it sends,
+which normally matches its `oidc_url`) before starting the server
+again:
+
+```bash
+/home/zulip/deployments/current/manage.py delete_external_auth_ids --auth-method 'oidc:<YOUR_IDP_NAME>:<ISSUER>' --all-realms
+```
+
+The quotes are required, since the name contains `<` and `>`. To find
+the exact name, run the command with `--auth-method oidc`, which lists
+the names in use. Users are linked again via their email address the
+next time they log in.
+
+:::
 
 ### Microsoft Entra ID (OIDC)
 
@@ -1456,7 +1599,7 @@ reject authentication requests (e.g., based on IP address of the
 request), this is where it should happen.
 :::
 
-[django-authenticate-details]: https://docs.djangoproject.com/en/5.0/topics/auth/customizing/#writing-an-authentication-backend
+[django-authenticate-details]: https://docs.djangoproject.com/en/5.2/topics/auth/customizing/#writing-an-authentication-backend
 
 ### Adding more authentication backends
 

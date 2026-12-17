@@ -73,7 +73,7 @@ export const popover_instances: Record<PopoverName, tippy.Instance | null> = {
 // Font size in em for popover derived from popover font size being
 // 15px at base font size of 14px.
 export const POPOVER_FONT_SIZE_IN_EM = 1.0714;
-export const NAVBAR_POPOVER_OFFSET: [number, number] = [0, 7];
+const NAVBAR_POPOVER_OFFSET: [number, number] = [0, 7];
 
 /* Keyboard UI functions */
 export function popover_items_handle_keyboard(key: string, $items?: JQuery): void {
@@ -268,7 +268,15 @@ export const default_popover_props: Partial<tippy.Props> = {
                         return;
                     }
 
-                    const $reference = $(state.elements.reference);
+                    // Popovers positioned with `getReferenceClientRect`, like
+                    // those opened at the mouse position, have a virtual
+                    // reference whose contextElement is the element they
+                    // were opened from.
+                    const reference = state.elements.reference;
+                    const reference_element =
+                        reference instanceof Element ? reference : reference.contextElement;
+                    assert(reference_element !== undefined);
+                    const $reference = $(reference_element);
                     // Hide popover if the reference element is below another element.
                     //
                     // We only care about the reference element if it is inside the message feed since
@@ -283,7 +291,7 @@ export const default_popover_props: Partial<tippy.Props> = {
                         return;
                     }
 
-                    const reference_rect = util.the($reference).getBoundingClientRect();
+                    const reference_rect = reference.getBoundingClientRect();
                     // This is the logic we want but since it is too expensive to run
                     // on every scroll, we run a cheaper version of this to just check if
                     // compose, sticky header or navbar are not obscuring the reference
@@ -345,6 +353,78 @@ export const left_sidebar_tippy_options: Partial<tippy.Props> = {
         ],
     },
 };
+
+export const navbar_tippy_options: Partial<tippy.Props> = {
+    theme: "popover-menu",
+    placement: "bottom",
+    offset: NAVBAR_POPOVER_OFFSET,
+    // The strategy: "fixed"; and eventlisteners modifier option
+    // ensure that navbar menus do not modify their position
+    // or disappear when user zooms the page.
+    popperOptions: {
+        strategy: "fixed",
+        modifiers: [
+            {
+                name: "eventListeners",
+                options: {
+                    scroll: false,
+                },
+            },
+        ],
+    },
+};
+
+function get_center_x_within(element: HTMLElement, container: HTMLElement): number {
+    const rect = element.getBoundingClientRect();
+    return rect.left + rect.width / 2 - container.getBoundingClientRect().left;
+}
+
+export function is_message_view_header_channel_button(
+    element: tippy.ReferenceElement,
+): element is tippy.ReferenceElement & HTMLElement {
+    return (
+        element instanceof HTMLElement &&
+        element.classList.contains("message-header-channel-button")
+    );
+}
+
+export function get_message_view_header_tippy_options(
+    reference: tippy.ReferenceElement & HTMLElement,
+): Partial<tippy.Props> {
+    return {
+        ...navbar_tippy_options,
+        placement: "bottom-start",
+        // The reference's data-tippy-* attributes are for its tooltip.
+        ignoreAttributes: true,
+        // Position the popover and its arrow relative to the icon in the
+        // navbar, not the whole button, which includes the channel name.
+        getReferenceClientRect() {
+            const reference_rect = reference.getBoundingClientRect();
+            const navbar_icon_rect = util
+                .the($(reference).find(".navbar-icon"))
+                .getBoundingClientRect();
+            return new DOMRect(
+                navbar_icon_rect.left,
+                reference_rect.top,
+                navbar_icon_rect.width,
+                reference_rect.height,
+            );
+        },
+        // Line up the popover's icons with the icon in the navbar. We
+        // measure their positions, since the popover's padding scales
+        // with the font size, but the spacing in the navbar doesn't.
+        offset({reference: navbar_icon_rect}) {
+            const popper = reference._tippy!.popper;
+            const popover_icon = [...$(popper).find(".popover-menu-icon")].find(
+                (icon) => icon.getClientRects().length,
+            )!;
+            return [
+                navbar_icon_rect.width / 2 - get_center_x_within(popover_icon, popper),
+                NAVBAR_POPOVER_OFFSET[1],
+            ];
+        },
+    };
+}
 
 export function on_show_prep(instance: tippy.Instance): void {
     $(instance.popper).on("click", (e) => {
@@ -429,6 +509,47 @@ function get_props_for_popover_centering(
     };
 }
 
+function get_props_for_popover_at_mouse_position(
+    reference: tippy.ReferenceElement,
+    mouse_position: {x: number; y: number},
+): Partial<tippy.Props> {
+    // Anchor the popover at the mouse position's offset from the
+    // reference, so that it moves with the reference when the page
+    // scrolls.
+    const reference_rect = reference.getBoundingClientRect();
+    const offset_x = mouse_position.x - reference_rect.left;
+    const offset_y = mouse_position.y - reference_rect.top;
+    return {
+        getReferenceClientRect() {
+            const rect = reference.getBoundingClientRect();
+            return new DOMRect(rect.left + offset_x, rect.top + offset_y, 0, 0);
+        },
+        // Like a browser's context menu, open below and to the right of
+        // the mouse, try the other corners if that doesn't fit, and
+        // slide into view if none of them do.
+        placement: "bottom-start",
+        popperOptions: {
+            modifiers: [
+                // These replace the caller's popperOptions, so include
+                // the defaults.
+                ...default_popover_props.popperOptions!.modifiers!,
+                {
+                    name: "flip",
+                    options: {
+                        fallbackPlacements: ["top-start", "bottom-end", "top-end"],
+                    },
+                },
+                {
+                    name: "preventOverflow",
+                    options: {
+                        altAxis: true,
+                    },
+                },
+            ],
+        },
+    };
+}
+
 // Returns the element to focus when a keyboard-opened popover closes,
 // given the popover's reference element. Return undefined to fall back
 // to focusing the reference itself.
@@ -445,19 +566,18 @@ export function toggle_popover_menu(
         // Only works for elements which are in message feed.
         message_feed_overlay_detection?: boolean;
         get_focus_return_element?: GetFocusReturnElement;
+        // Opens the popover at this position, like a context menu.
+        mouse_position?: {x: number; y: number};
     },
 ): tippy.Instance {
     const instance = target._tippy;
-    if (instance) {
-        // Ideally, we'd check that the _tippy object is a
-        // popover. For elements that host both a Tippy tooltip and a
-        // popover, this can incorrectly return early after hiding the
-        // Tippy tooltip.
-        //
-        // If we fix this, we can remove a few popovers.hide_all calls.
+    if (instance !== undefined && popovers.is_popover(instance)) {
         hide_current_popover_if_visible(instance);
         return instance;
     }
+    // An element can have only one Tippy instance, so replace its
+    // tooltip with the popover.
+    instance?.destroy();
 
     let mobile_popover_props = {};
 
@@ -490,18 +610,33 @@ export function toggle_popover_menu(
         };
     }
 
-    if (popover_props.popperOptions?.modifiers) {
-        popover_props.popperOptions.modifiers = [
-            ...default_popover_props.popperOptions!.modifiers!,
-            ...popover_props.popperOptions.modifiers,
-        ];
-    }
+    // Don't modify popover_props, since callers may reuse it, or share
+    // its popperOptions with other popovers.
+    const popover_props_with_default_modifiers =
+        popover_props.popperOptions?.modifiers === undefined
+            ? popover_props
+            : {
+                  ...popover_props,
+                  popperOptions: {
+                      ...popover_props.popperOptions,
+                      modifiers: [
+                          ...default_popover_props.popperOptions!.modifiers!,
+                          ...popover_props.popperOptions.modifiers,
+                      ],
+                  },
+              };
+
+    const mouse_position_props =
+        options?.mouse_position === undefined
+            ? {}
+            : get_props_for_popover_at_mouse_position(target, options.mouse_position);
 
     const props = {
         ...default_popover_props,
         showOnCreate: true,
-        ...popover_props,
+        ...popover_props_with_default_modifiers,
         ...mobile_popover_props,
+        ...mouse_position_props,
     };
 
     // If the popover was opened via keyboard, restore focus to

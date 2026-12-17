@@ -5,7 +5,7 @@ import copy
 import logging
 import re
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from email.headerregistry import Address
 from functools import cache
@@ -41,6 +41,7 @@ from zerver.lib.avatar import absolute_avatar_url, get_avatar_for_inaccessible_u
 from zerver.lib.devices import b64decode_token_id_base64, b64encode_token_id_int
 from zerver.lib.display_recipient import get_display_recipient
 from zerver.lib.emoji_utils import hex_codepoint_to_emoji
+from zerver.lib.event_types import DeviceUpdateEvent
 from zerver.lib.exceptions import ErrorCode, JsonableError, MissingRemoteRealmError
 from zerver.lib.message import (
     OnlyMessageFields,
@@ -170,6 +171,38 @@ class UserPushIdentityCompat:
 class APNsContext:
     apns: "aioapns.APNs"
     loop: asyncio.AbstractEventLoop
+
+    async def send_notification(self, request: "aioapns.NotificationRequest") -> NotificationResult:
+        # TODO: Remove once aioapns stops using closed connections:
+        # https://github.com/Fatal1ty/aioapns/issues/77
+        from h2.exceptions import ProtocolError
+
+        for _attempt in range(APNS_MAX_RETRIES - 1):
+            try:
+                return await self.apns.send_notification(request)
+            except ProtocolError as exc:
+                # If aioapns tried to use a connection that APNs had already closed,
+                # nothing reached APNs. aioapns keeps closed connections in its pool
+                # until their TLS shutdown completes, so discard them before retrying.
+                if (
+                    str(exc)
+                    != "Invalid input ConnectionInputs.SEND_HEADERS in state ConnectionState.CLOSED"
+                ):
+                    raise
+                self.discard_closed_connections()
+        return await self.apns.send_notification(request)
+
+    def discard_closed_connections(self) -> None:
+        from h2.connection import ConnectionState
+
+        pool = self.apns.pool
+        for connection in list(pool.connections):
+            if connection.conn.state_machine.state is ConnectionState.CLOSED:
+                # The transport still calls connection_lost once its TLS shutdown
+                # completes; that would try to discard the connection a second time,
+                # raising ValueError. Set on_connection_lost to None to prevent that.
+                connection.on_connection_lost = None
+                pool.discard_connection(connection)
 
 
 def has_apns_credentials() -> bool:
@@ -351,7 +384,7 @@ def send_apple_push_notification(
         )
         try:
             results[device] = apns_context.loop.run_until_complete(
-                apns_context.apns.send_notification(request)
+                apns_context.send_notification(request)
             )
         except BaseException as e:
             results[device] = e
@@ -871,7 +904,7 @@ def get_mobile_push_content(rendered_content: str) -> str:
 
     def render_olist(ol: lxml.html.HtmlElement) -> str:
         items = []
-        counter = int(ol.get("start")) if ol.get("start") else 1
+        counter = int(ol.get("start", 1))
         nested_levels = sum(1 for ancestor in ol.iterancestors("ol"))
         indent = ("\n" + "  " * nested_levels) if nested_levels else ""
 
@@ -917,7 +950,7 @@ def get_mobile_push_content(rendered_content: str) -> str:
         message_link_elements = []
         anchor_elements = element.cssselect("a[href]")
         for elem in anchor_elements:
-            href = elem.get("href")
+            href = elem.attrib["href"]
             if is_same_server_message_link(href):
                 message_link_elements.append(elem)
 
@@ -931,27 +964,28 @@ def get_mobile_push_content(rendered_content: str) -> str:
         )
         return remaining_text.strip() == ":"
 
-    def get_collapsible_status_array(elements: list[lxml.html.HtmlElement]) -> list[bool]:
+    def get_collapsible_status_array(elements: Iterable[lxml.html.HtmlElement]) -> list[bool]:
         collapsible_status: list[bool] = [
             element.tag == "blockquote" or is_user_said_paragraph(element) for element in elements
         ]
         return collapsible_status
 
     def potentially_collapse_quotes(element: lxml.html.HtmlElement) -> None:
-        children = element.getchildren()
-        collapsible_status = get_collapsible_status_array(children)
+        collapsible_status = get_collapsible_status_array(element)
 
         if all(collapsible_status) or all(not x for x in collapsible_status):
             return
 
         collapse_element = lxml.html.Element("p")
         collapse_element.text = "[…]"
-        for index, child in enumerate(children):
+        for index, child in enumerate(element):
             if collapsible_status[index]:
                 if index > 0 and collapsible_status[index - 1]:
                     child.drop_tree()
                 else:
-                    child.getparent().replace(child, collapse_element)
+                    parent = child.getparent()
+                    assert parent is not None
+                    parent.replace(child, collapse_element)
 
     elem = lxml.html.fragment_fromstring(rendered_content, create_parent=True)
     change_katex_to_raw_latex(elem)
@@ -1590,12 +1624,7 @@ def send_push_notifications(
                 user=user_profile, push_token_id__in=delete_token_ids_int
             )
             for push_device in push_devices:
-                event = dict(
-                    type="device",
-                    op="update",
-                    device_id=push_device.id,
-                    push_token_id=None,
-                )
+                event = DeviceUpdateEvent(device_id=push_device.id, push_token_id=None)
                 send_event_on_commit(user_profile.realm, event, [user_profile.id])
             push_devices.update(push_token_id=None)
 
@@ -1764,15 +1793,14 @@ def handle_push_notification(user_profile_id: int, missed_message: dict[str, Any
             user_message.save(update_fields=["flags"])
         else:
             # Users should only be getting push notifications into this
-            # queue for messages they haven't received if they're
-            # long-term idle; anything else is likely a bug.
-            if not user_profile.long_term_idle:
-                logger.error(
-                    "Could not find UserMessage with message_id %s and user_id %s",
-                    missed_message["message_id"],
-                    user_profile_id,
-                )
-                return
+            # queue for messages they've received; anything else is
+            # likely a bug.
+            logger.error(
+                "Could not find UserMessage with message_id %s and user_id %s",
+                missed_message["message_id"],
+                user_profile_id,
+            )
+            return
 
     trigger = missed_message["trigger"]
 

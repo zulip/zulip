@@ -21,7 +21,8 @@ export type InputPillConfig = {
 type InputPillCreateOptions<ItemType> = {
     $container: JQuery;
     pill_config?: InputPillConfig | undefined;
-    split_text_on_comma?: boolean;
+    allow_comma_in_item_text?: boolean;
+    create_pill_on_comma?: boolean;
     convert_to_pill_on_enter?: boolean;
     create_item_from_text: (
         text: string,
@@ -37,6 +38,7 @@ type InputPillCreateOptions<ItemType> = {
         remove_pill: (pill: HTMLElement) => void,
     ) => void;
     show_outline_on_invalid_input?: boolean;
+    shake_on_invalid_paste?: boolean;
     split_text_to_form_pills?: (pills: string) => string[];
 };
 
@@ -61,9 +63,11 @@ type InputPillStore<ItemType> = {
     onPillRemove?: (pill: InputPill<ItemType>, trigger: RemovePillTrigger) => void;
     onPillExpand?: (pill: JQuery) => void;
     createPillonPaste?: () => void;
-    split_text_on_comma: boolean;
+    allow_comma_in_item_text: boolean;
+    create_pill_on_comma: boolean;
     convert_to_pill_on_enter: boolean;
     show_outline_on_invalid_input: boolean;
+    shake_on_invalid_paste: boolean;
     split_text_to_form_pills: InputPillCreateOptions<ItemType>["split_text_to_form_pills"];
 };
 
@@ -100,6 +104,7 @@ export function create<ItemType extends {type: string}>(
 ): InputPillContainer<ItemType> {
     // a stateful object of this `pill_container` instance.
     // all unique instance information is stored in here.
+    const allow_comma_in_item_text = opts.allow_comma_in_item_text ?? false;
     const store: InputPillStore<ItemType> = {
         pills: [],
         pill_config: opts.pill_config,
@@ -108,11 +113,13 @@ export function create<ItemType extends {type: string}>(
         create_item_from_text: opts.create_item_from_text,
         get_text_from_item: opts.get_text_from_item,
         get_display_value_from_item: opts.get_display_value_from_item,
-        split_text_on_comma: opts.split_text_on_comma ?? true,
+        allow_comma_in_item_text,
+        create_pill_on_comma: opts.create_pill_on_comma ?? !allow_comma_in_item_text,
         convert_to_pill_on_enter: opts.convert_to_pill_on_enter ?? true,
         generate_pill_html: opts.generate_pill_html,
         on_pill_exit: opts.on_pill_exit,
         show_outline_on_invalid_input: opts.show_outline_on_invalid_input ?? false,
+        shake_on_invalid_paste: opts.shake_on_invalid_paste ?? false,
         split_text_to_form_pills: opts.split_text_to_form_pills,
     };
 
@@ -146,14 +153,16 @@ export function create<ItemType extends {type: string}>(
             return store.$input.text().trim() !== "";
         },
 
-        create_item(text: string) {
+        create_item(text: string, shake_on_invalid_input = true) {
             const existing_items = funcs.items();
             const item = store.create_item_from_text(text, existing_items, store.pill_config);
             if (!item) {
-                store.$input.addClass("input-validation-shake");
+                if (shake_on_invalid_input) {
+                    store.$input.addClass("input-validation-shake");
 
-                if (store.show_outline_on_invalid_input) {
-                    store.$parent.addClass("invalid");
+                    if (store.show_outline_on_invalid_input) {
+                        store.$parent.addClass("invalid");
+                    }
                 }
                 return undefined;
             }
@@ -200,16 +209,16 @@ export function create<ItemType extends {type: string}>(
 
         // this appends a pill to the end of the container but before the
         // input block.
-        appendPill(value: string) {
+        appendPill(value: string, shake_on_invalid_input = true) {
             if (value.length === 0) {
                 return true;
             }
-            if (store.split_text_on_comma && value.includes(",")) {
-                funcs.insertManyPills(value);
+            if (!store.allow_comma_in_item_text && value.includes(",")) {
+                funcs.insertManyPills(value, shake_on_invalid_input);
                 return false;
             }
 
-            const payload = this.create_item(value);
+            const payload = this.create_item(value, shake_on_invalid_input);
             // if the pill object is undefined, then it means the pill was
             // rejected so we should return out of this.
             if (payload === undefined) {
@@ -271,9 +280,9 @@ export function create<ItemType extends {type: string}>(
             this.clear(util.the(store.$input));
         },
 
-        insertManyPills(pills: string | string[]) {
+        insertManyPills(pills: string | string[], shake_on_invalid_input = true) {
             if (typeof pills === "string") {
-                if (!store.split_text_on_comma && store.split_text_to_form_pills) {
+                if (store.allow_comma_in_item_text && store.split_text_to_form_pills) {
                     pills = store.split_text_to_form_pills(pills);
                 } else {
                     pills = pills.split(/,/g).map((pill) => pill.trim());
@@ -286,7 +295,7 @@ export function create<ItemType extends {type: string}>(
                 (pill) =>
                     // if this returns `false`, it errored and we should push it to
                     // the draft pills.
-                    !funcs.appendPill(pill),
+                    !funcs.appendPill(pill, shake_on_invalid_input),
             );
 
             store.$input.text(drafts.join(", "));
@@ -367,7 +376,7 @@ export function create<ItemType extends {type: string}>(
                 if (value.length > 0) {
                     // If there are multiple values separated by commas, we should use insertManyPills
                     // to handle them properly when pressing the Enter key.
-                    if (!store.split_text_on_comma && value.includes(",")) {
+                    if (store.allow_comma_in_item_text && value.includes(",")) {
                         funcs.insertManyPills(value);
                         return;
                     }
@@ -414,17 +423,28 @@ export function create<ItemType extends {type: string}>(
                 store.$parent.find(".pill").last().trigger("focus");
             }
 
-            // Typing of the comma is prevented if the last field doesn't validate,
-            // as well as when the new pill is created.
-            if (e.key === "," && store.split_text_on_comma) {
-                // if the pill is successful, it will create the pill and clear
-                // the input.
-                if (funcs.appendPill(store.$input.text().trim())) {
+            // Commas can be part of an item, such as an email display name or search term,
+            // or separators that create a pill, depending on the widget configuration.
+            if (e.key === ",") {
+                const trimmed_text = store.$input.text().trim();
+                // A comma in incomplete item text should not trigger invalid feedback.
+                const shake_on_invalid_input = !store.allow_comma_in_item_text;
+                if (
+                    trimmed_text.length > 0 &&
+                    store.create_pill_on_comma &&
+                    (!store.allow_comma_in_item_text ||
+                        ui_util.is_caret_at_end(util.the(store.$input), selection)) &&
+                    funcs.appendPill(trimmed_text, shake_on_invalid_input)
+                ) {
                     funcs.clear(util.the(store.$input));
+                    e.preventDefault();
+                    return;
                 }
-                e.preventDefault();
 
-                return;
+                if (!store.allow_comma_in_item_text) {
+                    e.preventDefault();
+                    return;
+                }
             }
         });
 
@@ -455,13 +475,14 @@ export function create<ItemType extends {type: string}>(
                     $pill.next().trigger("focus");
                     break;
                 case "Backspace": {
-                    const $prev = $pill.prev();
-                    const $next = $pill.next();
-                    funcs.removePill(util.the($pill), "backspace");
-                    if ($prev.length > 0) {
-                        $prev.trigger("focus");
+                    if (funcs.removePill(util.the($pill), "backspace") !== undefined) {
+                        store.$input.trigger("focus");
                     } else {
-                        $next.trigger("focus");
+                        // Disabled pills can't be removed. Move focus to the
+                        // previous pill rather than the input, so that holding
+                        // Backspace still removes the pills before this one.
+                        // If this is the first pill, focus stays on it.
+                        $pill.prev().trigger("focus");
                     }
                     // the "Backspace" key in Firefox will go back a page if you do
                     // not prevent it.
@@ -490,8 +511,10 @@ export function create<ItemType extends {type: string}>(
             // eslint-disable-next-line @typescript-eslint/no-deprecated
             document.execCommand("insertText", false, text);
 
+            // Pasted text that isn't a valid pill is usually finished by the
+            // user with typeahead, so by default we don't flag it as invalid.
             if (funcs.createPillonPaste()) {
-                funcs.insertManyPills(store.$input.text().trim());
+                funcs.insertManyPills(store.$input.text().trim(), store.shake_on_invalid_paste);
             }
         });
 

@@ -44,7 +44,7 @@ from zerver.lib.subdomains import get_subdomain
 from zerver.lib.typed_endpoint import typed_endpoint, typed_endpoint_without_parameters
 from zerver.lib.url_encoding import append_url_query_string
 from zerver.lib.utils import assert_is_not_none
-from zerver.models import UserProfile
+from zerver.models import Realm, UserProfile
 from zerver.models.realms import get_realm
 
 
@@ -76,6 +76,23 @@ class VideoCallProviderNotConfiguredError(JsonableError):
                 provider_name=provider_name
             )
         )
+
+
+class VideoCallProviderNotEnabledError(JsonableError):
+    def __init__(self, provider_name: str) -> None:
+        super().__init__(
+            _("This organization is not configured to use {provider_name} for video calls.").format(
+                provider_name=provider_name
+            )
+        )
+
+
+def check_realm_video_chat_provider(
+    realm: Realm, provider_key: str, *, provider_name_for_error: str | None = None
+) -> None:
+    provider = Realm.VIDEO_CHAT_PROVIDERS[provider_key]
+    if realm.video_chat_provider != provider["id"]:
+        raise VideoCallProviderNotEnabledError(provider_name_for_error or provider["name"])
 
 
 class VideoCallProviderCredentialsError(JsonableError):
@@ -187,6 +204,7 @@ class ConstructorGroupsService:
 
 class OAuthVideoCallProvider(ABC):
     provider_name: str = NotImplemented
+    provider_slug: str = NotImplemented
     client_id: str | None = NotImplemented
     client_secret: str | None = NotImplemented
     authorization_scope: str | None = NotImplemented
@@ -194,7 +212,7 @@ class OAuthVideoCallProvider(ABC):
     token_url: str = NotImplemented
     auto_refresh_url: str = NotImplemented
     create_meeting_url: str = NotImplemented
-    token_key_name: str = NotImplemented
+    token_key_name: Literal["google_meet", "webex", "zoom"] = NotImplemented
 
     def get_token(self, user: UserProfile) -> object | None:
         return user.third_party_api_state.get(self.token_key_name)
@@ -213,9 +231,7 @@ class OAuthVideoCallProvider(ABC):
         return OAuth2Session(
             self.client_id,
             scope=self.authorization_scope,
-            redirect_uri=urljoin(
-                settings.ROOT_DOMAIN_URI, f"/calls/{self.provider_name.lower()}/complete"
-            ),
+            redirect_uri=urljoin(settings.ROOT_DOMAIN_URI, f"/calls/{self.provider_slug}/complete"),
             auto_refresh_url=self.auto_refresh_url,
             auto_refresh_kwargs={
                 "client_id": self.client_id,
@@ -308,6 +324,7 @@ class OAuthVideoCallProvider(ABC):
 
 class WebexOAuthProvider(OAuthVideoCallProvider):
     provider_name = "Webex"
+    provider_slug = "webex"
     token_key_name = "webex"
 
     def __init__(self) -> None:
@@ -356,6 +373,7 @@ class WebexOAuthProvider(OAuthVideoCallProvider):
 
 class ZoomGeneralOAuthProvider(OAuthVideoCallProvider):
     provider_name = "Zoom"
+    provider_slug = "zoom"
     authorization_scope = None
     token_key_name = "zoom"
 
@@ -372,16 +390,59 @@ class ZoomGeneralOAuthProvider(OAuthVideoCallProvider):
         return json_success(request, data={"url": response.json()["join_url"]})
 
 
+class GoogleMeetOAuthProvider(OAuthVideoCallProvider):
+    provider_name = "Google Meet"
+    provider_slug = "google_meet"
+    token_key_name = "google_meet"
+
+    def __init__(self) -> None:
+        self.client_id = settings.VIDEO_GOOGLE_MEET_CLIENT_ID
+        self.client_secret = settings.VIDEO_GOOGLE_MEET_CLIENT_SECRET
+        self.authorization_url = settings.VIDEO_GOOGLE_MEET_OAUTH_URL
+        self.token_url = settings.VIDEO_GOOGLE_MEET_TOKEN_URL
+        self.auto_refresh_url = settings.VIDEO_GOOGLE_MEET_TOKEN_URL
+        # https://developers.google.com/workspace/meet/api/reference/rest/v2/spaces/create
+        self.create_meeting_url = settings.VIDEO_GOOGLE_MEET_API_URL
+        self.authorization_scope = "https://www.googleapis.com/auth/meetings.space.created"
+
+    @override
+    def get_meeting_details(self, request: HttpRequest, response: Response) -> HttpResponse:
+        return json_success(request, data={"url": response.json()["meetingUri"]})
+
+    @override
+    def register_user(self, request: HttpRequest, **kwargs: Any) -> HttpResponse:
+        # access_type=offline makes Google issue a refresh token alongside
+        # the access token, so Zulip can create meeting links without
+        # requiring the user to re-authorize after the one-hour expiry.
+        # prompt=consent forces the authorization screen each time, ensuring
+        # a fresh refresh token is issued even if Google cached prior consent.
+        return super().register_user(request, access_type="offline", prompt="consent")
+
+
 @zulip_login_required
 @never_cache
 def register_zoom_user(request: HttpRequest) -> HttpResponse:
+    assert isinstance(request.user, UserProfile)
+    check_realm_video_chat_provider(
+        request.user.realm, "zoom", provider_name_for_error="Zoom (General OAuth)"
+    )
     return ZoomGeneralOAuthProvider().register_user(request=request)
 
 
 @zulip_login_required
 @never_cache
 def register_webex_user(request: HttpRequest) -> HttpResponse:
+    assert isinstance(request.user, UserProfile)
+    check_realm_video_chat_provider(request.user.realm, "webex")
     return WebexOAuthProvider().register_user(request=request)
+
+
+@zulip_login_required
+@never_cache
+def register_google_meet_user(request: HttpRequest) -> HttpResponse:
+    assert isinstance(request.user, UserProfile)
+    check_realm_video_chat_provider(request.user.realm, "google_meet")
+    return GoogleMeetOAuthProvider().register_user(request=request)
 
 
 class StateDictRealm(TypedDict):
@@ -442,6 +503,20 @@ def complete_webex_user(
     if get_subdomain(request) != state["realm"]:
         return redirect(urljoin(get_realm(state["realm"]).url, request.get_full_path()))
     return WebexOAuthProvider().complete_user(request, code=code, sid=state["sid"])
+
+
+@never_cache
+@zulip_login_required
+@typed_endpoint
+def complete_google_meet_user(
+    request: HttpRequest,
+    *,
+    code: str,
+    state: Json[StateDictRealm],
+) -> HttpResponse:
+    if get_subdomain(request) != state["realm"]:
+        return redirect(urljoin(get_realm(state["realm"]).url, request.get_full_path()))
+    return GoogleMeetOAuthProvider().complete_user(request, code=code, sid=state["sid"])
 
 
 @cache_with_key(zoom_server_access_token_cache_key, timeout=3600 - 240)
@@ -535,12 +610,21 @@ def make_zoom_video_call(
         default_password=True,
     )
     if settings.VIDEO_ZOOM_SERVER_TO_SERVER_ACCOUNT_ID is not None:
+        check_realm_video_chat_provider(
+            user.realm,
+            "zoom_server_to_server",
+            provider_name_for_error="Zoom (Server-to-Server OAuth)",
+        )
         return make_server_authenticated_zoom_video_call(request, user, payload=payload)
+    check_realm_video_chat_provider(
+        user.realm, "zoom", provider_name_for_error="Zoom (General OAuth)"
+    )
     return ZoomGeneralOAuthProvider().make_video_call(request=request, user=user, payload=payload)
 
 
 @typed_endpoint_without_parameters
 def make_webex_video_call(request: HttpRequest, user: UserProfile) -> HttpResponse:
+    check_realm_video_chat_provider(user.realm, "webex")
     room_id = WebexOAuthProvider().maybe_generate_public_room_id(user)
     payload: WebexAdhocMeetingPayload | WebexPersonalRoomMeetingPayload
 
@@ -569,6 +653,12 @@ def make_webex_video_call(request: HttpRequest, user: UserProfile) -> HttpRespon
     return WebexOAuthProvider().make_video_call(request, user, payload=payload)
 
 
+@typed_endpoint_without_parameters
+def make_google_meet_video_call(request: HttpRequest, user: UserProfile) -> HttpResponse:
+    check_realm_video_chat_provider(user.realm, "google_meet")
+    return GoogleMeetOAuthProvider().make_video_call(request, user)
+
+
 @csrf_exempt
 @require_POST
 @typed_endpoint_without_parameters
@@ -584,6 +674,7 @@ def get_bigbluebutton_url(
     meeting_name: str,
     voice_only: Json[bool] = False,
 ) -> HttpResponse:
+    check_realm_video_chat_provider(user_profile.realm, "big_blue_button")
     # https://docs.bigbluebutton.org/dev/api.html#create for reference on the API calls
     # https://docs.bigbluebutton.org/dev/api.html#usage for reference for checksum
     id = "zulip-" + str(random.randint(100000000000, 999999999999))
@@ -644,7 +735,7 @@ def join_bigbluebutton(request: HttpRequest, *, bigbluebutton: str) -> HttpRespo
         response.raise_for_status()
     except requests.RequestException as e:
         if e.response is not None:
-            reason = f"HTTP {response.status_code}: {response.text:.200}"
+            reason = f"HTTP {e.response.status_code}: {e.response.text:.200}"
         else:
             reason = str(e)
         raise VideoCallServerConnectionError("BigBlueButton", reason=reason)
@@ -693,6 +784,7 @@ def make_constructor_groups_video_call(
     request: HttpRequest,
     user_profile: UserProfile,
 ) -> HttpResponse:
+    check_realm_video_chat_provider(user_profile.realm, "constructor_groups")
     service = ConstructorGroupsService()
     room_name = _("{full_name}'s Zulip room").format(full_name=user_profile.full_name)
 
@@ -718,6 +810,7 @@ MAX_NEXTCLOUD_TALK_ROOM_NAME_LENGTH = 255
 def create_nextcloud_talk_url(
     request: HttpRequest, user: UserProfile, *, room_name: str
 ) -> HttpResponse:
+    check_realm_video_chat_provider(user.realm, "nextcloud_talk")
     if (
         settings.NEXTCLOUD_SERVER is None
         or settings.NEXTCLOUD_TALK_USERNAME is None
@@ -751,7 +844,7 @@ def create_nextcloud_talk_url(
         response.raise_for_status()
     except requests.RequestException as e:
         if e.response is not None:
-            reason = f"HTTP {response.status_code}: {response.text:.200}"
+            reason = f"HTTP {e.response.status_code}: {e.response.text:.200}"
         else:
             reason = str(e)
         raise VideoCallServerConnectionError("Nextcloud Talk", reason=reason)

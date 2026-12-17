@@ -101,6 +101,44 @@ This section details the ways in which it is different:
     it makes when sending messages with large numbers of recipients,
     to ensure its performance.
 
+### Replayed requests
+
+Clients can send an
+[`Idempotency-Key` header](https://zulip.com/api/http-headers#the-idempotency-key-request-header)
+so that a replayed request doesn't send its message twice.
+`send_message_backend` fetches or creates the user's `IdempotentRequest`
+row for that key, and passes it to `check_send_message`, which
+validates and sends the message via `run_idempotently`. That
+function:
+
+- If an earlier request with that key had finished when the row was
+  fetched, returns the row's `cached_result`, or raises its
+  `cached_error`, without validating the message again.
+- Otherwise, validates the message, and then sends it and saves the
+  result in one transaction that locks the row with `NOWAIT`. A
+  concurrent request with the same key that tries to take the lock
+  fails with a 409 error. Validation happens before taking the lock,
+  so that the lock isn't held while rendering the message, and so
+  that a validation error doesn't roll back messages sent during
+  validation, like bot owner notifications.
+- Saves a 4xx error from validating or sending the message as the
+  row's `cached_error`. Otherwise, a replay of the request could send
+  the message after the client was told that it failed and had
+  retried with a new key. Saving the error waits while a concurrent
+  request with the same key holds the lock.
+- If a request with the same key finished after the row was fetched,
+  returns that request's outcome instead of sending the message or
+  saving the error.
+
+Checks in `send_message_backend` itself, like the `can_forge_sender`
+check, run before `run_idempotently`, so they run again on every
+replay, and their errors aren't saved.
+
+The `delete_old_idempotent_requests` cron job deletes rows older than
+a day. Another endpoint can use `zerver/lib/idempotency.py` if its
+work runs in one transaction and returns a dataclass of JSON values,
+once the endpoint is added to the row's unique key.
+
 ## Local echo
 
 An essential feature for a good chat experience is local echo
@@ -247,6 +285,16 @@ users.
   Zulip's message editing feature) in order to avoid needing custom code
   to implement the notification-and-rerender part of this implementation.
 
+- When passed `populate_url_embed_data`, the `/messages/render`
+  endpoint uses the same queue, so that message previews can show URL
+  embeds. It includes any URL embeds that are already cached, and
+  queues the rest; since there is no message to update, the queue
+  processor instead rerenders the draft and sends it only to its
+  author, in a transient `url_embed_data` event. To keep a user who
+  renders repeatedly from tying up the queue, the processor only
+  fetches for the user's most recent draft, and skips links that a
+  preview recently found nothing to show for.
+
 ## Soft deactivation
 
 This section details a somewhat subtle issue: How Zulip uses a
@@ -352,9 +400,10 @@ The way this works internally is:
   need to re-parse every message when a soft-deactivated user comes back
   to Zulip. Conveniently, those messages are rare, and so we can just
   create UserMessage rows which would have “interesting” flags at the
-  time they were sent without any material performance impact. And then
-  `add_missing_messages` skips any messages that already have a
-  `UserMessage` row for that user when doing its backfill.
+  time they were sent or edited without any material performance
+  impact. And then `add_missing_messages` skips any messages that
+  already have a `UserMessage` row for that user when doing its
+  backfill.
 
 The end result is the best of both worlds:
 

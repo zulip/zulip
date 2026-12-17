@@ -1,16 +1,15 @@
 import logging
 from collections import defaultdict
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from datetime import timedelta
-from email.headerregistry import Address
 from typing import Any, Literal, TypedDict, cast
 
 import orjson
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.db.models import Exists, F, OuterRef, QuerySet
 from django.utils.html import escape
 from django.utils.timezone import now as timezone_now
@@ -25,8 +24,14 @@ from zerver.actions.user_topics import (
 )
 from zerver.lib.addressee import Addressee
 from zerver.lib.alert_words import get_alert_word_automaton
-from zerver.lib.cache import cache_with_key, user_profile_delivery_email_cache_key
-from zerver.lib.create_user import create_user
+from zerver.lib.cache import (
+    cache_get,
+    cache_set,
+    latest_preview_draft_cache_key,
+    pending_preview_draft_cache_key,
+    preview_draft_content_hash,
+)
+from zerver.lib.event_types import UrlEmbedDataEvent
 from zerver.lib.exceptions import (
     DirectMessageInitiationError,
     DirectMessagePermissionError,
@@ -39,12 +44,15 @@ from zerver.lib.exceptions import (
     TopicsNotAllowedError,
     TopicWildcardMentionNotAllowedError,
 )
+from zerver.lib.idempotency import run_idempotently
+from zerver.lib.internal_event_types import InternalMessageEvent
 from zerver.lib.markdown import MessageRenderingResult, render_message_markdown
 from zerver.lib.markdown import version as markdown_version
 from zerver.lib.mention import MentionBackend, MentionData, silent_mention_syntax_for_user
 from zerver.lib.message import (
     SendMessageRequest,
     check_user_group_mention_allowed,
+    get_default_code_block_language,
     normalize_body,
     set_visibility_policy_possible,
     stream_wildcard_mention_allowed,
@@ -87,6 +95,7 @@ from zerver.lib.topic import get_topic_display_name, participants_for_topic
 from zerver.lib.topic_link_util import get_message_link_label, get_stream_link_syntax
 from zerver.lib.types import UserProfileChangeDict
 from zerver.lib.url_encoding import message_link_url, stream_message_url
+from zerver.lib.url_preview.preview import get_cached_link_embed_data, get_unavailable_preview_urls
 from zerver.lib.url_preview.types import UrlEmbedData
 from zerver.lib.user_groups import (
     UserGroupMembershipDetails,
@@ -107,6 +116,7 @@ from zerver.lib.widget import do_widget_post_save_actions
 from zerver.models import (
     Client,
     Device,
+    IdempotentRequest,
     Message,
     PushDeviceToken,
     Realm,
@@ -121,6 +131,7 @@ from zerver.models.clients import get_client
 from zerver.models.groups import SystemGroups, get_realm_system_groups_name_dict
 from zerver.models.recipients import (
     DirectMessageGroup,
+    bulk_get_or_create_direct_message_groups,
     get_direct_message_group_hash,
     get_direct_message_group_user_ids,
 )
@@ -130,57 +141,15 @@ from zerver.models.streams import (
     get_realm_stream,
     get_stream_by_id_in_realm,
 )
-from zerver.models.users import (
-    active_guest_user_ids,
-    get_system_bot,
-    get_user_by_delivery_email,
-    is_cross_realm_bot_email,
-)
+from zerver.models.users import active_guest_user_ids, get_system_bot, is_cross_realm_bot_email
 from zerver.tornado.django_api import send_event_on_commit
-
-
-def compute_irc_user_fullname(email: str) -> str:
-    return Address(addr_spec=email).username + " (IRC)"
-
-
-def compute_jabber_user_fullname(email: str) -> str:
-    return Address(addr_spec=email).username + " (XMPP)"
-
-
-def get_user_profile_delivery_email_cache_key(
-    realm: Realm, email: str, email_to_fullname: Callable[[str], str]
-) -> str:
-    return user_profile_delivery_email_cache_key(email, realm.id)
-
-
-@cache_with_key(
-    get_user_profile_delivery_email_cache_key,
-    timeout=3600 * 24 * 7,
-)
-def create_mirror_user_if_needed(
-    realm: Realm, email: str, email_to_fullname: Callable[[str], str]
-) -> UserProfile:
-    try:
-        return get_user_by_delivery_email(email, realm)
-    except UserProfile.DoesNotExist:
-        try:
-            # Forge a user for this person
-            return create_user(
-                email=email,
-                password=None,
-                realm=realm,
-                full_name=email_to_fullname(email),
-                active=False,
-                is_mirror_dummy=True,
-            )
-        except IntegrityError:
-            return get_user_by_delivery_email(email, realm)
 
 
 def render_incoming_message(
     message: Message,
     content: str,
     realm: Realm,
+    default_code_block_language: str,
     mention_data: MentionData | None = None,
     url_embed_data: dict[str, UrlEmbedData | None] | None = None,
     email_gateway: bool = False,
@@ -199,10 +168,83 @@ def render_incoming_message(
             email_gateway=email_gateway,
             no_previews=no_previews,
             acting_user=acting_user,
+            default_code_block_language=default_code_block_language,
         )
     except MarkdownRenderingError:
         raise JsonableError(_("Unable to render message"))
     return rendering_result
+
+
+def render_unsaved_message(
+    sender: UserProfile,
+    content: str,
+    *,
+    default_code_block_language: str | None = None,
+    url_embed_data: dict[str, UrlEmbedData | None] | None = None,
+) -> MessageRenderingResult:
+    message = Message()
+    message.sender = sender
+    message.realm = sender.realm
+    message.content = content
+    return render_message_markdown(
+        message,
+        content,
+        realm=sender.realm,
+        default_code_block_language=default_code_block_language,
+        url_embed_data=url_embed_data,
+    )
+
+
+# A job still queued after this long is for a preview the user has most
+# likely moved on from.
+URL_EMBED_DATA_JOB_TIMEOUT_SECONDS = 60 * 10
+
+
+def populate_url_embed_data_for_preview(
+    sender: UserProfile,
+    content: str,
+    links_for_preview: set[str],
+    default_code_block_language: str | None,
+) -> dict[str, UrlEmbedData | None]:
+    content_hash = preview_draft_content_hash(content)
+    cache_set(
+        latest_preview_draft_cache_key(sender.id),
+        content_hash,
+        timeout=URL_EMBED_DATA_JOB_TIMEOUT_SECONDS,
+    )
+    if not links_for_preview:
+        return {}
+
+    url_embed_data = get_cached_link_embed_data(links_for_preview)
+    uncached_urls = [url for url in links_for_preview if url not in url_embed_data]
+    unavailable_urls = get_unavailable_preview_urls(uncached_urls)
+    urls_to_fetch = [url for url in uncached_urls if url not in unavailable_urls]
+    pending_cache_key = pending_preview_draft_cache_key(sender.id, content_hash)
+    if urls_to_fetch and cache_get(pending_cache_key) is None:
+        cache_set(pending_cache_key, True, timeout=URL_EMBED_DATA_JOB_TIMEOUT_SECONDS)
+        queue_event_on_commit(
+            "embed_links",
+            {
+                "type": "url_embed_data",
+                "user_id": sender.id,
+                "content": content,
+                "default_code_block_language": default_code_block_language,
+                # Needed to render the full draft.
+                "cached_urls": list(url_embed_data),
+                "urls": urls_to_fetch,
+            },
+        )
+    return url_embed_data
+
+
+def is_latest_preview_draft(user_profile_id: int, content_hash: str) -> bool:
+    latest_content_hash = cache_get(latest_preview_draft_cache_key(user_profile_id))
+    return latest_content_hash is not None and latest_content_hash[0] == content_hash
+
+
+def do_send_url_embed_data_event(sender: UserProfile, content: str, rendered_content: str) -> None:
+    event = UrlEmbedDataEvent(content=content, rendered_content=rendered_content)
+    send_event_on_commit(sender.realm, event, [sender.id])
 
 
 @dataclass
@@ -238,6 +280,7 @@ class ActiveUserDict(TypedDict):
     long_term_idle: bool
     is_bot: bool
     bot_type: int | None
+    is_imported_stub: bool
     has_push_device_registered: bool
 
 
@@ -245,12 +288,72 @@ class UserProfileAnnotations(TypedDict):
     has_push_device_registered: bool
 
 
+# Instances are cached in IdempotentRequest rows, so changes must be
+# able to deserialize rows written by older server versions.
 @dataclass
 class SentMessageResult:
     message_id: int
     message_url: str
     message_link: str
     automatic_new_visibility_policy: int | None = None
+
+
+@dataclass(frozen=True)
+class PrefetchedDirectMessageData:
+    """Data fetched with bulk queries for a batch of direct messages
+    being prepared together."""
+
+    # By get_direct_message_group_hash of their users.
+    direct_message_groups: Mapping[str, DirectMessageGroup]
+    # The get_active_user_rows rows by user ID, with None for users
+    # who aren't active.
+    active_user_rows: Mapping[int, ActiveUserDict | None]
+
+
+def get_active_user_rows(user_ids: Collection[int]) -> list[ActiveUserDict]:
+    query: QuerySet[WithAnnotations[UserProfile, UserProfileAnnotations], ActiveUserDict] = (
+        # We use 'cast' because django-stubs says:
+        # Currently, the mypy plugin can recognize that specific names were passed to `QuerySet.annotate`
+        # and include them in the type, but does not record the types of these attributes.
+        #
+        # The knowledge of the specific annotated fields is not yet used in creating more specific types
+        # for `QuerySet`'s `values` method, however knowledge that the model was annotated _is_ used to
+        # create a broader type result type for `values`, and to allow `filter`ing on any field.
+        #
+        # ref: https://github.com/typeddjango/django-stubs/blob/de8e0b4dd6588129f0e02f601a71486f42799533/README.md?plain=1#L263
+        cast(
+            "QuerySet[WithAnnotations[UserProfile, UserProfileAnnotations], ActiveUserDict]",
+            UserProfile.objects.filter(is_active=True)
+            .annotate(
+                # Uses index "zerver_device_user_push_token_id_idx"
+                # and "zerver_pushdevicetoken_user_id_015e5dc1".
+                has_push_device_registered=Exists(
+                    Device.objects.filter(user_id=OuterRef("id"), push_token_id__isnull=False)
+                )
+                | Exists(PushDeviceToken.objects.filter(user_id=OuterRef("id")))
+            )
+            .values(
+                "id",
+                "enable_online_push_notifications",
+                "enable_offline_email_notifications",
+                "enable_offline_push_notifications",
+                "is_bot",
+                "bot_type",
+                "is_imported_stub",
+                "long_term_idle",
+                "has_push_device_registered",
+            ),
+        )
+    )
+
+    # query_for_ids is fast highly optimized for large queries, and we
+    # need this codepath to be fast (it's part of sending messages)
+    query = query_for_ids(
+        query=query,
+        user_ids=sorted(user_ids),
+        field="id",
+    )
+    return list(query)
 
 
 def get_recipient_info(
@@ -260,8 +363,11 @@ def get_recipient_info(
     sender_id: int,
     stream_topic: StreamTopicTarget | None,
     possibly_mentioned_user_ids: AbstractSet[int] = set(),
+    possibly_mentioned_user_group_member_ids: AbstractSet[int] = set(),
     possible_topic_wildcard_mention: bool = True,
     possible_stream_wildcard_mention: bool = True,
+    dm_involved_user_ids: set[int] | None = None,
+    prefetched_active_user_rows: Mapping[int, ActiveUserDict | None] | None = None,
 ) -> RecipientInfoResult:
     stream_push_user_ids: set[int] = set()
     stream_email_user_ids: set[int] = set()
@@ -302,7 +408,10 @@ def get_recipient_info(
                 topic_name=stream_topic.topic_name,
                 possible_stream_wildcard_mention=possible_stream_wildcard_mention,
                 topic_participant_user_ids=topic_participant_user_ids,
-                possibly_mentioned_user_ids=possibly_mentioned_user_ids,
+                # Mentioned soft-deactivated subscribers need UserMessage
+                # rows, whether they're mentioned by name or via a group.
+                possibly_mentioned_user_ids=possibly_mentioned_user_ids
+                | possibly_mentioned_user_group_member_ids,
             )
             .annotate(
                 user_profile_email_notifications=F(
@@ -440,7 +549,15 @@ def get_recipient_info(
             )
 
     elif recipient.type == Recipient.DIRECT_MESSAGE_GROUP:
-        message_to_user_id_set = set(get_direct_message_group_user_ids(recipient))
+        if dm_involved_user_ids is not None:
+            # For production path when sending a direct message
+            # passing through check_message. This avoids an extra db query.
+            message_to_user_id_set = dm_involved_user_ids
+        else:
+            # Other paths like:
+            # Message edit via update_message_content.
+            # Tests that bypass check_message.
+            message_to_user_id_set = set(get_direct_message_group_user_ids(recipient))
 
     else:
         raise ValueError("Bad recipient type")
@@ -453,49 +570,16 @@ def get_recipient_info(
     # for our data structures not related to bots
     user_ids = message_to_user_id_set | possibly_mentioned_user_ids
 
-    if user_ids:
-        query: QuerySet[WithAnnotations[UserProfile, UserProfileAnnotations], ActiveUserDict] = (
-            # We use 'cast' because django-stubs says:
-            # Currently, the mypy plugin can recognize that specific names were passed to `QuerySet.annotate`
-            # and include them in the type, but does not record the types of these attributes.
-            #
-            # The knowledge of the specific annotated fields is not yet used in creating more specific types
-            # for `QuerySet`'s `values` method, however knowledge that the model was annotated _is_ used to
-            # create a broader type result type for `values`, and to allow `filter`ing on any field.
-            #
-            # ref: https://github.com/typeddjango/django-stubs/blob/de8e0b4dd6588129f0e02f601a71486f42799533/README.md?plain=1#L263
-            cast(
-                "QuerySet[WithAnnotations[UserProfile, UserProfileAnnotations], ActiveUserDict]",
-                UserProfile.objects.filter(is_active=True)
-                .annotate(
-                    # Uses index "zerver_device_user_push_token_id_idx"
-                    # and "zerver_pushdevicetoken_user_id_015e5dc1".
-                    has_push_device_registered=Exists(
-                        Device.objects.filter(user_id=OuterRef("id"), push_token_id__isnull=False)
-                    )
-                    | Exists(PushDeviceToken.objects.filter(user_id=OuterRef("id")))
-                )
-                .values(
-                    "id",
-                    "enable_online_push_notifications",
-                    "enable_offline_email_notifications",
-                    "enable_offline_push_notifications",
-                    "is_bot",
-                    "bot_type",
-                    "long_term_idle",
-                    "has_push_device_registered",
-                ),
-            )
-        )
-
-        # query_for_ids is fast highly optimized for large queries, and we
-        # need this codepath to be fast (it's part of sending messages)
-        query = query_for_ids(
-            query=query,
-            user_ids=sorted(user_ids),
-            field="id",
-        )
-        rows = list(query)
+    # A message can mention users whose rows weren't fetched for its
+    # batch, in which case we query as usual.
+    if prefetched_active_user_rows is not None and user_ids <= prefetched_active_user_rows.keys():
+        rows = [
+            active_user_row
+            for user_id in sorted(user_ids)
+            if (active_user_row := prefetched_active_user_rows[user_id]) is not None
+        ]
+    elif user_ids:
+        rows = get_active_user_rows(user_ids)
     else:
         # TODO: We should always have at least one user_id as a recipient
         #       of any message we send.  Right now the exception to this
@@ -531,6 +615,13 @@ def get_recipient_info(
     dm_mention_push_disabled_user_ids = get_ids_for(
         lambda r: not r["enable_offline_push_notifications"]
     )
+
+    # Imported users who haven't logged in yet may not expect email
+    # from Zulip, so we don't send them message notification emails.
+    imported_stub_user_ids = get_ids_for(lambda r: r["is_imported_stub"])
+    dm_mention_email_disabled_user_ids |= imported_stub_user_ids
+    stream_email_user_ids -= imported_stub_user_ids
+    followed_topic_email_user_ids -= imported_stub_user_ids
 
     um_eligible_user_ids = get_ids_for(lambda r: True)
 
@@ -589,6 +680,33 @@ def get_recipient_info(
         sender_muted_stream=sender_muted_stream,
         push_device_registered_user_ids=push_device_registered_user_ids,
     )
+
+
+def get_dm_mention_notifiable_user_ids(
+    info: RecipientInfoResult, message: Message, rendering_result: MessageRenderingResult
+) -> AbstractSet[int]:
+    """Returns the users who might get a DM or mention notification
+    about the message. Only these users need to be listed in the sets of
+    users with those notifications disabled, which keeps message events
+    for large channels small.
+    """
+    if not message.is_channel_message:
+        return info.active_user_ids
+
+    user_ids = rendering_result.mentions_user_ids
+    if rendering_result.mentions_stream_wildcard:
+        user_ids = (
+            user_ids
+            | info.stream_wildcard_mention_user_ids
+            | info.stream_wildcard_mention_in_followed_topic_user_ids
+        )
+    if rendering_result.mentions_topic_wildcard:
+        user_ids = (
+            user_ids
+            | info.topic_wildcard_mention_user_ids
+            | info.topic_wildcard_mention_in_followed_topic_user_ids
+        )
+    return user_ids
 
 
 def get_message_triggered_bot_events(
@@ -673,6 +791,8 @@ def build_message_send_dict(
     no_previews: bool = False,
     user_group_membership_details: UserGroupMembershipDetails | None = None,
     sender_is_subscribed: bool | None = None,
+    dm_involved_user_ids: set[int] | None = None,
+    prefetched_active_user_rows: Mapping[int, ActiveUserDict | None] | None = None,
 ) -> SendMessageRequest:
     """Returns a dictionary that can be passed into do_send_messages.  In
     production, this is always called by check_message, but some
@@ -704,9 +824,14 @@ def build_message_send_dict(
         sender_id=message.sender_id,
         stream_topic=stream_topic,
         possibly_mentioned_user_ids=mention_data.get_user_ids(),
+        possibly_mentioned_user_group_member_ids=mention_data.get_group_member_ids(),
         possible_topic_wildcard_mention=mention_data.message_has_topic_wildcards(),
         possible_stream_wildcard_mention=mention_data.message_has_stream_wildcards(),
+        dm_involved_user_ids=dm_involved_user_ids,
+        prefetched_active_user_rows=prefetched_active_user_rows,
     )
+
+    default_code_block_language = get_default_code_block_language(stream, realm)
 
     # Render our message_dicts.
     assert message.rendered_content is None
@@ -719,6 +844,7 @@ def build_message_send_dict(
         email_gateway=email_gateway,
         acting_user=acting_user,
         no_previews=no_previews,
+        default_code_block_language=default_code_block_language,
     )
     message.rendered_content = rendering_result.rendered_content
     message.rendered_content_version = markdown_version
@@ -759,6 +885,17 @@ def build_message_send_dict(
         topic_wildcard_mention_user_ids = set()
         topic_wildcard_mention_in_followed_topic_user_ids = set()
         topic_participant_user_ids = set()
+
+    dm_mention_notifiable_user_ids = get_dm_mention_notifiable_user_ids(
+        info, message, rendering_result
+    )
+    dm_mention_email_disabled_user_ids = (
+        info.dm_mention_email_disabled_user_ids & dm_mention_notifiable_user_ids
+    )
+    dm_mention_push_disabled_user_ids = (
+        info.dm_mention_push_disabled_user_ids & dm_mention_notifiable_user_ids
+    )
+
     """
     Once we have the actual list of mentioned ids from message
     rendering, we can patch in "default bots" (aka normal bots)
@@ -804,8 +941,8 @@ def build_message_send_dict(
         rendering_result=rendering_result,
         active_user_ids=info.active_user_ids,
         online_push_user_ids=info.online_push_user_ids,
-        dm_mention_email_disabled_user_ids=info.dm_mention_email_disabled_user_ids,
-        dm_mention_push_disabled_user_ids=info.dm_mention_push_disabled_user_ids,
+        dm_mention_email_disabled_user_ids=dm_mention_email_disabled_user_ids,
+        dm_mention_push_disabled_user_ids=dm_mention_push_disabled_user_ids,
         stream_push_user_ids=info.stream_push_user_ids,
         stream_email_user_ids=info.stream_email_user_ids,
         followed_topic_push_user_ids=info.followed_topic_push_user_ids,
@@ -827,6 +964,7 @@ def build_message_send_dict(
         disable_external_notifications=disable_external_notifications,
         topic_participant_user_ids=topic_participant_user_ids,
         recipients_for_user_creation_events=recipients_for_user_creation_events,
+        dm_involved_user_ids=dm_involved_user_ids,
     )
 
     return message_send_dict
@@ -915,7 +1053,7 @@ def create_user_messages(
 
 
 def filter_presence_idle_user_ids(user_ids: set[int]) -> list[int]:
-    # Given a set of user IDs (the recipients of a message), accesses
+    # Given a set of user IDs (the recipients of messages), accesses
     # the UserPresence table to determine which of these users are
     # currently idle and should potentially get email notifications
     # (and push notifications with
@@ -934,32 +1072,77 @@ def filter_presence_idle_user_ids(user_ids: set[int]) -> list[int]:
     return sorted(idle_user_ids)
 
 
-def get_active_presence_idle_user_ids(
+def get_notifiable_if_idle_user_ids(
     realm: Realm,
     sender_id: int,
     user_notifications_data_list: list[UserMessageNotificationsData],
-) -> list[int]:
+) -> set[int]:
     """
-    Given a list of active_user_ids, we build up a subset
-    of those users who fit these criteria:
-
-        * They are likely to receive push or email notifications.
-        * They are no longer "present" according to the
-          UserPresence table.
+    Returns the users who would get a push or email notification for
+    the message if they were idle.
     """
 
     if realm.presence_disabled:  # nocoverage
-        return []
+        return set()
 
     user_ids = set()
     for user_notifications_data in user_notifications_data_list:
         # We only need to know the presence idle state for a user if this message would be notifiable
-        # for them if they were indeed idle. Only including those users in the calculation below is a
+        # for them if they were indeed idle. Only including those users in the presence query is a
         # very important optimization for open communities with many inactive users.
         if user_notifications_data.is_notifiable(sender_id, idle=True):
             user_ids.add(user_notifications_data.user_id)
 
-    return filter_presence_idle_user_ids(user_ids)
+    return user_ids
+
+
+def get_presence_idle_user_ids_by_message_id(
+    send_message_requests: list[SendMessageRequest],
+    user_message_flags: dict[int, dict[int, list[str]]],
+) -> dict[int, list[int]]:
+    notifiable_if_idle_user_ids_by_message_id: dict[int, set[int]] = {}
+    for send_request in send_message_requests:
+        user_flags = user_message_flags.get(send_request.message.id, {})
+        user_notifications_data_list = [
+            UserMessageNotificationsData.from_user_id_sets(
+                user_id=user_id,
+                flags=user_flags.get(user_id, []),
+                private_message=not send_request.message.is_channel_message,
+                disable_external_notifications=send_request.disable_external_notifications,
+                online_push_user_ids=send_request.online_push_user_ids,
+                dm_mention_push_disabled_user_ids=send_request.dm_mention_push_disabled_user_ids,
+                dm_mention_email_disabled_user_ids=send_request.dm_mention_email_disabled_user_ids,
+                stream_push_user_ids=send_request.stream_push_user_ids,
+                stream_email_user_ids=send_request.stream_email_user_ids,
+                topic_wildcard_mention_user_ids=send_request.topic_wildcard_mention_user_ids,
+                stream_wildcard_mention_user_ids=send_request.stream_wildcard_mention_user_ids,
+                followed_topic_push_user_ids=send_request.followed_topic_push_user_ids,
+                followed_topic_email_user_ids=send_request.followed_topic_email_user_ids,
+                topic_wildcard_mention_in_followed_topic_user_ids=send_request.topic_wildcard_mention_in_followed_topic_user_ids,
+                stream_wildcard_mention_in_followed_topic_user_ids=send_request.stream_wildcard_mention_in_followed_topic_user_ids,
+                muted_sender_user_ids=send_request.muted_sender_user_ids,
+                all_bot_user_ids=send_request.all_bot_user_ids,
+                push_device_registered_user_ids=send_request.push_device_registered_user_ids,
+            )
+            for user_id in send_request.active_user_ids
+        ]
+        notifiable_if_idle_user_ids_by_message_id[send_request.message.id] = (
+            get_notifiable_if_idle_user_ids(
+                realm=send_request.realm,
+                sender_id=send_request.message.sender_id,
+                user_notifications_data_list=user_notifications_data_list,
+            )
+        )
+
+    idle_user_ids = set(
+        filter_presence_idle_user_ids(
+            set().union(*notifiable_if_idle_user_ids_by_message_id.values())
+        )
+    )
+    return {
+        message_id: sorted(user_ids & idle_user_ids)
+        for message_id, user_ids in notifiable_if_idle_user_ids_by_message_id.items()
+    }
 
 
 def get_message_url_and_link(
@@ -996,6 +1179,31 @@ def get_message_url_and_link(
     )
     link = f"[{label}]({url})"
     return url, link
+
+
+def get_wide_message_dicts(
+    send_message_requests: list[SendMessageRequest],
+) -> dict[int, dict[str, Any]]:
+    messages_by_realm_id: dict[int, list[Message]] = defaultdict(list)
+    for send_request in send_message_requests:
+        messages_by_realm_id[send_request.message.realm_id].append(send_request.message)
+
+    recipient_dm_user_ids = {
+        send_request.message.recipient_id: send_request.dm_involved_user_ids
+        for send_request in send_message_requests
+        if send_request.dm_involved_user_ids is not None
+    }
+    submessages = {
+        send_request.message.id: send_request.submessages for send_request in send_message_requests
+    }
+    wide_message_dicts: dict[int, dict[str, Any]] = {}
+    for realm_id, messages in messages_by_realm_id.items():
+        wide_message_dicts.update(
+            MessageDict.wide_dicts_for_new_messages(
+                messages, realm_id, recipient_dm_user_ids, submessages
+            )
+        )
+    return wide_message_dicts
 
 
 @transaction.atomic(savepoint=False)
@@ -1095,6 +1303,11 @@ def do_send_messages(
     for send_request in send_message_requests:
         do_widget_post_save_actions(send_request)
 
+    wide_message_dicts = get_wide_message_dicts(send_message_requests)
+    presence_idle_user_ids_by_message_id = get_presence_idle_user_ids_by_message_id(
+        send_message_requests, user_message_flags
+    )
+
     # This next loop is responsible for notifying other parts of the
     # Zulip system about the messages we just committed to the database:
     # * Sender automatically follows or unmutes the topic depending on 'automatically_follow_topics_policy'
@@ -1110,8 +1323,6 @@ def do_send_messages(
             if send_request.stream is None:
                 stream_id = send_request.message.recipient.type_id
                 send_request.stream = Stream.objects.get(id=stream_id)
-            # assert needed because stubs for django are missing
-            assert send_request.stream is not None
             realm_id = send_request.stream.realm_id
             sender = send_request.message.sender
 
@@ -1191,7 +1402,7 @@ def do_send_messages(
 
         # Deliver events to the real-time push system, as well as
         # enqueuing any additional processing triggered by the message.
-        wide_message_dict = MessageDict.wide_dict(send_request.message, realm_id)
+        wide_message_dict = wide_message_dicts[send_request.message.id]
 
         send_request.message_url, send_request.message_link = get_message_url_and_link(
             send_request, wide_message_dict
@@ -1246,38 +1457,6 @@ def do_send_messages(
 
             users.append(user_data)
 
-        sender = send_request.message.sender
-        recipient_type = wide_message_dict["type"]
-        user_notifications_data_list = [
-            UserMessageNotificationsData.from_user_id_sets(
-                user_id=user_id,
-                flags=user_flags.get(user_id, []),
-                private_message=recipient_type == "private",
-                disable_external_notifications=send_request.disable_external_notifications,
-                online_push_user_ids=send_request.online_push_user_ids,
-                dm_mention_push_disabled_user_ids=send_request.dm_mention_push_disabled_user_ids,
-                dm_mention_email_disabled_user_ids=send_request.dm_mention_email_disabled_user_ids,
-                stream_push_user_ids=send_request.stream_push_user_ids,
-                stream_email_user_ids=send_request.stream_email_user_ids,
-                topic_wildcard_mention_user_ids=send_request.topic_wildcard_mention_user_ids,
-                stream_wildcard_mention_user_ids=send_request.stream_wildcard_mention_user_ids,
-                followed_topic_push_user_ids=send_request.followed_topic_push_user_ids,
-                followed_topic_email_user_ids=send_request.followed_topic_email_user_ids,
-                topic_wildcard_mention_in_followed_topic_user_ids=send_request.topic_wildcard_mention_in_followed_topic_user_ids,
-                stream_wildcard_mention_in_followed_topic_user_ids=send_request.stream_wildcard_mention_in_followed_topic_user_ids,
-                muted_sender_user_ids=send_request.muted_sender_user_ids,
-                all_bot_user_ids=send_request.all_bot_user_ids,
-                push_device_registered_user_ids=send_request.push_device_registered_user_ids,
-            )
-            for user_id in send_request.active_user_ids
-        ]
-
-        presence_idle_user_ids = get_active_presence_idle_user_ids(
-            realm=send_request.realm,
-            sender_id=sender.id,
-            user_notifications_data_list=user_notifications_data_list,
-        )
-
         if send_request.recipients_for_user_creation_events is not None:
             from zerver.actions.create_user import notify_created_user
 
@@ -1287,11 +1466,10 @@ def do_send_messages(
             ) in send_request.recipients_for_user_creation_events.items():
                 notify_created_user(new_accessible_user, list(notify_user_ids))
 
-        event = dict(
-            type="message",
+        event = InternalMessageEvent(
             message=send_request.message.id,
             message_dict=wide_message_dict,
-            presence_idle_user_ids=presence_idle_user_ids,
+            presence_idle_user_ids=presence_idle_user_ids_by_message_id[send_request.message.id],
             online_push_user_ids=list(send_request.online_push_user_ids),
             dm_mention_push_disabled_user_ids=list(send_request.dm_mention_push_disabled_user_ids),
             dm_mention_email_disabled_user_ids=list(
@@ -1327,18 +1505,18 @@ def do_send_messages(
             assert send_request.stream is not None
             stream_update_fields = []
             if send_request.stream.is_public():
-                event["realm_id"] = send_request.stream.realm_id
-                event["stream_name"] = send_request.stream.name
+                event.realm_id = send_request.stream.realm_id
+                event.stream_name = send_request.stream.name
                 # Tornado uses these to exclude guest users' clients
                 # registered for all public channels from receiving the
                 # events for unsubscribed non web-public channel
                 # messages, since guests can only access such channels
                 # when subscribed.
-                event["realm_guest_user_ids"] = active_guest_user_ids(send_request.stream.realm_id)
+                event.realm_guest_user_ids = active_guest_user_ids(send_request.stream.realm_id)
             if send_request.stream.invite_only:
-                event["invite_only"] = True
+                event.invite_only = True
             if send_request.stream.is_web_public:
-                event["is_web_public"] = True
+                event.is_web_public = True
             if send_request.stream.first_message_id is None:
                 send_request.stream.first_message_id = send_request.message.id
                 stream_update_fields.append("first_message_id")
@@ -1370,20 +1548,25 @@ def do_send_messages(
                 user_ids_without_access_to_sender = user_ids_receiving_event - set(
                     user_ids_who_can_access_sender
                 )
-                event["user_ids_without_access_to_sender"] = list(user_ids_without_access_to_sender)
+                event.user_ids_without_access_to_sender = list(user_ids_without_access_to_sender)
 
         if send_request.local_id is not None:
-            event["local_id"] = send_request.local_id
+            event.local_id = send_request.local_id
         if send_request.sender_queue_id is not None:
-            event["sender_queue_id"] = send_request.sender_queue_id
+            event.sender_queue_id = send_request.sender_queue_id
         send_event_on_commit(send_request.realm, event, users)
 
         if send_request.links_for_embed:
+            default_code_block_language = get_default_code_block_language(
+                send_request.stream, send_request.realm
+            )
+
             event_data = {
                 "message_id": send_request.message.id,
                 "message_content": send_request.message.content,
                 "message_realm_id": send_request.realm.id,
                 "urls": list(send_request.links_for_embed),
+                "default_code_block_language": default_code_block_language,
             }
             queue_event_on_commit("embed_links", event_data)
 
@@ -1401,13 +1584,13 @@ def do_send_messages(
 
         assert send_request.message_triggered_bot_queue_events is not None
         for queue_name, events in send_request.message_triggered_bot_queue_events.items():
-            for event in events:
+            for bot_queue_event in events:
                 queue_event_on_commit(
                     queue_name,
                     {
                         "message": wide_message_dict,
-                        "trigger": event["trigger"],
-                        "user_profile_id": event["user_profile_id"],
+                        "trigger": bot_queue_event["trigger"],
+                        "user_profile_id": bot_queue_event["user_profile_id"],
                     },
                 )
 
@@ -1566,26 +1749,32 @@ def check_send_message(
     *,
     skip_stream_access_check: bool = False,
     read_by_sender: bool = False,
+    idempotent_request: IdempotentRequest | None = None,
 ) -> SentMessageResult:
-    addressee = Addressee.legacy_build(sender, recipient_type_name, message_to, topic_name)
-    message_request = check_message(
-        sender,
-        client,
-        addressee,
-        message_content,
-        realm,
-        forged,
-        forged_timestamp,
-        forwarder_user_profile,
-        local_id,
-        sender_queue_id,
-        widget_content,
-        skip_stream_access_check=skip_stream_access_check,
-    )
-    return do_send_messages(
-        [message_request],
-        mark_as_read=[sender.id] if read_by_sender else [],
-    )[0]
+    def validate() -> SendMessageRequest:
+        addressee = Addressee.legacy_build(sender, recipient_type_name, message_to, topic_name)
+        return check_message(
+            sender,
+            client,
+            addressee,
+            message_content,
+            realm,
+            forged,
+            forged_timestamp,
+            forwarder_user_profile,
+            local_id,
+            sender_queue_id,
+            widget_content,
+            skip_stream_access_check=skip_stream_access_check,
+        )
+
+    def send(message_request: SendMessageRequest) -> SentMessageResult:
+        return do_send_messages(
+            [message_request],
+            mark_as_read=[sender.id] if read_by_sender else [],
+        )[0]
+
+    return run_idempotently(idempotent_request, SentMessageResult, validate, send)
 
 
 def send_rate_limited_pm_notification_to_bot_owner(
@@ -1636,7 +1825,7 @@ def send_pm_if_empty_stream(
     """If a bot sends a message to a stream that doesn't exist or has no
     subscribers, sends a notification to the bot owner (if not a
     cross-realm bot) so that the owner can correct the issue."""
-    if not sender.is_bot or sender.bot_owner is None:
+    if not sender.is_bot:
         return
 
     if sender.bot_owner is not None:
@@ -1840,10 +2029,14 @@ def check_message(
     archived_channel_notice: bool = False,
     no_previews: bool = False,
     acting_user: UserProfile | None = None,
+    prefetched_direct_message_data: PrefetchedDirectMessageData | None = None,
 ) -> SendMessageRequest:
     """See
     https://zulip.readthedocs.io/en/latest/subsystems/sending-messages.html
     for high-level documentation on this subsystem.
+
+    prefetched_direct_message_data has data already fetched for a
+    batch of direct messages that this message is part of.
     """
     stream = None
     user_group_membership_details: UserGroupMembershipDetails | None = None
@@ -1853,6 +2046,10 @@ def check_message(
 
     if realm is None:
         realm = sender.realm
+
+    # IDs of the DM sender and recipient users, deduplicated.
+    # None for stream message.
+    dm_involved_user_ids: set[int] | None = None
 
     recipients_for_user_creation_events = None
     if addressee.is_stream():
@@ -1921,32 +2118,33 @@ def check_message(
             raise TopicsNotAllowedError(empty_topic_display_name)
 
     elif addressee.is_private():
-        user_profiles = addressee.user_profiles()
-        mirror_message = client.name in [
-            "irc_mirror",
-            "jabber_mirror",
-            "JabberMirror",
-        ]
+        recipient_users = addressee.user_profiles()
 
-        check_sender_can_access_recipients(sender, user_profiles)
+        dm_involved_user_ids = {user.id for user in recipient_users} | {sender.id}
+
+        check_sender_can_access_recipients(sender, recipient_users)
 
         recipients_for_user_creation_events = get_recipients_for_user_creation_events(
-            realm, sender, user_profiles
+            realm, sender, recipient_users
         )
 
-        # API super-users who set the `forged` flag are allowed to
-        # forge messages sent by any user, so we disable the
-        # `forwarded_mirror_message` security check in that case.
-        forwarded_mirror_message = mirror_message and not forged
         try:
             recipient = recipient_for_user_profiles(
-                user_profiles, forwarded_mirror_message, forwarder_user_profile, sender
+                recipient_users,
+                forwarder_user_profile,
+                sender,
+                forged=forged,
+                prefetched_direct_message_groups=(
+                    prefetched_direct_message_data.direct_message_groups
+                    if prefetched_direct_message_data is not None
+                    else None
+                ),
             )
         except ValidationError as e:
             assert isinstance(e.messages[0], str)
             raise JsonableError(e.messages[0])
 
-        check_can_send_direct_message(realm, sender, user_profiles, recipient)
+        check_can_send_direct_message(realm, sender, recipient_users, recipient)
     else:
         # This is defensive code--Addressee already validates
         # the message type.
@@ -2005,6 +2203,12 @@ def check_message(
         no_previews=no_previews,
         user_group_membership_details=user_group_membership_details,
         sender_is_subscribed=sender_is_subscribed,
+        dm_involved_user_ids=dm_involved_user_ids,
+        prefetched_active_user_rows=(
+            prefetched_direct_message_data.active_user_rows
+            if prefetched_direct_message_data is not None
+            else None
+        ),
     )
 
     if (
@@ -2044,6 +2248,7 @@ def _internal_prep_message(
     forged_timestamp: float | None = None,
     archived_channel_notice: bool = False,
     acting_user: UserProfile | None = None,
+    prefetched_direct_message_data: PrefetchedDirectMessageData | None = None,
 ) -> SendMessageRequest | None:
     """
     Create a message object and checks it, but doesn't send it or save it to the database.
@@ -2077,6 +2282,7 @@ def _internal_prep_message(
             forged_timestamp=forged_timestamp,
             archived_channel_notice=archived_channel_notice,
             acting_user=acting_user,
+            prefetched_direct_message_data=prefetched_direct_message_data,
         )
     except JsonableError as e:
         logging.exception(
@@ -2097,6 +2303,7 @@ def internal_prep_stream_message(
     *,
     email_gateway: bool = False,
     message_type: int = Message.MessageType.NORMAL,
+    mention_backend: MentionBackend | None = None,
     limit_unread_user_ids: set[int] | None = None,
     forged: bool = False,
     forged_timestamp: float | None = None,
@@ -2116,6 +2323,7 @@ def internal_prep_stream_message(
         content=content,
         email_gateway=email_gateway,
         message_type=message_type,
+        mention_backend=mention_backend,
         limit_unread_user_ids=limit_unread_user_ids,
         forged=forged,
         forged_timestamp=forged_timestamp,
@@ -2152,6 +2360,7 @@ def internal_prep_private_message(
     mention_backend: MentionBackend | None = None,
     disable_external_notifications: bool = False,
     acting_user: UserProfile | None = None,
+    prefetched_direct_message_data: PrefetchedDirectMessageData | None = None,
 ) -> SendMessageRequest | None:
     """
     See _internal_prep_message for details of how this works.
@@ -2170,7 +2379,59 @@ def internal_prep_private_message(
         mention_backend=mention_backend,
         disable_external_notifications=disable_external_notifications,
         acting_user=acting_user,
+        prefetched_direct_message_data=prefetched_direct_message_data,
     )
+
+
+def internal_prep_private_messages(
+    realm: Realm,
+    sender: UserProfile,
+    recipient_users_and_contents: Sequence[tuple[UserProfile, str]],
+    *,
+    acting_user: UserProfile | None = None,
+) -> list[SendMessageRequest | None]:
+    """
+    Prepares direct messages from one sender to several users in the
+    given realm, such as Notification Bot's messages to the users
+    affected by an action. The sender must be allowed to send direct
+    messages to each of them.
+    See _internal_prep_message for details of how this works.
+    """
+    mention_backend = MentionBackend(realm.id)
+
+    # Messages about a user's action usually mention that user, so we
+    # fetch their row along with those of the messages' users.
+    user_ids = {sender.id} | {
+        recipient_user.id for recipient_user, content in recipient_users_and_contents
+    }
+    if acting_user is not None:
+        user_ids.add(acting_user.id)
+    active_user_rows = {row["id"]: row for row in get_active_user_rows(user_ids)}
+
+    prefetched_direct_message_data = PrefetchedDirectMessageData(
+        # Deactivated users can't receive these messages, so we don't
+        # create DM groups for them. Mirror dummy users are the
+        # exception; their groups are created one at a time.
+        direct_message_groups=bulk_get_or_create_direct_message_groups(
+            [
+                list({sender.id, recipient_user.id})
+                for recipient_user, content in recipient_users_and_contents
+                if recipient_user.is_active
+            ]
+        ),
+        active_user_rows={user_id: active_user_rows.get(user_id) for user_id in user_ids},
+    )
+    return [
+        internal_prep_private_message(
+            sender,
+            recipient_user,
+            content,
+            mention_backend=mention_backend,
+            acting_user=acting_user,
+            prefetched_direct_message_data=prefetched_direct_message_data,
+        )
+        for recipient_user, content in recipient_users_and_contents
+    ]
 
 
 def internal_send_private_message(
@@ -2202,6 +2463,7 @@ def internal_send_stream_message(
     *,
     email_gateway: bool = False,
     message_type: int = Message.MessageType.NORMAL,
+    mention_backend: MentionBackend | None = None,
     limit_unread_user_ids: set[int] | None = None,
     mark_as_read_for_acting_user: bool = False,
     archived_channel_notice: bool = False,
@@ -2214,6 +2476,7 @@ def internal_send_stream_message(
         content,
         email_gateway=email_gateway,
         message_type=message_type,
+        mention_backend=mention_backend,
         limit_unread_user_ids=limit_unread_user_ids,
         archived_channel_notice=archived_channel_notice,
         acting_user=acting_user,

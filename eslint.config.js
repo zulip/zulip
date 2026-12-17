@@ -57,10 +57,10 @@ export default defineConfig(
         files: ["**/*.{,[cm]}ts{,x}"],
         extends: [importX.flatConfigs.typescript],
         rules: {
-            "unicorn/require-array-sort-compare": "off",
-            "@typescript-eslint/require-array-sort-compare": "error",
             "unicorn/no-useless-template-literals": "off",
             "@typescript-eslint/no-unnecessary-template-expression": "error",
+            "unicorn/require-array-sort-compare": "off",
+            "@typescript-eslint/require-array-sort-compare": "error",
         },
     },
     {
@@ -117,6 +117,7 @@ export default defineConfig(
                 {functions: false, variables: false},
             ],
             "@typescript-eslint/parameter-properties": "error",
+            "@typescript-eslint/prefer-optional-chain": "off", // https://github.com/typescript-eslint/typescript-eslint/issues/11840
             "@typescript-eslint/promise-function-async": "error",
             "@typescript-eslint/restrict-plus-operands": ["error", {}],
             "@typescript-eslint/restrict-template-expressions": ["error", {}],
@@ -192,6 +193,7 @@ export default defineConfig(
             "unicorn/filename-case": "off",
             "unicorn/max-nested-calls": "off",
             "unicorn/name-replacements": "off",
+            "unicorn/no-asterisk-prefix-in-documentation-comments": "off",
             "unicorn/no-await-expression-member": "off",
             "unicorn/no-break-in-nested-loop": "off",
             "unicorn/no-declarations-before-early-exit": "off",
@@ -202,9 +204,11 @@ export default defineConfig(
             "unicorn/no-this-outside-of-class": "off",
             "unicorn/no-top-level-assignment-in-function": "off",
             "unicorn/no-top-level-side-effects": "off",
+            "unicorn/no-unnecessary-parameters": "off",
             "unicorn/no-useless-undefined": "off",
             "unicorn/numeric-separators-style": "off",
             "unicorn/prefer-boolean-return": "off",
+            "unicorn/prefer-combined-guards": "off",
             "unicorn/prefer-continue": "off",
             "unicorn/prefer-dom-node-html-methods": "off",
             "unicorn/prefer-early-return": "off",
@@ -215,6 +219,7 @@ export default defineConfig(
             "unicorn/prefer-number-coercion": "off",
             "unicorn/prefer-private-class-fields": "off",
             "unicorn/prefer-simple-condition-first": "off",
+            "unicorn/prefer-smaller-scope": "off", // https://github.com/sindresorhus/eslint-plugin-unicorn/issues/3954
             "unicorn/prefer-string-raw": "off",
             "unicorn/prefer-ternary": "off",
             "unicorn/prefer-top-level-await": "off",

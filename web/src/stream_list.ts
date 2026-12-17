@@ -28,6 +28,7 @@ import * as narrow_state from "./narrow_state.ts";
 import {page_params} from "./page_params.ts";
 import * as pm_list from "./pm_list.ts";
 import * as popovers from "./popovers.ts";
+import * as resize from "./resize.ts";
 import * as scroll_util from "./scroll_util.ts";
 import {web_channel_default_view_values} from "./settings_config.ts";
 import * as settings_data from "./settings_data.ts";
@@ -819,6 +820,9 @@ export function zoom_out_topics(): void {
     $("#stream_filters li.narrow-filter").toggleClass("hide", false);
     $("#more-topics-modal").empty();
     zoomed_in_row = undefined;
+    // The left sidebar search and navigation area are visible again,
+    // so the scroll container's max height needs to be recomputed.
+    resize.resize_stream_filters_container();
 }
 
 export function set_in_home_view(stream_id: number, in_home: boolean): void {
@@ -918,7 +922,7 @@ function set_stream_unread_count(
     );
 }
 
-export let update_streams_sidebar = (force_rerender = false): void => {
+export function update_streams_sidebar(force_rerender = false): void {
     if (!force_rerender && is_zoomed_in()) {
         // We do our best to update topics that are displayed
         // in case user zoomed in. Streams list will be updated,
@@ -951,10 +955,6 @@ export let update_streams_sidebar = (force_rerender = false): void => {
     }
 
     update_stream_sidebar_for_narrow(filter);
-};
-
-export function rewire_update_streams_sidebar(value: typeof update_streams_sidebar): void {
-    update_streams_sidebar = value;
 }
 
 type SectionUnreadCount = {
@@ -1302,10 +1302,14 @@ export function handle_narrow_activated(
         zoom_in(info.stream_id);
     }
 
-    // Do not auto scroll when switching topics in an already expanded channel.
+    // When switching topics in an already expanded channel, we only
+    // scroll if the active topic moved out of view in the zoomed-in
+    // list.
     const info = get_sidebar_stream_topic_info(filter);
     if (info.stream_id !== previously_expanded_stream_id) {
         scroll_stream_into_view();
+    } else if (is_zoomed_in() && info.topic_selected) {
+        topic_list.keep_zoomed_in_active_topic_visible();
     }
 }
 
@@ -1397,6 +1401,12 @@ export function initialize_tippy_tooltips(): void {
             target: `${parent_class} .subscription_block .stream-name`,
             delay: LONG_HOVER_DELAY,
             onShow(instance) {
+                // This replaces tippy's default `onShow`, so repeat its check for
+                // a channel name removed from the DOM during the show delay.
+                if (!instance.reference.isConnected) {
+                    instance.destroy();
+                    return false;
+                }
                 // check for "Go to channel feed" tooltip conditions first.
                 const stream_id = stream_id_for_elt(
                     $(instance.reference).parents("li.narrow-filter"),

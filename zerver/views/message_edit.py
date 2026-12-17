@@ -1,5 +1,4 @@
 from datetime import timedelta
-from typing import Literal
 
 import orjson
 from django.contrib.auth.models import AnonymousUser
@@ -27,7 +26,7 @@ from zerver.lib.streams import can_delete_any_message_in_channel, can_delete_own
 from zerver.lib.timestamp import datetime_to_timestamp
 from zerver.lib.topic import maybe_rename_empty_topic_to_general_chat
 from zerver.lib.typed_endpoint import OptionalTopic, PathOnly, typed_endpoint
-from zerver.lib.types import EditHistoryEvent, FormattedEditHistoryEvent
+from zerver.lib.types import EditHistoryEvent, FormattedEditHistoryEvent, PropagateMode
 from zerver.models import Message, UserProfile
 from zerver.models.realms import MessageEditHistoryVisibilityPolicyEnum
 from zerver.models.streams import Stream, get_stream_by_id_in_realm
@@ -124,7 +123,9 @@ def get_message_edit_history(
         == MessageEditHistoryVisibilityPolicyEnum.none.value
     ):
         raise JsonableError(_("Message edit history is disabled in this organization"))
-    message = access_message(user_profile, message_id, is_modifying_message=False)
+    message = access_message(
+        user_profile, message_id, is_modifying_message=False, fetch_edit_history=True
+    )
 
     # Extract the message edit history from the message
     if message.edit_history is not None:
@@ -154,7 +155,7 @@ def update_message_backend(
     content: str | None = None,
     message_id: PathOnly[NonNegativeInt],
     prev_content_sha256: str | None = None,
-    propagate_mode: Literal["change_later", "change_one", "change_all"] = "change_one",
+    propagate_mode: PropagateMode = "change_one",
     send_notification_to_new_thread: Json[bool] = True,
     send_notification_to_old_thread: Json[bool] = False,
     stream_id: Json[NonNegativeInt] | None = None,

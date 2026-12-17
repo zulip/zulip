@@ -68,6 +68,8 @@ class ErrorCode(Enum):
     INTERNAL_SERVER_ERROR_ON_BOUNCER = auto()
     ADMIN_ACTION_REQUIRED = auto()
     PERMISSION_DENIED = auto()
+    INVALID_IDEMPOTENCY_KEY = auto()
+    IDEMPOTENCY_KEY_IN_USE = auto()
 
 
 class JsonableError(Exception):
@@ -534,6 +536,12 @@ class InvalidSubdomainError(JsonableError):
         return _("Invalid subdomain")
 
 
+class RealmSubdomainUnavailableError(Exception):
+    def __init__(self, string_id: str) -> None:
+        self.string_id = string_id
+        super().__init__(f"Realm {string_id} already exists!")
+
+
 class InvitationError(JsonableError):
     code = ErrorCode.INVITATION_FAILED
     data_fields = [
@@ -862,6 +870,22 @@ class SlackImportInvalidFileError(Exception):
         self.message = message
 
 
+class InvalidEmailsInImportError(Exception):
+    """
+    An error that is raised by the third-party data converters when
+    some user email addresses are invalid.
+    """
+
+    def __init__(self, invalid_emails: list[str]) -> None:
+        super().__init__(invalid_emails)
+        self.invalid_emails = invalid_emails
+
+    @override
+    def __str__(self) -> str:
+        details = ", ".join(self.invalid_emails)
+        return f"Invalid email format, please fix the following email(s) and try again: {details}"
+
+
 class InvalidBouncerPublicKeyError(JsonableError):
     code = ErrorCode.INVALID_BOUNCER_PUBLIC_KEY
 
@@ -906,3 +930,29 @@ class PushServiceNotConfiguredError(JsonableError):
     @override
     def msg_format() -> str:
         return _("Server is not configured to use push notification service.")
+
+
+class InvalidIdempotencyKeyError(JsonableError):
+    code = ErrorCode.INVALID_IDEMPOTENCY_KEY
+    data_fields = ["idempotency_key"]
+
+    def __init__(self, idempotency_key: str) -> None:
+        self.idempotency_key = idempotency_key
+
+    @staticmethod
+    @override
+    def msg_format() -> str:
+        return _("Invalid UUID in Idempotency-Key header: '{idempotency_key}'")
+
+
+class IdempotencyKeyInUseError(JsonableError):
+    code = ErrorCode.IDEMPOTENCY_KEY_IN_USE
+    http_status_code = 409
+
+    def __init__(self) -> None:
+        pass
+
+    @staticmethod
+    @override
+    def msg_format() -> str:
+        return _("A request with this Idempotency-Key is already in progress")

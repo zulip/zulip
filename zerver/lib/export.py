@@ -29,7 +29,7 @@ import orjson
 from django.apps import apps
 from django.conf import settings
 from django.db import connection
-from django.db.models import Exists, Model, OuterRef, Q, QuerySet
+from django.db.models import Exists, Max, Model, OuterRef, Q, QuerySet
 from django.forms.models import model_to_dict
 from django.utils.timezone import is_naive as timezone_is_naive
 from django.utils.timezone import now as timezone_now
@@ -168,6 +168,7 @@ ALL_ZULIP_TABLES = {
     "zerver_externalauthid",
     "zerver_groupgroupmembership",
     "zerver_huddle",
+    "zerver_idempotentrequest",
     "zerver_imageattachment",
     "zerver_message",
     "zerver_missedmessageemailaddress",
@@ -291,6 +292,8 @@ NON_EXPORTED_TABLES = {
     "zerver_defaultstreamgroup_streams",
     # Drafts don't need to be exported as they are supposed to be more ephemeral.
     "zerver_draft",
+    # Idempotency-Key results are only kept for a day or two.
+    "zerver_idempotentrequest",
     # The importer cannot trust ImageAttachment objects anyway and needs to check
     # and process images for thumbnailing on its own.
     "zerver_imageattachment",
@@ -648,7 +651,7 @@ class Config:
             normal_parent.children.append(self)
         elif virtual_parent is not None:
             virtual_parent.children.append(self)
-        elif is_seeded is None:
+        elif not is_seeded:
             raise AssertionError(
                 """
                 You must specify a parent if you are
@@ -1909,7 +1912,7 @@ def export_partial_message_files(
         ).values_list("recipient_id", flat=True)
 
         consented_recipient_ids = Subscription.objects.filter(
-            user_profile_id__in=consented_user_ids
+            user_profile_id__in=consented_user_ids, active=True
         ).values_list("recipient_id", flat=True)
 
         recipient_ids_set = (set(public_stream_recipient_ids) | set(consented_recipient_ids)) - set(
@@ -1972,7 +1975,9 @@ def export_partial_message_files(
     all_message_ids: set[int] = set()
 
     for message_query in message_queries:
-        message_ids = set(get_id_list_gently_from_database(base_query=message_query, id_field="id"))
+        message_ids = set(
+            get_realm_message_ids_gently_from_database(realm=realm, base_query=message_query)
+        )
 
         # We expect our queries to be disjoint, although this assertion
         # isn't strictly necessary if you don't mind a little bit of
@@ -2282,7 +2287,7 @@ def export_files_from_s3(
 
     email_gateway_bot: UserProfile | None = None
 
-    if handle_system_bots and settings.EMAIL_GATEWAY_BOT is not None:
+    if handle_system_bots:
         internal_realm = get_realm(settings.SYSTEM_BOT_REALM)
         email_gateway_bot = get_system_bot(settings.EMAIL_GATEWAY_BOT, internal_realm.id)
         user_ids.add(email_gateway_bot.id)
@@ -2553,6 +2558,7 @@ def do_export_realm(
     export_type: int,
     exportable_user_ids: set[int] | None = None,
     export_as_active: bool | None = None,
+    remove_files_while_archiving: bool = False,
 ) -> tuple[str, dict[str, int | dict[str, int]]]:
     response: TableData = {}
     if exportable_user_ids is not None:
@@ -2656,14 +2662,18 @@ def do_export_realm(
 
     logging.info("Compressing tarball...")
     tarball_path = output_dir.rstrip("/") + ".tar.gz"
-    subprocess.check_call(
-        [
-            "tar",
-            f"-czf{tarball_path}",
-            f"-C{os.path.dirname(output_dir)}",
-            os.path.basename(output_dir),
-        ]
-    )
+    tar_args = [
+        "tar",
+        f"-czf{tarball_path}",
+        f"-C{os.path.dirname(output_dir)}",
+        os.path.basename(output_dir),
+    ]
+    if remove_files_while_archiving:
+        # Deletes each file, and finally output_dir itself, once it
+        # has been added to the tarball, so that we don't need disk
+        # space for two copies of the export.
+        tar_args.append("--remove-files")
+    subprocess.check_call(tar_args)
     return tarball_path, stats
 
 
@@ -2881,6 +2891,54 @@ def get_id_list_gently_from_database(*, base_query: Any, id_field: str) -> list[
     return all_ids
 
 
+def get_realm_message_ids_gently_from_database(
+    *, realm: Realm, base_query: QuerySet[Message], batch_size: int = 10000
+) -> list[int]:
+    """
+    Like get_id_list_gently_from_database, but for a base_query of
+    messages in the given realm.
+
+    The core point of this function is to avoid batching with
+    `ORDER BY id LIMIT N` on a query with complex, correlated
+    filtering conditions.  For such queries, Postgres can badly
+    underestimate how many rows match, and choose an extremely
+    inefficient plan: fetching *all* the matching rows, sorting
+    them, and only then applying the LIMIT -- on every batch.
+
+    The sender and recipient conditions used in the export are
+    strongly correlated with realm_id, so the estimate can be off by
+    orders of magnitude.
+
+    Instead, we find each batch's id range with a *simple* query on
+    the realm's messages, using the (realm_id, id) index, and only
+    fetch base_query's matches within that range.
+    """
+    min_id = -1
+    all_ids: list[int] = []
+
+    while True:
+        # Unlike on base_query, this ORDER BY id LIMIT is safe:
+        # the index matches both the filter and the ordering, so Postgres does a
+        # straightforward index scan and stops after batch_size entries.
+        max_id = (
+            # Uses index: zerver_message_realm_id
+            Message.objects.filter(realm_id=realm.id, id__gt=min_id)
+            .order_by("id")[:batch_size]
+            .aggregate(Max("id"))["id__max"]
+        )
+        if max_id is None:
+            break
+        all_ids += (
+            base_query.filter(id__gt=min_id, id__lte=max_id)
+            .order_by("id")
+            .values_list("id", flat=True)
+        )
+        logging.info("Fetched %s message ids", len(all_ids))
+        min_id = max_id
+
+    return all_ids
+
+
 # We only require Python 3.10, which does not include
 # itertools.batched; include our own equivalent
 T = TypeVar("T")
@@ -3035,7 +3093,10 @@ def get_consented_user_ids(realm: Realm) -> set[int]:
     #       in it. Thus, only public data of the user was exported->imported.
     #       Therefore, again we can consider the user as consenting and export
     #       everything - all this data is public by construction.
-
+    #
+    #    Deleted users also have is_mirror_dummy=True set, but they aren't mirror dummies
+    #    in the usual sense: they don't represent an account that a user can later claim
+    #    by signing up. Neither (a) nor (b) applies, we treat them as not consenting.
     query = sql.SQL("""
         WITH consenting_humans AS (
             SELECT id
@@ -3054,7 +3115,7 @@ def get_consented_user_ids(realm: Realm) -> set[int]:
                 AND is_bot
                 AND realm_id = {realm_id}
             )
-            OR (is_mirror_dummy AND realm_id = {realm_id})
+            OR (is_mirror_dummy AND NOT is_deleted AND realm_id = {realm_id})
     """).format(realm_id=sql.Literal(realm.id))
 
     with connection.cursor() as cursor:
@@ -3070,6 +3131,7 @@ def export_realm_wrapper(
     upload: bool,
     percent_callback: Callable[[Any], None] | None = None,
     export_as_active: bool | None = None,
+    remove_files_while_archiving: bool = False,
 ) -> str | None:
     try:
         export_row.status = RealmExport.STARTED
@@ -3087,6 +3149,7 @@ def export_realm_wrapper(
             export_type=export_row.type,
             export_as_active=export_as_active,
             exportable_user_ids=exportable_user_ids,
+            remove_files_while_archiving=remove_files_while_archiving,
         )
 
         RealmAuditLog.objects.create(
@@ -3097,7 +3160,8 @@ def export_realm_wrapper(
             extra_data={"realm_export_id": export_row.id},
         )
 
-        shutil.rmtree(output_dir)
+        if not remove_files_while_archiving:
+            shutil.rmtree(output_dir)
         print(f"Tarball written to {tarball_path}")
 
         print("Calculating SHA-256 checksum of tarball...")

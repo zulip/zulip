@@ -4265,6 +4265,16 @@ class GetOldMessagesTest(ZulipTestCase):
         invalid_operands = [InvalidParam(value="", expected_error="operand cannot be blank.")]
         self.exercise_bad_narrow_operand_using_dict_api("search", invalid_operands)
 
+    def test_bad_narrow_operand_with_null_bytes(self) -> None:
+        self.login("hamlet")
+        invalid_operands = [
+            InvalidParam(
+                value="Verona\x00", expected_error="Narrow operand must not contain null bytes"
+            )
+        ]
+        for operator in ["search", "channel", "topic", "sender", "dm", "dm-including", "mentions"]:
+            self.exercise_bad_narrow_operand_using_dict_api(operator, invalid_operands)
+
     # The exercise_bad_narrow_operand helper method uses legacy tuple format to
     # test bad narrow, this method uses the current dict API format
     def exercise_bad_narrow_operand_using_dict_api(

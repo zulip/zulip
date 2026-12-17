@@ -20,6 +20,7 @@ from zerver.actions.users import change_user_is_active
 from zerver.lib.compatibility import LAST_SERVER_UPGRADE_TIME, is_outdated_server
 from zerver.lib.events import has_pending_sponsorship_request
 from zerver.lib.home import get_furthest_read_time, promote_sponsoring_zulip_in_realm
+from zerver.lib.initial_password import initial_password
 from zerver.lib.soft_deactivation import do_soft_deactivate_users
 from zerver.lib.test_classes import ZulipTestCase
 from zerver.lib.test_helpers import (
@@ -30,6 +31,7 @@ from zerver.lib.test_helpers import (
 from zerver.lib.timestamp import datetime_to_timestamp
 from zerver.lib.users import max_message_id_for_user
 from zerver.models import DefaultStream, Draft, Realm, UserActivity, UserProfile
+from zerver.models.clients import get_client
 from zerver.models.realms import get_realm
 from zerver.models.streams import get_stream
 from zerver.models.users import get_system_bot, get_user
@@ -95,6 +97,7 @@ class HomeTest(ZulipTestCase):
         "full_name",
         "gif_rating_policy_options",
         "giphy_api_key",
+        "has_google_meet_token",
         "has_webex_token",
         "has_zoom_token",
         "idle_queue_timeout_secs",
@@ -106,7 +109,7 @@ class HomeTest(ZulipTestCase):
         "klipy_api_key",
         "last_event_id",
         "max_avatar_file_size_mib",
-        "max_bulk_new_subscription_messages",
+        "max_bulk_subscription_messages",
         "max_channel_folder_description_length",
         "max_channel_folder_name_length",
         "max_file_upload_size_mib",
@@ -251,6 +254,7 @@ class HomeTest(ZulipTestCase):
         "server_can_summarize_topics",
         "server_emoji_data_url",
         "server_generation",
+        "server_google_meet_app_internal",
         "server_inline_image_preview",
         "server_inline_url_embed_preview",
         "server_jitsi_server_url",
@@ -308,7 +312,8 @@ class HomeTest(ZulipTestCase):
         # Verify succeeds once logged-in
         with (
             self.assert_database_query_count(56),
-            patch("zerver.lib.cache.cache_set") as cache_mock,
+            patch("zerver.lib.cache.cache_set") as cache_set_mock,
+            patch("zerver.lib.cache.cache_cas") as cache_cas_mock,
         ):
             result = self._get_home_page(stream="Denmark")
             self.check_rendered_logged_in_app(result)
@@ -316,13 +321,19 @@ class HomeTest(ZulipTestCase):
             set(result["Cache-Control"].split(", ")), {"must-revalidate", "no-store", "no-cache"}
         )
 
-        self.assert_length(cache_mock.call_args_list, 7)
+        # Cache fills go through cache_cas (read-through mark-then-fill);
+        # direct cache_set calls are rare.
+        self.assert_length(cache_set_mock.call_args_list + cache_cas_mock.call_args_list, 7)
 
         html = result.content.decode()
 
         for html_bit in html_bits:
             if html_bit not in html:
                 raise AssertionError(f"{html_bit} not in result")
+
+        # Verify that the reload links work even if no JavaScript runs.
+        self.assertIn('<a class="reload-lnk" href="">', html)
+        self.assertNotIn('<a class="reload-lnk">', html)
 
         page_params = self._get_page_params(result)
 
@@ -659,11 +670,14 @@ class HomeTest(ZulipTestCase):
         self.login("iago")
         with (
             self.assert_database_query_count(58),
-            patch("zerver.lib.cache.cache_set") as cache_mock,
+            patch("zerver.lib.cache.cache_set") as cache_set_mock,
+            patch("zerver.lib.cache.cache_cas") as cache_cas_mock,
         ):
             result = self._get_home_page()
             self.check_rendered_logged_in_app(result)
-            self.assert_length(cache_mock.call_args_list, 9)
+            # Cache fills go through cache_cas (read-through mark-then-fill);
+            # direct cache_set calls are rare.
+            self.assert_length(cache_set_mock.call_args_list + cache_cas_mock.call_args_list, 9)
 
     def test_num_queries_with_streams(self) -> None:
         main_user = self.example_user("hamlet")
@@ -821,8 +835,10 @@ class HomeTest(ZulipTestCase):
 
         # Test date_joined is set to the current time when user logs in for the
         # first time.
+        user = self.example_user("cordelia")
         user.tos_version = UserProfile.TOS_VERSION_BEFORE_FIRST_LOGIN
         user.save()
+        self.login_user(user)
 
         now = timezone_now()
         with time_machine.travel(now, tick=False):
@@ -830,10 +846,88 @@ class HomeTest(ZulipTestCase):
         self.assertEqual(result.status_code, 302)
         self.assertEqual(result["Location"], "/")
 
-        user = self.example_user("hamlet")
+        user = self.example_user("cordelia")
         # Check that date_joined is updated to the time when user accepts ToS
         # when logging in for the first time.
         self.assertEqual(user.date_joined, now)
+
+    def test_accept_terms_of_service_after_api_login(self) -> None:
+        """
+        A first login through the API sets date_joined, so accepting the
+        terms of service on the web later doesn't move it.
+        """
+        # Like a user created via the API who hasn't logged in yet.
+        hamlet = self.example_user("hamlet")
+        hamlet.tos_version = UserProfile.TOS_VERSION_BEFORE_FIRST_LOGIN
+        hamlet.save()
+
+        api_login_time = timezone_now() - timedelta(days=1)
+        for user in [hamlet, self.example_user("imported_user")]:
+            email = user.delivery_email
+            with time_machine.travel(api_login_time, tick=False):
+                result = self.client_post(
+                    "/api/v1/fetch_api_key", dict(username=email, password=initial_password(email))
+                )
+            self.assert_json_success(result)
+
+            self.login_user(user)
+            result = self.client_post("/accounts/accept_terms/", {"terms": True})
+            self.assertEqual(result.status_code, 302)
+            user.refresh_from_db()
+            self.assertEqual(user.date_joined, api_login_time)
+
+    def test_accept_terms_of_service_after_web_activity(self) -> None:
+        """
+        Viewing the terms of service page records web or desktop app
+        activity, which doesn't count as having used Zulip before.
+        """
+        user = self.example_user("hamlet")
+        user.tos_version = UserProfile.TOS_VERSION_BEFORE_FIRST_LOGIN
+        user.save()
+        for client_name in ["website", "ZulipElectron"]:
+            UserActivity.objects.create(
+                user_profile=user,
+                client=get_client(client_name),
+                query="accounts_accept_terms",
+                count=1,
+                last_visit=timezone_now(),
+            )
+
+        self.login_user(user)
+        now = timezone_now()
+        with time_machine.travel(now, tick=False):
+            result = self.client_post("/accounts/accept_terms/", {"terms": True})
+        self.assertEqual(result.status_code, 302)
+        user.refresh_from_db()
+        self.assertEqual(user.date_joined, now)
+
+    def test_accept_terms_of_service_after_earlier_activity(self) -> None:
+        """
+        Accepting the terms of service keeps date_joined for users who
+        used Zulip before, e.g., through a mobile app, or through the web
+        app on the server their organization was imported from, which
+        records event queue registrations as internal activity.
+        """
+        for user, client_name, query in [
+            (self.example_user("hamlet"), "ZulipMobile", "/api/v1/register"),
+            (self.example_user("cordelia"), "internal", "/api/v1/events/internal"),
+        ]:
+            user.tos_version = UserProfile.TOS_VERSION_BEFORE_FIRST_LOGIN
+            user.save()
+            date_joined = user.date_joined
+            UserActivity.objects.create(
+                user_profile=user,
+                client=get_client(client_name),
+                query=query,
+                count=1,
+                last_visit=timezone_now(),
+            )
+
+            self.login_user(user)
+            result = self.client_post("/accounts/accept_terms/", {"terms": True})
+            self.assertEqual(result.status_code, 302)
+            user.refresh_from_db()
+            self.assertEqual(user.date_joined, date_joined)
 
     def test_set_email_address_visibility_without_terms_of_service(self) -> None:
         self.login("hamlet")
@@ -1562,7 +1656,7 @@ class TestDocRedirectView(ZulipTestCase):
         self.assertEqual(result.status_code, 302)
         self.assertEqual(
             result["Location"],
-            "https://zulip.readthedocs.io/en/latest/production/mobile-push-notifications.html#moving-your-registration-to-a-new-server",
+            "https://zulip.readthedocs.io/en/stable/production/mobile-push-notifications.html#moving-your-registration-to-a-new-server",
         )
 
         result = self.client_get("/doc-permalinks/invalid-doc-id")

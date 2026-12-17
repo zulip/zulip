@@ -184,7 +184,7 @@ The webhook function should be named as in the example above,
 integration, in lower case.
 
 At minimum, the webhook function must accept `request` (Django
-[HttpRequest](https://docs.djangoproject.com/en/5.0/ref/request-response/#django.http.HttpRequest)
+[HttpRequest](https://docs.djangoproject.com/en/5.2/ref/request-response/#django.http.HttpRequest)
 object), and `user_profile` (Zulip's user object). You can also define
 additional parameters using the `typed_endpoint` decorator.
 
@@ -214,6 +214,10 @@ will validate the message and do the following:
   the [webhook URL](incoming-webhooks-overview.md#url-specification).
 - Send a direct message to the owner of the webhook bot if the `stream`
   query parameter isn't specified.
+
+If the third-party service sends several types of events, also pass the
+event type of each message, so that users can [filter which events
+trigger notifications](incoming-webhooks-reference.md#event-filtering).
 
 Finally, a response is sent with a 200 HTTP status with a JSON format
 success message via `json_success(request)`.

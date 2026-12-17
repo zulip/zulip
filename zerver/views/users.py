@@ -52,7 +52,6 @@ from zerver.lib.exceptions import (
     OrganizationAdministratorRequiredError,
     OrganizationOwnerRequiredError,
 )
-from zerver.lib.integrations import EMBEDDED_BOTS
 from zerver.lib.rate_limiter import (
     rate_limit_spectator_attachment_access_by_file,
     should_rate_limit,
@@ -87,8 +86,10 @@ from zerver.lib.users import (
     check_can_access_user,
     check_can_create_bot,
     check_full_name,
-    check_valid_bot_config,
+    check_valid_bot_service_and_config_update,
     check_valid_bot_type,
+    check_valid_embedded_bot_config,
+    check_valid_incoming_webhook_bot_config,
     check_valid_interface_type,
     get_users_for_api,
     max_message_id_for_user,
@@ -405,7 +406,6 @@ def avatar_by_id(
     except UserProfile.DoesNotExist:
         url = get_avatar_for_inaccessible_user()
 
-    assert url is not None
     if request.META["QUERY_STRING"]:
         url = append_url_query_string(url, request.META["QUERY_STRING"])
     return redirect(url)
@@ -442,7 +442,6 @@ def avatar_by_email(
         avatar_version = 1
         url = get_gravatar_url(email, avatar_version, realm.id, medium)
 
-    assert url is not None
     if request.META["QUERY_STRING"]:
         url = append_url_query_string(url, request.META["QUERY_STRING"])
     return redirect(url)
@@ -481,7 +480,7 @@ def patch_bot_backend(
     default_sending_stream: str | None = None,
     full_name: str | None = None,
     role: Json[RoleParamType] | None = None,
-    service_interface: Json[int] = 1,
+    service_interface: Json[int] | None = None,
     service_payload_url: Json[Annotated[str, AfterValidator(check_url)]] | None = None,
     short_name: str | None = None,
 ) -> HttpResponse:
@@ -525,6 +524,9 @@ def patch_bot_backend(
         do_change_user_role(bot, role, acting_user=user_profile, notify=False)
 
     if bot_owner_id is not None and bot.bot_owner_id != bot_owner_id:
+        if not user_profile.is_realm_admin:
+            raise OrganizationAdministratorRequiredError
+
         try:
             owner = get_user_profile_by_id_in_realm(bot_owner_id, user_profile.realm)
         except UserProfile.DoesNotExist:
@@ -555,16 +557,19 @@ def patch_bot_backend(
             bot, default_all_public_streams, acting_user=user_profile
         )
 
-    if service_payload_url is not None:
-        check_valid_interface_type(service_interface)
-        assert service_interface is not None
+    check_valid_bot_service_and_config_update(
+        bot.bot_type,
+        service_payload_url=service_payload_url,
+        config_data=config_data,
+        service_interface=service_interface,
+    )
+    if service_interface is not None or service_payload_url is not None:
         do_update_outgoing_webhook_service(
             bot,
             interface=service_interface,
             base_url=service_payload_url,
             acting_user=user_profile,
         )
-
     if config_data is not None:
         do_update_bot_config_data(bot, config_data)
 
@@ -581,23 +586,7 @@ def patch_bot_backend(
     else:
         raise JsonableError(_("You may only upload one file at a time"))
 
-    json_result = dict(
-        full_name=bot.full_name,
-        avatar_url=avatar_url(bot),
-        service_interface=service_interface,
-        service_payload_url=service_payload_url,
-        config_data=config_data,
-        default_sending_stream=get_stream_name(bot.default_sending_stream),
-        default_events_register_stream=get_stream_name(bot.default_events_register_stream),
-        default_all_public_streams=bot.default_all_public_streams,
-    )
-
-    # Don't include the bot owner in case it is not set.
-    # Default bots have no owner.
-    if bot.bot_owner is not None:
-        json_result["bot_owner"] = bot.bot_owner.email
-
-    return json_success(request, data=json_result)
+    return json_success(request)
 
 
 @require_human_non_guest_user
@@ -671,11 +660,8 @@ def add_bot_backend(
     )
     form = CreateUserForm({"full_name": full_name, "email": email})
 
-    if bot_type == UserProfile.EMBEDDED_BOT:
-        if not settings.EMBEDDED_BOTS_ENABLED:
-            raise JsonableError(_("Embedded bots are not enabled."))
-        if service_name not in [bot.name for bot in EMBEDDED_BOTS]:
-            raise JsonableError(_("Invalid embedded bot name."))
+    if bot_type == UserProfile.EMBEDDED_BOT and not settings.EMBEDDED_BOTS_ENABLED:
+        raise JsonableError(_("Embedded bots are not enabled."))
 
     if not form.is_valid():  # nocoverage
         # coverage note: The similar block above covers the most
@@ -716,8 +702,10 @@ def add_bot_backend(
             user_profile, default_events_register_stream_name
         )
 
-    if bot_type in (UserProfile.INCOMING_WEBHOOK_BOT, UserProfile.EMBEDDED_BOT) and service_name:
-        check_valid_bot_config(bot_type, service_name, config_data)
+    if bot_type == UserProfile.INCOMING_WEBHOOK_BOT and service_name:
+        check_valid_incoming_webhook_bot_config(service_name, config_data)
+    elif bot_type == UserProfile.EMBEDDED_BOT and service_name:
+        check_valid_embedded_bot_config(service_name, config_data)
 
     bot_profile = do_create_user(
         email=email,

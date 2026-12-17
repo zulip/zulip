@@ -4,11 +4,10 @@ const {Role} = require("./example_user.cjs");
 
 //  These events are not guaranteed to be perfectly
 //  representative of what the server sends.  We
-//  have a tool called check-schemas that tries
-//  to validate this data against server side schemas,
-//  but there are certain edge cases that the tool now
-//  skips.  And even when the data matches the schema,
-//  it may not be completely representative.
+//  have a tool called check-schemas that validates
+//  this data against server side schemas, but even
+//  when the data matches the schema, it may not be
+//  completely representative.
 
 const test_user = {
     email: "test@example.com",
@@ -57,6 +56,7 @@ exports.test_streams = {
         message_retention_days: null,
         stream_post_policy: 1,
         topics_policy: "inherit",
+        can_add_subscribers_group: 2,
         can_administer_channel_group: 2,
         can_create_topic_group: 2,
         can_delete_any_message_group: 2,
@@ -65,9 +65,13 @@ exports.test_streams = {
         can_move_messages_within_channel_group: 2,
         can_send_message_group: 2,
         can_remove_subscribers_group: 2,
+        can_resolve_topics_group: 2,
+        can_subscribe_group: 2,
+        folder_id: null,
         is_recently_active: true,
         default_push_notifications: false,
         subscriber_count: 10,
+        default_code_block_language: "text",
     },
     test: {
         is_archived: false,
@@ -85,6 +89,7 @@ exports.test_streams = {
         message_retention_days: null,
         stream_post_policy: 1,
         topics_policy: "inherit",
+        can_add_subscribers_group: 2,
         can_administer_channel_group: 2,
         can_create_topic_group: 2,
         can_delete_any_message_group: 2,
@@ -93,9 +98,13 @@ exports.test_streams = {
         can_move_messages_within_channel_group: 2,
         can_send_message_group: 2,
         can_remove_subscribers_group: 2,
+        can_resolve_topics_group: 2,
+        can_subscribe_group: 2,
+        folder_id: null,
         is_recently_active: true,
         default_push_notifications: false,
         subscriber_count: 2,
+        default_code_block_language: "text",
     },
 };
 
@@ -158,6 +167,7 @@ exports.fixtures = {
             name: "Frontend",
             description: "Channels for frontend discussions",
             rendered_description: "<p>Channels for frontend discussions</p>",
+            order: 1,
             date_created: 1681662420,
             creator_id: 10,
             is_archived: false,
@@ -245,6 +255,11 @@ exports.fixtures = {
         message_type: "stream",
         stream_id: 99,
         topic: "topic1",
+    },
+
+    has_google_meet_token: {
+        type: "has_google_meet_token",
+        value: true,
     },
 
     has_webex_token: {
@@ -461,17 +476,32 @@ exports.fixtures = {
         value: 42,
     },
 
-    realm__update_dict__default: {
+    realm__update_dict__allow_message_editing: {
         type: "realm",
         op: "update_dict",
         property: "default",
         data: {
             allow_message_editing: true,
-            message_content_edit_limit_seconds: 5,
-            create_multiuse_invite_group: 3,
+        },
+    },
+
+    realm__update_dict__authentication_methods: {
+        type: "realm",
+        op: "update_dict",
+        property: "default",
+        data: {
             authentication_methods: {
                 Google: {enabled: true, available: true},
             },
+        },
+    },
+
+    realm__update_dict__group_settings: {
+        type: "realm",
+        op: "update_dict",
+        property: "default",
+        data: {
+            create_multiuse_invite_group: 3,
             can_add_custom_emoji_group: 3,
             can_add_subscribers_group: 3,
             can_create_bots_group: 3,
@@ -480,10 +510,6 @@ exports.fixtures = {
             can_move_messages_between_topics_group: 3,
             can_resolve_topics_group: 1,
             direct_message_permission_group: 3,
-            plan_type: 3,
-            upload_quota_mib: 50000,
-            max_file_upload_size_mib: 1024,
-            topics_policy: "disable_empty_topic",
         },
     },
 
@@ -507,6 +533,15 @@ exports.fixtures = {
         },
     },
 
+    realm__update_dict__message_content_edit_limit_seconds: {
+        type: "realm",
+        op: "update_dict",
+        property: "default",
+        data: {
+            message_content_edit_limit_seconds: 5,
+        },
+    },
+
     realm__update_dict__night_logo: {
         type: "realm",
         op: "update_dict",
@@ -514,6 +549,27 @@ exports.fixtures = {
         data: {
             night_logo_url: "night_logo.png",
             night_logo_source: "U",
+        },
+    },
+
+    realm__update_dict__plan_type: {
+        type: "realm",
+        op: "update_dict",
+        property: "default",
+        data: {
+            plan_type: 3,
+            upload_quota_mib: 50000,
+            max_file_upload_size_mib: 1024,
+        },
+    },
+
+    realm__update_dict__topics_policy: {
+        type: "realm",
+        op: "update_dict",
+        property: "default",
+        data: {
+            topics_policy: "disable_empty_topic",
+            mandatory_topics: true,
         },
     },
 
@@ -651,6 +707,7 @@ exports.fixtures = {
             role: Role.MEMBER,
             is_bot: false,
             is_guest: false,
+            is_imported_stub: false,
             profile_data: {},
             timezone: "America/New_York",
             date_joined: "2020-01-01",
@@ -671,7 +728,9 @@ exports.fixtures = {
             role: Role.MEMBER,
             is_bot: true,
             is_guest: false,
-            profile_data: {},
+            is_imported_stub: false,
+            bot_type: 1,
+            bot_owner_id: 11,
             timezone: "America/New_York",
             date_joined: "2020-01-01",
             delivery_email: "test-delivery@example.com",
@@ -892,6 +951,7 @@ exports.fixtures = {
                 pin_to_top: false,
                 push_notifications: false,
                 stream_weekly_traffic: 40,
+                web_left_sidebar_topics_order: 0,
                 wildcard_mentions_notify: false,
                 subscribers: [5, 8, 13, 21],
             },
@@ -1018,6 +1078,12 @@ exports.fixtures = {
         flag: "starred",
         messages: [exports.test_message.id],
         all: false,
+    },
+
+    url_embed_data: {
+        type: "url_embed_data",
+        content: "http://example.com/",
+        rendered_content: '<p><a href="http://example.com/">http://example.com/</a></p>',
     },
 
     user_group__add: {
@@ -1313,6 +1379,13 @@ exports.fixtures = {
         value: false,
     },
 
+    user_settings__web_left_sidebar_topics_order: {
+        type: "user_settings",
+        op: "update",
+        property: "web_left_sidebar_topics_order",
+        value: 2,
+    },
+
     user_settings__web_left_sidebar_unreads_count_summary: {
         type: "user_settings",
         op: "update",
@@ -1339,6 +1412,13 @@ exports.fixtures = {
         op: "update",
         property: "web_navigate_to_sent_message",
         value: false,
+    },
+
+    user_settings__web_right_click_opens_message_actions_menu: {
+        type: "user_settings",
+        op: "update",
+        property: "web_right_click_opens_message_actions_menu",
+        value: true,
     },
 
     user_settings__web_stream_unreads_count_display_policy: {

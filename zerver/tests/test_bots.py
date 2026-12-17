@@ -22,7 +22,7 @@ from zerver.lib.bot_lib import get_bot_handler
 from zerver.lib.integrations import EMBEDDED_BOTS, IncomingWebhookIntegration
 from zerver.lib.request import RequestNotes
 from zerver.lib.test_classes import UploadSerializeMixin, ZulipTestCase
-from zerver.lib.test_helpers import avatar_disk_path, get_test_image_file
+from zerver.lib.test_helpers import avatar_disk_path, get_test_image_file, most_recent_message
 from zerver.lib.utils import assert_is_not_none
 from zerver.lib.webhooks.common import WebhookConfigOption
 from zerver.models import RealmUserDefault, Service, Subscription, UserProfile
@@ -66,14 +66,17 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         response_dict = self.assert_json_success(result)
         self.assert_length(response_dict["bots"], count)
 
-    def create_bot(self, **extras: Any) -> dict[str, Any]:
+    def bot_creation_info(self, **extras: Any) -> dict[str, Any]:
         bot_info = {
             "full_name": "The Bot of Hamlet",
             "short_name": "hambot",
             "bot_type": "1",
         }
         bot_info.update(extras)
-        result = self.client_post("/json/bots", bot_info)
+        return bot_info
+
+    def create_bot(self, **extras: Any) -> dict[str, Any]:
+        result = self.client_post("/json/bots", self.bot_creation_info(**extras))
         response_dict = self.assert_json_success(result)
         return response_dict
 
@@ -1087,17 +1090,43 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         self.subscribe(self.example_user("iago"), "private_stream_test")
         self.subscribe(test_bot, "private_stream_test")
 
+        api_key = test_bot.api_key
+        do_deactivate_user(test_bot, acting_user=None)
+
+        # Reactivating a bot whose owner is active keeps its API key.
+        result = self.client_post(f"/json/users/{bot_id}/reactivate")
+        self.assert_json_success(result)
+        test_bot.refresh_from_db()
+        self.assertEqual(test_bot.api_key, api_key)
         do_deactivate_user(test_bot, acting_user=None)
 
         # Deactivate the bot owner
         do_deactivate_user(self.example_user("hamlet"), acting_user=None)
 
         self.login("iago")
-        result = self.client_post(f"/json/users/{bot_id}/reactivate")
+        with self.capture_send_event_calls(expected_num_events=7) as events:
+            result = self.client_post(f"/json/users/{bot_id}/reactivate")
         self.assert_json_success(result)
         test_bot = UserProfile.objects.get(id=bot_id, is_bot=True)
         assert test_bot.bot_owner is not None
         self.assertEqual(test_bot.bot_owner.id, self.example_user("iago").id)
+        self.assertNotEqual(test_bot.api_key, api_key)
+
+        # There is no realm_bot delete event, since the previous
+        # owner is deactivated.
+        self.assertEqual(events[0]["event"]["type"], "realm_user")
+        self.assertEqual(events[0]["event"]["person"], {"user_id": bot_id, "is_active": True})
+        self.assertEqual(events[1]["event"]["type"], "realm_user")
+        self.assertEqual(
+            events[1]["event"]["person"],
+            {"user_id": bot_id, "bot_owner_id": self.example_user("iago").id},
+        )
+        for event in events[2:5]:
+            self.assertEqual(event["event"]["type"], "subscription")
+            self.assertEqual(event["event"]["op"], "peer_add")
+        for event in events[5:]:
+            self.assertEqual(event["event"]["type"], "user_group")
+            self.assertEqual(event["event"]["op"], "add_members")
 
         self.assertTrue(
             Subscription.objects.filter(
@@ -1128,9 +1157,7 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         }
         email = "hambot-bot@zulip.testserver"
         result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
-        response_dict = self.assert_json_success(result)
-
-        self.assertEqual("Fred", response_dict["full_name"])
+        self.assert_json_success(result)
 
         bot = self.get_bot()
         self.assertEqual("Fred", bot["full_name"])
@@ -1328,6 +1355,7 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
 
     def test_patch_bot_owner(self) -> None:
         self.login("hamlet")
+        hamlet = self.example_user("hamlet")
         othello = self.example_user("othello")
 
         bot_info: dict[str, object] = {
@@ -1340,18 +1368,28 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
             "bot_owner_id": othello.id,
         }
         email = "hambot-bot@zulip.testserver"
-        result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
-        response_dict = self.assert_json_success(result)
+        bot = self.get_bot_user(email)
+
+        # A bot's owner cannot transfer ownership unless they are an
+        # organization administrator.
+        result = self.client_patch(f"/json/bots/{bot.id}", bot_info)
+        self.assert_json_error(result, "Must be an organization administrator")
+        bot.refresh_from_db()
+        self.assertEqual(bot.bot_owner, hamlet)
+
+        self.login("iago")
+        result = self.client_patch(f"/json/bots/{bot.id}", bot_info)
+        self.assert_json_success(result)
 
         # Test bot's owner has been changed successfully.
-        self.assertEqual(response_dict["bot_owner"], othello.email)
+        self.assertEqual(self.get_bot_user(email).bot_owner, othello)
 
         self.login("othello")
-        bot = self.get_bot()
-        self.assertEqual("The Bot of Hamlet", bot["full_name"])
+        bot_dict = self.get_bot()
+        self.assertEqual("The Bot of Hamlet", bot_dict["full_name"])
 
     def test_patch_bot_owner_bad_user_id(self) -> None:
-        self.login("hamlet")
+        self.login("iago")
         self.create_bot()
         self.assert_num_bots_equal(1)
 
@@ -1365,10 +1403,10 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
         self.assert_json_error(result, "Failed to change owner, no such user")
         profile = get_user("hambot-bot@zulip.testserver", get_realm("zulip"))
-        self.assertEqual(profile.bot_owner, self.example_user("hamlet"))
+        self.assertEqual(profile.bot_owner, self.example_user("iago"))
 
     def test_patch_bot_owner_deactivated(self) -> None:
-        self.login("hamlet")
+        self.login("iago")
         self.create_bot()
         self.assert_num_bots_equal(1)
 
@@ -1384,10 +1422,10 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
         self.assert_json_error(result, "Failed to change owner, user is deactivated")
         profile = self.get_bot_user(email)
-        self.assertEqual(profile.bot_owner, self.example_user("hamlet"))
+        self.assertEqual(profile.bot_owner, self.example_user("iago"))
 
     def test_patch_bot_owner_must_be_in_same_realm(self) -> None:
-        self.login("hamlet")
+        self.login("iago")
         self.create_bot()
         self.assert_num_bots_equal(1)
 
@@ -1399,7 +1437,7 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
         self.assert_json_error(result, "Failed to change owner, no such user")
         profile = self.get_bot_user(email)
-        self.assertEqual(profile.bot_owner, self.example_user("hamlet"))
+        self.assertEqual(profile.bot_owner, self.example_user("iago"))
 
     def test_patch_bot_owner_noop(self) -> None:
         self.login("hamlet")
@@ -1419,7 +1457,7 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         self.assertEqual(profile.bot_owner, self.example_user("hamlet"))
 
     def test_patch_bot_owner_a_bot(self) -> None:
-        self.login("hamlet")
+        self.login("iago")
         self.create_bot()
         self.assert_num_bots_equal(1)
 
@@ -1437,7 +1475,61 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
         self.assert_json_error(result, "Failed to change owner, bots can't own other bots")
         profile = get_user(email, get_realm("zulip"))
-        self.assertEqual(profile.bot_owner, self.example_user("hamlet"))
+        self.assertEqual(profile.bot_owner, self.example_user("iago"))
+
+    def test_patch_bot_owner_notification(self) -> None:
+        hamlet = self.example_user("hamlet")
+        iago = self.example_user("iago")
+        othello = self.example_user("othello")
+        self.login("hamlet")
+        self.create_bot()
+        bot = self.get_bot_user("hambot-bot@zulip.testserver")
+        bot_mention = f"@_**{bot.full_name}|{bot.id}**"
+        new_api_key_text = (
+            "You can [generate a new API key](/help/manage-a-bot#get-a-bots-api-key) "
+            "to revoke their access, but any integrations using the current key will "
+            "stop working until they're updated."
+        )
+
+        self.login("iago")
+        result = self.client_patch(f"/json/bots/{bot.id}", {"bot_owner_id": othello.id})
+        self.assert_json_success(result)
+        bot.refresh_from_db()
+        self.assertEqual(bot.bot_owner, othello)
+        message = most_recent_message(othello)
+        self.assertEqual(message.sender.email, "notification-bot@zulip.com")
+        self.assertEqual(
+            message.content,
+            f"@_**{iago.full_name}|{iago.id}** made you the owner of {bot_mention}.\n\n"
+            f"The bot's previous owner, @_**{hamlet.full_name}|{hamlet.id}**, "
+            f"may still have a copy of its API key. {new_api_key_text}",
+        )
+
+        do_change_bot_owner(bot, iago, acting_user=iago)
+        message = most_recent_message(iago)
+        self.assertEqual(message.sender.email, "notification-bot@zulip.com")
+        self.assertEqual(
+            message.content,
+            f"You are now the owner of {bot_mention}.\n\n"
+            f"The bot's previous owner, @_**{othello.full_name}|{othello.id}**, "
+            f"may still have a copy of its API key. {new_api_key_text}",
+        )
+
+        # Legacy bots may not have a previous owner.
+        bot.bot_owner = None
+        bot.save()
+        do_change_bot_owner(bot, hamlet, acting_user=iago)
+        message = most_recent_message(hamlet)
+        self.assertEqual(
+            message.content,
+            f"@_**{iago.full_name}|{iago.id}** made you the owner of {bot_mention}.",
+        )
+
+        bot.bot_owner = None
+        bot.save()
+        last_message_id = most_recent_message(iago).id
+        do_change_bot_owner(bot, iago, acting_user=iago)
+        self.assertEqual(most_recent_message(iago).id, last_message_id)
 
     def test_patch_bot_owner_of_bot_with_can_create_users(self) -> None:
         """
@@ -1599,9 +1691,7 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         }
         email = "hambot-bot@zulip.testserver"
         result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
-        response_dict = self.assert_json_success(result)
-
-        self.assertEqual("Denmark", response_dict["default_sending_stream"])
+        self.assert_json_success(result)
 
         bot = self.get_bot()
         self.assertEqual("Denmark", bot["default_sending_stream"])
@@ -1619,9 +1709,7 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         }
         email = "hambot-bot@zulip.testserver"
         result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
-        response_dict = self.assert_json_success(result)
-
-        self.assertEqual("Rome", response_dict["default_sending_stream"])
+        self.assert_json_success(result)
 
         bot = self.get_bot()
         self.assertEqual("Rome", bot["default_sending_stream"])
@@ -1717,9 +1805,7 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         }
         email = "hambot-bot@zulip.testserver"
         result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
-        response_dict = self.assert_json_success(result)
-
-        self.assertEqual("Denmark", response_dict["default_sending_stream"])
+        self.assert_json_success(result)
 
         bot = self.get_bot()
         self.assertEqual("Denmark", bot["default_sending_stream"])
@@ -1784,9 +1870,7 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         stream_name = "Denmark"
         bot_info = dict(default_events_register_stream=stream_name)
         result = self.client_patch(url, bot_info)
-        response_dict = self.assert_json_success(result)
-
-        self.assertEqual(stream_name, response_dict["default_events_register_stream"])
+        self.assert_json_success(result)
 
         bot = self.get_bot()
         self.assertEqual(stream_name, bot["default_events_register_stream"])
@@ -1835,9 +1919,7 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         }
         email = "hambot-bot@zulip.testserver"
         result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
-        response_dict = self.assert_json_success(result)
-
-        self.assertEqual("Denmark", response_dict["default_events_register_stream"])
+        self.assert_json_success(result)
 
         bot = self.get_bot()
         self.assertEqual("Denmark", bot["default_events_register_stream"])
@@ -1921,9 +2003,7 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         }
         email = "hambot-bot@zulip.testserver"
         result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
-        response_dict = self.assert_json_success(result)
-
-        self.assertEqual(response_dict["default_all_public_streams"], True)
+        self.assert_json_success(result)
 
         bot = self.get_bot()
         self.assertEqual(bot["default_all_public_streams"], True)
@@ -1941,9 +2021,7 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         }
         email = "hambot-bot@zulip.testserver"
         result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
-        response_dict = self.assert_json_success(result)
-
-        self.assertEqual(response_dict["default_all_public_streams"], False)
+        self.assert_json_success(result)
 
         bot = self.get_bot()
         self.assertEqual(bot["default_all_public_streams"], False)
@@ -1968,7 +2046,7 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
 
         # TODO: The "method" parameter is not currently tracked as a processed parameter
         # by typed_endpoint. Assert it is returned as an ignored parameter.
-        response_dict = self.assert_json_success(result, ignored_parameters=["method"])
+        self.assert_json_success(result, ignored_parameters=["method"])
 
         request_notes = RequestNotes.get_notes(result.wsgi_request)
 
@@ -1981,8 +2059,6 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
                 )
             ],
         )
-
-        self.assertEqual("Fred", response_dict["full_name"])
 
         bot = self.get_bot()
         self.assertEqual("Fred", bot["full_name"])
@@ -2015,14 +2091,161 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
             "service_interface": Service.SLACK,
         }
         email = "hambot-bot@zulip.testserver"
-        result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
+        bot = self.get_bot_user(email)
+        result = self.client_patch(f"/json/bots/{bot.id}", bot_info)
         self.assert_json_success(result)
 
-        service_interface = orjson.loads(result.content)["service_interface"]
-        self.assertEqual(service_interface, Service.SLACK)
+        [service] = get_bot_services(bot.id)
+        self.assertEqual(service.interface, Service.SLACK)
+        self.assertEqual(service.base_url, "http://foo.bar2.com")
 
-        service_payload_url = orjson.loads(result.content)["service_payload_url"]
-        self.assertEqual(service_payload_url, "http://foo.bar2.com")
+    def test_patch_outgoing_webhook_bot_interface_only(self) -> None:
+        self.login("hamlet")
+        bot_info = {
+            "full_name": "The Bot of Hamlet",
+            "short_name": "hambot",
+            "bot_type": UserProfile.OUTGOING_WEBHOOK_BOT,
+            "payload_url": orjson.dumps("http://foo.bar.com").decode(),
+            "interface_type": Service.GENERIC,
+        }
+        result = self.client_post("/json/bots", bot_info)
+        self.assert_json_success(result)
+
+        bot = self.get_bot_user("hambot-bot@zulip.testserver")
+        patch_info = {"service_interface": Service.SLACK}
+        result = self.client_patch(f"/json/bots/{bot.id}", patch_info)
+        self.assert_json_success(result)
+
+        [service] = get_bot_services(bot.id)
+        self.assertEqual(service.interface, Service.SLACK)
+        self.assertEqual(service.base_url, "http://foo.bar.com")
+
+    def test_patch_outgoing_webhook_bot_invalid_interface_only(self) -> None:
+        self.login("hamlet")
+        bot_info = {
+            "full_name": "The Bot of Hamlet",
+            "short_name": "hambot",
+            "bot_type": UserProfile.OUTGOING_WEBHOOK_BOT,
+            "payload_url": orjson.dumps("http://foo.bar.com").decode(),
+            "interface_type": Service.GENERIC,
+        }
+        result = self.client_post("/json/bots", bot_info)
+        self.assert_json_success(result)
+
+        bot = self.get_bot_user("hambot-bot@zulip.testserver")
+        patch_info = {"service_interface": -1}
+        result = self.client_patch(f"/json/bots/{bot.id}", patch_info)
+        self.assert_json_error(result, "Invalid interface type")
+
+        [service] = get_bot_services(bot.id)
+        self.assertEqual(service.interface, Service.GENERIC)
+        self.assertEqual(service.base_url, "http://foo.bar.com")
+
+    def test_patch_outgoing_webhook_bot_url_only_preserves_interface(self) -> None:
+        self.login("hamlet")
+        bot_info = {
+            "full_name": "The Bot of Hamlet",
+            "short_name": "hambot",
+            "bot_type": UserProfile.OUTGOING_WEBHOOK_BOT,
+            "payload_url": orjson.dumps("http://foo.bar.com").decode(),
+            "interface_type": Service.SLACK,
+        }
+        result = self.client_post("/json/bots", bot_info)
+        self.assert_json_success(result)
+
+        bot = self.get_bot_user("hambot-bot@zulip.testserver")
+        patch_info = {"service_payload_url": orjson.dumps("http://foo.bar2.com").decode()}
+        result = self.client_patch(f"/json/bots/{bot.id}", patch_info)
+        self.assert_json_success(result)
+
+        [service] = get_bot_services(bot.id)
+        self.assertEqual(service.base_url, "http://foo.bar2.com")
+        self.assertEqual(service.interface, Service.SLACK)
+
+    def test_patch_default_bot_rejects_service_and_config_fields(self) -> None:
+        self.login("hamlet")
+        self.create_bot()
+        bot = self.get_bot_user("hambot-bot@zulip.testserver")
+
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {"service_interface": Service.SLACK},
+        )
+        self.assert_json_error(result, "Only outgoing-webhook bots have service_interface.")
+
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {"service_payload_url": orjson.dumps("http://foo.bar.com").decode()},
+        )
+        self.assert_json_error(result, "Only outgoing-webhook bots have service_payload_url.")
+
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {"config_data": orjson.dumps({"key": "value"}).decode()},
+        )
+        self.assert_json_error(result, "Only embedded bots have config_data.")
+
+    def test_patch_embedded_bot_rejects_service_fields(self) -> None:
+        self.create_test_bot(
+            short_name="embeddedservicebot",
+            user_profile=self.example_user("hamlet"),
+            bot_type=UserProfile.EMBEDDED_BOT,
+            service_name="followup",
+            config_data=orjson.dumps({"key": "value"}).decode(),
+        )
+        bot = self.get_bot_user("embeddedservicebot-bot@zulip.testserver")
+
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {"service_interface": Service.SLACK},
+        )
+        self.assert_json_error(result, "Only outgoing-webhook bots have service_interface.")
+
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {"service_payload_url": orjson.dumps("http://embedded.example.com").decode()},
+        )
+        self.assert_json_error(result, "Only outgoing-webhook bots have service_payload_url.")
+
+    def test_patch_incoming_webhook_bot_rejects_service_fields(self) -> None:
+        self.login("hamlet")
+        self.create_bot(
+            full_name="My Bot",
+            short_name="mybot",
+            bot_type=UserProfile.INCOMING_WEBHOOK_BOT,
+        )
+        bot = self.get_bot_user("mybot-bot@zulip.testserver")
+
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {"service_interface": Service.SLACK},
+        )
+        self.assert_json_error(result, "Only outgoing-webhook bots have service_interface.")
+
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {"service_payload_url": orjson.dumps("http://foo.bar.com").decode()},
+        )
+        self.assert_json_error(result, "Only outgoing-webhook bots have service_payload_url.")
+
+    def test_patch_outgoing_webhook_bot_rejects_config_data(self) -> None:
+        self.login("hamlet")
+        bot_info = {
+            "full_name": "The Bot of Hamlet",
+            "short_name": "hambot",
+            "bot_type": UserProfile.OUTGOING_WEBHOOK_BOT,
+            "payload_url": orjson.dumps("http://foo.bar.com").decode(),
+            "interface_type": Service.GENERIC,
+        }
+        result = self.client_post("/json/bots", bot_info)
+        self.assert_json_success(result)
+
+        bot = self.get_bot_user("hambot-bot@zulip.testserver")
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {"config_data": orjson.dumps({"key": "value"}).decode()},
+        )
+        self.assert_json_error(result, "Only embedded bots have config_data.")
 
     @patch("zulip_bots.bots.giphy.giphy.GiphyHandler.validate_config")
     def test_patch_bot_config_data(self, mock_validate_config: MagicMock) -> None:
@@ -2036,10 +2259,22 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         )
         bot_info = {"config_data": orjson.dumps({"key": "87654321"}).decode()}
         email = "test-bot@zulip.testserver"
-        result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
+        bot = self.get_bot_user(email)
+        result = self.client_patch(f"/json/bots/{bot.id}", bot_info)
         self.assert_json_success(result)
-        config_data = orjson.loads(result.content)["config_data"]
-        self.assertEqual(config_data, orjson.loads(bot_info["config_data"]))
+        self.assertEqual(get_bot_config(bot), {"key": "87654321"})
+
+    def test_patch_bot_config_data_for_incoming_webhook_bot(self) -> None:
+        self.create_test_bot(
+            "test",
+            self.example_user("hamlet"),
+            full_name="Incoming webhook bot",
+            bot_type=UserProfile.INCOMING_WEBHOOK_BOT,
+        )
+        bot_info = {"config_data": orjson.dumps({"key": "87654321"}).decode()}
+        email = "test-bot@zulip.testserver"
+        result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
+        self.assert_json_error(result, "Only embedded bots have config_data.")
 
     def test_outgoing_webhook_invalid_interface(self) -> None:
         self.login("hamlet")
@@ -2217,16 +2452,12 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
     @patch("zerver.lib.integrations.INCOMING_WEBHOOK_INTEGRATIONS", test_sample_config_options)
     def test_create_incoming_webhook_bot_with_service_name_and_with_keys(self) -> None:
         self.login("hamlet")
-        bot_metadata = {
-            "full_name": "My Stripe Bot",
-            "short_name": "my-stripe",
-            "bot_type": UserProfile.INCOMING_WEBHOOK_BOT,
-            "service_name": "stripe",
-            "config_data": orjson.dumps({"stripe_api_key": "sample-api-key"}).decode(),
-        }
-        self.create_bot(**bot_metadata)
-        new_bot = UserProfile.objects.get(full_name="My Stripe Bot")
-        config_data = get_bot_config(new_bot)
+        result = self.create_bot(
+            bot_type=UserProfile.INCOMING_WEBHOOK_BOT,
+            service_name="stripe",
+            config_data=orjson.dumps({"stripe_api_key": "sample-api-key"}).decode(),
+        )
+        config_data = get_bot_config(UserProfile.objects.get(id=result["user_id"]))
         self.assertEqual(
             config_data, {"integration_id": "stripe", "stripe_api_key": "sample-api-key"}
         )
@@ -2234,78 +2465,40 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
     @patch("zerver.lib.integrations.INCOMING_WEBHOOK_INTEGRATIONS", test_sample_config_options)
     def test_create_incoming_webhook_bot_with_service_name_and_no_config_options(self) -> None:
         self.login("hamlet")
-        bot_metadata = {
-            "full_name": "My Hello World Bot",
-            "short_name": "my-helloworld",
-            "bot_type": UserProfile.INCOMING_WEBHOOK_BOT,
-            "service_name": "helloworld",
-        }
-        self.create_bot(**bot_metadata)
-        new_bot = UserProfile.objects.get(full_name="My Hello World Bot")
-        config_data = get_bot_config(new_bot)
+        result = self.create_bot(
+            bot_type=UserProfile.INCOMING_WEBHOOK_BOT, service_name="helloworld"
+        )
+        config_data = get_bot_config(UserProfile.objects.get(id=result["user_id"]))
         self.assertEqual(config_data, {"integration_id": "helloworld"})
 
-    @patch("zerver.lib.integrations.INCOMING_WEBHOOK_INTEGRATIONS", test_sample_config_options)
-    def test_create_incoming_webhook_bot_with_service_name_incorrect_keys(self) -> None:
-        self.login("hamlet")
-        bot_metadata = {
-            "full_name": "My Stripe Bot",
-            "short_name": "my-stripe",
-            "bot_type": UserProfile.INCOMING_WEBHOOK_BOT,
-            "service_name": "stripe",
-            "config_data": orjson.dumps({"stripe_api_key": "_invalid_key"}).decode(),
-        }
-        response = self.client_post("/json/bots", bot_metadata)
-        self.assertEqual(response.status_code, 400)
-        expected_error_message = 'Invalid stripe_api_key value _invalid_key (stripe_api_key starts with a "_" and is hence invalid.)'
-        self.assertEqual(orjson.loads(response.content)["msg"], expected_error_message)
-        with self.assertRaises(UserProfile.DoesNotExist):
-            UserProfile.objects.get(full_name="My Stripe Bot")
-
-    @patch("zerver.lib.integrations.INCOMING_WEBHOOK_INTEGRATIONS", test_sample_config_options)
-    def test_create_incoming_webhook_bot_with_service_name_without_keys(self) -> None:
-        self.login("hamlet")
-        bot_metadata = {
-            "full_name": "My Stripe Bot",
-            "short_name": "my-stripe",
-            "bot_type": UserProfile.INCOMING_WEBHOOK_BOT,
-            "service_name": "stripe",
-        }
-        response = self.client_post("/json/bots", bot_metadata)
-        self.assertEqual(response.status_code, 400)
-        expected_error_message = "Missing configuration parameters: {'stripe_api_key'}"
-        self.assertEqual(orjson.loads(response.content)["msg"], expected_error_message)
-        with self.assertRaises(UserProfile.DoesNotExist):
-            UserProfile.objects.get(full_name="My Stripe Bot")
-
-    @patch("zerver.lib.integrations.INCOMING_WEBHOOK_INTEGRATIONS", test_sample_config_options)
     def test_create_incoming_webhook_bot_without_service_name(self) -> None:
         self.login("hamlet")
-        bot_metadata = {
-            "full_name": "My Stripe Bot",
-            "short_name": "my-stripe",
-            "bot_type": UserProfile.INCOMING_WEBHOOK_BOT,
-        }
-        self.create_bot(**bot_metadata)
-        new_bot = UserProfile.objects.get(full_name="My Stripe Bot")
+        result = self.create_bot(bot_type=UserProfile.INCOMING_WEBHOOK_BOT)
+        new_bot = UserProfile.objects.get(id=result["user_id"])
         with self.assertRaises(ConfigError):
             get_bot_config(new_bot)
 
     @patch("zerver.lib.integrations.INCOMING_WEBHOOK_INTEGRATIONS", test_sample_config_options)
-    def test_create_incoming_webhook_bot_with_incorrect_service_name(self) -> None:
+    def test_create_incoming_webhook_bot_with_invalid_service(self) -> None:
         self.login("hamlet")
-        bot_metadata = {
-            "full_name": "My Stripe Bot",
-            "short_name": "my-stripe",
-            "bot_type": UserProfile.INCOMING_WEBHOOK_BOT,
-            "service_name": "stripes",
-        }
-        response = self.client_post("/json/bots", bot_metadata)
-        self.assertEqual(response.status_code, 400)
-        expected_error_message = "Invalid integration 'stripes'."
-        self.assertEqual(orjson.loads(response.content)["msg"], expected_error_message)
-        with self.assertRaises(UserProfile.DoesNotExist):
-            UserProfile.objects.get(full_name="My Stripe Bot")
+        for service_config, expected_error_message in [
+            (
+                {
+                    "service_name": "stripe",
+                    "config_data": orjson.dumps({"stripe_api_key": "_invalid_key"}).decode(),
+                },
+                'Invalid stripe_api_key value _invalid_key (stripe_api_key starts with a "_" and is hence invalid.)',
+            ),
+            ({"service_name": "stripe"}, "Missing configuration parameters: {'stripe_api_key'}"),
+            ({"service_name": "stripes"}, "Invalid integration 'stripes'."),
+        ]:
+            with self.subTest(expected_error_message):
+                bot_info = self.bot_creation_info(
+                    bot_type=UserProfile.INCOMING_WEBHOOK_BOT, **service_config
+                )
+                result = self.client_post("/json/bots", bot_info)
+                self.assert_json_error(result, expected_error_message)
+                self.assert_num_bots_equal(0)
 
     def test_get_bot_api_key(self) -> None:
         self.login("hamlet")

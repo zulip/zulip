@@ -92,7 +92,8 @@ class ReactionEmojiTest(ZulipTestCase):
 
     def test_cached_reaction_data(self) -> None:
         """
-        Formatted reactions data is saved in cache.
+        A reaction invalidates the cached message; the next fetch
+        caches it with its formatted reactions data.
         """
         senders = [self.example_user("hamlet"), self.example_user("cordelia")]
         emojis = ["slight_smile", "tada"]
@@ -108,6 +109,10 @@ class ReactionEmojiTest(ZulipTestCase):
             self.assertEqual(200, result.status_code)
 
         key = to_dict_cache_key_id(1)
+        self.assertIsNone(cache_get(key))
+
+        result = self.api_get(senders[0], "/api/v1/messages/1")
+        self.assert_json_success(result)
         message = extract_message_dict(cache_get(key))
 
         expected_reaction_data = [
@@ -1226,7 +1231,7 @@ class ReactionAPIEventTest(EmojiReactionBase):
 
     def test_events_sent_after_transaction_commits(self) -> None:
         """
-        Tests that `send_event_rollback_unsafe` is hooked to `transaction.on_commit`.
+        Tests that `send_event_on_commit` publishes the event only after the transaction commits.
         This is important, because we don't want to end up holding locks on message rows
         for too long if the event queue runs into a problem.
         """
@@ -1238,7 +1243,7 @@ class ReactionAPIEventTest(EmojiReactionBase):
             message=message,
             emoji_name="whatever",
             emoji_code="whatever",
-            reaction_type="whatever",
+            reaction_type="unicode_emoji",
         )
 
         with (

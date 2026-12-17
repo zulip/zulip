@@ -18,7 +18,180 @@ clients should check the `zulip_feature_level` field, present in the
 /register`](/api/register-queue) responses, to determine the API
 format used by the Zulip server that they are interacting with.
 
+## Changes in Zulip 14.0
+
+**Feature level 530**
+
+* [`POST /channels/create`](/api/create-channel),
+  [`POST /users/me/subscriptions`](/api/subscribe),
+  [`PATCH /streams/{stream_id}`](/api/update-stream): Added
+  `default_code_block_language` parameter to support setting
+  and changing the default language used for code blocks in
+  the channel.
+* [`GET /users/me/subscriptions`](/api/get-subscriptions),
+  [`GET /streams`](/api/get-streams), [`GET /events`](/api/get-events),
+  [`POST /register`](/api/register-queue): Added `default_code_block_language`
+  field to channel and subscription objects.
+* [`POST /messages/render`](/api/render-message): Added
+  `default_code_block_language` which will be used when rendering
+  code blocks in a message.
+
+**Feature level 529**
+
+* [`POST /messages`](/api/send-message): Added support for the
+  [`Idempotency-Key`](/api/http-headers#the-idempotency-key-request-header)
+  request header, which lets clients safely retry sending a message
+  without it being sent twice. The server uses the
+  `INVALID_IDEMPOTENCY_KEY` error code when the header is not a UUID
+  in a supported format, and the `IDEMPOTENCY_KEY_IN_USE` error code,
+  with a 409 status, when a request with the same key is still being
+  processed.
+
+**Feature level 528**
+
+* [`GET /calls/bigbluebutton/create`](/api/create-big-blue-button-video-call),
+  [`POST /calls/constructorgroups/create`](/api/create-constructor-groups-video-call),
+  [`POST /calls/google_meet/create`](/api/create-google-meet-video-call),
+  [`POST /calls/nextcloud_talk/create`](/api/create-nextcloud-talk-video-call),
+  [`POST /calls/webex/create`](/api/create-webex-video-call),
+  `POST /calls/zoom/create`:
+  These endpoints now return an error if the organization has not
+  configured the matching video call provider as its [video call
+  provider](/help/configure-call-provider).
+
+**Feature level 527**
+
+* [Message formatting](/api/message-formatting#images): Markdown image
+  syntax for an uploaded file that the server can't preview as an
+  image or audio player now renders as a link to the file, rather
+  than as literal Markdown text. If thumbnailing an image in Markdown
+  image syntax fails after the message is sent, the image is now
+  replaced with that link, rather than removed.
+
+**Feature level 526**
+
+* [`POST /register`](/api/register-queue), [`PATCH /settings`](/api/update-settings),
+  [`PATCH /realm/user_settings_defaults`](/api/update-realm-user-settings-defaults):
+  Added new `web_right_click_opens_message_actions_menu` display setting,
+  controlling whether right-clicking on a message opens the [message
+  actions menu](/help/message-actions) instead of the browser's context menu.
+
+**Feature level 525**
+
+* [`POST /register`](/api/register-queue), [`PATCH /settings`](/api/update-settings),
+  [`PATCH /realm/user_settings_defaults`](/api/update-realm-user-settings-defaults):
+  Added new `web_left_sidebar_topics_order` display setting, controlling
+  whether the web/desktop application's left sidebar lists a channel's
+  resolved topics after its unresolved ones.
+
+* [`POST /users/me/subscriptions/properties`](/api/update-subscription-settings),
+  [`PATCH /users/me/subscriptions/{stream_id}`](/api/update-subscription-property),
+  [`GET /users/me/subscriptions`](/api/get-subscriptions),
+  [`POST /register`](/api/register-queue), [`GET /events`](/api/get-events):
+  Added `web_left_sidebar_topics_order` subscription property, a per-channel
+  override of the user setting of the same name. The subscription properties
+  endpoints now accept an integer `value` for it.
+
+**Feature level 524**
+
+* `PATCH /bots/{bot_id}`: Sending `service_payload_url` for a bot
+  that is not an outgoing-webhook bot now returns an HTTP 400 error.
+* `PATCH /bots/{bot_id}`: `service_interface` and
+  `service_payload_url` can now be updated independently.
+  Sending only `service_payload_url` no longer resets the
+  interface to generic. Sending `service_interface` for a
+  bot that is not an outgoing-webhook bot, or with an invalid
+  value, now returns an error instead of being ignored.
+* `PATCH /bots/{bot_id}`: The endpoint no longer returns the current
+  state of the bot in the response data; on success, it now returns
+  a standard JSON success response with no additional fields.
+
+**Feature level 523**
+
+No changes; start of Zulip 14.0 development branch.
+
+Feature levels 517-522 reserved for future use in 13.x maintenance releases.
+
 ## Changes in Zulip 13.0
+
+**Feature level 517**
+
+No changes; API feature level used for the Zulip 13.0 release.
+
+**Feature level 516**
+
+* `PATCH /bots/{bot_id}`: A bot's owner can no longer change the bot's
+  owner, unless they are an organization administrator. This change was
+  also backported to the Zulip 12.x series, at feature level 501.
+
+* [`POST /users/{user_id}/reactivate`](/api/reactivate-user): Reactivating
+  a bot whose owner is deactivated, which makes the acting user the bot's
+  owner, now also regenerates the bot's API key. This change was also
+  backported to the Zulip 12.x series, at feature level 501.
+
+**Feature level 515**
+
+* [`DELETE /users/me/subscriptions`](/api/unsubscribe): Added
+  `send_messages_to_removed_subscribers` boolean parameter, which
+  determines whether the server should attempt to send a direct
+  message, from Notification Bot, to other users who were
+  unsubscribed from one or more channels by the current user.
+  Previously, no notification messages were sent when a user was
+  unsubscribed from a channel by another user.
+
+* [`DELETE /users/me/subscriptions`](/api/unsubscribe): Added
+  `messages_sent_to_removed_subscribers` boolean field to the response,
+  which is only present if the new `send_messages_to_removed_subscribers`
+  parameter was `true` in the request.
+
+* [`POST /register`](/api/register-queue): Renamed the
+  `max_bulk_new_subscription_messages` field in the response to
+  `max_bulk_subscription_messages` as this limit now applies to
+  notification messages sent when another user is subscribed or
+  unsubscribed to one or more channels by the current user.
+
+**Feature level 514**
+
+* [`POST /register`](/api/register-queue), [`GET /events`](/api/get-events),
+  `PATCH /realm`: Google Meet OAuth integration added as an option
+  for the realm setting `video_chat_provider`.
+* [`POST /calls/google_meet/create`](/api/create-google-meet-video-call): Added
+  a new endpoint to create a Google Meet video call URL.
+* [`POST /register`](/api/register-queue): Added `has_google_meet_token`
+  boolean field to response.
+* [`GET /events`](/api/get-events): A `has_google_meet_token` event is sent
+  to clients when the user has completed the OAuth flow for the Google Meet
+  video call integration.
+* [`POST /register`](/api/register-queue): Added
+  `server_google_meet_app_internal` boolean field to the response, indicating
+  whether the server has a Google Cloud OAuth app configured with an internal,
+  workspace-restricted, audience. Clients should use this to warn users that
+  the video call feature is restricted to a particular Google Workspace before
+  starting the Google OAuth flow for the Google Meet video call integration.
+* `PATCH /bots/{bot_id}`: The `config_data` parameter is now only accepted
+  for embedded bots; sending it for other bot types returns an error.
+
+**Feature level 513**
+
+* [`POST /messages/render`](/api/render-message): Added the
+  `populate_url_embed_data` parameter, which requests that the server
+  populate URL embed data for the content's links: data it already has is
+  included in the rendered content, and the rest is fetched asynchronously
+  and delivered via the new `url_embed_data` event.
+* [`GET /events`](/api/get-events): Added a new `url_embed_data` event,
+  sent to a user when the server has fetched URL embed data for content
+  they asked it to render, so that a client displaying the rendered content
+  can live-update it.
+
+**Feature level 512**
+
+* The undocumented `PATCH /users/me/subscriptions` endpoint for
+  updating channel subscriptions has been deprecated and
+  removed. It was a duplicate of the documented bulk-subscribe
+  ([`POST /users/me/subscriptions`](/api/subscribe)) and
+  bulk-unsubscribe ([`DELETE /users/me/subscriptions`](/api/unsubscribe))
+  endpoints, which clients should use to subscribe/unsubscribe
+  users from channels.
 
 **Feature level 511**
 
@@ -114,8 +287,18 @@ format used by the Zulip server that they are interacting with.
 
 No changes; start of Zulip 13.0 development branch.
 
-Feature level 501 reserved for future use in 12.x maintenance
-releases.
+## Changes in Zulip 12.4
+
+**Feature level 501**
+
+* `PATCH /bots/{bot_id}`: A bot's owner can no longer change the bot's
+  owner, unless they are an organization administrator. Backported change
+  from feature level 516.
+
+* [`POST /users/{user_id}/reactivate`](/api/reactivate-user): Reactivating
+  a bot whose owner is deactivated, which makes the acting user the bot's
+  owner, now also regenerates the bot's API key. Backported change from
+  feature level 516.
 
 ## Changes in Zulip 12.1
 
@@ -938,7 +1121,7 @@ No changes; API feature level used for the Zulip 11.0 release.
   integration URL parameter options. Previously, these optional URL
   parameters were included in the `config_options` field (see feature
   level 318 entry). The `config_options` object is now reserved for
-  configuration data that can be set when creating an bot user for a
+  configuration data that can be set when creating a bot user for a
   specific incoming webhook integration.
 
 **Feature level 402**
@@ -3025,7 +3208,7 @@ No changes; feature level used for Zulip 8.0 release.
   [`GET /messages/matches_narrow`](/api/check-messages-match-narrow),
   [`POST /messages/flags/narrow`](/api/update-message-flags-for-narrow),
   [`POST /register`](/api/register-queue):
-  For [search/narrow filters](/api/construct-narrow#message-ids) with the
+  For [search/narrow filters](/api/construct-narrow#the-id-operator) with the
   `id` operator, added support for encoding the message ID operand as either
   a string or an integer. Previously, only string encoding was supported.
 
@@ -3259,7 +3442,7 @@ No changes; feature level used for Zulip 7.0 release.
 
 * [All REST API endpoints](/api/rest-error-handling#ignored-parameters):
   Implemented `ignored_parameters_unsupported` as a possible return value
-  in the JSON success response for all endpoints. This value is a array
+  in the JSON success response for all endpoints. This value is an array
   of any parameters that were sent in the request by the client that are
   not supported by the endpoint. Previously, unsupported parameters were
   silently ignored, except in the subset of endpoints which already
@@ -4519,7 +4702,7 @@ No changes; feature level used for Zulip 3.0 release.
   `realm_bot` events no longer contain an `email` field to identify
   the user; use the `user_id` field instead.  Previously, some (but
   not all) events of these types contained an `email` key in addition to
-  to `user_id`) for identifying the modified user.
+  `user_id` for identifying the modified user.
 * [`PATCH /users/{user_id}`](/api/update-user): The `is_admin` and
   `is_guest` parameters were removed in favor of the more general
   `role` parameter for specifying a change in user role.

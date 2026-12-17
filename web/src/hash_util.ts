@@ -37,21 +37,18 @@ export function get_reload_hash(): string {
 }
 
 export function encode_operand(term: NarrowCanonicalTerm): string {
-    let slug: string | undefined;
     switch (term.operator) {
         case "dm-including":
         case "dm":
-            slug = people.user_ids_to_slug(term.operand);
-            break;
+            return people.user_ids_to_dm_slug(term.operand);
         case "sender":
         case "mentions":
-            slug = people.user_ids_to_slug([term.operand]);
-            break;
+            return people.user_ids_to_slug([term.operand]);
         case "channel":
             return encode_stream_id(Number.parseInt(term.operand, 10));
     }
 
-    return slug ?? internal_url.encodeHashComponent(String(term.operand));
+    return internal_url.encodeHashComponent(term.operand);
 }
 
 export function encode_stream_id(stream_id: number): string {
@@ -60,6 +57,20 @@ export function encode_stream_id(stream_id: number): string {
     const slug = stream_data.id_to_slug(stream_id);
 
     return internal_url.encode_slug(stream_id, slug);
+}
+
+function decode_user_ids(slug: string): number[] {
+    // The text from the first hyphen after a digit is only a hint,
+    // as in "15-King-Hamlet". The hyphen of "-1", which is how an
+    // unknown user is written, is not after a digit.
+    const id_list = slug.replace(/(\d)-.*/, "$1");
+    const user_ids = id_list.split(",").map((member) => {
+        const id = Number(member);
+        // A huge number parses to Infinity or an inexact number.
+        const is_user_id = util.is_numeric_string(member) && Number.isSafeInteger(id);
+        return is_user_id ? id : filter_util.UNKNOWN_USER_ID;
+    });
+    return people.sorted_other_user_ids(user_ids);
 }
 
 export function decode_operand(
@@ -71,24 +82,22 @@ export function decode_operand(
             case "sender":
                 return people.my_current_user_id();
             case "dm":
+            case "dm-including":
                 return [people.my_current_user_id()];
         }
     } else if (operator === "dm-including" || operator === "dm") {
-        const user_ids = people.slug_to_user_ids(operand);
-        if (user_ids) {
-            return user_ids;
-        }
+        return decode_user_ids(operand);
     } else if (operator === "sender" || operator === "mentions") {
-        const user_ids = people.slug_to_user_ids(operand);
-        if (user_ids?.length !== 1) {
+        const user_ids = decode_user_ids(operand);
+        if (user_ids.length !== 1) {
             // User mistyped the URL since we don't support
             // group operand for `sender` or `mentions` narrow.
-            // Returning -1 will lead to us showing a proper
+            // Returning UNKNOWN_USER_ID will lead to us showing a proper
             // user doesn't exist message in the UI.
             // Other options is to throw an error which will
             // lead to us showing a "Invalid URL" banner which
             // is not very nice looking.
-            return -1;
+            return filter_util.UNKNOWN_USER_ID;
         }
         return util.the(user_ids);
     }
@@ -127,6 +136,21 @@ export function by_stream_topic_url(stream_id: number, topic: string): string {
     return internal_url.by_stream_topic_url(stream_id, topic, sub_store.maybe_get_stream_name);
 }
 
+// A topic permalink, anchored on a message in the topic so that the
+// link follows the topic if it's moved or renamed.
+export function by_stream_topic_permalink(
+    stream_id: number,
+    topic: string,
+    message_id: number,
+): string {
+    return internal_url.by_stream_topic_url(
+        stream_id,
+        topic,
+        sub_store.maybe_get_stream_name,
+        message_id,
+    );
+}
+
 // Encodes a term list into the
 // corresponding hash: the # component
 // of the narrow URL
@@ -157,7 +181,7 @@ export function by_sender_url(user_id: number): string {
 }
 
 export function pm_with_url(user_ids_string: string): string {
-    const slug = people.user_ids_string_to_slug(user_ids_string);
+    const slug = people.user_ids_to_dm_slug(people.user_ids_string_to_ids_array(user_ids_string));
     return "#narrow/dm/" + slug;
 }
 
@@ -199,6 +223,8 @@ export function search_public_streams_notice_url(terms: NarrowCanonicalTerm[]): 
 export function parse_narrow(hash: string[]): NarrowCanonicalTerm[] | undefined {
     // There's a Python copy of this function in `zerver/lib/url_decoding.py`
     // called `parse_narrow_url`, the two should be kept roughly in sync.
+    // The test cases in `narrow_url_to_narrow_terms.json` are run against
+    // both.
 
     // This will throw an exception when passed an invalid hash
     // at the decodeHashComponent call, handle appropriately.
@@ -324,7 +350,13 @@ export function validate_channels_settings_hash(hash: string): string {
             "subscribers",
             "permissions",
         ]);
-        if (right_side_tab === undefined || !valid_right_side_tab_values.has(right_side_tab)) {
+        // Replace a disabled Personal tab here, since switching tabs once
+        // the overlay is open adds a browser history entry.
+        if (
+            right_side_tab === undefined ||
+            !valid_right_side_tab_values.has(right_side_tab) ||
+            (right_side_tab === "personal" && !stream_data.can_view_personal_settings(sub))
+        ) {
             right_side_tab = "general";
         }
         return channels_settings_edit_url(sub, right_side_tab);
@@ -496,10 +528,7 @@ export function decode_dm_recipient_user_ids_from_narrow_url(narrow_url: string)
             return null;
         }
         const terms = parse_narrow(url.hash.split(/\//));
-        if (!terms?.[0]) {
-            return null;
-        }
-        if (terms.length > 2) {
+        if (!terms?.[0] || terms.length > 2) {
             return null;
         }
         // Help Typescript understand that first_term.operator can only be
@@ -527,9 +556,15 @@ export function decode_dm_recipient_user_ids_from_narrow_url(narrow_url: string)
     }
 }
 
-export function decode_stream_topic_from_url(
-    url_str: string,
-): {stream_id: number; topic_name?: string; message_id?: string} | null {
+// Parses a channel, topic, or message narrow URL. For a topic permalink,
+// with_message_id is the message the link is anchored on, which the
+// link follows if the topic is moved or renamed.
+export function decode_stream_topic_from_url(url_str: string): {
+    stream_id: number;
+    topic_name?: string;
+    message_id?: string;
+    with_message_id?: string;
+} | null {
     try {
         const url = new URL(url_str, window.location.origin);
         if (url.origin !== window.location.origin || !url.hash.startsWith("#narrow")) {
@@ -562,13 +597,16 @@ export function decode_stream_topic_from_url(
         if (terms.length === 2) {
             return {stream_id, topic_name: terms[1].operand};
         }
-        if (terms[2]?.operator === "with") {
-            // For with operators, we currently discard the message ID unless
-            // otherwise specified.
-            return {stream_id, topic_name: terms[1].operand};
-        }
-        if (terms[2]?.operator !== "near") {
+        if (terms[2]?.operator !== "near" && terms[2]?.operator !== "with") {
             return null;
+        }
+        // Callers parse the message id as a number, so a URL with anything
+        // else there is malformed rather than a link to a message.
+        if (!/^\d+$/.test(terms[2].operand)) {
+            return null;
+        }
+        if (terms[2].operator === "with") {
+            return {stream_id, topic_name: terms[1].operand, with_message_id: terms[2].operand};
         }
         return {stream_id, topic_name: terms[1].operand, message_id: terms[2].operand};
     } catch {

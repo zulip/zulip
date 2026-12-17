@@ -498,7 +498,7 @@ the `PUSH_NOTIFICATION_BOUNCER_URL = 'https://push.zulipchat.com'` line in your
 [restart your Zulip server](settings.md#changing-server-settings). This approach makes it
 easy to start using the service again by uncommenting the same line.
 
-### Legacy protocol
+## Legacy protocol
 
 Zulip Servers running 12.0+ sending notifications to a modern mobile
 app version will always use the E2EE protocol. If either the Zulip
@@ -507,7 +507,7 @@ Server or the mobile app is a version predating the 12.0 release
 non-E2EE protocol will be used.
 
 The central design goal of the legacy Push Notification Service
-service was to avoid any message content being stored or logged by the
+was to avoid any message content being stored or logged by the
 service, even in error cases.
 
 - The Push Notification Service only stores the necessary metadata for

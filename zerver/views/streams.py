@@ -1,9 +1,7 @@
 import time
 from collections import defaultdict
-from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
-import orjson
 from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
 from django.db import transaction
@@ -27,12 +25,13 @@ from zerver.actions.default_streams import (
 from zerver.actions.message_delete import do_delete_messages
 from zerver.actions.message_send import (
     do_send_messages,
-    internal_prep_private_message,
+    internal_prep_private_messages,
     internal_prep_stream_message,
 )
 from zerver.actions.streams import (
     bulk_add_subscriptions,
     bulk_remove_subscriptions,
+    do_change_default_code_block_language,
     do_change_stream_description,
     do_change_stream_folder,
     do_change_stream_group_based_setting,
@@ -60,7 +59,8 @@ from zerver.lib.exceptions import (
     JsonableError,
     OrganizationOwnerRequiredError,
 )
-from zerver.lib.mention import MentionBackend, silent_mention_syntax_for_user
+from zerver.lib.markdown.fenced_code import wrap_in_quote_block
+from zerver.lib.mention import silent_mention_syntax_for_user
 from zerver.lib.message import bulk_access_stream_messages_query
 from zerver.lib.response import json_success
 from zerver.lib.retention import STREAM_MESSAGE_BATCH_SIZE as RETENTION_STREAM_MESSAGE_BATCH_SIZE
@@ -114,7 +114,7 @@ from zerver.lib.users import access_bot_by_id, bulk_access_users_by_email, bulk_
 from zerver.lib.utils import assert_is_not_none
 from zerver.models import ChannelFolder, Stream, UserGroup, UserMessage, UserProfile, UserTopic
 from zerver.models.groups import SystemGroups
-from zerver.models.streams import StreamTopicsPolicyEnum
+from zerver.models.streams import StreamTopicsPolicyEnum, Subscription
 from zerver.models.users import get_system_bot
 
 
@@ -314,6 +314,7 @@ def update_stream_backend(
     new_name: str | None = None,
     stream_id: PathOnly[int],
     topics_policy: TopicsPolicy = None,
+    default_code_block_language: str | None = None,
 ) -> HttpResponse:
     # Most settings updates only require metadata access, not content
     # access. We will check for content access further when and where
@@ -533,6 +534,11 @@ def update_stream_backend(
                     acting_user=user_profile,
                 )
 
+    if default_code_block_language is not None:
+        do_change_default_code_block_language(
+            stream, default_code_block_language, acting_user=user_profile
+        )
+
     return json_success(request)
 
 
@@ -568,49 +574,8 @@ class AddSubscriptionData(BaseModel):
     @model_validator(mode="after")
     def validate_terms(self) -> "AddSubscriptionData":
         if self.color is not None:
-            self.color = check_color("add.color", self.color)
+            self.color = check_color("color", self.color)
         return self
-
-
-@typed_endpoint
-def update_subscriptions_backend(
-    request: HttpRequest,
-    user_profile: UserProfile,
-    *,
-    add: Json[list[AddSubscriptionData]] | None = None,
-    delete: Json[list[str]] | None = None,
-) -> HttpResponse:
-    if delete is None:
-        delete = []
-    if add is None:
-        add = []
-    if not add and not delete:
-        raise JsonableError(_('Nothing to do. Specify at least one of "add" or "delete".'))
-
-    thunks = [
-        lambda: add_subscriptions_backend(request, user_profile, streams_raw=add),
-        lambda: remove_subscriptions_backend(request, user_profile, streams_raw=delete),
-    ]
-    data = compose_views(thunks)
-
-    return json_success(request, data)
-
-
-def compose_views(thunks: list[Callable[[], HttpResponse]]) -> dict[str, Any]:
-    """
-    This takes a series of thunks and calls them in sequence, and it
-    smushes all the json results into a single response when
-    everything goes right.  (This helps clients avoid extra latency
-    hops.)  It rolls back the transaction when things go wrong in any
-    one of the composed methods.
-    """
-
-    json_dict: dict[str, Any] = {}
-    with transaction.atomic(savepoint=False):
-        for thunk in thunks:
-            response = thunk()
-            json_dict.update(orjson.loads(response.content))
-    return json_dict
 
 
 @typed_endpoint
@@ -619,6 +584,7 @@ def remove_subscriptions_backend(
     user_profile: UserProfile,
     *,
     principals: Json[list[str] | list[int]] | None = None,
+    send_messages_to_removed_subscribers: Json[bool] = True,
     streams_raw: Annotated[Json[list[str]], ApiParamConfig("subscriptions")],
 ) -> HttpResponse:
     realm = user_profile.realm
@@ -643,38 +609,69 @@ def remove_subscriptions_backend(
         unsubscribing_others=unsubscribing_others,
     )
 
-    result: dict[str, list[str]] = dict(removed=[], not_removed=[])
     (removed, not_subscribed) = bulk_remove_subscriptions(
         realm, people_to_unsub, streams, acting_user=user_profile
     )
 
-    for subscriber, removed_stream in removed:
-        result["removed"].append(removed_stream.name)
-    for subscriber, not_subscribed_stream in not_subscribed:
-        result["not_removed"].append(not_subscribed_stream.name)
+    result: dict[str, list[str] | bool] = dict(
+        removed=[stream.name for __, stream in removed],
+        not_removed=[stream.name for __, stream in not_subscribed],
+    )
+
+    if send_messages_to_removed_subscribers:
+        result["messages_sent_to_removed_subscribers"] = send_user_unsubscribed_notifications(
+            acting_user=user_profile,
+            removed=removed,
+        )
 
     return json_success(request, data=result)
+
+
+def format_channel_notification_message(
+    acting_user: UserProfile,
+    channel_names: set[str],
+    single_channel_message: str,
+    multiple_channels_message: str,
+) -> str:
+    # The message templates are passed in already translated so that their
+    # literals stay individually extractable for translation.
+    channels = sorted(channel_names)
+    user_full_name = silent_mention_syntax_for_user(acting_user)
+    if len(channels) == 1:
+        return single_channel_message.format(
+            user_full_name=user_full_name,
+            channel_name=f"#**{channels[0]}**",
+        )
+
+    message = multiple_channels_message.format(user_full_name=user_full_name)
+    message += "\n\n"
+    for channel_name in channels:
+        message += f"* #**{channel_name}**\n"
+    return message
 
 
 def you_were_just_subscribed_message(
     acting_user: UserProfile, recipient_user: UserProfile, stream_names: set[str]
 ) -> str:
-    subscriptions = sorted(stream_names)
-    if len(subscriptions) == 1:
-        with override_language(recipient_user.default_language):
-            return _("{user_full_name} subscribed you to {channel_name}.").format(
-                user_full_name=silent_mention_syntax_for_user(acting_user),
-                channel_name=f"#**{subscriptions[0]}**",
-            )
-
     with override_language(recipient_user.default_language):
-        message = _("{user_full_name} subscribed you to the following channels:").format(
-            user_full_name=silent_mention_syntax_for_user(acting_user),
+        single_channel_message = _("{user_full_name} subscribed you to {channel_name}.")
+        multiple_channels_message = _("{user_full_name} subscribed you to the following channels:")
+    return format_channel_notification_message(
+        acting_user, stream_names, single_channel_message, multiple_channels_message
+    )
+
+
+def you_were_just_unsubscribed_message(
+    acting_user: UserProfile, recipient_user: UserProfile, channel_names: set[str]
+) -> str:
+    with override_language(recipient_user.default_language):
+        single_channel_message = _("{user_full_name} unsubscribed you from {channel_name}.")
+        multiple_channels_message = _(
+            "{user_full_name} unsubscribed you from the following channels:"
         )
-    message += "\n\n"
-    for channel_name in subscriptions:
-        message += f"* #**{channel_name}**\n"
-    return message
+    return format_channel_notification_message(
+        acting_user, channel_names, single_channel_message, multiple_channels_message
+    )
 
 
 RETENTION_DEFAULT: str | int = "realm_default"
@@ -699,6 +696,7 @@ def create_channel(
     can_resolve_topics_group: Json[int | UserGroupMembersData] | None = None,
     can_send_message_group: Json[int | UserGroupMembersData] | None = None,
     can_subscribe_group: Json[int | UserGroupMembersData] | None = None,
+    default_code_block_language: str = "",
     default_push_notifications: Json[bool] = False,
     description: ChannelDescription = None,
     folder_id: Json[int] | None = None,
@@ -766,6 +764,7 @@ def create_channel(
         is_web_public=is_web_public,
         message_retention_days=parsed_message_retention_days,
         default_push_notifications=default_push_notifications,
+        default_code_block_language=default_code_block_language,
         anonymous_group_membership=anonymous_group_membership,
         acting_user=user_profile,
         can_add_subscribers_group=group_settings_map["can_add_subscribers_group"],
@@ -861,6 +860,7 @@ def add_subscriptions_backend(
     send_new_subscription_messages: Json[bool] = True,
     streams_raw: Annotated[Json[list[AddSubscriptionData]], ApiParamConfig("subscriptions")],
     topics_policy: Json[TopicsPolicy] = None,
+    default_code_block_language: str = "",
 ) -> HttpResponse:
     realm = user_profile.realm
     stream_dicts = []
@@ -901,6 +901,7 @@ def add_subscriptions_backend(
             stream_dict_copy["topics_policy"] = validated_topics_policy.value
         stream_dict_copy["folder"] = folder
         stream_dict_copy["default_push_notifications"] = default_push_notifications
+        stream_dict_copy["default_code_block_language"] = default_code_block_language
 
         stream_dicts.append(stream_dict_copy)
 
@@ -975,7 +976,7 @@ def add_subscriptions_backend(
 
     if send_new_subscription_messages:
         send_user_subscribed_direct_messages = (
-            len(result["subscribed"]) <= settings.MAX_BULK_NEW_SUBSCRIPTION_MESSAGES
+            len(result["subscribed"]) <= settings.MAX_BULK_SUBSCRIPTION_MESSAGES
         )
         result["new_subscription_messages_sent"] = send_user_subscribed_direct_messages
     else:
@@ -997,6 +998,52 @@ def add_subscriptions_backend(
     return json_success(request, data=result)
 
 
+def send_user_unsubscribed_notifications(
+    acting_user: UserProfile,
+    removed: list[tuple[UserProfile, Stream]],
+) -> bool:
+    """Notifies each user unsubscribed by someone else with a Notification
+    Bot direct message, and returns whether any such messages were sent.
+    Self-unsubscribes and bots do not receive these notifications."""
+    channels_by_user: dict[int, set[str]] = defaultdict(set)
+    user_by_id: dict[int, UserProfile] = {}
+    for user, channel in removed:
+        if user.id == acting_user.id:
+            # Don't notify users who unsubscribed themselves.
+            continue
+        if user.is_bot:
+            # Don't send notification DMs to bots.
+            continue
+        channels_by_user[user.id].add(channel.name)
+        user_by_id[user.id] = user
+
+    if not channels_by_user:
+        return False
+
+    if len(channels_by_user) > settings.MAX_BULK_SUBSCRIPTION_MESSAGES:
+        # Skip these DMs when a very large number of users are unsubscribed
+        # at once, as sending them can be expensive and spammy.
+        return False
+
+    direct_messages: list[tuple[UserProfile, str]] = []
+    for user_id, channel_names in channels_by_user.items():
+        recipient_user = user_by_id[user_id]
+        msg = you_were_just_unsubscribed_message(
+            acting_user=acting_user,
+            recipient_user=recipient_user,
+            channel_names=channel_names,
+        )
+        direct_messages.append((recipient_user, msg))
+
+    sender = get_system_bot(settings.NOTIFICATION_BOT, acting_user.realm_id)
+    do_send_messages(
+        internal_prep_private_messages(
+            acting_user.realm, sender, direct_messages, acting_user=acting_user
+        )
+    )
+    return True
+
+
 def send_user_subscribed_and_new_channel_notifications(
     user_profile: UserProfile,
     subscribers: set[UserProfile],
@@ -1008,11 +1055,11 @@ def send_user_subscribed_and_new_channel_notifications(
 ) -> None:
     """
     If a user is subscribing lots of other users to existing channels,
-    then this function can be pretty expensive in terms of generating
-    lots of queries and sending lots of direct messages. We isolate
-    the code partly to make it easier to test things like
-    excessive query counts by mocking this function so that it
-    doesn't drown out query counts from other code.
+    then this function can be pretty expensive in terms of sending
+    lots of direct messages. We isolate the code partly to make it
+    easier to test things like excessive query counts by mocking this
+    function so that it doesn't drown out query counts from other
+    code.
     """
     notifications = []
     # Inform users if someone else subscribed them to an existing channel.
@@ -1021,8 +1068,7 @@ def send_user_subscribed_and_new_channel_notifications(
 
         newly_created_stream_names = {s.name for s in created_streams}
 
-        realm = user_profile.realm
-        mention_backend = MentionBackend(realm.id)
+        direct_messages: list[tuple[UserProfile, str]] = []
         for id, subscribed_stream_names in new_subscriptions.items():
             if id == str(user_profile.id):
                 # Don't send a notification DM if you subscribed yourself.
@@ -1039,21 +1085,18 @@ def send_user_subscribed_and_new_channel_notifications(
                 continue
 
             recipient_user = id_to_user_profile[id]
-            sender = get_system_bot(settings.NOTIFICATION_BOT, recipient_user.realm_id)
-
             msg = you_were_just_subscribed_message(
                 acting_user=user_profile,
                 recipient_user=recipient_user,
                 stream_names=notify_stream_names,
             )
+            direct_messages.append((recipient_user, msg))
 
-            notifications.append(
-                internal_prep_private_message(
-                    sender=sender,
-                    recipient_user=recipient_user,
-                    content=msg,
-                    mention_backend=mention_backend,
-                    acting_user=user_profile,
+        if len(direct_messages) > 0:
+            sender = get_system_bot(settings.NOTIFICATION_BOT, user_profile.realm_id)
+            notifications.extend(
+                internal_prep_private_messages(
+                    user_profile.realm, sender, direct_messages, acting_user=user_profile
                 )
             )
 
@@ -1137,7 +1180,12 @@ def send_user_subscribed_and_new_channel_notifications(
                             content=new_channel_message.format(
                                 user_name=silent_mention_syntax_for_user(user_profile),
                             )
-                            + f"\n```` quote\n{stream_description}\n````",
+                            + "\n"
+                            + wrap_in_quote_block(
+                                stream_description,
+                                default_language=stream.realm.default_code_block_language,
+                            ),
+                            acting_user=user_profile,
                         ),
                     )
 
@@ -1230,7 +1278,6 @@ def get_topics_backend(
         is_web_public_query = False
         assert isinstance(maybe_user_profile, UserProfile)
         user_profile = maybe_user_profile
-        assert user_profile is not None
 
     if is_web_public_query:
         realm = get_valid_realm_from_request(request)
@@ -1347,7 +1394,7 @@ def json_get_stream_id(
 class SubscriptionPropertyChangeRequest(BaseModel):
     stream_id: int
     property: str
-    value: bool | str
+    value: bool | int | str
 
     @model_validator(mode="after")
     def validate_terms(self) -> "SubscriptionPropertyChangeRequest":
@@ -1363,10 +1410,20 @@ class SubscriptionPropertyChangeRequest(BaseModel):
         }
 
         if self.property == "color":
-            self.value = check_color("color", self.value)
+            try:
+                self.value = check_color("color", self.value)
+            except ValueError as e:
+                # Raise JsonableError on validation failure to avoid 500.
+                raise JsonableError(str(e))
         elif self.property in boolean_properties:
             if not isinstance(self.value, bool):
                 raise JsonableError(_("{property} is not a boolean").format(property=self.property))
+        elif self.property == "web_left_sidebar_topics_order":
+            if (
+                type(self.value) is not int
+                or self.value not in Subscription.WEB_LEFT_SIDEBAR_TOPICS_ORDER_CHOICES
+            ):
+                raise JsonableError(_("Invalid {property}").format(property=self.property))
         else:
             raise JsonableError(
                 _("Unknown subscription property: {property}").format(property=self.property)
@@ -1381,7 +1438,7 @@ def update_subscriptions_property(
     *,
     property: str,
     stream_id: PathOnly[Json[int]],
-    value: Annotated[Json[bool] | str, Field(union_mode="left_to_right")],
+    value: Annotated[Json[bool | int] | str, Field(union_mode="left_to_right")],
 ) -> HttpResponse:
     change_request = SubscriptionPropertyChangeRequest(
         stream_id=stream_id, property=property, value=value

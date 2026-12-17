@@ -37,6 +37,7 @@ from zerver.lib.webhooks.git import (
     get_release_event_message,
     get_short_sha,
     is_branch_name_notifiable,
+    is_pull_request_comment_event,
 )
 from zerver.models import UserProfile
 
@@ -100,6 +101,7 @@ class Helper:
         include_repository_name: bool,
         include_emoji_indicators: bool,
         user_profile: UserProfile,
+        concise_edit_format: bool,
     ) -> None:
         self.request = request
         self.payload = payload
@@ -107,6 +109,7 @@ class Helper:
         self.include_repository_name = include_repository_name
         self.include_emoji_indicators = include_emoji_indicators
         self.realm = user_profile.realm
+        self.concise_edit_format = concise_edit_format
 
     def log_unsupported(self, event: str) -> None:
         summary = f"The '{event}' event isn't currently supported by the GitHub webhook; ignoring"
@@ -125,7 +128,9 @@ def get_opened_or_update_pull_request_body(helper: Helper) -> str:
         assignee = pull_request["assignee"]["login"].tame(check_string)
     description = None
     changes = payload.get("changes", {})
-    if "body" in changes or action == "opened":
+    if action == "opened" or (
+        action == "edited" and not helper.concise_edit_format and "body" in changes
+    ):
         description = pull_request["body"].tame(check_none_or(check_string))
     target_branch = None
     base_branch = None
@@ -210,16 +215,20 @@ def get_issue_body(helper: Helper) -> str:
     include_title = helper.include_title
     action = payload["action"].tame(check_string)
     issue = payload["issue"]
+    use_concise_format = action == "edited" and helper.concise_edit_format
+    is_assignment_action = action in ("assigned", "unassigned")
+    message = (
+        None
+        if (use_concise_format or is_assignment_action)
+        else issue["body"].tame(check_none_or(check_string))
+    )
+
     return get_issue_event_message(
         user_name=get_sender_name(helper),
         action=action,
         url=issue["html_url"].tame(check_string),
         number=issue["number"].tame(check_int),
-        message=(
-            None
-            if action in ("assigned", "unassigned")
-            else issue["body"].tame(check_none_or(check_string))
-        ),
+        message=message,
         title=issue["title"].tame(check_string) if include_title else None,
         assignee_updated=(
             payload["assignee"]["login"].tame(check_string) if "assignee" in payload else None
@@ -232,13 +241,18 @@ def get_issue_comment_body(helper: Helper) -> str:
     include_title = helper.include_title
     comment = payload["comment"]
     issue = payload["issue"]
+    message = (
+        None
+        if payload["action"].tame(check_string) == "edited" and helper.concise_edit_format
+        else comment["body"].tame(check_string)
+    )
 
     return get_pull_request_event_message(
         user_name=get_sender_name(helper),
         action=get_comment_action(payload),
         url=issue["html_url"].tame(check_string),
         number=issue["number"].tame(check_int),
-        message=comment["body"].tame(check_string),
+        message=message,
         title=issue["title"].tame(check_string) if include_title else None,
         type="PR" if is_pull_request_comment_event(payload) else "issue",
     )
@@ -438,30 +452,37 @@ class LazyContext(dict[str, str | int]):
 
 def get_discussion_body(helper: Helper) -> str:
     payload = helper.payload
-    action = get_discussion_action(payload)
+    action = get_discussion_action(payload, helper.concise_edit_format)
     DISCUSSION_TEMPLATE = DISCUSSION_TEMPLATES[action]
     context = LazyContext(helper)
     return DISCUSSION_TEMPLATE.format_map(context)
 
 
-def get_discussion_action(payload: WildValue) -> str:
+def get_discussion_action(payload: WildValue, concise_edit_format: bool) -> str:
     action = payload["action"].tame(check_string)
     if action in ("unlocked", "pinned", "unpinned", "reopened"):
         action = "generic_action"
     if action == "edited":
-        edited_field = "body" if "body" in payload["changes"] else "title"
-        action = f"edited_{edited_field}"
+        if "body" in payload["changes"]:
+            action = "generic_action" if concise_edit_format else "edited_body"
+        else:
+            action = "edited_title"
     return action
 
 
 def get_discussion_comment_body(helper: Helper) -> str:
     payload = helper.payload
+    message = (
+        None
+        if payload["action"].tame(check_string) == "edited" and helper.concise_edit_format
+        else payload["comment"]["body"].tame(check_string)
+    )
     return get_pull_request_event_message(
         user_name=get_sender_name(helper),
         action=get_comment_action(payload),
         url=payload["discussion"]["html_url"].tame(check_string),
         number=payload["discussion"]["number"].tame(check_int),
-        message=payload["comment"]["body"].tame(check_string),
+        message=message,
         title=payload["discussion"]["title"].tame(check_string) if helper.include_title else None,
         type="discussion",
     )
@@ -710,16 +731,34 @@ def get_pull_request_review_body(helper: Helper) -> str:
     )
 
 
-def get_pull_request_review_request_removed_body(helper: Helper) -> str:
+def get_requested_reviewer_link(payload: WildValue) -> str:
+    # Requested review from a user
+    if "requested_reviewer" in payload:
+        reviewer = payload["requested_reviewer"]
+        reviewer_name = reviewer["login"].tame(check_string)
+    # Requested review from a team
+    else:
+        reviewer = payload["requested_team"]
+        reviewer_name = reviewer["name"].tame(check_string)
+
+    return f"[{reviewer_name}]({reviewer['html_url'].tame(check_string)})"
+
+
+def get_pull_request_review_requested_or_removed_body(helper: Helper) -> str:
     payload = helper.payload
-
     sender = get_sender_name(helper)
-    reviewer = payload["requested_reviewer"]["login"].tame(check_string)
+    reviewer_link = get_requested_reviewer_link(payload)
     pr_number = payload["pull_request"]["number"].tame(check_int)
-    title = payload["pull_request"]["title"].tame(check_string)
+    pr_title = payload["pull_request"]["title"].tame(check_string)
     pr_url = payload["pull_request"]["html_url"].tame(check_string)
+    pr_reference = f"PR #{pr_number} {pr_title}" if helper.include_title else f"PR #{pr_number}"
+    review_request_change = (
+        f"requested {reviewer_link} for a review on"
+        if payload["action"].tame(check_string) == "review_requested"
+        else f"removed the review request for {reviewer_link} from"
+    )
 
-    return f"{sender} unassigned {reviewer} from [PR #{pr_number} {title}]({pr_url})."
+    return f"{sender} {review_request_change} [{pr_reference}]({pr_url})."
 
 
 def get_pull_request_converted_to_draft_body(helper: Helper) -> str:
@@ -785,7 +824,7 @@ def get_pull_request_review_comment_body(helper: Helper) -> str:
     include_title = helper.include_title
     action = payload["action"].tame(check_string)
     message = None
-    if action == "created":
+    if action == "created" or (action == "edited" and not helper.concise_edit_format):
         message = payload["comment"]["body"].tame(check_string)
 
     title = "on #{} {}".format(
@@ -801,41 +840,6 @@ def get_pull_request_review_comment_body(helper: Helper) -> str:
         type="PR review comment",
         title=title if include_title else None,
         emoji=PR_REVIEW_COMMENT_EMOJI if helper.include_emoji_indicators else None,
-    )
-
-
-def get_pull_request_review_requested_body(helper: Helper) -> str:
-    payload = helper.payload
-    include_title = helper.include_title
-
-    sender = get_sender_name(helper)
-    pr_number = payload["pull_request"]["number"].tame(check_int)
-    pr_url = payload["pull_request"]["html_url"].tame(check_string)
-    message = "{sender} requested {reviewers} for a review on [PR #{pr_number}]({pr_url})."
-    message_with_title = (
-        "{sender} requested {reviewers} for a review on [PR #{pr_number} {title}]({pr_url})."
-    )
-    body = message_with_title if include_title else message
-
-    if "requested_reviewer" in payload:
-        reviewer = payload["requested_reviewer"]
-        reviewers = "[{login}]({html_url})".format(
-            login=reviewer["login"].tame(check_string),
-            html_url=reviewer["html_url"].tame(check_string),
-        )
-    else:
-        team_reviewer = payload["requested_team"]
-        reviewers = "[{name}]({html_url})".format(
-            name=team_reviewer["name"].tame(check_string),
-            html_url=team_reviewer["html_url"].tame(check_string),
-        )
-
-    return body.format(
-        sender=sender,
-        reviewers=reviewers,
-        pr_number=pr_number,
-        pr_url=pr_url,
-        title=payload["pull_request"]["title"].tame(check_string) if include_title else None,
     )
 
 
@@ -1033,15 +1037,6 @@ def is_merge_queue_push_event(payload: WildValue) -> bool:
     return payload["ref"].tame(check_string).startswith("refs/heads/gh-readonly-queue/")
 
 
-def is_pull_request_comment_event(payload: WildValue) -> bool:
-    # When a comment is made on a PR, the event still has the header
-    # "issue_comment", but the payload has a "pull_request" key.
-    # This is just a workaround to get the correct topic.
-    if "pull_request" in payload["issue"]:
-        return True
-    return False
-
-
 def get_topic_based_on_type(payload: WildValue, event: str) -> str:
     if "pull_request" in event:
         return TOPIC_WITH_PR_OR_ISSUE_INFO_TEMPLATE.format(
@@ -1131,12 +1126,12 @@ EVENT_FUNCTION_MAPPER: dict[str, Callable[[Helper], str]] = {
     "pull_request_ready_for_review": get_pull_request_ready_for_review_body,
     "pull_request_review": get_pull_request_review_body,
     "pull_request_review_comment": get_pull_request_review_comment_body,
-    "pull_request_review_requested": get_pull_request_review_requested_body,
+    "pull_request_review_requested": get_pull_request_review_requested_or_removed_body,
     "pull_request_milestoned_or_demilestoned": get_pull_request_milestoned_or_demilestoned_body,
     "pull_request_enqueued_or_dequeued": get_pull_request_enqueued_or_dequeued_body,
     "pull_request_labeled_or_unlabeled": get_pull_request_labeled_or_unlabeled_body,
     "pull_request_converted_to_draft": get_pull_request_converted_to_draft_body,
-    "pull_request_review_request_removed": get_pull_request_review_request_removed_body,
+    "pull_request_review_request_removed": get_pull_request_review_requested_or_removed_body,
     "pull_request_auto_merge": get_pull_request_auto_merge_body,
     "locked_or_unlocked_pull_request": get_locked_or_unlocked_pull_request_body,
     "push_commits": get_push_commits_body,
@@ -1208,6 +1203,7 @@ def api_github_webhook(
     ignore_private_repositories: Json[bool] = False,
     include_repository_name: Json[bool] = False,
     include_emoji_indicators: Json[bool] = True,
+    concise_edit_format: Json[bool] = True,
 ) -> HttpResponse:
     """
     GitHub sends the event as an HTTP header.  We have our
@@ -1217,24 +1213,7 @@ def api_github_webhook(
     """
     header_event = get_event_header(request, "X-GitHub-Event", "GitHub")
 
-    # Ignore events from private repositories if the URL option is set
-    if (
-        "repository" in payload
-        and payload["repository"]["private"].tame(check_bool)
-        and ignore_private_repositories
-    ):
-        # Ignore private repository events
-        return json_success(request)
-
-    # Ignore 'comment edited' events (except discussion comments)
-    # if the comment body remains unchanged.
-    if (
-        "comment" in header_event
-        and "discussion" not in header_event
-        and payload.get("action", "").tame(check_string) == "edited"
-        and payload["changes"]["body"]["from"].tame(check_string)
-        == payload["comment"]["body"].tame(check_string)
-    ):
+    if is_ignored_event(header_event, payload, ignore_private_repositories):
         return json_success(request)
 
     event = get_zulip_event_name(header_event, payload, branches)
@@ -1254,11 +1233,44 @@ def api_github_webhook(
         include_repository_name=include_repository_name,
         include_emoji_indicators=include_emoji_indicators,
         user_profile=user_profile,
+        concise_edit_format=concise_edit_format,
     )
     body = body_function(helper)
 
     check_send_webhook_message(request, user_profile, topic_name, body, event)
     return json_success(request)
+
+
+def is_ignored_event(
+    header_event: str,
+    payload: WildValue,
+    ignore_private_repositories: bool,
+) -> bool:
+    action = payload.get("action", "").tame(check_string)
+
+    # Ignore events from private repositories if the URL option is set.
+    if (
+        "repository" in payload
+        and payload["repository"]["private"].tame(check_bool)
+        and ignore_private_repositories
+    ):
+        return True
+
+    # Ignore 'comment edited' events (except discussion comments)
+    # if the comment body remains unchanged.
+    if (
+        "comment" in header_event
+        and "discussion" not in header_event
+        and action == "edited"
+        and payload["changes"]["body"]["from"].tame(check_string)
+        == payload["comment"]["body"].tame(check_string)
+    ):
+        return True
+
+    # Deleting a label removes it from all issues, PRs, and discussions.
+    # Suppress noisy per-item "unlabeled" notifications when the "label"
+    # does not exist.
+    return action == "unlabeled" and "label" not in payload
 
 
 def is_empty_pull_request_review_event(payload: WildValue) -> bool:

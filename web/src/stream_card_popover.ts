@@ -54,7 +54,7 @@ export function initialize(): void {
                     let stream_edit_hash = hash_util.channels_settings_edit_url(sub, "general");
                     if (
                         !can_change_stream_permissions &&
-                        stream_data.is_subscribed(sub.stream_id)
+                        stream_data.can_view_personal_settings(sub)
                     ) {
                         stream_edit_hash = hash_util.channels_settings_edit_url(sub, "personal");
                     }

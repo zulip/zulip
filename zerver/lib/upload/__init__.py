@@ -150,9 +150,15 @@ def create_attachment(
         content_type=content_type,
     )
     maybe_thumbnail(file_vips_data, content_type, path_id, realm.id)
-    from zerver.actions.uploads import notify_attachment_update
+    from zerver.lib.event_types import Attachment as AttachmentData
+    from zerver.lib.event_types import AttachmentAddEvent
+    from zerver.tornado.django_api import send_event_on_commit
 
-    notify_attachment_update(user_profile, "add", attachment.to_dict())
+    event = AttachmentAddEvent(
+        attachment=AttachmentData(**attachment.to_dict()),
+        upload_space_used=user_profile.realm.currently_used_upload_space_bytes(),
+    )
+    send_event_on_commit(user_profile.realm, event, [user_profile.id])
 
 
 def get_file_info(user_file: UploadedFile[bytes]) -> tuple[str, str]:
@@ -327,12 +333,11 @@ def upload_message_attachment(
 
 
 def claim_attachment(
-    path_id: str,
+    attachment: Attachment,
     message: Message | ScheduledMessage,
     is_message_realm_public: bool,
     is_message_web_public: bool = False,
 ) -> Attachment:
-    attachment = Attachment.objects.get(path_id=path_id)
     if isinstance(message, ScheduledMessage):
         attachment.scheduled_messages.add(message)
         # Setting the is_web_public and is_realm_public flags would be incorrect
@@ -342,9 +347,16 @@ def claim_attachment(
 
     assert isinstance(message, Message)
     attachment.messages.add(message)
-    attachment.is_web_public = attachment.is_web_public or is_message_web_public
-    attachment.is_realm_public = attachment.is_realm_public or is_message_realm_public
-    attachment.save()
+    # Only save the caches being set to True; writing back the values
+    # the caller loaded could overwrite a concurrent reset of the caches.
+    update_fields = []
+    if is_message_realm_public:
+        attachment.is_realm_public = True
+        update_fields.append("is_realm_public")
+    if is_message_web_public:
+        attachment.is_web_public = True
+        update_fields.append("is_web_public")
+    attachment.save(update_fields=update_fields)
     return attachment
 
 
@@ -663,13 +675,9 @@ def handle_reupload_emojis_event(realm: Realm, logger: logging.Logger) -> None: 
 
         emoji_bytes_io = io.BytesIO(emoji_file_content)
 
-        user_profile = realm_emoji.author
-        # When this runs, emojis have already been migrated to always have .author set.
-        assert user_profile is not None
-
         logger.info("Reuploading emoji %s", realm_emoji.id)
         realm_emoji.is_animated = upload_emoji_image(
-            emoji_bytes_io, emoji_filename, user_profile, content_type
+            emoji_bytes_io, emoji_filename, realm_emoji.author, content_type
         )
         realm_emoji.save(update_fields=["is_animated"])
 

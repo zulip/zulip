@@ -154,6 +154,10 @@ export function populate_exports_table(exports: RealmExport[]): void {
         $simplebar_container: $('[data-export-section="data-exports"] .progressive-table-wrapper'),
     });
 
+    update_export_url_spinners();
+}
+
+function update_export_url_spinners(): void {
     const $spinner = $(".export_row .export_url_spinner");
     if ($spinner.length > 0) {
         loading.make_indicator($spinner);
@@ -600,11 +604,7 @@ export function remove_export_consent_data_and_redraw(user_id: number): void {
 }
 
 export function update_export_consent_data_and_redraw(export_consent: ExportConsent): void {
-    if (!meta.loaded) {
-        return;
-    }
-
-    if (maybe_store_export_consent_data_and_return(export_consent)) {
+    if (!meta.loaded || maybe_store_export_consent_data_and_return(export_consent)) {
         return;
     }
 

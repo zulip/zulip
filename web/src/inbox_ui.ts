@@ -448,8 +448,7 @@ function load_data_from_ls(): void {
     const saved_filters = new Set(z.optional(z.array(z.string())).parse(ls.get(ls_filter_key)));
     const valid_filters = new Set(Object.values(views_util.FILTERS));
     // If saved filters are not in the list of valid filters, we reset to default.
-    const is_subset = [...saved_filters].every((filter) => valid_filters.has(filter));
-    if (saved_filters.size === 0 || !is_subset) {
+    if (saved_filters.size === 0 || !saved_filters.isSubsetOf(valid_filters)) {
         filters = new Set([views_util.FILTERS.UNMUTED_TOPICS]);
     } else {
         filters = saved_filters;
@@ -494,9 +493,8 @@ function format_dm(
         const user_id = recipient_ids[0];
         const is_deactivated = !people.is_active_user_or_system_bot(user_id);
         is_bot = people.is_valid_bot_user(user_id);
-        user_circle_class = is_bot
-            ? false
-            : buddy_data.get_user_circle_class(recipient_ids[0], is_deactivated);
+        user_circle_class =
+            !is_bot && buddy_data.get_user_circle_class(recipient_ids[0], is_deactivated);
     }
     const has_unread_mention = unread.num_unread_mentions_for_user_ids_strings(user_ids_string) > 0;
 
@@ -2068,6 +2066,14 @@ export function update_internal(): void {
         return;
     }
 
+    // `row_focus` is a position in the list, so remember which row it
+    // points at before rows are added or removed. `current_navigated_id`
+    // can't be used for this, since scrolling while Inbox isn't focused
+    // moves only `row_focus`. When the search box or filters dropdown
+    // was focused last, `row_focus` is where ArrowDown reenters the
+    // list, such as the top after a new search, so it's left as is.
+    const focused_row_id = is_navigated_to_list() ? get_all_rows().get(row_focus)?.id : undefined;
+
     const unread_dms = unread.get_unread_pm();
     const unread_dms_count = unread_dms.total_count;
     const unread_dms_dict = unread_dms.pm_dict;
@@ -2116,8 +2122,8 @@ export function update_internal(): void {
         const stream_unread = unread.unread_count_info_for_stream(stream_id);
         const stream_unread_count = stream_unread.unmuted_count + stream_unread.muted_count;
         const stream_key = get_stream_key(stream_id);
-        let stream_post_filter_unread_count = 0;
         if (stream_unread_count > 0) {
+            let stream_post_filter_unread_count = 0;
             const stream_topics_data = topics_dict.get(stream_key);
 
             // Stream isn't rendered.
@@ -2248,6 +2254,13 @@ export function update_internal(): void {
     const has_visible_unreads = has_dms_post_filter || has_topics_post_filter;
     show_empty_inbox_text(has_visible_unreads);
 
+    // Rows are matched by id, since rerendering a row replaces its element.
+    const all_rows = get_all_rows().toArray();
+    const focused_row_index = all_rows.findIndex((row) => row.id === focused_row_id);
+    if (focused_row_index !== -1) {
+        row_focus = focused_row_index;
+    }
+
     // We want to avoid weird jumps when user is interacting with Inbox
     // and we are updating the view. So, we only reset current focus if
     // the update was triggered by user. This can mean `row_focus` can
@@ -2256,7 +2269,7 @@ export function update_internal(): void {
         revive_current_focus();
         update_triggered_by_user = false;
     } else {
-        if (row_focus >= get_all_rows().length) {
+        if (row_focus >= all_rows.length) {
             revive_current_focus();
         }
     }
@@ -2330,12 +2343,12 @@ function center_focus_if_offscreen(): void {
 }
 
 function move_focus_to_visible_area(): void {
+    // If the focused row isn't visible, focus the row at the
+    // center of the visible part of the list instead.
     if (is_waiting_for_revive_current_focus) {
         return;
     }
 
-    // Focus on the row below inbox filters if the focused
-    // row is not visible.
     if (!inbox_util.is_visible() || !is_navigated_to_list()) {
         return;
     }
@@ -2361,28 +2374,10 @@ function move_focus_to_visible_area(): void {
 
     const inbox_filters_props = util.the($("#inbox-filters")).getBoundingClientRect();
     const compose_top = window.innerHeight - $("#compose").outerHeight(true)!;
-    const inbox_center_x = (inbox_filters_props.left + inbox_filters_props.right) / 2;
     const inbox_center_y = (compose_top + inbox_filters_props.bottom) / 2;
-    const element_in_row = views_util.find_element_at_point(
-        inbox_center_x,
-        inbox_center_y,
-        ".inbox-row, .inbox-header",
-    );
-    if (element_in_row === undefined) {
-        // The table is too short for there to be a row element
-        // at the center of the table region; in that case, we just
-        // select the last element.
-        row_focus = $all_rows.length - 1;
-    } else {
-        const $element_in_row = $(element_in_row);
-
-        let $inbox_row = $element_in_row.closest(".inbox-row");
-        if ($inbox_row.length === 0) {
-            $inbox_row = $element_in_row.closest(".inbox-header");
-        }
-
-        row_focus = $all_rows.index($inbox_row.get(0));
-    }
+    row_focus =
+        views_util.find_first_row_index_at_or_below($all_rows.toArray(), inbox_center_y) ??
+        $all_rows.length - 1;
     revive_current_focus();
 }
 

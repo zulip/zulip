@@ -15,7 +15,6 @@ from urllib.parse import SplitResult
 import orjson
 import requests
 from django.conf import settings
-from django.core.exceptions import ValidationError
 from django.forms.models import model_to_dict
 from django.utils.timezone import now as timezone_now
 from urllib3.util import Retry
@@ -24,6 +23,7 @@ from zerver.data_import.sequencer import NEXT_ID
 from zerver.lib.avatar_hash import user_avatar_base_path_from_ids
 from zerver.lib.email_validation import validate_email_is_valid
 from zerver.lib.emoji import get_emoji_file_name
+from zerver.lib.exceptions import InvalidEmailsInImportError
 from zerver.lib.markdown import get_markdown_link_for_url
 from zerver.lib.message import normalize_body_for_import
 from zerver.lib.mime_types import INLINE_MIME_TYPES, bare_content_type, guess_type
@@ -572,8 +572,8 @@ class AttachmentRecordData:
     create_time: float
     file_name: str
     id: int
-    is_realm_public: bool
-    is_web_public: bool
+    is_realm_public: bool | None
+    is_web_public: bool | None
     messages: list[int]
     owner: int
     path_id: str
@@ -595,7 +595,7 @@ def build_attachment(
     fileinfo: ZerverFieldsT,
     s3_path: str,
     zerver_attachment: list[AttachmentRecordData],
-) -> None:
+) -> AttachmentRecordData:
     """
     This function should be passed a 'fileinfo' dictionary, which contains
     information about 'size', 'created' (created time) and ['name'] (filename).
@@ -606,7 +606,8 @@ def build_attachment(
         id=attachment_id,
         size=fileinfo["size"],
         create_time=fileinfo["created"],
-        is_realm_public=True,
+        is_realm_public=None,
+        is_web_public=None,
         path_id=s3_path,
         file_name=fileinfo["name"],
         content_type=fileinfo.get("mimetype"),
@@ -617,7 +618,9 @@ def build_attachment(
     attachment_dict["messages"] = list(message_ids)
     attachment_dict["realm"] = realm_id
 
-    zerver_attachment.append(AttachmentRecordData(**attachment_dict))
+    attachment_record = AttachmentRecordData(**attachment_dict)
+    zerver_attachment.append(attachment_record)
+    return attachment_record
 
 
 def get_avatar(avatar_dir: str, size_url_suffix: str, avatar_upload_item: list[str]) -> None:
@@ -700,7 +703,19 @@ def process_avatars(
 _data_import_session = OutgoingSession(
     role="data_import",
     timeout=60,
-    max_retries=Retry(total=3, backoff_factor=1, status_forcelist=[429, 500, 502, 503, 504]),
+    max_retries=Retry(
+        # Slack's file server doesn't send a Retry-After header with
+        # its 429s, so assume it has per-minute rate-limit windows like
+        # Slack's Web API, and back off for 4 + 8 + 16 + 32 + 64
+        # seconds before giving up.
+        total=6,
+        backoff_factor=2,
+        # Imports download files with several parallel workers, so jitter
+        # keeps workers that were rate-limited together from retrying
+        # together.
+        backoff_jitter=4,
+        status_forcelist=[429, 500, 502, 503, 504],
+    ),
 )
 
 
@@ -920,11 +935,7 @@ def validate_user_emails_for_import(user_emails: list[str]) -> None:
     ]
 
     if invalid_emails:
-        details = ", ".join(invalid_emails)
-        error_log = (
-            f"Invalid email format, please fix the following email(s) and try again: {details}"
-        )
-        raise ValidationError(error_log)
+        raise InvalidEmailsInImportError(invalid_emails)
 
 
 def get_data_file(path: str) -> Any:

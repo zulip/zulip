@@ -1013,7 +1013,6 @@ class RemoteBillingAuthenticationTest(RemoteRealmBillingTestCase):
         # Add server to business plan.
         server_billing_session = RemoteServerBillingSession(self.server)
         server_customer = server_billing_session.update_or_create_customer(stripe_customer_id=None)
-        assert server_customer is not None
 
         # Just create a temporary plan and check if gets transferred or not.
         server_plan = CustomerPlan.objects.create(
@@ -1029,8 +1028,8 @@ class RemoteBillingAuthenticationTest(RemoteRealmBillingTestCase):
             plan=server_plan,
             is_renewal=True,
             event_time=timezone_now(),
-            licenses=initial_license_count,
-            licenses_at_next_renewal=initial_license_count,
+            workplace_licenses=initial_license_count,
+            workplace_licenses_at_next_renewal=initial_license_count,
         )
         self.server.plan_type = RemoteZulipServer.PLAN_TYPE_BUSINESS
         self.server.save(update_fields=["plan_type"])
@@ -1114,8 +1113,8 @@ class RemoteBillingAuthenticationTest(RemoteRealmBillingTestCase):
         billable_licenses = billing_session.get_billable_licenses_for_customer(customer, plan.tier)
         assert license_ledger is not None
         self.assertNotEqual(initial_license_count, billable_licenses)
-        self.assertEqual(license_ledger.licenses, initial_license_count)
-        self.assertEqual(license_ledger.licenses_at_next_renewal, billable_licenses)
+        self.assertEqual(license_ledger.workplace_licenses, initial_license_count)
+        self.assertEqual(license_ledger.workplace_licenses_at_next_renewal, billable_licenses)
         self.assertFalse(license_ledger.is_renewal)
 
     @responses.activate
@@ -1153,16 +1152,18 @@ class RemoteBillingAuthenticationTest(RemoteRealmBillingTestCase):
         # Server still has no plan.
         self.assertIsNone(get_current_plan_by_customer(server_customer))
 
-        # CASE: Server has complimentary access plan but all realms are deactivated.
+        # CASE: Server has complimentary access plan, but the push bouncer has
+        # no realm of it that could receive the plan. This happens while a realm
+        # that was deactivated when the server last reported analytics is active
+        # again, since a user can only log in from a realm that is active here.
         start_date = timezone_now()
         end_date = add_months(timezone_now(), 10)
         server_billing_session = RemoteServerBillingSession(self.server)
         server_billing_session.create_complimentary_access_plan(start_date, end_date)
-        # All realms are deactivated.
-        Realm.objects.all().update(deactivated=True)
 
         # Send server data to push bouncer.
         send_server_data_to_push_bouncer(consider_usage_statistics=False)
+        RemoteRealm.objects.filter(server=self.server).update(realm_deactivated=True)
 
         # Login to plan management.
         result = self.execute_remote_billing_authentication_flow(
@@ -1178,7 +1179,7 @@ class RemoteBillingAuthenticationTest(RemoteRealmBillingTestCase):
         self.assertEqual(server_plan.tier, CustomerPlan.TIER_SELF_HOSTED_LEGACY)
         self.assertEqual(server_plan.status, CustomerPlan.ACTIVE)
 
-        # CASE: Server has business plan but all realms are deactivated.
+        # CASE: Same, for a server on a business plan.
         server_plan.tier = CustomerPlan.TIER_SELF_HOSTED_BUSINESS
         server_plan.save(update_fields=["tier"])
         self.server.plan_type = RemoteZulipServer.PLAN_TYPE_BUSINESS

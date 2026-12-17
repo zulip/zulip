@@ -23,6 +23,7 @@ import * as typeahead from "./typeahead.ts";
 import {is_user_in_setting_group} from "./user_groups.ts";
 import {user_settings} from "./user_settings.ts";
 import * as util from "./util.ts";
+import * as watchdog from "./watchdog.ts";
 
 export type ProfileDatum = z.infer<typeof profile_datum_schema>;
 export type User = z.infer<typeof user_schema>;
@@ -62,7 +63,12 @@ let fetch_users_storage: {
     promise_for_in_transit: Map<Set<number>, PromiseWithResolvers<void>>;
 };
 
+let users_fetched_callback: ((user_ids: number[]) => void) | undefined;
+let users_fetch_failing_callback: ((is_failing: boolean) => void) | undefined;
+let is_users_fetch_failing = false;
+
 export let INACCESSIBLE_USER_NAME: string;
+let PLACEHOLDER_USER_NAME: string;
 export let WELCOME_BOT: User;
 export let EMAIL_GATEWAY_BOT: User;
 
@@ -91,6 +97,7 @@ export function init(): void {
     duplicate_full_name_data = new FoldDict();
 
     INACCESSIBLE_USER_NAME = $t({defaultMessage: "Unknown user"});
+    PLACEHOLDER_USER_NAME = $t({defaultMessage: "Loading…"});
 
     fetch_users_storage = {
         pending_user_ids: new Set(),
@@ -99,6 +106,10 @@ export function init(): void {
         promise_for_requested: new Map(),
         promise_for_in_transit: new Map(),
     };
+
+    users_fetched_callback = undefined;
+    users_fetch_failing_callback = undefined;
+    is_users_fetch_failing = false;
 }
 
 // WE INITIALIZE DATA STRUCTURES HERE!
@@ -265,6 +276,25 @@ export function is_known_user_id(user_id: number): boolean {
     return true;
 }
 
+export function is_placeholder_user(user_id: number): boolean {
+    return people_by_user_id_dict.get(user_id)?.is_placeholder_user ?? false;
+}
+
+// The muted users list is loaded at startup, separately from user data.
+// So a muted placeholder is displayed as "Muted user" with no loading.
+export function is_display_full_name_loading(user_id: number): boolean {
+    return is_placeholder_user(user_id) && !muted_users.is_user_muted(user_id);
+}
+
+// Repeating "Loading…" for every loading user in a list of names is
+// noise, so we keep only the first loading user.
+export function merge_loading_user_ids(user_ids: number[]): number[] {
+    const first_loading_user_id = user_ids.find((user_id) => is_display_full_name_loading(user_id));
+    return user_ids.filter(
+        (user_id) => user_id === first_loading_user_id || !is_display_full_name_loading(user_id),
+    );
+}
+
 export function direct_message_group_string(message: Message): string | undefined {
     if (message.type !== "private") {
         return undefined;
@@ -372,7 +402,7 @@ export function email_list_to_user_ids_string(emails: string[]): string | undefi
 }
 
 export function get_full_names_for_poll_option(user_ids: number[]): string {
-    return get_display_full_names(user_ids).join(", ");
+    return get_display_full_names(merge_loading_user_ids(user_ids)).join(", ");
 }
 
 export function get_display_full_name(user_id: number): string {
@@ -539,6 +569,20 @@ export function pm_with_user_ids(message: Message | MessageWithBooleans): number
     return sorted_other_user_ids(user_ids);
 }
 
+// A permalink to a direct message conversation lists everyone in it,
+// so that it opens the same conversation for each of them.
+function dm_perma_slug(all_user_ids: number[]): string {
+    let suffix;
+
+    if (all_user_ids.length >= 3) {
+        suffix = "group";
+    } else {
+        suffix = "dm";
+    }
+
+    return all_user_ids.join(",") + "-" + suffix;
+}
+
 export function pm_perma_link(message: Message): string | undefined {
     const user_ids = all_user_ids_in_pm(message);
 
@@ -546,16 +590,7 @@ export function pm_perma_link(message: Message): string | undefined {
         return undefined;
     }
 
-    let suffix;
-
-    if (user_ids.length >= 3) {
-        suffix = "group";
-    } else {
-        suffix = "dm";
-    }
-
-    const slug = user_ids.join(",") + "-" + suffix;
-    const url = "#narrow/dm/" + slug;
+    const url = "#narrow/dm/" + dm_perma_slug(user_ids);
     return url;
 }
 
@@ -579,6 +614,9 @@ export function pm_with_url(message: Message | MessageWithBooleans): string | un
         suffix = "group";
     } else {
         const person = maybe_get_user_by_id(user_ids[0]);
+        if (person?.is_placeholder_user) {
+            return "#narrow/dm/" + user_ids_to_dm_slug(user_ids);
+        }
         if (person?.full_name) {
             suffix = get_slug_from_full_name(person.full_name);
         } else {
@@ -604,64 +642,25 @@ export function user_ids_to_full_names_array(user_ids: number[]): string[] {
     return names;
 }
 
-export function user_ids_to_slug(user_ids: number[]): string | undefined {
-    if (user_ids.length === 0 || !is_valid_user_ids(user_ids)) {
-        return undefined;
+export function user_ids_to_slug(user_ids: number[]): string {
+    const ids = String(user_ids);
+    if (user_ids.length > 1) {
+        return ids + "-group";
     }
 
-    let slug = String(user_ids);
-    slug += "-";
-    if (user_ids.length === 1 && user_ids[0] !== undefined) {
-        const person = get_by_user_id(user_ids[0]);
-        assert(person !== undefined, "Unknown person in user_ids_string_to_slug");
-        slug += get_slug_from_full_name(person.full_name);
-    } else {
-        slug += "group";
+    const user_id = user_ids[0];
+    if (user_id === undefined || !is_valid_user_id(user_id)) {
+        return ids;
     }
-    return slug;
+    return ids + "-" + get_slug_from_full_name(get_by_user_id(user_id).full_name);
 }
 
-export function user_ids_string_to_slug(user_ids_string: string): string | undefined {
-    const user_ids = user_ids_string_to_ids_array(user_ids_string);
+export function user_ids_to_dm_slug(user_ids: number[]): string {
+    const user_id = user_ids[0];
+    if (user_ids.length === 1 && user_id !== undefined && is_placeholder_user(user_id)) {
+        return dm_perma_slug(util.sorted_ids([user_id, my_user_id]));
+    }
     return user_ids_to_slug(user_ids);
-}
-
-export function slug_to_user_ids(slug: string): number[] | undefined {
-    /*
-        It's not super important to be flexible about
-        direct message related slugs, since you would
-        rarely post them to the web, but we do want
-        to support reasonable variations:
-
-            99-alice@example.com
-            99
-
-        Our canonical version is 99-alice@example.com,
-        and we only care about the "99" prefix.
-    */
-    const m = /^([\d,]+)(-.*)?/.exec(slug);
-    if (m) {
-        const user_ids_string = m[1]!;
-        return exclude_me_from_user_ids(split_to_ints(user_ids_string));
-    }
-    /* istanbul ignore next */
-    return undefined;
-}
-
-export function exclude_me_from_user_ids(user_ids: number[]): number[] {
-    // Exclude me from a user_ids_string UNLESS I'm the
-    // only one in it.
-
-    if (user_ids.length <= 1) {
-        // We either have a message to ourself, an empty
-        // slug, or a message to somebody else where we weren't
-        // part of the slug.
-        return user_ids;
-    }
-
-    user_ids = user_ids.filter((user_id) => !is_my_user_id(user_id));
-
-    return user_ids;
 }
 
 export function sender_is_bot(message: Message): boolean {
@@ -1227,6 +1226,12 @@ export const is_valid_full_name_and_user_id = (full_name: string, user_id: numbe
         return false;
     }
 
+    if (person.is_placeholder_user) {
+        // We don't know the user's name yet, so we can't check it. The
+        // server checks it when the message is sent.
+        return true;
+    }
+
     return person.full_name === full_name;
 };
 
@@ -1498,15 +1503,19 @@ export function report_late_add(user_id: number, email: string): void {
     // who don't exist in our users data set. This can happen because
     // we're in the middle of a reload (and thus stopped our event
     // queue polling), because we are a spectator and never had an
-    // event queue in the first place, or because the first
-    // /json/events poll for this page's queue hasn't yet returned —
-    // in which case the message fetch may reference users created
-    // after the /register snapshot, and the corresponding
-    // realm_user/add event simply hasn't been delivered yet.
+    // event queue in the first place, or because no /json/events
+    // response for this page's queue has been applied yet — in which
+    // case the message fetch may reference users created after the
+    // /register snapshot, and the corresponding realm_user/add event
+    // hasn't been delivered yet, or is being stored until the initial
+    // message fetch finishes. The same applies while we are
+    // reconnecting to the events system after being suspended or
+    // offline, until we receive the events we missed.
     if (
         reload_state.is_in_progress() ||
         page_params.is_spectator ||
-        !server_events_state.has_received_first_events_response()
+        watchdog.suspects_user_is_offline() ||
+        !server_events_state.has_applied_first_events_response()
     ) {
         blueslip.log("Added user late", {user_id, email});
     } else if (!settings_data.user_can_access_all_other_users()) {
@@ -1565,6 +1574,39 @@ export function add_inaccessible_user(user_id: number): User {
     const unknown_user = make_user(user_id, email, INACCESSIBLE_USER_NAME);
     _add_user(unknown_user);
     return unknown_user;
+}
+
+export function add_placeholder_user(user_id: number): User {
+    const email = make_dummy_email(user_id);
+    const placeholder = make_user(user_id, email, PLACEHOLDER_USER_NAME);
+    placeholder.is_placeholder_user = true;
+    // Whether we can access this user is known only once their
+    // data is fetched, so don't mark them inaccessible yet.
+    placeholder.is_inaccessible_user = false;
+    add_active_user(placeholder);
+    return placeholder;
+}
+
+export function set_users_fetched_callback(callback: (user_ids: number[]) => void): void {
+    users_fetched_callback = callback;
+}
+
+export function notify_users_fetched(user_ids: number[]): void {
+    users_fetched_callback?.(user_ids);
+}
+
+export function set_users_fetch_failing_callback(callback: (is_failing: boolean) => void): void {
+    users_fetch_failing_callback = callback;
+}
+
+// Requests for users can overlap, so a success of any request ends
+// the failing state.
+export function notify_users_fetch_failing(is_failing: boolean): void {
+    if (is_failing === is_users_fetch_failing) {
+        return;
+    }
+    is_users_fetch_failing = is_failing;
+    users_fetch_failing_callback?.(is_failing);
 }
 
 export function get_user_by_id_assert_valid(
@@ -1816,6 +1858,11 @@ export function populate_valid_user_ids(
     }
 }
 
+function has_fetched_user(user_id: number): boolean {
+    const existing = people_by_user_id_dict.get(user_id);
+    return existing !== undefined && !existing.is_placeholder_user;
+}
+
 function get_combined_promise_for_user_ids(user_ids: Set<number>): {
     promise_for_all_requested_users: Promise<unknown>;
     user_ids_pending_fetch: Set<number>;
@@ -1824,7 +1871,7 @@ function get_combined_promise_for_user_ids(user_ids: Set<number>): {
     // Since start_fetch_for_requested_users is called after a `setTimeout`,
     // it is possible that some users have already been fetched.
     for (const user_id of user_ids) {
-        if (people_by_user_id_dict.has(user_id)) {
+        if (has_fetched_user(user_id)) {
             /* istanbul ignore next */
             user_ids.delete(user_id);
         }
@@ -1835,7 +1882,7 @@ function get_combined_promise_for_user_ids(user_ids: Set<number>): {
     // Check if we have an ongoing fetch that includes some of the
     // users needed by this request.
     for (const [user_ids_set, promise_data] of fetch_users_storage.promise_for_in_transit) {
-        if (user_ids_set.intersection(user_ids_pending_fetch).size > 0) {
+        if (!user_ids_set.isDisjointFrom(user_ids_pending_fetch)) {
             user_ids_pending_fetch = user_ids_pending_fetch.difference(user_ids_set);
             promises.push(promise_data.promise);
         }
@@ -1882,9 +1929,11 @@ async function start_fetch_for_requested_users(): Promise<void> {
             // that its users are usable, and are not requested again, while
             // the later batches are still in flight.
             add_fetched_users(await fetch_next_user_batch(user_ids_remaining));
+            notify_users_fetch_failing(false);
             num_consecutive_failures = 0;
         } catch (error) {
             num_consecutive_failures += 1;
+            notify_users_fetch_failing(true);
             const retry_delay_secs = get_retry_backoff_seconds(undefined, num_consecutive_failures);
 
             // Since users are in `valid_user_ids`, we expect
@@ -1899,6 +1948,8 @@ async function start_fetch_for_requested_users(): Promise<void> {
             });
         }
     }
+
+    mark_unfetched_placeholder_users_inaccessible(user_ids_pending_fetch);
 
     // Resolve promises waiting on this fetch after updating the data locally.
     fetch_users_storage.promise_for_in_transit.get(user_ids_pending_fetch)!.resolve();
@@ -1917,9 +1968,7 @@ async function start_fetch_for_requested_users(): Promise<void> {
 export let fetch_users_from_ids_internal = async (user_ids: number[]): Promise<unknown> => {
     // NOTE: NEVER USE THIS FUNCTION DIRECTLY.
     // Call get_or_fetch_users_from_ids instead.
-    const unknown_user_ids = new Set(
-        user_ids.filter((user_id) => !people_by_user_id_dict.has(user_id)),
-    );
+    const unknown_user_ids = new Set(user_ids.filter((user_id) => !has_fetched_user(user_id)));
 
     // We already have data for all requested users.
     if (unknown_user_ids.size === 0) {
@@ -2081,15 +2130,41 @@ async function fetch_next_user_batch(
 }
 
 function add_fetched_users(fetched_users: UsersFetchResponse["members"]): void {
+    const fetched_placeholder_user_ids: number[] = [];
     for (const user of fetched_users) {
+        // Check before the fetched data replaces the placeholder.
+        if (is_placeholder_user(user.user_id)) {
+            fetched_placeholder_user_ids.push(user.user_id);
+        }
         if (user.is_active) {
             add_active_user(user);
         } else {
+            active_user_dict.delete(user.user_id);
             if (!user.is_deleted) {
                 non_active_user_dict.set(user.user_id, user);
             }
             _add_user(user);
         }
+    }
+
+    if (fetched_placeholder_user_ids.length > 0) {
+        notify_users_fetched(fetched_placeholder_user_ids);
+    }
+}
+
+// The server leaves out users we cannot access. So if we asked for a
+// user and they are still a placeholder, we mark them as inaccessible.
+function mark_unfetched_placeholder_users_inaccessible(requested_user_ids: Iterable<number>): void {
+    const unfetched_placeholder_user_ids: number[] = [];
+    for (const user_id of requested_user_ids) {
+        if (is_placeholder_user(user_id)) {
+            remove_inaccessible_user(user_id);
+            unfetched_placeholder_user_ids.push(user_id);
+        }
+    }
+
+    if (unfetched_placeholder_user_ids.length > 0) {
+        notify_users_fetched(unfetched_placeholder_user_ids);
     }
 }
 

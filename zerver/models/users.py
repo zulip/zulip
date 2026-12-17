@@ -117,6 +117,22 @@ class UserBaseSettings(models.Model):
     # of the Zulip web app.
     web_left_sidebar_show_channel_folders = models.BooleanField(default=True, db_default=True)
 
+    # UI setting controlling whether the Zulip web app's left sidebar
+    # lists a channel's resolved topics after its unresolved ones.
+    # Subscriptions can override it per channel.
+    WEB_LEFT_SIDEBAR_TOPICS_ORDER_RECENT_ACTIVITY = 1
+    WEB_LEFT_SIDEBAR_TOPICS_ORDER_UNRESOLVED_FIRST = 2
+
+    WEB_LEFT_SIDEBAR_TOPICS_ORDER_CHOICES = [
+        WEB_LEFT_SIDEBAR_TOPICS_ORDER_RECENT_ACTIVITY,
+        WEB_LEFT_SIDEBAR_TOPICS_ORDER_UNRESOLVED_FIRST,
+    ]
+
+    web_left_sidebar_topics_order = models.PositiveSmallIntegerField(
+        default=WEB_LEFT_SIDEBAR_TOPICS_ORDER_RECENT_ACTIVITY,
+        db_default=WEB_LEFT_SIDEBAR_TOPICS_ORDER_RECENT_ACTIVITY,
+    )
+
     # UI setting controlling whether or not the Zulip web app will
     # mark messages as read as it scrolls through the feed.
 
@@ -193,6 +209,12 @@ class UserBaseSettings(models.Model):
     # Setting to control whether to automatically go to the
     # conversation where message was sent.
     web_navigate_to_sent_message = models.BooleanField(default=True)
+
+    # Setting to control whether right-clicking on a message opens the
+    # message actions menu instead of the browser's context menu.
+    web_right_click_opens_message_actions_menu = models.BooleanField(
+        default=False, db_default=False
+    )
 
     ### Notifications settings. ###
 
@@ -387,10 +409,12 @@ class UserBaseSettings(models.Model):
         web_home_view=str,
         web_inbox_show_channel_folders=bool,
         web_left_sidebar_show_channel_folders=bool,
+        web_left_sidebar_topics_order=int,
         web_left_sidebar_unreads_count_summary=bool,
         web_line_height_percent=int,
         web_mark_read_on_scroll_policy=int,
         web_navigate_to_sent_message=bool,
+        web_right_click_opens_message_actions_menu=bool,
         web_stream_unreads_count_display_policy=int,
         web_suggest_update_timezone=bool,
     )
@@ -615,17 +639,16 @@ class UserProfile(AbstractBaseUser, PermissionsMixin, UserBaseSettings):
     last_active_message_id = models.IntegerField(null=True)
 
     # Mirror dummies are fake (!is_active) users used to provide
-    # message senders in cross-protocol mirroring integrations, so
-    # that we can display mirrored content like native Zulip messages
-    # (with a name + avatar, etc.).  We also abuse this for data
-    # imports and deleted users.
+    # message senders for content imported from other products and for
+    # deleted users, so that we can display their messages like native
+    # Zulip messages (with a name + avatar, etc.).
     is_mirror_dummy = models.BooleanField(default=False)
 
     # Flag used for imported users who have not activated their account.
     is_imported_stub = models.BooleanField(default=False)
 
     # Users with this flag set are allowed to forge messages as sent by another
-    # user and to send to private streams; also used for Jabber mirroring.
+    # user and to send to private streams.
     can_forge_sender = models.BooleanField(default=False, db_index=True)
     # Users with this flag set can create other users via API.
     can_create_users = models.BooleanField(default=False, db_index=True)
@@ -664,7 +687,7 @@ class UserProfile(AbstractBaseUser, PermissionsMixin, UserBaseSettings):
     #
     # In Django, the convention is to use an empty string instead of NULL/None
     # for text-based fields. For more information, see
-    # https://docs.djangoproject.com/en/5.0/ref/models/fields/#django.db.models.Field.null.
+    # https://docs.djangoproject.com/en/5.2/ref/models/fields/#django.db.models.Field.null
     timezone = models.CharField(max_length=40, default="")
 
     AVATAR_FROM_GRAVATAR = "G"
@@ -1125,7 +1148,6 @@ def get_active_user_profile_by_id_in_realm(uid: int, realm: "Realm") -> UserProf
 def get_user_including_cross_realm(email: str, realm: "Realm") -> UserProfile:
     if is_cross_realm_bot_email(email):
         return get_system_bot(email, realm.id)
-    assert realm is not None
     return get_user(email, realm)
 
 

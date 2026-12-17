@@ -25,6 +25,7 @@ import * as reload from "./reload.ts";
 import * as scheduled_messages from "./scheduled_messages.ts";
 import * as sent_messages from "./sent_messages.ts";
 import * as server_events_state from "./server_events_state.ts";
+import * as settings_components from "./settings_components.ts";
 import {current_user} from "./state_data.ts";
 import * as transmit from "./transmit.ts";
 import * as typing from "./typing.ts";
@@ -89,13 +90,23 @@ export function render_preview_area(): void {
     const $preview_message_area = $("#compose .preview_message_area");
     compose_ui.render_and_show_preview(
         $("#compose"),
-        $("#compose .markdown_preview_spinner"),
-        $("#compose .preview_content"),
         content,
+        settings_components.get_default_code_block_language(compose_state.stream()),
     );
     const edit_height = $compose_textarea.height();
     $preview_message_area.css({"min-height": edit_height + "px"});
     $preview_message_area.show();
+}
+
+export function update_preview_embeds(content: string, rendered_content: string): void {
+    if (content === compose_state.message_content()) {
+        compose_ui.apply_preview_embeds(
+            $("#compose"),
+            content,
+            rendered_content,
+            settings_components.get_default_code_block_language(compose_state.stream()),
+        );
+    }
 }
 
 export function clear_compose_box(): void {
@@ -283,6 +294,9 @@ export let send_message = (): void => {
             // (Restoring this state is handled by clear_compose_box
             // for locally echoed messages.)
             compose_ui.hide_compose_spinner();
+
+            assert(draft_id !== undefined);
+            drafts.clear_is_sending_saving(draft_id);
             return;
         }
 
@@ -294,10 +308,7 @@ export let send_message = (): void => {
         drafts.sync_count();
 
         assert(draft_id !== undefined);
-        const draft = drafts.draft_model.getDraft(draft_id);
-        assert(draft !== false);
-        draft.is_sending_saving = false;
-        drafts.draft_model.editDraft(draft_id, draft);
+        drafts.clear_is_sending_saving(draft_id);
     }
 
     transmit.send_message(
@@ -454,10 +465,7 @@ function schedule_message_to_custom_date(): void {
             $banner_container,
             $("textarea#compose-textarea"),
         );
-        const draft = drafts.draft_model.getDraft(draft_id);
-        assert(draft !== false);
-        draft.is_sending_saving = false;
-        drafts.draft_model.editDraft(draft_id, draft);
+        drafts.clear_is_sending_saving(draft_id);
     };
 
     channel.post({

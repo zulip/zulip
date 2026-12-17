@@ -26,6 +26,7 @@ const attachments_ui = mock_esm("../src/attachments_ui");
 const audible_notifications = mock_esm("../src/audible_notifications");
 const bot_data = mock_esm("../src/bot_data");
 const compose_pm_pill = mock_esm("../src/compose_pm_pill");
+const compose = mock_esm("../src/compose");
 const {electron_bridge} = mock_esm("../src/electron_bridge", {
     electron_bridge: {},
 });
@@ -44,6 +45,10 @@ mock_esm("../src/compose_validate", {
     warn_if_guest_in_dm_recipient: noop,
 });
 const condense = mock_esm("../src/condense");
+const message_edit = mock_esm("../src/message_edit", {
+    update_inline_topic_edit_ui() {},
+    update_preview_embeds() {},
+});
 const message_events = mock_esm("../src/message_events", {
     update_views_filtered_on_message_property: noop,
     update_current_view_for_topic_visibility: noop,
@@ -760,7 +765,6 @@ run_test("realm settings", ({override}) => {
     dispatch(event);
     assert_same(realm.realm_media_preview_size, 150);
 
-    event = event_fixtures.realm__update_dict__default;
     override(realm, "realm_create_multiuse_invite_group", 1);
     override(realm, "realm_allow_message_editing", false);
     override(realm, "realm_message_content_edit_limit_seconds", 0);
@@ -797,7 +801,12 @@ run_test("realm settings", ({override}) => {
         assert.deepEqual(sub, {...events.test_streams.devel, can_add_subscribers: false});
         add_subscribers_element_updated = true;
     });
-    dispatch(event);
+    dispatch(event_fixtures.realm__update_dict__allow_message_editing);
+    dispatch(event_fixtures.realm__update_dict__message_content_edit_limit_seconds);
+    dispatch(event_fixtures.realm__update_dict__authentication_methods);
+    dispatch(event_fixtures.realm__update_dict__group_settings);
+    dispatch(event_fixtures.realm__update_dict__plan_type);
+    dispatch(event_fixtures.realm__update_dict__topics_policy);
     assert_same(realm.realm_create_multiuse_invite_group, 3);
     assert_same(realm.realm_allow_message_editing, true);
     assert_same(realm.realm_message_content_edit_limit_seconds, 5);
@@ -813,6 +822,7 @@ run_test("realm settings", ({override}) => {
     assert_same(realm.realm_can_resolve_topics_group, 1);
     assert_same(realm.realm_direct_message_permission_group, 3);
     assert_same(realm.realm_topics_policy, "disable_empty_topic");
+    assert_same(realm.realm_mandatory_topics, true);
     assert_same(realm.realm_plan_type, 3);
     assert_same(realm.realm_upload_quota_mib, 50000);
     assert_same(realm.max_file_upload_size_mib, 1024);
@@ -1080,6 +1090,21 @@ run_test("submessage", ({override}) => {
 });
 
 // For subscriptions, see dispatch_subs.test.cjs
+
+run_test("url_embed_data", ({override}) => {
+    const event = event_fixtures.url_embed_data;
+    const compose_stub = make_stub();
+    const message_edit_stub = make_stub();
+    override(compose, "update_preview_embeds", compose_stub.f);
+    override(message_edit, "update_preview_embeds", message_edit_stub.f);
+    dispatch(event);
+    for (const stub of [compose_stub, message_edit_stub]) {
+        assert.equal(stub.num_calls, 1);
+        const args = stub.get_args("content", "rendered_content");
+        assert_same(args.content, event.content);
+        assert_same(args.rendered_content, event.rendered_content);
+    }
+});
 
 run_test("typing", ({override}) => {
     // Simulate that we are not typing.
@@ -1364,9 +1389,12 @@ run_test("user_settings", ({override}) => {
         called = false;
         override(settings_preferences, "report_emojiset_change", stub.f);
         override(activity_ui, "build_user_sidebar", noop);
+        const update_private_messages_stub = make_stub();
+        override(pm_list, "update_private_messages", update_private_messages_stub.f);
         override(user_settings, "emojiset", "text");
         dispatch(event);
         assert.equal(stub.num_calls, 1);
+        assert.equal(update_private_messages_stub.num_calls, 1);
         assert_same(called, true);
         assert_same(user_settings.emojiset, "google");
     }
@@ -1379,6 +1407,11 @@ run_test("user_settings", ({override}) => {
     event = event_fixtures.user_settings__web_inbox_show_channel_folders;
     dispatch(event);
     assert_same(user_settings.web_inbox_show_channel_folders, false);
+
+    event = event_fixtures.user_settings__web_left_sidebar_topics_order;
+    override(user_settings, "web_left_sidebar_topics_order", 1);
+    dispatch(event);
+    assert_same(user_settings.web_left_sidebar_topics_order, 2);
 
     event = event_fixtures.user_settings__web_left_sidebar_show_channel_folders;
     override(stream_list, "build_stream_list", noop);
@@ -1482,6 +1515,11 @@ run_test("user_settings", ({override}) => {
     override(user_settings, "web_navigate_to_sent_message", true);
     dispatch(event);
     assert_same(user_settings.web_navigate_to_sent_message, false);
+
+    event = event_fixtures.user_settings__web_right_click_opens_message_actions_menu;
+    override(user_settings, "web_right_click_opens_message_actions_menu", false);
+    dispatch(event);
+    assert_same(user_settings.web_right_click_opens_message_actions_menu, true);
 
     {
         const event = event_fixtures.user_settings_web_suggest_update_timezone;
@@ -1640,9 +1678,7 @@ run_test("delete_message", ({override}) => {
 
     dispatch(event);
 
-    let args;
-
-    args = message_events_stub.get_args("message_ids");
+    let args = message_events_stub.get_args("message_ids");
     assert_same(args.message_ids, [1337]);
 
     args = unread_ops_stub.get_args("message_ids");

@@ -196,7 +196,15 @@ export function reply_with_mention(opts: {
     });
     const message = message_lists.current.selected_message();
     assert(message !== undefined);
-    const mention = people.get_mention_syntax(message.sender_full_name, message.sender_id);
+    // The name of a placeholder sender comes from the message, and we
+    // can't tell yet whether another user shares it, so their mention
+    // always has their ID.
+    const mention = people.get_mention_syntax(
+        message.sender_full_name,
+        message.sender_id,
+        false,
+        people.is_placeholder_user(message.sender_id),
+    );
     compose_ui.insert_syntax_and_focus(mention);
 }
 
@@ -329,7 +337,7 @@ function get_textarea_to_quote(forward_message?: boolean): JQuery<HTMLTextAreaEl
     // the quote in that textarea, else we default to the compose box.
     const last_focused_compose_type_input = compose_state.get_last_focused_compose_type_input();
     const $textarea =
-        last_focused_compose_type_input?.isConnected && forward_message
+        last_focused_compose_type_input?.isConnected && !forward_message
             ? $(last_focused_compose_type_input)
             : $<HTMLTextAreaElement>("textarea#compose-textarea");
     return $textarea;
@@ -439,7 +447,7 @@ function generate_channel_message_quote_context(message: Message): string {
     //     ```quote
     //     message content
     //     ```
-    // Keep syntax in sync with channel message reminder format in zerver/lib/reminders.py
+    // Keep syntax in sync with channel message quote format in zerver/lib/compose_reply.py
     return $t(
         {
             defaultMessage: "{username} [said]({link_to_message}) in {topic_link}:",
@@ -469,7 +477,7 @@ function generate_private_message_quote_context(message: Message): string {
     //     ```quote
     //     message content
     //     ```
-    // Keep syntax in sync with direct message reminder format in zerver/lib/reminders.py
+    // Keep syntax in sync with direct message quote format in zerver/lib/compose_reply.py
     return $t(
         {
             defaultMessage: "{username} [said]({link_to_message}) to {list_of_recipient_mentions}:",
@@ -692,8 +700,8 @@ export function build_and_process_quote_assets_for_messages(
         message_ids,
         on_success(raw_content_arr) {
             for (const [i, message] of messages.entries()) {
-                const raw_content = raw_content_arr[i];
-                assert(raw_content !== undefined);
+                const raw_content =
+                    raw_content_arr[i] ?? compose_paste.paste_handler_converter(message.content);
                 quote_assets.push({message, quote_content: raw_content});
             }
             callback(quote_assets);
@@ -884,6 +892,41 @@ function get_range_intersection_with_element(range: Range, element: Node): Range
     }
 
     return intersection;
+}
+
+// Whether (x, y) is on selected text inside `container`. This tests the
+// rects of the selected part of each text node, because
+// Range.getClientRects() also covers the blank area around a fully
+// selected paragraph or code block.
+export function is_point_on_selected_text(
+    selection: Selection,
+    container: Node,
+    x: number,
+    y: number,
+): boolean {
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        for (let i = 0; i < selection.rangeCount; i += 1) {
+            const range = selection.getRangeAt(i);
+            if (!range.intersectsNode(node)) {
+                continue;
+            }
+            const text_range = get_range_intersection_with_element(range, node);
+            for (const rect of text_range.getClientRects()) {
+                if (
+                    rect.width > 0 &&
+                    rect.height > 0 &&
+                    x >= rect.left &&
+                    x <= rect.right &&
+                    y >= rect.top &&
+                    y <= rect.bottom
+                ) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
 }
 
 export let get_message_selection = (selection = window.getSelection()): string => {

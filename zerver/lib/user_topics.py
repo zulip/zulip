@@ -15,34 +15,13 @@ from zerver.models import Recipient, Subscription, UserProfile, UserTopic
 from zerver.models.streams import get_stream
 
 
-def get_user_topics(
-    user_profile: UserProfile,
-    include_deactivated: bool = False,
-    include_stream_name: bool = False,
-    visibility_policy: int | None = None,
-) -> list[UserTopicDict]:
+def get_user_topics(user_profile: UserProfile) -> list[UserTopicDict]:
     """
-    Fetches UserTopic objects associated with the target user.
-    * include_deactivated: Whether to include those associated with
-      deactivated streams.
-    * include_stream_name: Whether to include stream names in the
-      returned dictionaries.
-    * visibility_policy: If specified, returns only UserTopic objects
-      with the specified visibility_policy value.
+    Fetches UserTopic objects associated with the target user, except
+    those associated with deactivated streams.
     """
-    query = UserTopic.objects.filter(user_profile=user_profile)
-
-    if visibility_policy is not None:
-        query = query.filter(visibility_policy=visibility_policy)
-
-    # Exclude user topics that are part of deactivated streams unless
-    # explicitly requested.
-    if not include_deactivated:
-        query = query.filter(stream__deactivated=False)
-
-    rows = query.values(
-        "stream_id", "stream__name", "topic_name", "last_updated", "visibility_policy"
-    )
+    query = UserTopic.objects.filter(user_profile=user_profile, stream__deactivated=False)
+    rows = query.values("stream_id", "topic_name", "last_updated", "visibility_policy")
 
     result = []
     for row in rows:
@@ -52,10 +31,6 @@ def get_user_topics(
             "visibility_policy": row["visibility_policy"],
             "last_updated": datetime_to_timestamp(row["last_updated"]),
         }
-
-        if include_stream_name:
-            user_topic_dict["stream__name"] = row["stream__name"]
-
         result.append(user_topic_dict)
 
     return result
@@ -64,17 +39,31 @@ def get_user_topics(
 def get_topic_mutes(
     user_profile: UserProfile, include_deactivated: bool = False
 ) -> list[list[str | int]]:
-    user_topics = get_user_topics(
-        user_profile=user_profile,
-        include_deactivated=include_deactivated,
-        include_stream_name=True,
-        visibility_policy=UserTopic.VisibilityPolicy.MUTED,
+    return bulk_get_topic_mutes([user_profile], include_deactivated)[user_profile.id]
+
+
+def bulk_get_topic_mutes(
+    user_profiles: list[UserProfile], include_deactivated: bool = False
+) -> dict[int, list[list[str | int]]]:
+    query = UserTopic.objects.filter(
+        user_profile__in=user_profiles, visibility_policy=UserTopic.VisibilityPolicy.MUTED
     )
 
-    return [
-        [user_topic["stream__name"], user_topic["topic_name"], user_topic["last_updated"]]
-        for user_topic in user_topics
-    ]
+    # Exclude user topics that are part of deactivated streams unless
+    # explicitly requested.
+    if not include_deactivated:
+        query = query.filter(stream__deactivated=False)
+
+    topic_mutes: dict[int, list[list[str | int]]] = {
+        user_profile.id: [] for user_profile in user_profiles
+    }
+    for user_profile_id, stream_name, topic_name, last_updated in query.values_list(
+        "user_profile_id", "stream__name", "topic_name", "last_updated"
+    ):
+        topic_mutes[user_profile_id].append(
+            [stream_name, topic_name, datetime_to_timestamp(last_updated)]
+        )
+    return topic_mutes
 
 
 @transaction.atomic(savepoint=False)

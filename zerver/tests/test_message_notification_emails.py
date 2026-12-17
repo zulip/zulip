@@ -14,11 +14,13 @@ from django.core.mail.message import EmailMultiAlternatives
 from django.test import override_settings
 from django_stubs_ext import StrPromise
 
+from zerver.actions.alert_words import do_remove_alert_words
 from zerver.actions.create_user import do_create_user
 from zerver.actions.message_send import internal_send_private_message
 from zerver.actions.user_groups import add_subgroups_to_user_group, check_add_user_group
 from zerver.actions.user_settings import do_change_user_setting
 from zerver.actions.user_topics import do_set_user_topic_visibility_policy
+from zerver.lib.alert_words import user_alert_words
 from zerver.lib.email_notifications import (
     MissedMessageData,
     fix_emojis,
@@ -92,6 +94,27 @@ class TestMessageNotificationEmails(ZulipTestCase):
                 {message.id: MissedMessageData(trigger=NotificationTriggers.DIRECT_MESSAGE)},
             )
         m.assert_not_called()
+
+    def test_no_email_for_imported_stub(self) -> None:
+        """
+        We avoid queuing message notification emails for imported users
+        who haven't logged in yet. The worker must also drop any that are
+        queued anyway, without soft-reactivating the user (the Slack
+        importer soft-deactivates users who weren't active in Slack).
+        """
+        hamlet = self.example_user("hamlet")
+        imported_user = self.example_user("imported_user")
+        self.soft_deactivate_user(imported_user)
+        message_id = self.send_stream_message(hamlet, "Denmark", "hello @**Imported User**")
+
+        self.expect_to_stay_long_term_idle(
+            imported_user,
+            lambda: self.handle_missedmessage_emails(
+                imported_user.id,
+                {message_id: MissedMessageData(trigger=NotificationTriggers.MENTION)},
+            ),
+        )
+        self.assert_length(mail.outbox, 0)
 
     def test_demo_organization_owner_email_not_set(self) -> None:
         demo_organization_owner = self.create_demo_organization_owner()
@@ -1832,6 +1855,9 @@ class TestMessageNotificationEmails(ZulipTestCase):
         othello = self.example_user("othello")
         cordelia = self.example_user("cordelia")
         zulip_realm = get_realm("zulip")
+        # Remove Hamlet's alert words, so that only the mentions below
+        # make him a recipient while he's soft-deactivated.
+        do_remove_alert_words(hamlet, user_alert_words(hamlet))
 
         # user groups having upto 'MAX_GROUP_SIZE_FOR_MENTION_REACTIVATION'
         # members are small user groups.

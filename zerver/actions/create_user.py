@@ -21,23 +21,35 @@ from zerver.actions.user_groups import (
     bulk_add_members_to_user_groups,
     do_send_user_group_members_update_event,
 )
+from zerver.actions.user_settings import do_regenerate_api_key
 from zerver.actions.users import (
     change_user_is_active,
-    get_service_dicts_for_bot,
+    get_services_for_bot,
     send_update_events_for_anonymous_group_settings,
 )
 from zerver.lib.avatar import generate_and_upload_jdenticon_avatar
 from zerver.lib.create_user import create_user
 from zerver.lib.default_streams import get_slim_realm_default_streams
 from zerver.lib.email_notifications import enqueue_welcome_emails, send_account_registered_email
+from zerver.lib.event_types import (
+    Bot,
+    PersonIsActive,
+    RealmBotAddEvent,
+    RealmExportConsentEvent,
+    RealmUserUpdateEvent,
+)
 from zerver.lib.exceptions import JsonableError
+from zerver.lib.internal_event_types import InternalRealmUserAddEvent
 from zerver.lib.invites import notify_invites_changed
 from zerver.lib.mention import silent_mention_syntax_for_user
-from zerver.lib.remote_server import maybe_enqueue_audit_log_upload
 from zerver.lib.send_email import clear_scheduled_invitation_emails
 from zerver.lib.streams import can_access_stream_history
 from zerver.lib.subscription_info import bulk_get_subscriber_peer_info
-from zerver.lib.user_counts import realm_user_count, realm_user_count_by_role
+from zerver.lib.user_counts import (
+    realm_user_count,
+    realm_user_count_by_role,
+    update_billing_records_if_needed,
+)
 from zerver.lib.user_groups import get_system_user_group_for_user
 from zerver.lib.users import (
     can_access_delivery_email,
@@ -455,27 +467,29 @@ def notify_created_user(user_profile: UserProfile, notify_user_ids: list[int]) -
 
     if user_ids_with_real_email_access:
         assert person_for_real_email_access_users is not None
-        event: dict[str, Any] = dict(
-            type="realm_user", op="add", person=person_for_real_email_access_users
+        event = InternalRealmUserAddEvent.model_validate(
+            dict(person=person_for_real_email_access_users, inaccessible_user=False)
         )
         send_event_on_commit(user_profile.realm, event, user_ids_with_real_email_access)
 
     if user_ids_without_real_email_access:
         assert person_for_without_real_email_access_users is not None
-        event = dict(type="realm_user", op="add", person=person_for_without_real_email_access_users)
+        event = InternalRealmUserAddEvent.model_validate(
+            dict(person=person_for_without_real_email_access_users, inaccessible_user=False)
+        )
         send_event_on_commit(user_profile.realm, event, user_ids_without_real_email_access)
 
     if user_ids_without_access_to_created_user:
-        event = dict(
-            type="realm_user",
-            op="add",
-            person=get_data_for_inaccessible_user(user_profile.realm, user_profile.id),
-            inaccessible_user=True,
+        event = InternalRealmUserAddEvent.model_validate(
+            dict(
+                person=get_data_for_inaccessible_user(user_profile.realm, user_profile.id),
+                inaccessible_user=True,
+            )
         )
         send_event_on_commit(user_profile.realm, event, user_ids_without_access_to_created_user)
 
 
-def created_bot_event(user_profile: UserProfile) -> dict[str, Any]:
+def created_bot_event(user_profile: UserProfile) -> RealmBotAddEvent:
     def stream_name(stream: Stream | None) -> str | None:
         if not stream:
             return None
@@ -484,15 +498,15 @@ def created_bot_event(user_profile: UserProfile) -> dict[str, Any]:
     default_sending_stream_name = stream_name(user_profile.default_sending_stream)
     default_events_register_stream_name = stream_name(user_profile.default_events_register_stream)
 
-    bot = dict(
+    bot = Bot(
         user_id=user_profile.id,
         default_sending_stream=default_sending_stream_name,
         default_events_register_stream=default_events_register_stream_name,
         default_all_public_streams=user_profile.default_all_public_streams,
-        services=get_service_dicts_for_bot(user_profile.id),
+        services=get_services_for_bot(user_profile.id),
     )
 
-    return dict(type="realm_bot", op="add", bot=bot)
+    return RealmBotAddEvent(bot=bot)
 
 
 def notify_created_bot(user_profile: UserProfile) -> None:
@@ -528,9 +542,6 @@ def do_create_user(
     add_initial_stream_subscriptions: bool = True,
     external_auth_id_dict: dict[str, str] | None = None,
 ) -> UserProfile:
-    if settings.BILLING_ENABLED:
-        from corporate.lib.stripe import RealmBillingSession
-
     user_profile = create_user(
         email=email,
         password=password,
@@ -615,11 +626,7 @@ def do_create_user(
             event_time=event_time,
             acting_user=acting_user,
         )
-    maybe_enqueue_audit_log_upload(user_profile.realm)
-
-    if settings.BILLING_ENABLED:
-        billing_session = RealmBillingSession(user=user_profile, realm=user_profile.realm)
-        billing_session.update_license_ledger_if_needed(event_time)
+    update_billing_records_if_needed(user_profile.realm, user=user_profile, event_time=event_time)
 
     # Note that for bots, the caller will send an additional event
     # with bot-specific info like services.
@@ -683,17 +690,21 @@ def do_activate_mirror_dummy_user(
     """
     assert user_profile.is_mirror_dummy
 
-    if settings.BILLING_ENABLED:
-        from corporate.lib.stripe import RealmBillingSession
-
     with transaction.atomic(savepoint=False):
         change_user_is_active(user_profile, True)
         user_profile.is_mirror_dummy = False
+        user_profile.is_imported_stub = False
         user_profile.set_unusable_password()
         user_profile.date_joined = timezone_now()
         user_profile.tos_version = settings.TERMS_OF_SERVICE_VERSION
         user_profile.save(
-            update_fields=["date_joined", "password", "is_mirror_dummy", "tos_version"]
+            update_fields=[
+                "date_joined",
+                "password",
+                "is_mirror_dummy",
+                "is_imported_stub",
+                "tos_version",
+            ]
         )
 
         event_time = user_profile.date_joined
@@ -707,10 +718,9 @@ def do_activate_mirror_dummy_user(
                 RealmAuditLog.ROLE_COUNT: realm_user_count_by_role(user_profile.realm),
             },
         )
-        maybe_enqueue_audit_log_upload(user_profile.realm)
-        if settings.BILLING_ENABLED:
-            billing_session = RealmBillingSession(user=user_profile, realm=user_profile.realm)
-            billing_session.update_license_ledger_if_needed(event_time)
+        update_billing_records_if_needed(
+            user_profile.realm, user=user_profile, event_time=event_time
+        )
 
     notify_created_user(user_profile, [])
 
@@ -739,8 +749,6 @@ def do_reactivate_user(user_profile: UserProfile, *, acting_user: UserProfile | 
             RealmAuditLog.ROLE_COUNT: realm_user_count_by_role(user_profile.realm),
         },
     )
-    maybe_enqueue_audit_log_upload(user_profile.realm)
-
     bot_owner_changed = False
     if (
         user_profile.is_bot
@@ -762,22 +770,18 @@ def do_reactivate_user(user_profile: UserProfile, *, acting_user: UserProfile | 
                 RealmAuditLog.NEW_VALUE: acting_user.id,
             },
         )
+        # The previous owner had access to the bot's API key, so
+        # replace it to ensure only the new owner can use the bot.
+        do_regenerate_api_key(user_profile, acting_user)
         bot_owner_changed = True
 
-    if settings.BILLING_ENABLED:
-        from corporate.lib.stripe import RealmBillingSession
+    update_billing_records_if_needed(user_profile.realm, user=user_profile, event_time=event_time)
 
-        billing_session = RealmBillingSession(user=user_profile, realm=user_profile.realm)
-        billing_session.update_license_ledger_if_needed(event_time)
-
-    event = dict(
-        type="realm_user", op="update", person=dict(user_id=user_profile.id, is_active=True)
-    )
+    event = RealmUserUpdateEvent(person=PersonIsActive(user_id=user_profile.id, is_active=True))
     send_event_on_commit(user_profile.realm, event, get_user_ids_who_can_access_user(user_profile))
 
     if not user_profile.is_bot:
-        realm_export_consent_event = dict(
-            type="realm_export_consent",
+        realm_export_consent_event = RealmExportConsentEvent(
             user_id=user_profile.id,
             consented=user_profile.allow_private_data_export,
         )

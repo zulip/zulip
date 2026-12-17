@@ -34,6 +34,7 @@ from zerver.decorator import do_two_factor_login
 from zerver.forms import HomepageForm
 from zerver.lib.default_streams import get_slim_realm_default_streams
 from zerver.lib.email_notifications import enqueue_welcome_emails
+from zerver.lib.exceptions import RealmSubdomainUnavailableError
 from zerver.lib.i18n import get_default_language_for_new_user
 from zerver.lib.initial_password import initial_password
 from zerver.lib.mobile_auth_otp import (
@@ -1068,8 +1069,8 @@ class LoginTest(ZulipTestCase):
         # to sending messages, such as getting the welcome bot, looking up
         # the alert words for a realm, etc.
         with (
-            self.assert_database_query_count(101),
-            self.assert_memcached_count(19),
+            self.assert_database_query_count(100),
+            self.assert_memcached_count(18),
             self.captureOnCommitCallbacks(execute=True),
         ):
             self.register(self.nonreg_email("test"), "test")
@@ -1745,16 +1746,43 @@ class UserSignUpTest(ZulipTestCase):
         result = self.verify_signup(email=email, password=password, full_name="IaGo")
         assert isinstance(result, UserProfile)
 
+    @override_settings(
+        AUTHENTICATION_BACKENDS=(
+            "zproject.backends.SAMLAuthBackend",
+            "zproject.backends.ZulipDummyBackend",
+        )
+    )
     def test_signup_without_password(self) -> None:
         """
-        Check if signing up without a password works properly when
-        password_auth_enabled is False.
+        Check if signing up via an email invitation works without a password
+        when password_auth_enabled is False.
         """
         email = self.nonreg_email("newuser")
-        with patch("zerver.views.registration.password_auth_enabled", return_value=False):
-            user_profile = self.verify_signup(email=email, password=None)
+        realm = get_realm("zulip")
+        with self.captureOnCommitCallbacks(execute=True):
+            do_invite_users(
+                self.example_user("iago"),
+                [Invitee(email=email)],
+                [],
+                invite_expires_in_minutes=None,
+                include_realm_default_subscriptions=True,
+            )
 
-        assert isinstance(user_profile, UserProfile)
+        confirmation_url = self.get_confirmation_url_from_outbox(email)
+        result = self.client_get(confirmation_url)
+        self.assertEqual(result.status_code, 200)
+
+        # The registration form doesn't ask for a password.
+        result = self.submit_reg_form_for_user(email, None, from_confirmation="1")
+        self.assert_in_success_response(["id_full_name"], result)
+        self.assert_not_in_success_response(["id_password"], result)
+
+        result = self.submit_reg_form_for_user(email, None, full_name="New User")
+        self.assertEqual(result.status_code, 302)
+        self.assertEqual(result["Location"], f"{realm.url}/")
+
+        user_profile = get_user_by_delivery_email(email, realm)
+        self.assertFalse(user_profile.has_usable_password())
         # User should now be logged in.
         self.assert_logged_in_user_id(user_profile.id)
 
@@ -1876,6 +1904,55 @@ class UserSignUpTest(ZulipTestCase):
                 f"/accounts/login/?email={quote(email)}&already_registered=1"
             )
         )
+
+    def test_do_create_realm_subdomain_unavailable_error(self) -> None:
+        with self.assertRaises(RealmSubdomainUnavailableError):
+            do_create_realm("zulip", "Zulip clone")
+
+    def test_realm_creation_with_subdomain_race(self) -> None:
+        """
+        The availability check for a realm subdomain can race with another
+        realm creation. Verify that such a situation is handled by re-rendering
+        the registration form with an error without consuming the confirmation
+        link.
+        """
+        email = self.nonreg_email("newguy")
+        realm_subdomain = "custom-test"
+        realm_name = "Race organization"
+
+        self.submit_realm_creation_form(
+            email,
+            realm_subdomain=realm_subdomain,
+            realm_name=realm_name,
+        )
+        confirmation_url = self.get_confirmation_url_from_outbox(email)
+        self.client_get(confirmation_url)
+
+        with patch(
+            "zerver.views.registration.do_create_realm",
+            side_effect=RealmSubdomainUnavailableError(realm_subdomain),
+        ):
+            result = self.submit_reg_form_for_user(
+                email,
+                "password",
+                realm_subdomain=realm_subdomain,
+                realm_name=realm_name,
+            )
+
+        self.assertEqual(result.status_code, 400)
+        self.assert_in_response(
+            "Subdomain is already in use. Please choose a different one.", result
+        )
+
+        # The user can retry with the same confirmation link and only a new
+        # organization URL.
+        result = self.submit_reg_form_for_user(
+            email,
+            "password",
+            realm_subdomain="custom-test-2",
+            realm_name=realm_name,
+        )
+        self.assertEqual(result.status_code, 302)
 
     def test_signup_with_weak_password(self) -> None:
         """
@@ -2318,8 +2395,8 @@ class UserSignUpTest(ZulipTestCase):
                 expected_group_direct_message_user_ids,
             )
 
-        ledger.licenses_at_next_renewal = 50
-        ledger.save(update_fields=["licenses_at_next_renewal"])
+        ledger.workplace_licenses_at_next_renewal = 50
+        ledger.save(update_fields=["workplace_licenses_at_next_renewal"])
         with self.settings(BILLING_ENABLED=True):
             form = HomepageForm({"email": self.nonreg_email("test")}, realm=realm)
             self.assertIn(
@@ -2327,9 +2404,9 @@ class UserSignUpTest(ZulipTestCase):
                 form.errors["email"][0],
             )
 
-        ledger.licenses = 50
-        ledger.licenses_at_next_renewal = 5
-        ledger.save(update_fields=["licenses", "licenses_at_next_renewal"])
+        ledger.workplace_licenses = 50
+        ledger.workplace_licenses_at_next_renewal = 5
+        ledger.save(update_fields=["workplace_licenses", "workplace_licenses_at_next_renewal"])
         with self.settings(BILLING_ENABLED=True):
             form = HomepageForm({"email": self.nonreg_email("test")}, realm=realm)
             self.assertIn(
@@ -2347,8 +2424,8 @@ class UserSignUpTest(ZulipTestCase):
                 expected_group_direct_message_user_ids,
             )
 
-        ledger.licenses_at_next_renewal = 50
-        ledger.save(update_fields=["licenses_at_next_renewal"])
+        ledger.workplace_licenses_at_next_renewal = 50
+        ledger.save(update_fields=["workplace_licenses_at_next_renewal"])
         with self.settings(BILLING_ENABLED=True):
             form = HomepageForm({"email": self.nonreg_email("test")}, realm=realm)
             self.assertEqual(form.errors, {})
@@ -2456,6 +2533,47 @@ class UserSignUpTest(ZulipTestCase):
         self.assert_in_success_response(["Sign up with"], result)
 
         self.assertEqual(original_outbox_length, len(outbox))
+
+    def test_registration_confirmation_after_email_backend_disabled(self) -> None:
+        """
+        A confirmation email obtained via the registration page can't be
+        used to create an account once the organization no longer has a
+        password-based authentication backend.
+        """
+        email = self.nonreg_email("newuser")
+
+        result = self.client_post("/register/", {"email": email})
+        self.assertEqual(result.status_code, 302)
+        self.assertTrue(
+            result["Location"].endswith(f"/accounts/send_confirm/?email={quote(email)}")
+        )
+
+        with (
+            self.settings(
+                AUTHENTICATION_BACKENDS=(
+                    "zproject.backends.SAMLAuthBackend",
+                    "zproject.backends.ZulipDummyBackend",
+                )
+            ),
+            self.assertLogs("zulip.registration", level="INFO") as registration_logs,
+        ):
+            result = self.submit_reg_form_for_user(email, None, from_confirmation="1")
+            self.assertEqual(result.status_code, 302)
+            self.assertEqual(result["Location"], "/accounts/login/")
+
+            # The final form submission is rejected too, even if the user skips the step above.
+            result = self.submit_reg_form_for_user(email, None, full_name="New User")
+            self.assertEqual(result.status_code, 302)
+            self.assertEqual(result["Location"], "/accounts/login/")
+
+        expected_log_line = (
+            "INFO:zulip.registration:(zulip) Rejected signup from email confirmation for "
+            f"{email}: password authentication is disabled"
+        )
+        self.assertEqual(registration_logs.output, [expected_log_line, expected_log_line])
+        self.assertFalse(UserProfile.objects.filter(delivery_email=email).exists())
+        prereg_user = PreregistrationUser.objects.get(email=email)
+        self.assertIsNone(prereg_user.created_user)
 
     @override_settings(
         AUTHENTICATION_BACKENDS=(
@@ -3439,6 +3557,40 @@ class UserSignUpTest(ZulipTestCase):
         self.assert_logged_in_user_id(mirror_dummy.id)
         mirror_dummy.refresh_from_db()
         self.assertEqual(mirror_dummy.role, UserProfile.ROLE_GUEST)
+
+    def test_registration_of_imported_mirror_dummy_user(self) -> None:
+        """
+        Importers create deactivated mirror dummy accounts for some users.
+        Signing up sets their terms of service version, so they never see
+        the terms of service page that clears is_imported_stub after a
+        first login.
+        """
+        admin = self.example_user("iago")
+        mirror_dummy = self.example_user("imported_user")
+        self.assertTrue(mirror_dummy.is_imported_stub)
+        do_deactivate_user(mirror_dummy, acting_user=admin)
+        mirror_dummy.is_mirror_dummy = True
+        mirror_dummy.save()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            do_invite_users(
+                admin,
+                [Invitee(email=mirror_dummy.delivery_email)],
+                [],
+                invite_expires_in_minutes=None,
+                include_realm_default_subscriptions=True,
+            )
+
+        result = self.submit_reg_form_for_user(
+            mirror_dummy.delivery_email, "testpassword", full_name="Imported User"
+        )
+
+        self.assertEqual(result.status_code, 302)
+        self.assert_logged_in_user_id(mirror_dummy.id)
+        mirror_dummy.refresh_from_db()
+        self.assertTrue(mirror_dummy.is_active)
+        self.assertFalse(mirror_dummy.is_mirror_dummy)
+        self.assertFalse(mirror_dummy.is_imported_stub)
 
     def test_registration_of_mirror_dummy_user(self) -> None:
         password = "test"

@@ -1027,7 +1027,7 @@ class DeleteMessageTest(ZulipTestCase):
 
     def test_delete_event_sent_after_transaction_commits(self) -> None:
         """
-        Tests that `send_event_rollback_unsafe` is hooked to `transaction.on_commit`.
+        Tests that `send_event_on_commit` publishes the event only after the transaction commits.
         This is important, because we don't want to end up holding locks on message rows
         for too long if the event queue runs into a problem.
         """
@@ -1105,7 +1105,7 @@ class DeleteMessageTest(ZulipTestCase):
         self.assertEqual(stream.first_message_id, message_ids[1])
 
         all_messages = Message.objects.filter(id__in=message_ids)
-        with self.assert_database_query_count(26):
+        with self.assert_database_query_count(27):
             do_delete_messages(realm, all_messages, acting_user=None)
         stream = get_stream(stream_name, realm)
         self.assertEqual(stream.first_message_id, None)

@@ -131,57 +131,61 @@ def validate_short_name_and_construct_bot_email(
     return short_name, email
 
 
-def check_valid_bot_config(
-    bot_type: int, service_name: str, config_data: Mapping[str, str]
+def check_valid_incoming_webhook_bot_config(
+    service_name: str, config_data: Mapping[str, str]
 ) -> None:
-    if bot_type == UserProfile.INCOMING_WEBHOOK_BOT:
-        from zerver.lib.integrations import INCOMING_WEBHOOK_INTEGRATIONS
+    from zerver.lib.integrations import INCOMING_WEBHOOK_INTEGRATIONS
 
-        config_options = None
-        for integration in INCOMING_WEBHOOK_INTEGRATIONS:
-            if integration.name == service_name:
-                # key: validator
-                config_options = {
-                    option.name: option.validator for option in integration.config_options
-                }
-                break
-        if config_options is None:
-            raise JsonableError(
-                _("Invalid integration '{integration_name}'.").format(integration_name=service_name)
+    integration = next(
+        (
+            integration
+            for integration in INCOMING_WEBHOOK_INTEGRATIONS
+            if integration.name == service_name
+        ),
+        None,
+    )
+    if integration is None:
+        raise JsonableError(
+            _("Invalid integration '{integration_name}'.").format(integration_name=service_name)
+        )
+
+    missing_keys = {option.name for option in integration.config_options} - config_data.keys()
+    if missing_keys:
+        raise JsonableError(
+            _("Missing configuration parameters: {keys}").format(
+                keys=missing_keys,
             )
+        )
 
-        missing_keys = set(config_options.keys()) - set(config_data.keys())
-        if missing_keys:
+    for option in integration.config_options:
+        value = config_data[option.name]
+        error = option.validator(option.name, value)
+        if error is not None:
             raise JsonableError(
-                _("Missing configuration parameters: {keys}").format(
-                    keys=missing_keys,
+                _("Invalid {key} value {value} ({error})").format(
+                    key=option.name, value=value, error=error
                 )
             )
 
-        for key, validator in config_options.items():
-            value = config_data[key]
-            error = validator(key, value)
-            if error is not None:
-                raise JsonableError(
-                    _("Invalid {key} value {value} ({error})").format(
-                        key=key, value=value, error=error
-                    )
-                )
 
-    elif bot_type == UserProfile.EMBEDDED_BOT:
-        try:
-            from zerver.lib.bot_lib import get_bot_handler
+def check_valid_embedded_bot_config(service_name: str, config_data: Mapping[str, str]) -> None:
+    from zerver.lib.bot_lib import get_bot_handler
 
-            bot_handler = get_bot_handler(service_name)
-            if hasattr(bot_handler, "validate_config"):
-                bot_handler.validate_config(config_data)
-        except ConfigValidationError:
-            # The exception provides a specific error message, but that
-            # message is not tagged translatable, because it is
-            # triggered in the external zulip_bots package.
-            # TODO: Think of some clever way to provide a more specific
-            # error message.
-            raise JsonableError(_("Invalid configuration data!"))
+    bot_handler = get_bot_handler(service_name)
+    if bot_handler is None:
+        raise JsonableError(_("Invalid embedded bot name."))
+    if not hasattr(bot_handler, "validate_config"):
+        return
+
+    try:
+        bot_handler.validate_config(config_data)
+    except ConfigValidationError:
+        # The exception provides a specific error message, but that
+        # message is not tagged translatable, because it is
+        # triggered in the external zulip_bots package.
+        # TODO: Think of some clever way to provide a more specific
+        # error message.
+        raise JsonableError(_("Invalid configuration data!"))
 
 
 # Adds an outgoing webhook or embedded bot service.
@@ -223,6 +227,23 @@ def check_valid_bot_type(user_profile: UserProfile, bot_type: int) -> None:
 def check_valid_interface_type(interface_type: int | None) -> None:
     if interface_type not in Service.ALLOWED_INTERFACE_TYPES:
         raise JsonableError(_("Invalid interface type"))
+
+
+def check_valid_bot_service_and_config_update(
+    bot_type: int | None,
+    *,
+    service_payload_url: str | None,
+    config_data: Mapping[str, str] | None,
+    service_interface: int | None,
+) -> None:
+    if service_payload_url is not None and bot_type != UserProfile.OUTGOING_WEBHOOK_BOT:
+        raise JsonableError(_("Only outgoing-webhook bots have service_payload_url."))
+    if service_interface is not None:
+        if bot_type != UserProfile.OUTGOING_WEBHOOK_BOT:
+            raise JsonableError(_("Only outgoing-webhook bots have service_interface."))
+        check_valid_interface_type(service_interface)
+    if config_data is not None and bot_type != UserProfile.EMBEDDED_BOT:
+        raise JsonableError(_("Only embedded bots have config_data."))
 
 
 def is_administrator_role(role: int) -> bool:
@@ -527,10 +548,7 @@ def validate_user_custom_profile_field(
         return validator(var_name, value)
     elif field_type == CustomProfileField.DROPDOWN:
         choice_field_validator = CustomProfileField.DROPDOWN_FIELD_VALIDATORS[field_type]
-        field_data = field.field_data
-        # Put an assertion so that mypy doesn't complain.
-        assert field_data is not None
-        return choice_field_validator(var_name, field_data, value)
+        return choice_field_validator(var_name, field.field_data, value)
     elif field_type == CustomProfileField.USER:
         user_field_validator = CustomProfileField.USER_FIELD_VALIDATORS[field_type]
         return user_field_validator(realm_id, value, False)
@@ -773,11 +791,14 @@ def check_can_access_user(
         recipient__type__in=[Recipient.STREAM, Recipient.DIRECT_MESSAGE_GROUP],
     ).values_list("recipient_id", flat=True)
 
+    # A user retains access to a deactivated user they
+    # share a direct message group with.
     return Subscription.objects.filter(
+        Q(recipient__type=Recipient.STREAM, is_user_active=True)
+        | Q(recipient__type=Recipient.DIRECT_MESSAGE_GROUP),
         recipient_id__in=subscribed_recipient_ids,
         user_profile=target_user,
         active=True,
-        is_user_active=True,
     ).exists()
 
 
@@ -794,11 +815,14 @@ def get_inaccessible_users_queryset(
         recipient__type__in=[Recipient.STREAM, Recipient.DIRECT_MESSAGE_GROUP],
     ).values("recipient_id")
 
+    # Deactivated users remain accessible through a shared
+    # direct message group.
     common_subscriptions = Subscription.objects.filter(
+        Q(recipient__type=Recipient.STREAM, is_user_active=True)
+        | Q(recipient__type=Recipient.DIRECT_MESSAGE_GROUP),
         recipient_id__in=acting_user_recipient_ids,
         user_profile_id=OuterRef("pk"),
         active=True,
-        is_user_active=True,
     )
     # All users can access all the bots, so we exclude them.
     target_human_users = UserProfile.objects.filter(id__in=target_user_ids, is_bot=False)
