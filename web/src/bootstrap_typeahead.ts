@@ -149,6 +149,12 @@
  *
  *   This allows us to prevent the typeahead menu from being displayed
  *   when a pill is deleted using the backspace key.
+ *
+ * 19. Add `loading_text` option.
+ *
+ *   While the data behind the items is still loading, the typeahead
+ *   shows a loading indicator with this text in place of the items,
+ *   rather than a partial list. Nothing can be selected then.
  * ============================================================ */
 
 import {$} from "jquery";
@@ -156,6 +162,8 @@ import assert from "minimalistic-assert";
 import {insertTextIntoField} from "text-field-edit";
 import getCaretCoordinates from "textarea-caret";
 import * as tippy from "tippy.js";
+
+import render_loader from "../templates/loader.hbs";
 
 import * as mouse_drag from "./mouse_drag.ts";
 import * as scroll_util from "./scroll_util.ts";
@@ -191,6 +199,8 @@ export function rewire_MAX_ITEMS(value: typeof MAX_ITEMS): void {
 
 const FOOTER_ELEMENT_HTML =
     '<p class="typeahead-footer"><span id="typeahead-footer-text"></span></p>';
+const LOADING_ELEMENT_HTML =
+    '<p class="typeahead-loading"><span class="typeahead-loading-spinner" aria-hidden="true"></span><span class="typeahead-loading-text"></span></p>';
 const CONTAINER_HTML = '<div class="typeahead dropdown-menu"></div>';
 const MENU_HTML = '<ul class="typeahead-menu" data-simplebar></ul>';
 const ITEM_HTML = '<li class="typeahead-item"><a class="typeahead-item-link"></a></li>';
@@ -225,6 +235,7 @@ export class Typeahead<ItemType extends string | object> {
     $container: JQuery;
     $menu: JQuery;
     $footer: JQuery;
+    $loading: JQuery;
     source: (
         query: string,
         input_element: TypeaheadInputElement,
@@ -238,6 +249,9 @@ export class Typeahead<ItemType extends string | object> {
     footer_html: (matching_items: ItemType[]) => string | false;
     // returns a string to show in typeahead items or false.
     option_label: (matching_items: ItemType[], item: ItemType) => string | false;
+    // returns the text to show while the items are loading, or false.
+    loading_text: () => string | false;
+    is_loading = false;
     suppressKeyPressRepeat = false;
     query = "";
     mouse_moved_since_typeahead = false;
@@ -291,6 +305,16 @@ export class Typeahead<ItemType extends string | object> {
         }
         this.$menu = $(MENU_HTML).appendTo(this.$container);
         this.$footer = $(FOOTER_ELEMENT_HTML).appendTo(this.$container);
+        this.$loading = $(LOADING_ELEMENT_HTML).appendTo(this.$container);
+        this.$loading
+            .find(".typeahead-loading-spinner")
+            .html(render_loader({container_id: "typeahead-loading"}));
+        this.$loading.hide();
+        // Keep the focus and cursor in the input when the loading
+        // indicator is clicked.
+        this.$loading.on("mousedown", (e) => {
+            e.preventDefault();
+        });
         this.source = options.source;
         this.dropup = options.dropup ?? false;
         this.automated = options.automated ?? (() => false);
@@ -301,6 +325,7 @@ export class Typeahead<ItemType extends string | object> {
         this.footer_html = options.footer_html ?? (() => false);
         // return a string to show in typeahead items or false.
         this.option_label = options.option_label ?? (() => false);
+        this.loading_text = options.loading_text ?? (() => false);
         this.stopAdvance = options.stopAdvance ?? false;
         this.select_on_escape_condition = options.select_on_escape_condition ?? (() => false);
         this.advanceKeys = options.advanceKeys ?? [];
@@ -322,6 +347,9 @@ export class Typeahead<ItemType extends string | object> {
 
     select(e?: JQuery.ClickEvent | JQuery.KeyUpEvent | JQuery.KeyDownEvent): this {
         if (e?.type === "click" && mouse_drag.is_drag(e)) {
+            return this;
+        }
+        if (this.is_loading) {
             return this;
         }
         // It's possible that we got here from pressing enter with nothing highlighted.
@@ -526,6 +554,7 @@ export class Typeahead<ItemType extends string | object> {
             return this;
         }
         this.shown = false;
+        this.is_loading = false;
         if (this.non_tippy_parent_element) {
             this.$container.hide();
         } else {
@@ -557,6 +586,13 @@ export class Typeahead<ItemType extends string | object> {
 
         const items = this.source(this.query, this.input_element, this);
 
+        // Checked after source(), which can depend on what is being
+        // completed, like a mention or an emoji.
+        const loading_text = this.loading_text();
+        if (loading_text !== false) {
+            return this.show_loading(loading_text);
+        }
+
         if (items.length === 0 && this.shown) {
             this.hide();
         }
@@ -584,6 +620,19 @@ export class Typeahead<ItemType extends string | object> {
         return this;
     }
 
+    show_loading(loading_text: string): this {
+        this.is_loading = true;
+        scroll_util.get_content_element(this.$menu).empty();
+        this.$menu.hide();
+        this.$footer.hide();
+        this.$loading.find(".typeahead-loading-text").text(loading_text);
+        this.$loading.show();
+        if (!this.shown) {
+            return this.show();
+        }
+        return this;
+    }
+
     has_active_item(): boolean {
         // The menu keeps its last rendered items after hide().
         return this.shown && this.$menu.find(".active").length > 0;
@@ -595,6 +644,10 @@ export class Typeahead<ItemType extends string | object> {
     }
 
     render(final_items: ItemType[], matching_items: ItemType[]): this {
+        const was_loading = this.is_loading;
+        this.is_loading = false;
+        this.$loading.hide();
+        this.$menu.show();
         const render_item = this.item_html(this.query);
         const $items: JQuery[] = final_items.map((item) => {
             const $i = $(ITEM_HTML);
@@ -638,6 +691,17 @@ export class Typeahead<ItemType extends string | object> {
         // before we render it.
         scroll_util.get_scroll_element(this.$menu);
         scroll_util.get_content_element(this.$menu).empty().append($items);
+        if (was_loading) {
+            // The list is bigger than the loading indicator, so it may
+            // need another side of the input to fit on screen. Simplebar
+            // sizes the list in the next animation frame, so we
+            // reposition in the frame after that.
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    void this.instance?.popperInstance?.update();
+                });
+            });
+        }
         return this;
     }
 
@@ -983,6 +1047,7 @@ type TypeaheadOptions<ItemType extends string | object> = {
     matcher?: (query: string) => (item: ItemType) => boolean;
     on_escape?: () => void;
     clear_typeahead_tooltip?: () => void;
+    loading_text?: () => string | false;
     option_label?: (matching_items: ItemType[], item: ItemType) => string | false;
     non_tippy_parent_element?: string;
     sorter: (items: ItemType[], query: string) => ItemType[];
