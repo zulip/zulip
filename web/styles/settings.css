@@ -819,17 +819,25 @@ input[type="checkbox"] {
 
     overflow-wrap: anywhere;
     background-color: transparent;
-    border-radius: 4px;
-    color: hsl(156deg 30% 50%);
+    border-radius: 6px;
+    color: var(--color-text-success-banner);
     padding: 3px 10px;
 
+    /* Save statuses ("Saved", errors) are small, quiet pills in
+       Zulip's success and danger banner colors. */
     &:not(:empty) {
-        border: 1px solid hsl(156deg 30% 50%);
+        /* 2px 8px at 14px/1em */
+        padding: 0.1429em 0.5714em;
+        font-size: 0.875em;
+        line-height: 1.4286;
+        background-color: var(--color-background-success-banner);
+        border: 1px solid var(--color-border-success-banner);
     }
 
     &.alert-error {
-        color: hsl(2deg 46% 68%);
-        border-color: hsl(2deg 46% 68%);
+        color: var(--color-text-danger-banner);
+        background-color: var(--color-background-danger-banner);
+        border-color: var(--color-border-danger-banner);
     }
 
     .loading_indicator_spinner {
@@ -838,9 +846,9 @@ input[type="checkbox"] {
         margin: 0;
     }
 
-    /* make the spinner green like the text and box. */
+    /* Make the spinner match the status text. */
     .loading_indicator_spinner svg path {
-        fill: hsl(178deg 100% 40%);
+        fill: currentcolor;
     }
 
     .loading_indicator_text {
@@ -920,7 +928,10 @@ input[type="checkbox"] {
     margin-top: 0;
     padding-left: 0;
     margin-left: 5px;
+    background-color: transparent;
     border: none;
+    font-size: inherit;
+    line-height: inherit;
 }
 
 .user_timezone-dropdown-list-container {
