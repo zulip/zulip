@@ -186,7 +186,9 @@ textarea::-webkit-resizer {
    sidebar's navigation rows (.top_left_row): a hover tint with a
    hairline ring, the left sidebar's focus ring, and the "active
    narrow" chip for the current row. */
-.sidebar-list .sidebar-item {
+.sidebar-list .sidebar-item,
+.stream-row,
+.group-row {
     padding: var(--navigation-row-padding);
     border-radius: var(--navigation-row-border-radius);
     color: var(--color-text-sidebar-row);

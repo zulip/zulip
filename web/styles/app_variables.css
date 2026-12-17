@@ -710,7 +710,10 @@
     --overlay-container-height: 95vh;
     --overlay-container-max-height: 1000px;
     /* Navigation rows outside the left sidebar, like the settings
-       sidebar, share these row metrics. */
+       sidebar and the channel and group lists, share these row
+       metrics. The settings sidebar also uses the left sidebar's
+       icon column and icon gap; the channel and group rows size
+       their larger check and icon locally. */
     /* Insets from the list's left and right edges: the left
        sidebar's 8px on the left, and its fixed 12px on the
        right. */
@@ -993,10 +996,6 @@
         hsl(0deg 0% 30%)
     );
     --color-failed-message-send-icon: hsl(3.88deg 98.84% 66.27%);
-    --color-active-row-modal: light-dark(
-        hsl(0deg 0% 98%),
-        hsl(0deg 0% 0% / 20%)
-    );
     --color-background-overlay: light-dark(
         hsl(0deg 0% 13% / 80%),
         hsl(212deg 28% 8% / 75%)
@@ -1694,6 +1693,9 @@
         hsl(200deg 100% 25%),
         hsl(200deg 79% 66%)
     );
+    /* Secondary text in settings and the channel and group
+       overlays, like row descriptions and counts. */
+    --color-text-settings-secondary: var(--color-text-user-card-secondary);
     --color-text-settings-field-hint: light-dark(
         hsl(0deg 0% 57%),
         hsl(0deg 0% 52%)
