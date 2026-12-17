@@ -222,6 +222,7 @@ function bulk_update_read_flags_for_narrow(
     void channel.post({
         url: "/json/messages/flags/narrow",
         data: request,
+        suppress_rate_limit_banner: true,
         success(raw_data) {
             const data = update_flags_for_narrow_response_schema.parse(raw_data);
             messages_read_till_now += data.updated_count;
@@ -535,6 +536,7 @@ function do_mark_unread_by_narrow(
     void channel.post({
         url: "/json/messages/flags/narrow",
         data: opts,
+        suppress_rate_limit_banner: true,
         success(raw_data) {
             const data = update_flags_for_narrow_response_schema.parse(raw_data);
             messages_marked_unread_till_now += data.updated_count;
@@ -586,6 +588,7 @@ function do_mark_unread_by_ids(message_ids_to_update: number[], attempt = 0): vo
     void channel.post({
         url: "/json/messages/flags",
         data: {messages: JSON.stringify(message_ids_to_update), op: "remove", flag: "read"},
+        suppress_rate_limit_banner: true,
         success(raw_data) {
             show_read_flag_update_success_banner("unread", message_ids_to_update.length);
 

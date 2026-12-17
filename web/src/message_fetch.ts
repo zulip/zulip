@@ -474,6 +474,7 @@ export function load_messages(opts: MessageFetchOptions, attempt = 1): void {
     void channel.get({
         url: "/json/messages",
         data,
+        suppress_rate_limit_banner: true,
         success(raw_data) {
             popup_banners.close_connection_error_popup_banner("message_fetch");
             const data = message_fetch_response_schema.parse(raw_data);
