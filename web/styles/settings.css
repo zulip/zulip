@@ -72,6 +72,8 @@ a.help_link_widget {
 }
 
 .profile-main-panel {
+    /* Let the form column shrink in a narrow pane. */
+    min-width: 0;
     margin-right: 20px;
 }
 
@@ -134,6 +136,12 @@ a.help_link_widget {
 .change-email {
     display: flex;
     gap: 0.5rem;
+
+    /* Let the email field shrink in a narrow pane, keeping the
+       edit button beside it. */
+    > .inline-block {
+        min-width: 0;
+    }
 }
 
 .admin-realm-description,
@@ -147,7 +155,8 @@ a.help_link_widget {
     );
     width: 500px;
     max-width: 80%;
-    min-width: 500px;
+    /* Never wider than a narrow pane. */
+    min-width: min(500px, 100%);
     box-sizing: border-box;
 }
 
@@ -290,6 +299,12 @@ a.help_link_widget {
         padding: 0;
     }
 
+    /* Wrappers around fields are sized by their content; cap them
+       too, so the fields inside can shrink in a narrow pane. */
+    .inline-block {
+        max-width: 100%;
+    }
+
     .settings-section-title {
         font-size: 1.4em;
         font-weight: 400;
@@ -362,7 +377,9 @@ a.help_link_widget {
         box-sizing: unset;
         /* Subtract 1px border on each side and 25+6 padding */
         width: calc(var(--modal-input-width) - 33px);
-        max-width: 100%;
+        /* Never wider than a narrow pane, with its padding and
+           border. */
+        max-width: calc(100% - 33px);
         padding-top: 4px;
         padding-bottom: 4px;
         height: 1.4em; /* To match height of input elements */
@@ -379,6 +396,8 @@ a.help_link_widget {
 /* list_select is similar to settings_select, but without the height styling. */
 .settings_select,
 .list_select {
+    /* Never wider than a narrow pane. */
+    max-width: 100%;
     padding: 0 25px 0 6px;
     color: var(--color-text-default);
     border-radius: 4px;
@@ -570,8 +589,10 @@ select.settings_select {
         /* Allow the select to grow within the flex
            container to keep the play button in the
            viewport, and not force dodgy looking wrap
-           onto a second line. */
-        flex: 1 0 auto;
+           onto a second line. It also shrinks in a
+           narrow pane, instead of pushing the button
+           out. */
+        flex: 1 1 auto;
     }
 }
 
@@ -947,6 +968,7 @@ input[type="checkbox"] {
     grid-template-columns: minmax(0, 1fr) 1.4285em; /* 20px at 14px em */
     align-items: center;
     width: var(--modal-input-width);
+    max-width: 100%;
 
     input.date-field-alt-input {
         grid-column: datepicker-start / close-button-end;
@@ -1774,6 +1796,11 @@ label.preferences-radio-choice-label {
     flex-wrap: wrap;
     gap: 15px;
 
+    /* Let the fields shrink in a narrow pane. */
+    > div {
+        min-width: 0;
+    }
+
     .jitsi_server_url_custom_input_label {
         margin-bottom: var(--margin-bottom-field-description);
     }
@@ -2027,6 +2054,11 @@ label.preferences-radio-choice-label {
     vertical-align: middle;
     border: var(--input-border-width) solid var(--border-color-textarea);
     padding: var(--input-vertical-padding) var(--input-horizontal-padding);
+    /* Never wider than a narrow pane. */
+    max-width: calc(
+        100% - 2 * var(--input-horizontal-padding) - 2 *
+            var(--input-border-width)
+    );
 
     box-shadow: inset 0 1px 1px hsl(0deg 0% 0% / 7.5%);
     transition:
@@ -2049,6 +2081,12 @@ label.preferences-radio-choice-label {
     &:disabled {
         cursor: not-allowed;
     }
+}
+
+/* Settings textareas grow downwards only; a sideways resize would
+   push them out of the settings column. */
+.settings-textarea {
+    resize: vertical;
 }
 
 .settings-textarea:disabled {
@@ -2098,6 +2136,14 @@ label.preferences-radio-choice-label {
 /* We should eventually consolidate some of these styles with the styles
    in subscriptions.css, using shared classnames. */
 @container settings-overlay (width < $settings_overlay_sidebar_collapse_breakpoint) {
+    /* Pill inputs keep their usual minimum width, but never get
+       wider than a narrow pane. */
+    .org-permissions-form .pill-container,
+    .org-settings-form .pill-container,
+    #profile-settings .person_picker {
+        min-width: min(calc(var(--modal-input-width) - 6px), calc(100% - 6px));
+    }
+
     .profile-settings-form {
         /* When the side panel wraps above the form, keep the
            "Preview profile" button clear of the "Profile" heading.
@@ -2490,6 +2536,11 @@ label.preferences-radio-choice-label {
     /* Subtract (2 * horizontal padding) + (2 * border width) */
     width: calc(
         var(--modal-input-width) - 2 * var(--input-horizontal-padding) - 2 *
+            var(--input-border-width)
+    );
+    /* Never wider than a narrow pane. */
+    max-width: calc(
+        100% - 2 * var(--input-horizontal-padding) - 2 *
             var(--input-border-width)
     );
     font-family: inherit;

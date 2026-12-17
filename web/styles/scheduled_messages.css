@@ -29,6 +29,9 @@
     resize: none;
     width: 100%;
     min-width: 10em;
+    /* The settings textarea cap would leave this box short of its
+       row; the row already keeps it in bounds. */
+    max-width: none;
     padding: var(--schedule-reminder-note-padding);
     /* Set the minimum height such that we start out with 2 lines of text. */
     min-height: calc(2em * var(--base-line-height-unitless));
