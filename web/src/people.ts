@@ -286,6 +286,10 @@ export function is_display_full_name_loading(user_id: number): boolean {
     return is_placeholder_user(user_id) && !muted_users.is_user_muted(user_id);
 }
 
+export function has_placeholder_users(): boolean {
+    return people_by_user_id_dict.values().some((user) => user.is_placeholder_user);
+}
+
 // Leaves out placeholder users. We don't know their name or email
 // yet, so they can't be searched or picked.
 export function filter_placeholder_users(users: User[]): User[] {

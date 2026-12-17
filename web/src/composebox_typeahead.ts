@@ -149,6 +149,8 @@ export let emoji_collection: Emoji[] = [];
 // get rid of it altogether.
 let completing: string | null;
 let token: string;
+let is_mention_waiting_for_users = false;
+let mention_typeahead_waiting_for_users: Typeahead<TypeaheadSuggestion> | undefined;
 
 export let private_message_recipient_typeahead: Typeahead<
     UserGroupPillData | user_pill.UserPillData
@@ -994,6 +996,7 @@ export function get_candidates(
     typeahead_instance: Typeahead<TypeaheadSuggestion>,
     default_code_block_language: string,
 ): TypeaheadSuggestion[] {
+    is_mention_waiting_for_users = false;
     const split = split_at_cursor(query, input_element.$element);
     let current_token: string | boolean = tokenize_compose_str(split[0]);
     if (current_token === "") {
@@ -1096,6 +1099,11 @@ export function get_candidates(
         }
         token = filtered_current_token;
 
+        if (people.has_placeholder_users()) {
+            is_mention_waiting_for_users = true;
+            mention_typeahead_waiting_for_users = typeahead_instance;
+            return [];
+        }
         const opts = get_stream_topic_data(input_element);
         return filter_and_sort_mentions(is_silent, token, opts);
     }
@@ -1735,6 +1743,13 @@ export function initialize_topic_edit_typeahead(
     });
 }
 
+// Mentions and DM recipients are ranked among all users, so their
+// typeaheads show a loading indicator in place of a partial list
+// while users are loading.
+function get_users_loading_text(): string {
+    return $t({defaultMessage: "Loading users…"});
+}
+
 function get_footer_html(): string | false {
     let tip_text;
     switch (completing) {
@@ -1834,6 +1849,7 @@ export function initialize_compose_typeahead(
             },
             trigger_selection: compose_trigger_selection,
             footer_html: get_footer_html,
+            loading_text: () => is_mention_waiting_for_users && get_users_loading_text(),
             hideAfterSelect() {
                 // After selecting a stream, we immediately show topic options,
                 // so we don't want to hide the typeahead.
@@ -2014,10 +2030,23 @@ export function initialize({
         updater(item: UserGroupPillData | UserPillData): undefined {
             set_recipient_from_typeahead(item);
         },
+        loading_text: () => people.has_placeholder_users() && get_users_loading_text(),
         stopAdvance: true, // Do not advance to the next field on a Tab or Enter
     });
 
     initialize_compose_typeahead($("textarea#compose-textarea"), () =>
         settings_components.get_default_code_block_language(compose_state.stream()),
     );
+}
+
+export function handle_users_fetched(): void {
+    // Show the list in place of the loading indicator once every
+    // user has loaded.
+    if (private_message_recipient_typeahead.is_loading) {
+        private_message_recipient_typeahead.lookup(false, true);
+    }
+    // This can be the compose box or a message edit box.
+    if (mention_typeahead_waiting_for_users?.is_loading) {
+        mention_typeahead_waiting_for_users.lookup(false);
+    }
 }
