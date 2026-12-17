@@ -1726,6 +1726,9 @@
     /* Full white text on the scrim: the chip on hover or focus, the
        "Delete" text it shows, and the upload and disabled labels. */
     --color-text-image-upload-widget-scrim: hsl(0deg 0% 100%);
+    --color-border-settings-radio-divider: var(
+        --color-border-settings-subsection-divider
+    );
     --color-text-settings-field-hint: light-dark(
         hsl(0deg 0% 57%),
         hsl(0deg 0% 52%)
