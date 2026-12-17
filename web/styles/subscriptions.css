@@ -1248,6 +1248,23 @@
         margin: 18px;
     }
 
+    /* A hairline divider and space before each subsection, as in
+       the settings overlay (settings.css). The detail panes mark
+       their subsections with classes, so class selectors are enough
+       here; settings panels do not, hence :has() there. The first
+       visible subsection after the details box gets a divider too. */
+    :is(
+            .stream_details_box,
+            .group_detail_box,
+            .settings-subsection-parent:not(.hide)
+        )
+        ~ .settings-subsection-parent:not(.hide),
+    .subsection-parent + .subsection-parent {
+        margin-top: var(--settings-subsection-gap);
+        padding-top: var(--settings-subsection-divider-space);
+        border-top: 1px solid var(--color-border-settings-subsection-divider);
+    }
+
     .group_settings_header,
     .stream_settings_header {
         flex-wrap: wrap;

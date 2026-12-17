@@ -307,6 +307,18 @@ a.help_link_widget {
         }
     }
 
+    /* A hairline divider and space before each following subsection.
+       Panels wrap a subsection in different elements, not always
+       .settings-subsection-parent, so a subsection is a header or
+       the element that holds it. The channel and group detail
+       panes draw the same divider in subscriptions.css. */
+    :is(.subsection-header, :has(> .subsection-header))
+        ~ :is(.subsection-header, :has(> .subsection-header)) {
+        margin-top: var(--settings-subsection-gap);
+        padding-top: var(--settings-subsection-divider-space);
+        border-top: 1px solid var(--color-border-settings-subsection-divider);
+    }
+
     .table-sticky-headers {
         position: sticky;
         top: 0;
@@ -504,9 +516,7 @@ select.settings_select {
 }
 
 #bot-edit-form,
-#edit-user-form,
-#account-settings,
-#organization-profile {
+#edit-user-form {
     .danger-zone {
         border-top: 1px solid var(--color-border-modal-bar);
         padding-top: 0.5em; /* 8px at 16px/1em */

@@ -784,11 +784,15 @@ input.settings_text_input {
     }
 }
 
+/* A subsection header holds the title, its help icon, and the
+   save/discard buttons and status, all vertically centered. */
 .subsection-header {
     display: flex;
     flex-wrap: wrap;
-    margin: 0.2857em 0;
-    gap: 0 0.625em; /* 10px at 16px em */
+    /* 12px at 16px/1em */
+    margin: 0 0 0.75em;
+    /* 4px between rows and 12px between columns at 16px/1em */
+    gap: 0.25em 0.75em;
     align-items: center;
 }
 
