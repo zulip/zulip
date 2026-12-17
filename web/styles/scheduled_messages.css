@@ -16,6 +16,11 @@
     color: hsl(0deg 0% 53%);
 }
 
+/* The note under the title is left-aligned on the title's inset. */
+.scheduled-messages-container .removed-drafts {
+    margin: 0 25px;
+}
+
 #reminders-overlay-container .message_content {
     cursor: auto;
 }

@@ -385,7 +385,7 @@
     padding: 2px 10px;
 
     cursor: pointer;
-    visibility: hidden;
+    display: none;
 
     transition: 0.3s ease;
     transition-property: opacity, transform;
@@ -676,11 +676,21 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        text-transform: uppercase;
-        font-weight: 700;
+        font-weight: 600;
+        /* The title starts where the list rows' content does: the
+           list inset plus the rows' 8px at 16px/1em padding. */
+        padding-left: calc(var(--navigation-list-inset-left) + 0.5em);
         /* 8px at 16px/1em */
         padding-right: 0.5em;
         border-bottom: 1px solid var(--color-border-modal-bar);
+
+        .subscriptions-title,
+        .user-groups-title {
+            flex: 1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
 
         .exit {
             flex-shrink: 0;
@@ -1700,8 +1710,12 @@
         the left sidebar and settings content for the current screen width or not. */
         --column-count: 1;
 
-        .two-pane-settings-header .fa-chevron-left {
-            visibility: visible;
+        .two-pane-settings-header {
+            padding-left: 0;
+
+            .fa-chevron-left {
+                display: inline-block;
+            }
         }
 
         .two-pane-settings-header.slide-left {

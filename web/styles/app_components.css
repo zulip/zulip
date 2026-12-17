@@ -887,20 +887,27 @@ input.settings_text_input {
     .overlay-messages-header {
         padding-top: 4px;
         padding-bottom: 8px;
-        text-align: center;
         border-bottom: 1px solid var(--color-border-modal-bar);
 
+        /* The title reads like the settings and channel overlay
+           titles: sentence case, on the same inset as the list. */
         & h1 {
             margin: 0;
-            font-size: 1.1em;
-            font-weight: bold;
+            /* The list below is inset 25px too. The right padding
+               keeps the title clear of the close button: its 10px
+               offset, its 28px (1.75em) width and a 10px gap. */
+            padding: 0 calc(20px + 1.75em) 0 25px;
+            font-size: 1em;
+            font-weight: 600;
             line-height: var(--header-line-height);
-            text-transform: uppercase;
         }
 
         .exit {
             position: absolute;
-            top: 10px;
+            /* Centered on the title's line: the header's 4px top
+               padding plus half of the title's line height. */
+            top: calc(4px + var(--header-line-height) / 2);
+            translate: 0 -50%;
             right: 10px;
         }
     }
