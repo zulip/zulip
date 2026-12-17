@@ -1260,6 +1260,14 @@
             var(--two-pane-settings-pane-inset);
     }
 
+    /* "Created by ... on ...", and the ID, read as quiet secondary
+       text. */
+    .creator_details {
+        font-size: 0.875em; /* 14px at 16px/1em */
+        line-height: 1.45; /* About 20px at 14px/1em */
+        color: var(--color-text-settings-secondary);
+    }
+
     /* A hairline divider and space before each subsection, as in
        the settings overlay (settings.css). The detail panes mark
        their subsections with classes, so class selectors are enough
