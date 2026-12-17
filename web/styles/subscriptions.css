@@ -436,7 +436,6 @@
 .two-pane-settings-container .two-pane-settings-subheader {
     display: flex;
     align-items: center;
-    border-bottom: 1px solid var(--color-border-modal-bar);
     grid-area: settings-overlay-subheader;
     justify-content: center;
 
@@ -465,12 +464,14 @@
         height: var(--settings-overlay-header-button-height);
     }
 
+    /* The detail pane title sits on the left, on the same inset as
+       the tabs and content below it. */
     .display-type {
         display: flex;
-        justify-content: center;
         align-items: center;
         font-weight: 600;
-        padding: 10px;
+        /* 16px above and 8px below at 16px/1em */
+        padding: 1em var(--two-pane-settings-pane-inset) 0.5em;
         overflow: hidden;
         width: 100%;
 
@@ -493,20 +494,18 @@
 
         .stream-info-title {
             display: flex;
-            justify-content: center;
         }
 
         .user-group-info-title {
             display: block;
-            text-align: center;
             text-overflow: ellipsis;
             white-space: nowrap;
         }
 
         .stream-info-title,
         .user-group-info-title {
-            font-size: 1.5em; /* 21px at 14px/em */
-            line-height: 1.25;
+            font-size: 1.25em; /* 20px at 16px/1em */
+            line-height: 1.3;
             font-weight: 600;
             overflow-wrap: break-word;
             overflow: hidden;
@@ -613,7 +612,6 @@
 
             .large-icon {
                 display: inline-block;
-                margin-left: 5px;
                 /* Square off the icon box for better alignment
                    with adjacent text. */
                 line-height: 1;
@@ -626,7 +624,7 @@
                 }
 
                 .zulip-icon {
-                    font-size: 0.75em; /* 18px at 24px/em */
+                    font-size: 0.75em; /* 15px at 20px/em */
                 }
             }
         }
@@ -735,7 +733,7 @@
     }
 
     .right .nothing-selected {
-        padding: 5px 5px 0;
+        padding: 5px var(--two-pane-settings-pane-inset) 0;
 
         .stream-info-banner a {
             color: inherit;
@@ -760,6 +758,12 @@
     .left {
         width: 40%;
         background-color: var(--color-background);
+
+        /* Only the list pane's subheader has a divider; the detail
+           pane's tabs sit directly under its title. */
+        .two-pane-settings-subheader {
+            border-bottom: 1px solid var(--color-border-modal-bar);
+        }
     }
 
     .right {
@@ -1202,15 +1206,19 @@
         outline: none;
         -webkit-overflow-scrolling: touch;
 
+        /* The form sits on the same inset as the detail pane
+           content. */
         .user-group-creation-body,
         .stream-creation-body {
-            padding: 15px 15px 0;
+            /* 20px above at 16px/1em */
+            padding: 1.25em var(--two-pane-settings-pane-inset) 0;
         }
 
         .settings-sticky-footer {
             display: flex;
             justify-content: space-between;
-            padding: 9px 15px;
+            /* 12px at 16px/1em */
+            padding: 0.75em var(--two-pane-settings-pane-inset);
             text-align: right;
             background-color: var(--color-background-overlay-container);
             border-top: 1px solid var(--color-border-modal-bar);
@@ -1247,7 +1255,9 @@
     }
 
     .inner-box {
-        margin: 18px;
+        /* 20px above at 16px/1em */
+        margin: 1.25em var(--two-pane-settings-pane-inset)
+            var(--two-pane-settings-pane-inset);
     }
 
     /* A hairline divider and space before each subsection, as in
@@ -1271,7 +1281,7 @@
     .stream_settings_header {
         flex-wrap: wrap;
         display: flex;
-        margin-left: 18px;
+        margin: 0 var(--two-pane-settings-pane-inset);
 
         .tab-container {
             .tab-switcher {
@@ -1735,10 +1745,6 @@
             .fa-chevron-left {
                 display: inline-block;
             }
-        }
-
-        .two-pane-settings-header.slide-left {
-            border-bottom: none;
         }
     }
 
