@@ -3,6 +3,13 @@
 This page should help you get started with applying for an outreach program
 with Zulip.
 
+:::{note}
+
+Please read [this important announcement](https://blog.zulip.com/2026/12/17/about-gsoc-2027-participation/)
+about changes to Zulip's participation in GSoC 2027.
+
+:::
+
 We try to make the application process as valuable for the applicant as
 possible. Expect high-quality code reviews, a supportive community, and
 publicly viewable patches you can link to from your resume, regardless of
