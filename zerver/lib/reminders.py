@@ -22,6 +22,7 @@ from zerver.lib.topic_link_util import (
 )
 from zerver.lib.types import UserDisplayRecipient
 from zerver.lib.url_encoding import message_link_url, stream_message_url
+from zerver.lib.widget import get_widget_type
 from zerver.models import Message, Stream, UserProfile
 from zerver.models.scheduled_jobs import ScheduledMessage
 from zerver.tornado.django_api import send_event_on_commit
@@ -145,10 +146,11 @@ def get_reminder_formatted_content(
         },
     }
 
-    if message.content.startswith("/poll"):
+    widget_type = get_widget_type(message_id=message.id)
+    if widget_type == "poll":
         context.update(widget="poll")
         content += REMINDER_FORMAT[format_recipient_type_key]["widget"].format_map(context)
-    elif message.content.startswith("/todo"):
+    elif widget_type == "todo":
         context.update(widget="todo list")
         content += REMINDER_FORMAT[format_recipient_type_key]["widget"].format_map(context)
     else:
