@@ -458,8 +458,6 @@ def main() -> None:
             assert zulip is not None
             failed = scan(zulip, args.dry_run)
             if failed:
-                numbers = ", ".join(f"#{number}" for number in failed)
-                notice(f"No card posted for {numbers}. Run the bot again to retry.", level="error")
                 sys.exit(1)
         else:
             process(zulip, args.item, args.dry_run)
