@@ -1670,17 +1670,8 @@ label.preferences-radio-choice-label {
         }
 
         .exit {
-            font-weight: 600;
             position: absolute;
             right: 0.7142em; /* 10px at 14px em */
-            color: var(--color-text-overlay-header-control);
-            cursor: pointer;
-        }
-
-        .exit-sign {
-            font-size: 1.5em;
-            font-weight: 600;
-            cursor: pointer;
         }
     }
 
@@ -2100,7 +2091,8 @@ label.preferences-radio-choice-label {
 
             .exit {
                 position: static;
-                margin-right: 10px;
+                /* 8px at 16px/1em */
+                margin-right: 0.5em;
             }
 
             &:not(.slide-left) .section {

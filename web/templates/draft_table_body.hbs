@@ -3,9 +3,7 @@
         <div class="drafts-container overlay-messages-container overlay-container">
             <div class="overlay-messages-header">
                 <h1>{{t 'Drafts' }}</h1>
-                <div class="exit">
-                    <span class="exit-sign">&times;</span>
-                </div>
+                {{> ./components/icon_button icon="close" custom_classes="exit" intent="neutral" squared=true aria-label=(t "Close") }}
                 <div id="draft_overlay_banner_container" class="banner-container banner-wrapper"></div>
                 <div class="header-body">
                     <div class="drafts-header-note">

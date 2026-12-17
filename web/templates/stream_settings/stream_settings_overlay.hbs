@@ -4,9 +4,7 @@
             <div class="two-pane-settings-header">
                 <div class="fa fa-chevron-left"></div>
                 <span class="subscriptions-title">{{t 'Channels' }}</span>
-                <div class="exit">
-                    <span class="exit-sign">&times;</span>
-                </div>
+                {{> ../components/icon_button icon="close" custom_classes="exit" intent="neutral" squared=true aria-label=(t "Close") }}
             </div>
             <div class="two-pane-settings-content">
                 <div class="left">
