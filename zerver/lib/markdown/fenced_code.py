@@ -88,7 +88,7 @@ from markdown.extensions import Extension, codehilite
 from markdown.extensions.codehilite import CodeHiliteExtension, parse_hl_lines
 from markdown.preprocessors import NormalizeWhitespace, Preprocessor
 from pygments.formatters import HtmlFormatter
-from pygments.lexers import find_lexer_class_by_name
+from pygments.lexers import LEXERS, find_lexer_class_by_name
 from pygments.token import Error
 from pygments.util import ClassNotFound
 from typing_extensions import override
@@ -101,6 +101,9 @@ from zerver.models.realm_playgrounds import PLAYGROUND_LANGUAGE_REGEX
 if TYPE_CHECKING:
     from _typeshed import SupportsWrite
     from pygments.token import _TokenType
+
+# This lexer is for Pygments' own output, not for code that people write.
+del LEXERS["RawTokenLexer"]
 
 # Global vars
 FENCE_RE = re.compile(
