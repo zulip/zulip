@@ -46,6 +46,7 @@ export const server_message_schema = z.intersection(
         content_type: z.enum(["text/html", "text/x-markdown"]),
         display_recipient: z.union([z.string(), z.array(display_recipient_users_schema)]),
         edit_history: z.optional(message_edit_history_schema),
+        edit_history_disabled: z.optional(z.boolean()),
         id: z.number(),
         is_me_message: z.boolean(),
         last_edit_timestamp: z.optional(z.number()),

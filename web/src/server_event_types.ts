@@ -90,6 +90,7 @@ export const update_message_event_schema = z.object({
     content: z.optional(z.string()),
     rendered_content: z.optional(z.string()),
     is_me_message: z.optional(z.boolean()),
+    edit_history_disabled: z.optional(z.boolean()),
     // The server is still using subject.
     // This will not be set until it gets fixed.
     topic: z.optional(z.string()),
