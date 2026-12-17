@@ -45,6 +45,13 @@ have also mentored several interns through the
 [Outreachy](https://www.outreachy.org/) program, and hundreds of Google Code-In
 participants.
 
+:::{note}
+
+Please read [this important announcement](https://blog.zulip.com/2026/12/17/about-gsoc-2027-participation/)
+about changes to Zulip's participation in GSoC 2027.
+
+:::
+
 Zulip operates under a **group mentorship** model. While you will have an
 assigned mentor, you will also get lots of feedback from other members of the
 [Zulip development community](https://zulip.com/development-community/) by

@@ -1,5 +1,12 @@
 # GSoC project ideas
 
+:::{note}
+
+Please read [this important announcement](https://blog.zulip.com/2026/12/17/about-gsoc-2027-participation/)
+about changes to Zulip's participation in GSoC 2027.
+
+:::
+
 This page describes ideas you can use as a starting point for your project
 proposal. If you have not done so yet, you should **start by reading our [guide on
 how to apply](./apply.md)** to a Zulip outreach program. As noted in the guide:
