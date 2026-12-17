@@ -68,10 +68,6 @@ export function mark_as_read(message_ids: number[]): void {
     send_flag_update_for_messages(message_ids, "read", "add");
 }
 
-export function mark_as_unread(message_ids: number[]): void {
-    send_flag_update_for_messages(message_ids, "read", "remove");
-}
-
 export function save_collapsed(message: Message): void {
     send_flag_update_for_messages([message.id], "collapsed", "add");
 }
