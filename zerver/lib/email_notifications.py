@@ -161,14 +161,20 @@ def fix_emojis(fragment: lxml.html.HtmlElement, emojiset: str) -> None:
             height="20",
             width="20",
         )
-        img_elem.tail = emoji_span_elem.tail
         return img_elem
 
     for elem in fragment.cssselect("span.emoji"):
         parent = elem.getparent()
         assert parent is not None
-        img_elem = make_emoji_img_elem(elem)
-        parent.replace(elem, img_elem)
+        if emojiset == "text":
+            # Match how the message view shows the "text" emojiset.
+            emoji_text = elem.text
+            assert emoji_text is not None
+            replacement: lxml.html.HtmlElement = e.SPAN(emoji_text)
+        else:
+            replacement = make_emoji_img_elem(elem)
+        replacement.tail = elem.tail
+        parent.replace(elem, replacement)
 
     for realm_emoji in fragment.cssselect("img.emoji"):
         del realm_emoji.attrib["class"]

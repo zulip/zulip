@@ -1255,6 +1255,30 @@ class TestMessageNotificationEmails(ZulipTestCase):
             verify_html_body=True,
         )
 
+    def test_text_emojiset_in_missed_message(self) -> None:
+        hamlet = self.example_user("hamlet")
+        hamlet.emojiset = "text"
+        hamlet.save(update_fields=["emojiset"])
+        msg_id = self.send_personal_message(
+            self.example_user("othello"),
+            self.example_user("hamlet"),
+            "Extremely personal message with a hamburger :hamburger:!",
+        )
+        verify_body_include = [
+            "<span>:hamburger:</span>",
+        ]
+        verify_body_does_not_include = [
+            "images-text-64",
+        ]
+        email_subject = "DMs with Othello, the Moor of Venice"
+        self._test_cases(
+            msg_id,
+            verify_body_include,
+            email_subject,
+            verify_html_body=True,
+            verify_body_does_not_include=verify_body_does_not_include,
+        )
+
     def test_stream_link_in_missed_message(self) -> None:
         msg_id = self.send_personal_message(
             self.example_user("othello"),
@@ -1808,22 +1832,28 @@ class TestMessageNotificationEmails(ZulipTestCase):
             verify_body_does_not_include=verify_body_does_not_include,
         )
 
+    def assert_fix_emojis_output(self, input_html: str, emojiset: str, expected_html: str) -> None:
+        fragment = lxml.html.fromstring(input_html)
+        fix_emojis(fragment, emojiset)
+        actual_output = lxml.html.tostring(fragment, encoding="unicode")
+        self.assertEqual(actual_output, expected_html)
+
     def test_fix_emoji(self) -> None:
-        # An emoji.
-        test_data = (
+        emoji_html = (
             '<p>See <span aria-label="cloud with lightning and rain" class="emoji emoji-26c8"'
             ' role="img" title="cloud with lightning and'
             ' rain">:cloud_with_lightning_and_rain:</span>.</p>'
         )
-        fragment = lxml.html.fromstring(test_data)
-        fix_emojis(fragment, "google")
-        actual_output = lxml.html.tostring(fragment, encoding="unicode")
-        expected_output = (
+        self.assert_fix_emojis_output(
+            emoji_html,
+            "google",
             '<p>See <img alt=":cloud_with_lightning_and_rain:"'
             ' src="http://testserver/static/generated/emoji/images-google-64/26c8.png"'
-            ' title="cloud with lightning and rain" height="20" width="20">.</p>'
+            ' title="cloud with lightning and rain" height="20" width="20">.</p>',
         )
-        self.assertEqual(actual_output, expected_output)
+        self.assert_fix_emojis_output(
+            emoji_html, "text", "<p>See <span>:cloud_with_lightning_and_rain:</span>.</p>"
+        )
 
     def test_latex_math_formulas_in_email(self) -> None:
         msg_id = self.send_stream_message(
