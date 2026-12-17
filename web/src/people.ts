@@ -45,6 +45,7 @@ export type PseudoMentionUser = {
 let people_dict: FoldDict<User>;
 let people_by_name_dict: FoldDict<User>;
 let people_by_user_id_dict: Map<number, User>;
+let placeholder_user_ids: Set<number>;
 let active_user_dict: Map<number, User>;
 let non_active_user_dict: Map<number, User>;
 let cross_realm_dict: Map<number, User>;
@@ -84,6 +85,7 @@ export function init(): void {
     people_dict = new FoldDict();
     people_by_name_dict = new FoldDict();
     people_by_user_id_dict = new Map();
+    placeholder_user_ids = new Set();
 
     // The next dictionary includes all active users (human/user)
     // in our realm, but it excludes non-active users and
@@ -284,6 +286,10 @@ export function is_placeholder_user(user_id: number): boolean {
 // So a muted placeholder is displayed as "Muted user" with no loading.
 export function is_display_full_name_loading(user_id: number): boolean {
     return is_placeholder_user(user_id) && !muted_users.is_user_muted(user_id);
+}
+
+export function has_placeholder_users(): boolean {
+    return placeholder_user_ids.size > 0;
 }
 
 // Leaves out placeholder users. We don't know their name or email
@@ -1439,6 +1445,11 @@ export function _add_user(person: User): void {
     }
     if (person.user_id) {
         people_by_user_id_dict.set(person.user_id, person);
+        if (person.is_placeholder_user) {
+            placeholder_user_ids.add(person.user_id);
+        } else {
+            placeholder_user_ids.delete(person.user_id);
+        }
     } else {
         // We eventually want to lock this down completely
         // and report an error and not update other the data
