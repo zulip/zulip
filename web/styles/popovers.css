@@ -835,6 +835,12 @@ ul.popover-group-menu-member-list {
         justify-content: flex-start;
         padding: 2px 13px;
     }
+
+    /* The labels use the menu's text color, so give the unselected
+       icons the muted icon purple of other tab pickers. */
+    .tab-option:not(:checked) + .tab-option-content .zulip-icon {
+        color: var(--color-icon-purple);
+    }
 }
 
 .popover-menu-user-header {

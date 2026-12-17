@@ -1190,6 +1190,12 @@
         hsl(0deg 0% 100%),
         hsl(0deg 0% 100% / 7%)
     );
+    --color-text-tab-picker-selected-tab: var(
+        --color-text-brand-text-action-button
+    );
+    /* Unselected options use the muted icon purple for both labels
+       and icons; only the selected option gets the brand purple. */
+    --color-text-tab-picker-tab-option: var(--color-icon-purple);
     --color-outline-tab-picker-tab-option: light-dark(
         hsl(0deg 0% 0% / 30%),
         hsl(0deg 0% 100% / 12%)

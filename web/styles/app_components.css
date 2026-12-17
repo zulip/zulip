@@ -142,12 +142,12 @@ textarea::-webkit-resizer {
     /* Avoids layout shift while showing a border when pressed. */
     border: 1px solid transparent;
     border-radius: 4px;
-    color: var(--color-text-dropdown-menu);
+    color: var(--color-text-tab-picker-tab-option);
 }
 
 .tab-picker .tab-option-content .zulip-icon,
 .tab-switcher .ind-tab .zulip-icon {
-    color: var(--color-icon-purple);
+    color: inherit;
 }
 
 .tab-picker .tab-option:not(:checked) + .tab-option-content,
@@ -167,6 +167,11 @@ textarea::-webkit-resizer {
     border: 1px solid var(--color-outline-tab-picker-tab-option);
     border-radius: 4px;
     background-color: var(--color-background-tab-picker-selected-tab);
+}
+
+.tab-picker .tab-option:checked + .tab-option-content,
+.tab-switcher .ind-tab.selected {
+    color: var(--color-text-tab-picker-selected-tab);
 }
 
 @media (prefers-reduced-motion) {
