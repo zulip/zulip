@@ -1672,6 +1672,14 @@ label.preferences-radio-choice-label {
             text-overflow: ellipsis;
         }
 
+        /* In the narrow header, the current section, e.g.
+           " / Profile", reads as a muted breadcrumb after
+           "Settings". */
+        &.mobile h1 .section {
+            font-weight: 400;
+            color: var(--color-text-settings-secondary);
+        }
+
         .exit {
             flex-shrink: 0;
         }
