@@ -1484,11 +1484,16 @@ label.preferences-radio-choice-label {
         margin: 10px 0;
     }
 
+    /* The navigation column sits on the app background, set off
+       from the white content by a hairline. */
     .sidebar-wrapper {
         float: left;
         position: relative;
+        box-sizing: border-box;
         width: var(--settings-sidebar-width);
         height: 100%;
+        background-color: var(--color-background);
+        border-right: 1px solid var(--color-border-modal-bar);
 
         .tab-container {
             box-sizing: border-box;
@@ -1496,7 +1501,6 @@ label.preferences-radio-choice-label {
             display: flex;
             align-items: center;
             justify-content: center;
-            border-bottom: 1px solid var(--color-border-modal-bar);
 
             .tab-switcher {
                 display: flex;
@@ -1513,7 +1517,6 @@ label.preferences-radio-choice-label {
     .sidebar {
         height: calc(100% - var(--settings-overlay-header-height));
         overflow-y: auto;
-        border-right: 1px solid var(--color-border-modal-bar);
 
         .your-bots-link {
             text-decoration: none;
@@ -2106,12 +2109,12 @@ label.preferences-radio-choice-label {
 
         .sidebar-wrapper {
             width: 100%;
+            border-right: none;
         }
 
         .sidebar {
             position: absolute;
             width: 100%;
-            border: none;
             height: calc(
                 100% - var(--settings-overlay-header-height) -
                     var(--settings-overlay-subheader-height)

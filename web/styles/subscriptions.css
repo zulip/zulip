@@ -750,8 +750,11 @@
         }
     }
 
+    /* The list pane sits on the app background, like the
+       settings navigation column. */
     .left {
         width: 40%;
+        background-color: var(--color-background);
     }
 
     .right {
