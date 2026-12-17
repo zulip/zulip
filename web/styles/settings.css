@@ -1696,12 +1696,6 @@ label.preferences-radio-choice-label {
             height: var(--settings-overlay-header-height);
             box-sizing: border-box;
             border-bottom: 1px solid var(--color-border-modal-bar);
-
-            & h1 .section {
-                font-weight: 400;
-                color: inherit;
-                opacity: 0.6;
-            }
         }
 
         #settings_content {

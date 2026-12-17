@@ -6,7 +6,7 @@ import * as browser_history from "./browser_history.ts";
 import * as components from "./components.ts";
 import type {Toggle} from "./components.ts";
 import * as hash_parser from "./hash_parser.ts";
-import {$t, $t_html} from "./i18n.ts";
+import {$t} from "./i18n.ts";
 import * as keydown_util from "./keydown_util.ts";
 import * as people from "./people.ts";
 import * as popovers from "./popovers.ts";
@@ -48,16 +48,13 @@ function two_column_mode(): boolean {
 }
 
 function set_settings_header($elem: JQuery, key: string): void {
-    const selected_tab_key = $("#settings_page .tab-switcher .selected").attr("data-tab-key");
-    let header_prefix = $t_html({defaultMessage: "Personal settings"});
-    if (selected_tab_key === "organization") {
-        header_prefix = $t_html({defaultMessage: "Organization settings"});
-    }
-    $(".settings-header h1 .header-prefix").text(header_prefix);
-
     const header_text = $elem.find(`[data-section='${CSS.escape(key)}'] .text`).text();
     if (header_text) {
-        $(".settings-header h1 .section").text(" / " + header_text);
+        // The wide header names just the section, since the
+        // Personal / Organization switch already says which list it is
+        // in. The narrow header follows "Settings" with the section.
+        $(".content-wrapper .settings-header h1 .section").text(header_text);
+        $(".settings-header.mobile h1 .section").text(" / " + header_text);
     } else {
         blueslip.warn(
             "Error: the key '" +
