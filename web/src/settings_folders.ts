@@ -146,5 +146,7 @@ export function update_folder_row(event: ChannelFolderUpdateEvent): void {
 
     if (event.data.is_archived) {
         $folder_row.remove();
+    } else if (event.data.is_archived === false) {
+        do_populate_channel_folders();
     }
 }

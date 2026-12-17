@@ -101,6 +101,8 @@ export function update_channel_folder(
         channel_folder.is_archived = value;
         if (channel_folder.is_archived) {
             active_channel_folder_ids.delete(channel_folder.id);
+        } else {
+            active_channel_folder_ids.add(channel_folder.id);
         }
         return;
     }

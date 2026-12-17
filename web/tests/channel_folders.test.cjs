@@ -56,15 +56,47 @@ run_test("basics", () => {
         backend_folder,
         devops_folder,
     ]);
+    assert.deepEqual(
+        channel_folders.get_active_folder_ids(),
+        new Set([frontend_folder.id, backend_folder.id, devops_folder.id]),
+    );
 
-    devops_folder.is_archived = true;
+    channel_folders.update({
+        type: "channel_folder",
+        op: "update",
+        channel_folder_id: devops_folder.id,
+        data: {is_archived: true},
+    });
     assert.deepEqual(channel_folders.get_channel_folders(), [frontend_folder, backend_folder]);
+    assert.deepEqual(
+        channel_folders.get_active_folder_ids(),
+        new Set([frontend_folder.id, backend_folder.id]),
+    );
 
     assert.deepEqual(channel_folders.get_channel_folders(true), [
         frontend_folder,
         backend_folder,
         devops_folder,
     ]);
+
+    channel_folders.update({
+        type: "channel_folder",
+        op: "update",
+        channel_folder_id: devops_folder.id,
+        data: {is_archived: false},
+    });
+    assert.deepEqual(channel_folders.get_channel_folders(), [
+        frontend_folder,
+        backend_folder,
+        devops_folder,
+    ]);
+    assert.deepEqual(
+        channel_folders.get_active_folder_ids(),
+        new Set([frontend_folder.id, backend_folder.id, devops_folder.id]),
+    );
+
+    devops_folder.is_archived = true;
+    assert.deepEqual(channel_folders.get_channel_folders(), [frontend_folder, backend_folder]);
 
     assert.deepEqual(
         channel_folders.get_all_folder_ids(),

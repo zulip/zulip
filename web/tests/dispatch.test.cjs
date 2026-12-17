@@ -585,7 +585,7 @@ run_test("scheduled_messages", ({override}) => {
     }
 });
 
-run_test("channel_folders", ({override}) => {
+run_test("channel_folders", ({override, disallow}) => {
     channel_folders.initialize({channel_folders: []});
 
     let event = event_fixtures.channel_folder__add;
@@ -632,6 +632,23 @@ run_test("channel_folders", ({override}) => {
             event.data.rendered_description.replace("<p>", "").replace("</p>", ""),
         );
         assert.equal(folders[0].is_archived, event.data.is_archived);
+        assert.ok(!channel_folders.get_active_folder_ids().has(event.channel_folder_id));
+
+        disallow(stream_settings_ui, "reset_dropdown_set_to_archived_folder");
+        const unarchive_visibility_stub = make_stub();
+        override(
+            stream_ui_updates,
+            "update_folder_dropdown_visibility",
+            unarchive_visibility_stub.f,
+        );
+        dispatch({
+            type: "channel_folder",
+            op: "update",
+            channel_folder_id: event.channel_folder_id,
+            data: {is_archived: false},
+        });
+        assert.equal(unarchive_visibility_stub.num_calls, 1);
+        assert.ok(channel_folders.get_active_folder_ids().has(event.channel_folder_id));
     }
 
     event = event_fixtures.channel_folder__reorder;
