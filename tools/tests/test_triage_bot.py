@@ -1,3 +1,4 @@
+import argparse
 import io
 import json
 import unittest
@@ -23,6 +24,7 @@ from tools.triage_bot.triage_bot import (
     PostedMessages,
     Zulip,
     card_heading,
+    item_numbers,
     post,
     reviewer_heading,
     silence_mentions,
@@ -188,6 +190,19 @@ class TestFetchComments(unittest.TestCase):
         with mock.patch("tools.triage_bot.gather.repository") as repository:
             self.assertEqual(fetch_comments(40000, "issue", []), [])
         repository.assert_not_called()
+
+
+class TestItemNumbers(unittest.TestCase):
+    def test_separators(self) -> None:
+        for value in ["41050,41037", "41050, 41037", " 41050 ,41037, "]:
+            with self.subTest(value=value):
+                self.assertEqual(item_numbers(value), [41050, 41037])
+        self.assertEqual(item_numbers("41050"), [41050])
+
+    def test_invalid(self) -> None:
+        for value in ["", " , ", "#41050", "41050 41037", "41050;41037", "-1"]:
+            with self.subTest(value=value), self.assertRaises(argparse.ArgumentTypeError):
+                item_numbers(value)
 
 
 class TestTopicName(unittest.TestCase):

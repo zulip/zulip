@@ -11,8 +11,8 @@ on:
     - cron: "0 3 * * *"
   workflow_dispatch:
     inputs:
-      item:
-        description: Issue or PR number (optional)
+      items:
+        description: Issue or PR numbers, separated by commas (optional)
         required: false
         type: string
 
@@ -64,14 +64,14 @@ jobs:
       - name: Post cards
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          ITEM_NUMBER: ${{ inputs.item }}
+          ITEM_NUMBERS: ${{ inputs.items }}
           ZULIP_TRIAGE_BOT_EMAIL: ${{ vars.ZULIP_TRIAGE_BOT_EMAIL }}
           ZULIP_TRIAGE_BOT_API_KEY: ${{ secrets.ZULIP_TRIAGE_BOT_API_KEY }}
           ZULIP_TRIAGE_CHANNEL_ID: ${{ vars.ZULIP_TRIAGE_CHANNEL_ID }}
           ANTHROPIC_API_KEY: ${{ secrets.TRIAGE_BOT_ANTHROPIC_API_KEY }}
         run: |
-          if [ -n "$ITEM_NUMBER" ]; then
-              ./tools/triage_bot/triage_bot.py --item "$ITEM_NUMBER"
+          if [ -n "$ITEM_NUMBERS" ]; then
+              ./tools/triage_bot/triage_bot.py --items "$ITEM_NUMBERS"
           else
               ./tools/triage_bot/triage_bot.py --scan
           fi
