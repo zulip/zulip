@@ -225,6 +225,12 @@ a.help_link_widget {
         width: 20%;
     }
 
+    /* Settings tables sit on the white overlay frame, so their even
+       rows get a light tint to keep the rows striped. */
+    .table-striped tbody > tr:nth-child(even) td {
+        background-color: var(--color-background-settings-tbody-td-even);
+    }
+
     /* This variable allows JavaScript to detect whether we are showing both
     the left sidebar and settings content for the current screen width or not. */
     --column-count: 2;
@@ -1461,7 +1467,6 @@ label.preferences-radio-choice-label {
     max-width: 73.1429em; /* 1024px at 14px em */
     margin: 2.5vh auto;
     overflow: hidden;
-    border-radius: 4px;
 
     .time-limit-custom-input {
         width: 5ch;
@@ -1491,7 +1496,6 @@ label.preferences-radio-choice-label {
             display: flex;
             align-items: center;
             justify-content: center;
-            background-color: var(--color-background-modal-bar);
             border-bottom: 1px solid var(--color-border-modal-bar);
 
             .tab-switcher {
@@ -1523,8 +1527,6 @@ label.preferences-radio-choice-label {
             padding: 10px;
             text-align: center;
             text-transform: uppercase;
-
-            background-color: var(--color-background-modal-bar);
             border-bottom: 1px solid var(--color-border-modal-bar);
         }
 
@@ -1657,7 +1659,6 @@ label.preferences-radio-choice-label {
             height: var(--settings-overlay-header-height);
             box-sizing: border-box;
             border-bottom: 1px solid var(--color-border-modal-bar);
-            background-color: var(--color-background-modal-bar);
 
             & h1 .section {
                 font-weight: 400;
@@ -1673,8 +1674,6 @@ label.preferences-radio-choice-label {
 
             float: left;
             overflow: auto;
-
-            background-color: hsl(0deg 0% 0% / 2%);
 
             #channel-folder-settings .zulip-icon-preview {
                 font-size: 1.25em;
@@ -2094,7 +2093,7 @@ label.preferences-radio-choice-label {
             height: calc(100% - var(--settings-overlay-header-height));
 
             top: var(--settings-overlay-header-height);
-            background-color: var(--color-background-modal);
+            background-color: var(--color-background-overlay-container);
             border: none;
 
             transition: left 0.3s ease; /* stylelint-disable-line plugin/no-low-performance-animation-properties */
