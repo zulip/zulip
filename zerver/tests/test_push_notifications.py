@@ -192,6 +192,56 @@ class SendTestPushNotificationEndpointTest(BouncerTestCase):
             "This is a test notification from Zulip Dev (http://zulip.testserver).",
         )
 
+    def test_send_test_push_notification_bouncer_invalid_base_payload(self) -> None:
+        user = self.example_user("cordelia")
+        remote_device = RemotePushDeviceToken.objects.create(
+            server=self.server,
+            user_uuid=str(user.uuid),
+            token="abcd",
+            kind=RemotePushDeviceToken.APNS,
+            ios_app_id="org.zulip.Zulip",
+        )
+        payload = {
+            "realm_uuid": str(user.realm.uuid),
+            "user_uuid": str(user.uuid),
+            "user_id": user.id,
+            "token": remote_device.token,
+            "token_kind": remote_device.kind,
+        }
+        base_payload = get_base_payload(user)
+        invalid_base_payloads_and_errors = [
+            ({}, 'request["base_payload"]["realm_name"] field is missing: Field required'),
+            (
+                {**base_payload, "realm_name": None},
+                'request["base_payload"]["realm_name"] is not a string',
+            ),
+            (
+                {**base_payload, "realm_url": 1},
+                'request["base_payload"]["realm_url"] is not a string',
+            ),
+            (
+                {
+                    key: value
+                    for key, value in base_payload.items()
+                    if key not in ["realm_url", "realm_uri"]
+                },
+                'Invalid request["base_payload"]: Value error, Missing realm_url',
+            ),
+        ]
+        with mock.patch(
+            "zerver.lib.push_notifications.send_apple_push_notification"
+        ) as mock_send_apple_push_notification:
+            for invalid_base_payload, expected_error in invalid_base_payloads_and_errors:
+                result = self.uuid_post(
+                    self.server_uuid,
+                    "/api/v1/remotes/push/test_notification",
+                    {**payload, "base_payload": invalid_base_payload},
+                    subdomain="",
+                    content_type="application/json",
+                )
+                self.assert_json_error(result, expected_error)
+        mock_send_apple_push_notification.assert_not_called()
+
     def test_send_test_push_notification_api_no_bouncer_config(self) -> None:
         """
         Tests the endpoint on a server that doesn't use the bouncer, due to having its

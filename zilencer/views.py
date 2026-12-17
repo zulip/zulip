@@ -800,13 +800,29 @@ def delete_duplicate_registrations(
     return deduplicated_registrations_to_return
 
 
+class TestNotificationBasePayload(BaseModel):
+    realm_name: str
+    realm_url: str | None = None
+    # TODO/compatibility: Servers older than 9.0 send only realm_uri, not realm_url.
+    realm_uri: str | None = None
+
+    # The bouncer sends the whole base payload on to the device.
+    model_config = ConfigDict(extra="allow")
+
+    @model_validator(mode="after")
+    def validate_terms(self) -> "TestNotificationBasePayload":
+        if self.realm_url is None and self.realm_uri is None:
+            raise ValueError("Missing realm_url")
+        return self
+
+
 class TestNotificationPayload(BaseModel):
     token: str
     token_kind: int
     user_id: int
     user_uuid: str
     realm_uuid: str | None = None
-    base_payload: dict[str, Any]
+    base_payload: TestNotificationBasePayload
 
     model_config = ConfigDict(extra="forbid")
 
@@ -829,7 +845,7 @@ def remote_server_send_test_notification(
     # and the actual format of the test notification is defined on the bouncer, as that
     # gives us the flexibility to modify it freely, without relying on other servers
     # upgrading.
-    base_payload = payload.base_payload
+    base_payload = payload.base_payload.model_dump(exclude_unset=True)
 
     # This is a new endpoint, so it can assume it will only be used by newer
     # servers that will send user both UUID and ID.
