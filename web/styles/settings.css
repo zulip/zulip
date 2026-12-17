@@ -1693,14 +1693,16 @@ label.preferences-radio-choice-label {
         overflow: hidden;
 
         .settings-header {
-            width: 100%;
             height: var(--settings-overlay-header-height);
             box-sizing: border-box;
             gap: 0.5em;
-            /* The title lines up with the section content below.
+            /* The title lines up with the section content below, and
+               the divider under it starts where the subsection
+               dividers start, ending under the close button.
                8px at 16px/1em */
-            padding: 0 0.5em 0 var(--settings-pane-padding-inline);
-            border-bottom: 1px solid var(--color-border-modal-bar);
+            margin: 0 0.5em 0 var(--settings-pane-padding-inline);
+            border-bottom: 1px solid
+                var(--color-border-settings-subsection-divider);
         }
 
         #settings_content {
