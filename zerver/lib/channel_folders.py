@@ -22,7 +22,9 @@ class ChannelFolderData:
     is_archived: bool
 
 
-def check_channel_folder_name(name: str, realm: Realm) -> None:
+def check_channel_folder_name(
+    name: str, realm: Realm, *, exclude_folder_id: int | None = None
+) -> None:
     if name.strip() == "":
         raise JsonableError(_("Channel folder name can't be empty."))
 
@@ -34,7 +36,13 @@ def check_channel_folder_name(name: str, realm: Realm) -> None:
             )
         )
 
-    if ChannelFolder.objects.filter(name__iexact=name, realm=realm, is_archived=False).exists():
+    existing_folders = ChannelFolder.objects.filter(
+        name__iexact=name, realm=realm, is_archived=False
+    )
+    if exclude_folder_id is not None:
+        existing_folders = existing_folders.exclude(id=exclude_folder_id)
+
+    if existing_folders.exists():
         raise JsonableError(_("Channel folder name already in use"))
 
 

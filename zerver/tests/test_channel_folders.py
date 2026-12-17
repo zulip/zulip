@@ -261,6 +261,13 @@ class UpdateChannelFoldersTest(ChannelFoldersTestCase):
         channel_folder = ChannelFolder.objects.get(id=channel_folder_id)
         self.assertEqual(channel_folder.name, "Web frontend")
 
+        # Changing only the casing of a folder's name should be allowed.
+        params = {"name": "web FRONTEND"}
+        result = self.client_patch(f"/json/channel_folders/{channel_folder_id}", params)
+        self.assert_json_success(result)
+        channel_folder.refresh_from_db()
+        self.assertEqual(channel_folder.name, "web FRONTEND")
+
         params = {"name": ""}
         result = self.client_patch(f"/json/channel_folders/{channel_folder_id}", params)
         self.assert_json_error(result, "Channel folder name can't be empty.")
@@ -355,16 +362,20 @@ class UpdateChannelFoldersTest(ChannelFoldersTestCase):
         channel_folder = ChannelFolder.objects.get(id=channel_folder_id)
         self.assertFalse(channel_folder.is_archived)
 
-        # Folder containing channels cannot be archived.
+        # Folder containing channels cannot be archived; updating name in the
+        # same request should not take effect when archiving fails.
         stream = get_stream("Verona", realm)
         do_change_stream_folder(stream, channel_folder, acting_user=desdemona)
-        params = {"is_archived": orjson.dumps(True).decode()}
+        params = {"name": "New frontend", "is_archived": orjson.dumps(True).decode()}
         result = self.client_patch(f"/json/channel_folders/{channel_folder_id}", params)
         self.assert_json_error(
             result, "You need to remove all the channels from this folder to archive it."
         )
+        channel_folder.refresh_from_db()
+        self.assertEqual(channel_folder.name, "Frontend")
 
         do_deactivate_stream(stream, acting_user=desdemona)
+        params = {"is_archived": orjson.dumps(True).decode()}
         result = self.client_patch(f"/json/channel_folders/{channel_folder_id}", params)
         self.assert_json_error(
             result, "You need to remove all the channels from this folder to archive it."
@@ -375,6 +386,42 @@ class UpdateChannelFoldersTest(ChannelFoldersTestCase):
         self.assert_json_success(result)
         channel_folder = ChannelFolder.objects.get(id=channel_folder_id)
         self.assertTrue(channel_folder.is_archived)
+
+        # Create a new active folder with the same name as the archived one.
+        result = self.client_post(
+            "/json/channel_folders/create", {"name": "frontEND", "description": ""}
+        )
+        self.assert_json_success(result)
+
+        # Unarchiving the old folder (without renaming or with case-only rename)
+        # should fail cleanly instead of hitting an IntegrityError.
+        result = self.client_patch(
+            f"/json/channel_folders/{channel_folder_id}",
+            {"is_archived": orjson.dumps(False).decode()},
+        )
+        self.assert_json_error(result, "Channel folder name already in use")
+
+        result = self.client_patch(
+            f"/json/channel_folders/{channel_folder_id}",
+            {"name": "Frontend", "is_archived": orjson.dumps(False).decode()},
+        )
+        self.assert_json_error(result, "Channel folder name already in use")
+
+        result = self.client_patch(
+            f"/json/channel_folders/{channel_folder_id}",
+            {"name": "frontend", "is_archived": orjson.dumps(False).decode()},
+        )
+        self.assert_json_error(result, "Channel folder name already in use")
+
+        # Renaming to an unused name and unarchiving in the same request succeeds.
+        result = self.client_patch(
+            f"/json/channel_folders/{channel_folder_id}",
+            {"name": "Old frontend", "is_archived": orjson.dumps(False).decode()},
+        )
+        self.assert_json_success(result)
+        channel_folder.refresh_from_db()
+        self.assertFalse(channel_folder.is_archived)
+        self.assertEqual(channel_folder.name, "Old frontend")
 
 
 class ReorderChannelFolderTest(ChannelFoldersTestCase):

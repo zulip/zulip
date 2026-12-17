@@ -85,7 +85,22 @@ def update_channel_folder(
     channel_folder = get_channel_folder_by_id(channel_folder_id, user_profile.realm)
 
     if name is not None and channel_folder.name != name:
-        check_channel_folder_name(name, user_profile.realm)
+        check_channel_folder_name(name, user_profile.realm, exclude_folder_id=channel_folder.id)
+    elif is_archived is False and channel_folder.is_archived:
+        check_channel_folder_name(
+            channel_folder.name, user_profile.realm, exclude_folder_id=channel_folder.id
+        )
+
+    if (
+        is_archived
+        and not channel_folder.is_archived
+        and check_channel_folder_in_use(channel_folder)
+    ):
+        raise JsonableError(
+            _("You need to remove all the channels from this folder to archive it.")
+        )
+
+    if name is not None and channel_folder.name != name:
         do_change_channel_folder_name(channel_folder, name, acting_user=user_profile)
 
     if description is not None and channel_folder.description != description:
@@ -93,11 +108,6 @@ def update_channel_folder(
 
     if is_archived is not None and channel_folder.is_archived != is_archived:
         if is_archived:
-            if check_channel_folder_in_use(channel_folder):
-                raise JsonableError(
-                    _("You need to remove all the channels from this folder to archive it.")
-                )
-
             do_archive_channel_folder(channel_folder, acting_user=user_profile)
         else:
             do_unarchive_channel_folder(channel_folder, acting_user=user_profile)
