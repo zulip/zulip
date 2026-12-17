@@ -819,6 +819,24 @@ run_test("is_display_full_name_loading", () => {
     assert.ok(!people.is_display_full_name_loading(42));
 });
 
+run_test("has_placeholder_users", () => {
+    initialize();
+    people.add_active_user(isaac);
+    assert.ok(!people.has_placeholder_users());
+
+    people.add_placeholder_user(42);
+    assert.ok(people.has_placeholder_users());
+
+    people.add_active_user({...isaac, user_id: 42, email: "isaac42@example.com"});
+    assert.ok(!people.has_placeholder_users());
+
+    people.add_placeholder_user(43);
+    assert.ok(people.has_placeholder_users());
+
+    people.remove_inaccessible_user(43);
+    assert.ok(!people.has_placeholder_users());
+});
+
 run_test("merge_loading_user_ids", () => {
     initialize();
     people.add_active_user(isaac);

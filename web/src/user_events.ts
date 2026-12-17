@@ -12,6 +12,7 @@ import {buddy_list} from "./buddy_list.ts";
 import * as compose_closed_ui from "./compose_closed_ui.ts";
 import * as compose_pm_pill from "./compose_pm_pill.ts";
 import * as compose_recipient from "./compose_recipient.ts";
+import * as composebox_typeahead from "./composebox_typeahead.ts";
 import * as message_live_update from "./message_live_update.ts";
 import * as message_view_header from "./message_view_header.ts";
 import * as narrow_banner from "./narrow_banner.ts";
@@ -303,6 +304,7 @@ function refresh_ui_after_users_fetched(user_ids: number[]): void {
     rendered_markdown.update_placeholder_user_mentions(user_ids);
     submessage.rerender_polls_with_voters(new Set(user_ids));
     activity_ui.handle_users_fetched(user_ids);
+    composebox_typeahead.handle_users_fetched();
     if (narrow_state.is_message_feed_visible()) {
         narrow_title.update_narrow_title(narrow_state.filter());
         narrow_banner.handle_users_fetched(user_ids);
