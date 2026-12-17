@@ -13,32 +13,32 @@ class BuildbotHookTests(WebhookTestCase):
 
     def test_build_success(self) -> None:
         expected_topic_name = "buildbot-hello"
-        expected_message = ":check: Build [#33](http://exampleurl.com/#builders/1/builds/33) (result: success) for **runtests** finished."
+        expected_message = ":check: Success: Build [#33](http://exampleurl.com/#builders/1/builds/33) for **runtests** finished."
         self.check_webhook("finished_success", expected_topic_name, expected_message)
 
     def test_build_failure(self) -> None:
         expected_topic_name = "general"  # project key is empty
-        expected_message = ":cross_mark: Build [#34](http://exampleurl.com/#builders/1/builds/34) (result: failure) for **runtests** finished."
+        expected_message = ":cross_mark: Failure: Build [#34](http://exampleurl.com/#builders/1/builds/34) for **runtests** finished."
         self.check_webhook("finished_failure", expected_topic_name, expected_message)
 
     def test_build_cancelled(self) -> None:
         expected_topic_name = "zulip/zulip-zapier"
-        expected_message = ":not_allowed: Build [#10434](https://ci.example.org/#builders/79/builds/307) (result: cancelled) for **AMD64 Ubuntu 18.04 Python 3** finished."
+        expected_message = ":not_allowed: Cancelled: Build [#10434](https://ci.example.org/#builders/79/builds/307) for **AMD64 Ubuntu 18.04 Python 3** finished."
         self.check_webhook("finished_cancelled", expected_topic_name, expected_message)
 
     def test_build_status_emojis(self) -> None:
         expected_topic_name = "buildbot-hello"
         cases = [
-            (1, "warnings", ":warning:"),
-            (3, "skipped", ":fast_forward:"),
-            (4, "exception", ":rotating_light:"),
-            (5, "retry", ":repeat:"),
+            (1, "Warnings", ":warning:"),
+            (3, "Skipped", ":fast_forward:"),
+            (4, "Exception", ":rotating_light:"),
+            (5, "Retry", ":repeat:"),
         ]
         for result, status, emoji in cases:
             payload = self.get_body("finished_success").replace(
                 '"results": 0', f'"results": {result}'
             )
-            expected_message = f"{emoji} Build [#33](http://exampleurl.com/#builders/1/builds/33) (result: {status}) for **runtests** finished."
+            expected_message = f"{emoji} {status}: Build [#33](http://exampleurl.com/#builders/1/builds/33) for **runtests** finished."
             self.check_webhook(
                 "finished_success",
                 expected_topic_name,
@@ -48,7 +48,7 @@ class BuildbotHookTests(WebhookTestCase):
 
     def test_build_unknown_result(self) -> None:
         expected_topic_name = "buildbot-hello"
-        expected_message = "Build [#33](http://exampleurl.com/#builders/1/builds/33) (result: unknown) for **runtests** finished."
+        expected_message = "Unknown: Build [#33](http://exampleurl.com/#builders/1/builds/33) for **runtests** finished."
         for result in [7, -1]:
             payload = self.get_body("finished_success").replace(
                 '"results": 0', f'"results": {result}'

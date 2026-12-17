@@ -52,12 +52,12 @@ def get_message(payload: WildValue) -> str:
     elif event == "finished":
         result = payload["results"].tame(check_int)
         status = RESULTS[result] if 0 <= result < len(RESULTS) else "unknown"
-        body = "{emoji} Build [#{id}]({url}) (result: {status}) for **{name}** finished.".format(
+        body = "{emoji} {status}: Build [#{id}]({url}) for **{name}** finished.".format(
             emoji=STATUS_EMOJI.get(status, ""),
+            status=status.capitalize(),
             id=payload["buildid"].tame(check_int),
             name=payload["buildername"].tame(check_string),
             url=payload["url"].tame(check_string),
-            status=status,
         ).strip()
     else:
         raise UnsupportedWebhookEventTypeError(event)
