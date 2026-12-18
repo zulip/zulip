@@ -39,6 +39,11 @@
     gap: 0 0.625em; /* 10px at 16px/1em */
 }
 
+.banner-loading-indicator {
+    margin-inline-end: 0.25em;
+    vertical-align: middle;
+}
+
 .banner-label {
     /* We allow the banner label to grow and shrink, and set
        the flex basis to 60% of the query container's width.

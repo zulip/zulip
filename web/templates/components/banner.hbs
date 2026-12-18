@@ -1,6 +1,9 @@
 <div {{#if process}}data-process="{{process}}"{{/if}} class="{{#if custom_classes}}{{custom_classes}} {{/if}}banner banner-{{intent}}">
     <span class="banner-content">
         <span class="banner-label" {{#if label_id}}id="{{label_id}}"{{/if}}>
+            {{#if loading}}
+                <i class="zulip-icon zulip-icon-loader-circle banner-loading-indicator" aria-hidden="true"></i>
+            {{/if}}
             {{#if label}}
                 {{label}}
             {{else}}

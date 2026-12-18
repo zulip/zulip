@@ -10,6 +10,7 @@ export type Banner = {
     intent: ComponentIntent;
     label: string | Handlebars.SafeString;
     label_id?: string;
+    loading?: boolean;
     buttons: ActionButton[];
     close_button: boolean;
     custom_classes?: string;
