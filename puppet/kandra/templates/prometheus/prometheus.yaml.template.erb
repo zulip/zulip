@@ -112,7 +112,7 @@ scrape_configs:
     proxy_url: "http://127.0.0.1:8080"
     scheme: http
     http_sd_configs:
-      - url: "http://127.0.0.1:9092/targets?type=prometheus&exporter=grok_exporter"
+      - url: "http://127.0.0.1:9092/targets?type=prometheus&exporter=nginx_logs"
         refresh_interval: 1m
     relabel_configs: *relabels
 
