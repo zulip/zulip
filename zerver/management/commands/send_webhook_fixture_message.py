@@ -86,8 +86,12 @@ approach shown above.
                 options["url"],
                 json,
                 content_type="application/json",
+                follow=False,
+                secure=False,
+                headers=None,
+                query_params=None,
                 HTTP_HOST=realm.host,
-                extra=headers,
+                **headers,
             )
         else:
             result = client.post(

@@ -290,6 +290,25 @@ class TestSendWebhookFixtureMessage(ZulipTestCase):
             self.url, b"{}", content_type="application/json", HTTP_HOST="zulip.testserver"
         )
 
+    def test_command_sends_custom_headers(self) -> None:
+        bot = self.example_user("webhook_bot")
+        url = f"/api/v1/external/github?api_key={bot.api_key}&stream=Denmark"
+
+        call_command(
+            self.COMMAND_NAME,
+            fixture="zerver/webhooks/github/fixtures/member.json",
+            url=url,
+            custom_headers='{"X-GitHub-Event": "member"}',
+        )
+
+        message = self.get_last_message()
+        self.assertEqual(message.sender_id, bot.id)
+        self.assertEqual(message.topic_name(), "public-repo")
+        self.assertEqual(
+            message.content,
+            "baxterthehacker added [octocat](https://github.com/octocat) to [public-repo](https://github.com/baxterthehacker/public-repo).",
+        )
+
 
 class TestGenerateRealmCreationLink(ZulipTestCase):
     COMMAND_NAME = "generate_realm_creation_link"
