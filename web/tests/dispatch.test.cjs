@@ -169,6 +169,7 @@ const message_store = zrequire("message_store");
 const people = zrequire("people");
 const pm_conversations = zrequire("pm_conversations");
 const presence = zrequire("presence");
+const settings_components = zrequire("settings_components");
 const user_status = zrequire("user_status");
 const onboarding_steps = zrequire("onboarding_steps");
 const user_groups = zrequire("user_groups");
@@ -962,6 +963,24 @@ run_test("realm_playgrounds", ({override}) => {
     override(realm_playground, "update_playgrounds", noop);
     dispatch(event);
     assert_same(realm.realm_playgrounds, event.realm_playgrounds);
+
+    override(overlays, "streams_open", () => true);
+    override(stream_settings_components, "get_active_data", () => ({id: undefined}));
+    const widget_selector = "#new_default_code_block_language_widget";
+    $(widget_selector).set_closest_results(".settings-subsection-parent", []);
+    let selected_language = event.realm_playgrounds[0].pygments_language;
+    settings_components.set_dropdown_setting_widget("new_default_code_block_language", {
+        widget_selector,
+        value: () => selected_language,
+        render(language) {
+            selected_language = language;
+        },
+    });
+
+    dispatch({type: "realm_playgrounds", realm_playgrounds: []});
+    assert_same(realm.realm_playgrounds, []);
+    assert.equal(selected_language, "");
+    settings_components.set_dropdown_setting_widget("new_default_code_block_language", null);
 });
 
 run_test("realm_domains", ({override}) => {

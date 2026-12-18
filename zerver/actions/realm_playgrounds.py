@@ -1,7 +1,10 @@
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils.timezone import now as timezone_now
+from pygments.lexers import get_all_lexers
 
+from zerver.actions.realm_settings import do_set_realm_property
+from zerver.actions.streams import bulk_change_default_code_block_language
 from zerver.lib.event_types import RealmPlayground as RealmPlaygroundData
 from zerver.lib.event_types import RealmPlaygroundsEvent
 from zerver.lib.exceptions import ValidationFailureError
@@ -9,6 +12,7 @@ from zerver.lib.types import RealmPlaygroundDict
 from zerver.models import Realm, RealmAuditLog, RealmPlayground, UserProfile
 from zerver.models.realm_audit_logs import AuditLogEventType
 from zerver.models.realm_playgrounds import get_realm_playgrounds
+from zerver.models.streams import get_all_streams
 from zerver.models.users import active_user_ids
 from zerver.tornado.django_api import send_event_on_commit
 
@@ -64,18 +68,55 @@ def check_add_realm_playground(
     return realm_playground.id
 
 
+def get_pygments_alias(language: str) -> str:
+    """Returns the Pygments alias for a language, given either an alias
+    or the language's name, ignoring case. Returns "" for languages
+    that Pygments doesn't know about.
+    """
+    lowercase_language = language.lower()
+    for name, aliases, _, _ in get_all_lexers():
+        if lowercase_language in aliases:
+            return lowercase_language
+        if aliases and lowercase_language == name.lower():
+            return aliases[0]
+    return ""
+
+
 @transaction.atomic(durable=True)
 def do_remove_realm_playground(
     realm: Realm, realm_playground: RealmPlayground, *, acting_user: UserProfile | None
 ) -> None:
+    # Serialize deletions so concurrent requests agree on the last playground for a language.
+    realm.refresh_from_db(from_queryset=Realm.objects.select_for_update(no_key=True))
+    language = realm_playground.pygments_language
     removed_playground = {
         "name": realm_playground.name,
-        "pygments_language": realm_playground.pygments_language,
+        "pygments_language": language,
         "url_template": realm_playground.url_template,
     }
 
     realm_playground.delete()
     realm_playgrounds = get_realm_playgrounds(realm)
+
+    # Match the exact language IDs offered by combined_code_language_options,
+    # which include all Pygments aliases.
+    new_language = get_pygments_alias(language)
+    if new_language != language and not any(
+        playground["pygments_language"] == language for playground in realm_playgrounds
+    ):
+        if realm.default_code_block_language == language:
+            do_set_realm_property(
+                realm, "default_code_block_language", new_language, acting_user=acting_user
+            )
+        streams = list(
+            get_all_streams(realm)
+            .filter(default_code_block_language=language)
+            .order_by("id")
+            .select_for_update(no_key=True)
+        )
+        bulk_change_default_code_block_language(
+            realm, streams, new_language, acting_user=acting_user
+        )
 
     RealmAuditLog.objects.create(
         realm=realm,

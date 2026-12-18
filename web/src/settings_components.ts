@@ -539,6 +539,7 @@ const dropdown_widget_map = new Map<string, DropdownWidget | null>([
     ["channel_privacy", null],
     ["external_accounts_type", null],
     ["default_code_block_language", null],
+    ["new_default_code_block_language", null],
 ]);
 
 export function get_widget_for_dropdown_list_settings(
@@ -2137,6 +2138,48 @@ export const combined_code_language_options = (): Option[] => {
     return [disabled_option, ...playground_options, ...default_options];
 };
 
+export function reset_unavailable_code_block_languages(sub?: StreamSubscription): void {
+    const languages = new Set(combined_code_language_options().map((option) => option.unique_id));
+
+    function reset_widget(name: string, saved_language: string): JQuery | undefined {
+        const widget = get_widget_for_dropdown_list_settings(name);
+        if (!widget) {
+            return undefined;
+        }
+
+        const $widget = $(widget.widget_selector);
+        const element: tippy.ReferenceElement | undefined = $widget.get(0);
+        // An open menu still lists the removed language.
+        element?._tippy?.hide();
+        const selected = widget.value();
+        if (!element || selected === undefined || languages.has(selected)) {
+            return undefined;
+        }
+
+        widget.render(languages.has(saved_language) ? saved_language : "");
+        return $widget.closest(".settings-subsection-parent");
+    }
+
+    const $realm_section = reset_widget(
+        "realm_default_code_block_language",
+        realm.realm_default_code_block_language,
+    );
+    if ($realm_section) {
+        save_discard_realm_settings_widget_status_handler($realm_section);
+    }
+
+    if (sub) {
+        const $section = reset_widget(
+            "default_code_block_language",
+            sub.default_code_block_language,
+        );
+        if ($section) {
+            save_discard_stream_settings_widget_status_handler($section, sub);
+        }
+    }
+    reset_widget("new_default_code_block_language", "");
+}
+
 export function set_up_default_code_block_language_widget(
     sub?: StreamSubscription,
 ): DropdownWidget {
@@ -2173,12 +2216,7 @@ export function set_up_default_code_block_language_widget(
         },
     });
 
-    if (sub !== undefined) {
-        set_dropdown_setting_widget(
-            "default_code_block_language",
-            default_code_block_language_widget,
-        );
-    }
+    set_dropdown_setting_widget(widget_name, default_code_block_language_widget);
     default_code_block_language_widget.setup();
     return default_code_block_language_widget;
 }
