@@ -9,6 +9,7 @@ from django.test import override_settings
 from django.utils.timezone import now as timezone_now
 
 from zerver.actions.alert_words import do_add_alert_words
+from zerver.actions.muted_users import do_mute_user
 from zerver.lib.mention import stream_wildcards
 from zerver.lib.soft_deactivation import (
     MissingMessageDict,
@@ -1063,3 +1064,32 @@ class SoftDeactivationMessageTest(ZulipTestCase):
         # Sanity check after removing the alert word for Hamlet.
         AlertWord.objects.filter(user_profile=long_term_idle_user).delete()
         assert_stream_message_not_sent_to_idle_user("no alert words")
+
+    def test_muted_sender_messages_marked_read_on_catch_up(self) -> None:
+        cordelia = self.example_user("cordelia")
+        hamlet = self.example_user("hamlet")
+        othello = self.example_user("othello")
+        stream_name = "Scotland"
+        for user in [cordelia, hamlet, othello]:
+            self.subscribe(user, stream_name)
+        # Alert words would give Cordelia a UserMessage row at send time.
+        AlertWord.objects.filter(user_profile=cordelia).delete()
+
+        # Hamlet is muted before deactivation, Othello during it.
+        do_mute_user(cordelia, hamlet)
+        do_soft_deactivate_users([cordelia])
+        message_ids = [
+            self.send_stream_message(sender, stream_name) for sender in [hamlet, othello]
+        ]
+        do_mute_user(cordelia, othello)
+        unmuted_id = self.send_stream_message(self.example_user("iago"), stream_name)
+
+        add_missing_messages(cordelia)
+
+        for message_id, read in [
+            (message_ids[0], True),
+            (message_ids[1], True),
+            (unmuted_id, False),
+        ]:
+            um = UserMessage.objects.get(user_profile=cordelia, message_id=message_id)
+            self.assertEqual(bool(um.flags.read), read)
