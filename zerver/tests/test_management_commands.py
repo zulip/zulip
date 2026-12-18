@@ -1007,6 +1007,42 @@ class TestSendCustomEmail(ZulipTestCase):
         ).count()
         self.assertEqual(final_audit_count, initial_audit_count)
 
+    def test_custom_email_max_send_rate(self) -> None:
+        path = "zerver/tests/fixtures/email/custom_emails/email_base_headers_custom_test.md"
+        hamlet = self.example_user("hamlet")
+        cordelia = self.example_user("cordelia")
+        othello = self.example_user("othello")
+
+        with patch("zerver.lib.send_email.time") as mock_time:
+            # The second email waits a quarter second after the first
+            # email.  The third email starts late, so it does not wait.
+            mock_time.monotonic.side_effect = [100.0, 100.0, 100.75]
+            call_command(
+                self.COMMAND_NAME,
+                f"--path={path}",
+                "-r=zulip",
+                "--campaign-name=max_send_rate_campaign_01",
+                f"-u={hamlet.delivery_email},{cordelia.delivery_email},{othello.delivery_email}",
+                "--max-send-rate=4",
+            )
+        self.assertEqual(mock_time.sleep.call_args_list, [call(0.25)])
+        self.assert_length(mail.outbox, 3)
+
+    def test_custom_email_max_send_rate_must_be_positive(self) -> None:
+        path = "zerver/tests/fixtures/email/custom_emails/email_base_headers_custom_test.md"
+        hamlet = self.example_user("hamlet")
+
+        with self.assertRaisesRegex(CommandError, "^--max-send-rate must be a positive number$"):
+            call_command(
+                self.COMMAND_NAME,
+                f"--path={path}",
+                "-r=zulip",
+                "--campaign-name=max_send_rate_campaign_02",
+                f"-u={hamlet.delivery_email}",
+                "--max-send-rate=0",
+            )
+        self.assert_length(mail.outbox, 0)
+
 
 class TestSendZulipUpdateAnnouncements(ZulipTestCase):
     COMMAND_NAME = "send_zulip_update_announcements"

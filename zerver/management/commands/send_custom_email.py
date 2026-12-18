@@ -126,6 +126,14 @@ class Command(ZulipBaseCommand):
             "--json-file has data for each account.",
         )
 
+        parser.add_argument(
+            "--max-send-rate",
+            type=float,
+            metavar="EMAILS_PER_SECOND",
+            help="Send at most this many emails per second, to stay within the "
+            "sending limits of the email provider.",
+        )
+
     @override
     def handle(
         self,
@@ -134,6 +142,7 @@ class Command(ZulipBaseCommand):
         admins_only: bool = False,
         no_footer: bool = False,
         distinct_email: bool = True,
+        max_send_rate: float | None = None,
         **options: str,
     ) -> None:
         if no_footer and not options["remote_servers"]:
@@ -142,6 +151,8 @@ class Command(ZulipBaseCommand):
             raise CommandError(
                 "--no-distinct-email cannot be used with --remote-servers or --announce-release"
             )
+        if max_send_rate is not None and max_send_rate <= 0:
+            raise CommandError("--max-send-rate must be a positive number")
 
         users: QuerySet[UserProfile] = UserProfile.objects.none()
         add_context: Callable[[dict[str, object], UserProfile], None] | None = None
@@ -169,6 +180,7 @@ class Command(ZulipBaseCommand):
                 options=options,
                 add_context=add_server_context,
                 include_footer=not no_footer,
+                max_send_rate=max_send_rate,
             )
             if dry_run:
                 print("Would send the above email to:")
@@ -198,7 +210,10 @@ class Command(ZulipBaseCommand):
             all_emails = server_users.union(realm_users).values_list("email", flat=True)
             del options["from_address"]
             email_sender = custom_email_sender(
-                dry_run=dry_run, from_address=BILLING_SUPPORT_EMAIL, **options
+                dry_run=dry_run,
+                from_address=BILLING_SUPPORT_EMAIL,
+                max_send_rate=max_send_rate,
+                **options,
             )
 
             for email in all_emails:
@@ -287,6 +302,7 @@ class Command(ZulipBaseCommand):
             options=options,
             add_context=add_context,
             distinct_email=distinct_email,
+            max_send_rate=max_send_rate,
         )
 
         if dry_run:
