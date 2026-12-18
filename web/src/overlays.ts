@@ -22,6 +22,7 @@ let open_overlay_name: string | undefined;
 
 const pre_open_hooks: Hook[] = [];
 const pre_close_hooks: Hook[] = [];
+const post_close_hooks: Hook[] = [];
 
 function reset_state(): void {
     active_overlay = undefined;
@@ -34,6 +35,10 @@ export function register_pre_open_hook(func: Hook): void {
 
 export function register_pre_close_hook(func: Hook): void {
     pre_close_hooks.push(func);
+}
+
+export function register_post_close_hook(func: Hook): void {
+    post_close_hooks.push(func);
 }
 
 function call_hooks(func_list: Hook[]): void {
@@ -158,6 +163,7 @@ export function close_overlay(name: string): void {
 
     active_overlay.close_handler();
     overlay_util.enable_scrolling();
+    call_hooks(post_close_hooks);
 }
 
 export function close_active(): void {
