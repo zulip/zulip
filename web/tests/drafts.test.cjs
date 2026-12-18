@@ -14,6 +14,7 @@ const user_pill = mock_esm("../src/user_pill", {get_user_ids: () => []});
 const settings_data = mock_esm("../src/settings_data");
 const messages_overlay_ui = mock_esm("../src/messages_overlay_ui");
 const channel = mock_esm("../src/channel");
+const scroll_util = mock_esm("../src/scroll_util");
 
 const people = zrequire("people");
 const compose_state = zrequire("compose_state");
@@ -316,13 +317,17 @@ test("undo draft deletion keeps the draft id", ({override, mock_template}) => {
     override(settings_data, "using_dark_theme", () => false);
     override(messages_overlay_ui, "set_initial_element", noop);
     override(messages_overlay_ui, "get_and_clear_pending_restore_element_id", () => undefined);
+    override(messages_overlay_ui, "get_focused_element_id", () => undefined);
+    override(overlays, "drafts_open", () => true);
     mock_template("draft_table_body.hbs", false, () => "<draft table stub>");
     mock_template("components/banner.hbs", false, () => "<banner stub>");
     // These selectors are accessed during render_widgets(),
-    // update_bulk_delete_ui() and set_count().
+    // update_bulk_delete_ui(), set_count() and the rerender's
+    // capture of selection and scroll state.
     function set_overlay_results() {
         $.set_results(".drafts-list", []);
         $.set_results(".drafts-tab-pane .overlay-message-row", []);
+        $.set_results("#drafts_table .overlay-message-row", []);
         $.set_results(".draft-selection-checkbox", []);
         $(".top_left_drafts").set_find_results(".unread_count", $("<unread-count-stub>"));
         $(".compose-drafts-count-container").set_find_results(
@@ -355,6 +360,109 @@ test("undo draft deletion keeps the draft id", ({override, mock_template}) => {
     undo_handler();
     assert.deepEqual(draft_model.getDraft(draft_id), draft_1);
     assert.equal(draft_model.getDraftCount(), 1);
+});
+
+test("rerendering keeps selection, focus and scroll", ({override, mock_template}) => {
+    const ls = localstorage();
+    ls.set("drafts", {id1: draft_1, id2: draft_2, id3: draft_1});
+    override(settings_data, "using_dark_theme", () => false);
+    override(messages_overlay_ui, "set_initial_element", noop);
+    override(messages_overlay_ui, "get_and_clear_pending_restore_element_id", () => undefined);
+    override(overlays, "drafts_open", () => true);
+    mock_template("components/banner.hbs", false, () => "<banner stub>");
+
+    let scroll_top = 0;
+    override(scroll_util, "get_scroll_element", () => ({
+        scrollTop(value) {
+            if (value === undefined) {
+                return scroll_top;
+            }
+            scroll_top = value;
+            return this;
+        },
+    }));
+
+    let $rows;
+    let generation = 0;
+    function set_rows(checked_ids) {
+        generation += 1;
+        $rows = ["id1", "id2", "id3"].map((draft_id) => {
+            const $row = $.create(`row ${draft_id} ${generation}`);
+            $row.attr("data-draft-id", draft_id);
+            const $checkbox = $.create(`checkbox ${draft_id} ${generation}`);
+            $checkbox.set_parent($.create(`checkbox parent ${draft_id} ${generation}`));
+            if (checked_ids.includes(draft_id)) {
+                $checkbox.addClass("fa-check-square");
+            }
+            $row.set_find_results(".draft-selection-checkbox", $checkbox);
+            return $row;
+        });
+        $.reset_selector("#drafts_table .overlay-message-row");
+        $.set_results(
+            "#drafts_table .overlay-message-row",
+            $rows.map(($row) => $row[0]),
+        );
+    }
+
+    function set_overlay_results(checked_ids) {
+        $.create(".drafts-list")[0].replaceWith = noop;
+        $.set_results(".drafts-tab-pane .overlay-message-row", []);
+        $.set_results(".draft-selection-checkbox", []);
+        $(".top_left_drafts").set_find_results(".unread_count", $("<unread-count-stub>"));
+        $(".compose-drafts-count-container").set_find_results(
+            ".compose-drafts-count",
+            $("<compose-drafts-count-stub>"),
+        );
+        set_rows(checked_ids);
+    }
+
+    // A render replaces the rows, unchecked, and resets the scroll.
+    mock_template("drafts_list.hbs", false, () => {
+        set_rows([]);
+        scroll_top = 0;
+        return "<drafts list stub>";
+    });
+
+    override(messages_overlay_ui, "get_focused_element_id", () => "id2");
+    let focused_id;
+    override(messages_overlay_ui, "try_set_initial_element", (draft_id) => {
+        focused_id = draft_id;
+        return true;
+    });
+
+    set_overlay_results([]);
+    drafts_overlay_ui.launch();
+    drafts_overlay_ui.initialize();
+    const undo_handler = $("body").get_on_handler(
+        "click",
+        "#draft_overlay_banner_container .draft-delete-banner-undo-button",
+    );
+    const $delete_button = $("#drafts_table .overlay_message_controls .delete-overlay-message");
+    const delete_handler = $delete_button.get_on_handler("click");
+
+    // Rerenders rebind the row handlers on fresh elements in a real DOM.
+    $.clear_all_elements();
+    set_overlay_results([]);
+    $rows[2][0].remove = noop;
+    $delete_button.set_closest_results(".overlay-message-row", [$rows[2][0]]);
+    delete_handler.call($delete_button[0]);
+
+    // The user selects a draft, focuses another and scrolls, then undoes
+    // the deletion, which rerenders the list.
+    $.clear_all_elements();
+    set_overlay_results(["id1"]);
+    scroll_top = 120;
+    focused_id = undefined;
+    undo_handler();
+
+    assert.deepEqual(
+        $rows.map(($row) =>
+            drafts_overlay_ui.is_checkbox_icon_checked($row.find(".draft-selection-checkbox")),
+        ),
+        [true, false, false],
+    );
+    assert.equal(focused_id, "id2");
+    assert.equal(scroll_top, 120);
 });
 
 test("snapshot_message", ({override}) => {
@@ -989,6 +1097,86 @@ test("server_rendering_for_backend_only_syntax", ({override, mock_template}) => 
     // Only the draft with the image triggered a server render request;
     // the plain text draft did not.
     assert.equal(post_calls, 1);
+});
+
+test("rerendering reuses server-rendered HTML", ({override, mock_template}) => {
+    override(settings_data, "using_dark_theme", () => false);
+    override(messages_overlay_ui, "set_initial_element", noop);
+    override(messages_overlay_ui, "get_and_clear_pending_restore_element_id", () => undefined);
+    override(messages_overlay_ui, "get_focused_element_id", () => undefined);
+    override(overlays, "drafts_open", () => true);
+    override(markdown, "contains_backend_only_syntax", (content) => content === draft_1.content);
+    mock_template("draft_table_body.hbs", false, () => "<draft table stub>");
+    mock_template("components/banner.hbs", false, () => "<banner stub>");
+
+    const ls = localstorage();
+    ls.set("drafts", {id1: draft_1, id2: draft_2});
+
+    const locally_rendered_content = "<p>rendered locally</p>";
+    const requested_languages = [];
+    override(channel, "post", (payload) => {
+        const language = payload.data.default_code_block_language;
+        requested_languages.push(language);
+        payload.success({msg: "", result: "success", rendered: `<p>rendered as ${language}</p>`});
+    });
+    const sub = stream_data.get_sub_by_id(stream_id);
+    override(sub, "default_code_block_language", "rust");
+
+    // These selectors are accessed during render_widgets(),
+    // update_bulk_delete_ui(), set_count() and the rerender's
+    // capture of selection and scroll state.
+    function set_overlay_results() {
+        $.set_results(".drafts-list", []);
+        $.set_results(".drafts-tab-pane .overlay-message-row", []);
+        $.set_results("#drafts_table .overlay-message-row", []);
+        $.set_results(".draft-selection-checkbox", []);
+        $(".top_left_drafts").set_find_results(".unread_count", $("<unread-count-stub>"));
+        $(".compose-drafts-count-container").set_find_results(
+            ".compose-drafts-count",
+            $("<compose-drafts-count-stub>"),
+        );
+        const $content = $.create('[data-draft-id="id1"] .message_content');
+        $content.html(locally_rendered_content);
+        return $content;
+    }
+
+    let $content = set_overlay_results();
+    drafts_overlay_ui.launch();
+    drafts_overlay_ui.initialize();
+    const undo_handler = $("body").get_on_handler(
+        "click",
+        "#draft_overlay_banner_container .draft-delete-banner-undo-button",
+    );
+    assert.deepEqual(requested_languages, ["rust"]);
+    assert.equal($content.html(), "<p>rendered as rust</p>");
+
+    // Undoing a deletion rerenders the list. Rerenders rebind the row
+    // handlers on fresh elements in a real DOM.
+    function delete_and_undo_plain_draft() {
+        const $delete_button = $("#drafts_table .overlay_message_controls .delete-overlay-message");
+        const delete_handler = $delete_button.get_on_handler("click");
+        $.clear_all_elements();
+        $content = set_overlay_results();
+        const $row = $.create("plain draft row");
+        $row.attr("data-draft-id", "id2");
+        $row[0].remove = noop;
+        $delete_button.set_closest_results(".overlay-message-row", [$row[0]]);
+        delete_handler.call($delete_button[0]);
+        $.clear_all_elements();
+        $content = set_overlay_results();
+        undo_handler();
+    }
+
+    delete_and_undo_plain_draft();
+    assert.deepEqual(requested_languages, ["rust"]);
+    assert.equal($content.html(), "<p>rendered as rust</p>");
+
+    // The server rendering depends on the channel's default code block
+    // language, so a changed language isn't served from the cache.
+    override(sub, "default_code_block_language", "python");
+    delete_and_undo_plain_draft();
+    assert.deepEqual(requested_languages, ["rust", "python"]);
+    assert.equal($content.html(), "<p>rendered as python</p>");
 });
 
 test("launch saves the open compose draft", ({override, mock_template}) => {
