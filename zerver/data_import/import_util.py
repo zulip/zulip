@@ -171,6 +171,8 @@ def build_user_profile(
     timezone: str,
     is_bot: bool = False,
     bot_type: int | None = None,
+    is_deleted: bool = False,
+    is_imported_stub: bool = True,
 ) -> ZerverFieldsT:
     obj = UserProfile(
         avatar_source=avatar_source,
@@ -186,7 +188,8 @@ def build_user_profile(
         timezone=timezone,
         is_bot=is_bot,
         bot_type=bot_type,
-        is_imported_stub=True,
+        is_imported_stub=is_imported_stub,
+        is_deleted=is_deleted,
     )
     dct = model_to_dict(obj)
 
