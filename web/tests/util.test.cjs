@@ -479,6 +479,15 @@ run_test("get_custom_time_in_minutes", () => {
     assert.equal(util.get_custom_time_in_minutes("hours", invalid_time_input), invalid_time_input);
 });
 
+run_test("is_custom_time_unit", () => {
+    for (const time_unit of ["minutes", "hours", "days", "weeks"]) {
+        assert.equal(util.is_custom_time_unit(time_unit), true);
+    }
+    for (const value of ["", "Minutes", "bogus", undefined, null, 60]) {
+        assert.equal(util.is_custom_time_unit(value), false);
+    }
+});
+
 run_test("check_and_validate_custom_time_input", () => {
     const input_is_zero = 0;
     let checked_input = util.check_time_input(input_is_zero);
@@ -507,6 +516,164 @@ run_test("check_and_validate_custom_time_input", () => {
     checked_input = util.check_time_input(input_is_integer);
     assert.equal(checked_input, 10);
     assert.equal(util.validate_custom_time_input(input_is_integer), true);
+});
+
+run_test("parse_custom_time_in_seconds", () => {
+    // Values that are not numbers are rejected for any unit.
+    for (const value of ["abc", "-5", "1e3", "1..2", "1,5"]) {
+        assert.deepEqual(util.parse_custom_time_in_seconds(value, "minutes"), {
+            status: "error",
+            error: "not_a_positive_number",
+        });
+    }
+
+    // Values that are not a whole number of seconds are rejected.
+    for (const [value, time_unit] of [
+        ["0.125", "minutes"],
+        ["0.123", "weeks"],
+        ["1.0001", "hours"],
+        ["0.12345678", "minutes"],
+    ]) {
+        assert.deepEqual(util.parse_custom_time_in_seconds(value, time_unit), {
+            status: "error",
+            error: "not_whole_seconds",
+        });
+    }
+
+    // Whether a value is positive or within the allowed range is not checked here.
+    assert.deepEqual(util.parse_custom_time_in_seconds("0", "minutes"), {
+        status: "parsed",
+        seconds: 0,
+    });
+    assert.deepEqual(util.parse_custom_time_in_seconds("0.0", "hours"), {
+        status: "parsed",
+        seconds: 0,
+    });
+    assert.deepEqual(util.parse_custom_time_in_seconds("3551", "weeks"), {
+        status: "parsed",
+        seconds: 2147644800,
+    });
+    assert.deepEqual(util.parse_custom_time_in_seconds("596524", "hours"), {
+        status: "parsed",
+        seconds: 2147486400,
+    });
+
+    // Values that convert to whole seconds.
+    assert.deepEqual(util.parse_custom_time_in_seconds("2", "hours"), {
+        status: "parsed",
+        seconds: 7200,
+    });
+    assert.deepEqual(util.parse_custom_time_in_seconds("0.125", "hours"), {
+        status: "parsed",
+        seconds: 450,
+    });
+    assert.deepEqual(util.parse_custom_time_in_seconds(".5", "minutes"), {
+        status: "parsed",
+        seconds: 30,
+    });
+    assert.deepEqual(util.parse_custom_time_in_seconds("1.5", "days"), {
+        status: "parsed",
+        seconds: 129600,
+    });
+    assert.deepEqual(util.parse_custom_time_in_seconds(" 2 ", "weeks"), {
+        status: "parsed",
+        seconds: 1209600,
+    });
+});
+
+run_test("get_custom_time_input_error", () => {
+    const max_seconds = 2147483647;
+
+    assert.equal(util.get_custom_time_input_error("2", "hours", max_seconds), undefined);
+    assert.equal(util.get_custom_time_input_error("0.25", "minutes", max_seconds), undefined);
+
+    assert.equal(
+        util.get_custom_time_input_error("abc", "minutes", max_seconds),
+        "not_a_positive_number",
+    );
+    assert.equal(
+        util.get_custom_time_input_error("0", "minutes", max_seconds),
+        "not_a_positive_number",
+    );
+    assert.equal(
+        util.get_custom_time_input_error("0.0", "hours", max_seconds),
+        "not_a_positive_number",
+    );
+    assert.equal(
+        util.get_custom_time_input_error("0.125", "minutes", max_seconds),
+        "not_whole_seconds",
+    );
+    assert.equal(util.get_custom_time_input_error("3551", "weeks", max_seconds), "too_large");
+    assert.equal(util.get_custom_time_input_error("5", "minutes", 299), "too_large");
+});
+
+run_test("get_custom_time_minutes_text", () => {
+    // No time limit.
+    assert.equal(util.get_custom_time_minutes_text(null), "");
+
+    // A number of seconds divisible by 3 is an exact number of minutes with at
+    // most 2 decimal places; whole minutes have no decimal part.
+    const exact_cases = [
+        [6, "0.1"],
+        [30, "0.5"],
+        [3600, "60"],
+        [66, "1.1"],
+        [7668, "127.8"],
+        [30066, "501.1"],
+        [30078, "501.3"],
+        [9, "0.15"],
+        [75, "1.25"],
+        [3825, "63.75"],
+    ];
+    for (const [seconds, expected_minutes] of exact_cases) {
+        assert.equal(util.get_custom_time_minutes_text(seconds), expected_minutes);
+    }
+
+    // Other numbers of seconds are shown rounded to 1 decimal place.
+    const rounded_cases = [
+        [0, "0"],
+        [130, "2.2"],
+    ];
+    for (const [seconds, expected_minutes] of rounded_cases) {
+        assert.equal(util.get_custom_time_minutes_text(seconds), expected_minutes);
+    }
+});
+
+run_test("get_custom_time_input_values", () => {
+    // A limit that can be saved is shown again as the same number of seconds,
+    // in the largest unit that divides it exactly.
+    const round_trip_cases = [
+        ["1.25", "minutes", {value: "1.25", unit: "minutes"}],
+        ["501.15", "minutes", {value: "501.15", unit: "minutes"}],
+        ["1.5", "minutes", {value: "1.5", unit: "minutes"}],
+        ["90", "minutes", {value: "90", unit: "minutes"}],
+        ["120", "minutes", {value: "2", unit: "hours"}],
+        ["0.5", "hours", {value: "30", unit: "minutes"}],
+        ["1.25", "hours", {value: "75", unit: "minutes"}],
+        ["2.", "hours", {value: "2", unit: "hours"}],
+        ["2", "hours", {value: "2", unit: "hours"}],
+        ["1.0625", "hours", {value: "63.75", unit: "minutes"}],
+        ["24", "hours", {value: "1", unit: "days"}],
+        ["3", "days", {value: "3", unit: "days"}],
+        ["14", "days", {value: "2", unit: "weeks"}],
+        ["1.3", "weeks", {value: "13104", unit: "minutes"}],
+        ["1.01", "weeks", {value: "10180.8", unit: "minutes"}],
+        ["2", "weeks", {value: "2", unit: "weeks"}],
+    ];
+    for (const [value, time_unit, expected_values] of round_trip_cases) {
+        const {seconds} = util.parse_custom_time_in_seconds(value, time_unit);
+        const custom_time_values = util.get_custom_time_input_values(seconds);
+        assert.deepEqual(custom_time_values, expected_values);
+        const {seconds: parsed_seconds} = util.parse_custom_time_in_seconds(
+            custom_time_values.value,
+            custom_time_values.unit,
+        );
+        assert.equal(parsed_seconds, seconds);
+    }
+
+    // Other numbers of seconds and no time limit are shown in minutes.
+    assert.deepEqual(util.get_custom_time_input_values(0), {value: "0", unit: "minutes"});
+    assert.deepEqual(util.get_custom_time_input_values(null), {value: "", unit: "minutes"});
 });
 
 run_test("the", ({override}) => {

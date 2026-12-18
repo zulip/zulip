@@ -4,6 +4,7 @@ import * as blueslip from "./blueslip.ts";
 import {$t} from "./i18n.ts";
 import type {MatchedMessage, Message, RawMessage} from "./message_store.ts";
 import type {UpdateMessageEvent} from "./server_event_types.ts";
+import type {custom_time_unit_values} from "./settings_config.ts";
 import {realm} from "./state_data.ts";
 import {user_settings} from "./user_settings.ts";
 
@@ -461,19 +462,26 @@ export function get_remaining_time(start_time: number, duration: number): number
     return Math.max(0, start_time + duration - Date.now());
 }
 
+export type CustomTimeUnit = keyof typeof custom_time_unit_values;
+
+// Seconds in each unit of a custom time.
+const CUSTOM_TIME_UNIT_SECONDS: Readonly<Record<CustomTimeUnit, number>> = {
+    minutes: 60,
+    hours: 60 * 60,
+    days: 24 * 60 * 60,
+    weeks: 7 * 24 * 60 * 60,
+};
+
+export function is_custom_time_unit(value: unknown): value is CustomTimeUnit {
+    return typeof value === "string" && Object.hasOwn(CUSTOM_TIME_UNIT_SECONDS, value);
+}
+
 export function get_custom_time_in_minutes(time_unit: string, time_input: number): number {
-    switch (time_unit) {
-        case "minutes":
-            return time_input;
-        case "hours":
-            return time_input * 60;
-        case "days":
-            return time_input * 24 * 60;
-        case "weeks":
-            return time_input * 7 * 24 * 60;
+    if (!is_custom_time_unit(time_unit)) {
+        blueslip.error(`Unexpected custom time unit: ${time_unit}`);
+        return time_input;
     }
-    blueslip.error(`Unexpected custom time unit: ${time_unit}`);
-    return time_input;
+    return (CUSTOM_TIME_UNIT_SECONDS[time_unit] / 60) * time_input;
 }
 
 export function check_time_input(input_value: string, keep_number_as_float = false): number {
@@ -503,6 +511,106 @@ export function validate_custom_time_input(time_input: number, can_be_zero = tru
         }
     }
     return true;
+}
+
+type CustomTimeParseResult =
+    | {status: "parsed"; seconds: number}
+    | {status: "error"; error: "not_a_positive_number" | "not_whole_seconds"};
+
+// Converts a custom time into an exact whole number of seconds, or reports why
+// it cannot. Whether the value is positive or within the allowed range is not
+// checked here.
+export function parse_custom_time_in_seconds(
+    input_value: string,
+    time_unit: CustomTimeUnit,
+): CustomTimeParseResult {
+    const trimmed = input_value.trim();
+    if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(trimmed)) {
+        return {status: "error", error: "not_a_positive_number"};
+    }
+    const [int_part = "", raw_frac = ""] = trimmed.split(".", 2);
+    const frac = raw_frac.replace(/0+$/, "");
+    const unit_seconds = CUSTOM_TIME_UNIT_SECONDS[time_unit];
+    const base_seconds = Number(int_part) * unit_seconds;
+    if (frac === "") {
+        return {status: "parsed", seconds: base_seconds};
+    }
+    // Supported units have factors of at most 2^7 and 5^2 in seconds, so more
+    // than 7 fractional digits can never represent an exact whole number of seconds.
+    if (frac.length > 7) {
+        return {status: "error", error: "not_whole_seconds"};
+    }
+    const scale = 10 ** frac.length;
+    const scaled_frac_seconds = Number(frac) * unit_seconds;
+    if (scaled_frac_seconds % scale !== 0) {
+        return {status: "error", error: "not_whole_seconds"};
+    }
+    return {status: "parsed", seconds: base_seconds + scaled_frac_seconds / scale};
+}
+
+export type CustomTimeInputError = "not_a_positive_number" | "not_whole_seconds" | "too_large";
+
+// Returns why a custom time is not a positive whole number of seconds no larger
+// than max_seconds, or undefined if it is one.
+export function get_custom_time_input_error(
+    input_value: string,
+    time_unit: CustomTimeUnit,
+    max_seconds: number,
+): CustomTimeInputError | undefined {
+    const parse_result = parse_custom_time_in_seconds(input_value, time_unit);
+    if (parse_result.status === "error") {
+        return parse_result.error;
+    }
+    if (parse_result.seconds <= 0) {
+        return "not_a_positive_number";
+    }
+    if (parse_result.seconds > max_seconds) {
+        return "too_large";
+    }
+    return undefined;
+}
+
+// Returns the minutes to show in the custom value input of a time limit of
+// this many seconds, or "" for no time limit. A number of seconds divisible
+// by 3 is an exact number of minutes with at most 2 decimal places, so it is
+// shown exactly (e.g., 3825 seconds as 63.75); other numbers of seconds are
+// shown rounded to 0.1 minute, as before.
+export function get_custom_time_minutes_text(seconds: number | null): string {
+    if (seconds === null) {
+        return "";
+    }
+    if (seconds > 0 && seconds % 3 === 0) {
+        return Number((seconds / 60).toFixed(2)).toString();
+    }
+    let val = (seconds / 60).toFixed(1);
+    if (Number.parseFloat(val) === Number.parseInt(val, 10)) {
+        val = (seconds / 60).toFixed(0);
+    }
+    return val;
+}
+
+// Custom time units from the largest to the smallest, except for minutes.
+const CUSTOM_TIME_UNITS_LARGEST_FIRST: readonly CustomTimeUnit[] = ["weeks", "days", "hours"];
+
+// Returns the value and unit to show in the custom time inputs of a time
+// limit of this many seconds: the largest unit in which the limit is a whole
+// number, or minutes otherwise.
+export function get_custom_time_input_values(seconds: number | null): {
+    value: string;
+    unit: CustomTimeUnit;
+} {
+    if (seconds === null) {
+        return {value: "", unit: "minutes"};
+    }
+    if (seconds > 0) {
+        for (const unit of CUSTOM_TIME_UNITS_LARGEST_FIRST) {
+            const unit_seconds = CUSTOM_TIME_UNIT_SECONDS[unit];
+            if (seconds % unit_seconds === 0) {
+                return {value: (seconds / unit_seconds).toString(), unit};
+            }
+        }
+    }
+    return {value: get_custom_time_minutes_text(seconds), unit: "minutes"};
 }
 
 function describe_element(element: Element): string {
