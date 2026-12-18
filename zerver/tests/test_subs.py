@@ -3417,7 +3417,7 @@ class StreamAdminTest(ZulipTestCase):
         cordelia = self.example_user("cordelia")
         iago = self.example_user("iago")
         result = self.attempt_unsubscribe_of_principal(
-            query_count=36,
+            query_count=37,
             target_users=[cordelia],
             is_realm_admin=True,
             is_subbed=True,
@@ -3449,7 +3449,7 @@ class StreamAdminTest(ZulipTestCase):
             for name in ["cordelia", "prospero", "iago", "hamlet", "outgoing_webhook_bot"]
         ]
         result = self.attempt_unsubscribe_of_principal(
-            query_count=43,
+            query_count=48,
             cache_count=26,
             target_users=target_users,
             is_realm_admin=True,
@@ -3469,7 +3469,7 @@ class StreamAdminTest(ZulipTestCase):
         cordelia = self.example_user("cordelia")
         iago = self.example_user("iago")
         result = self.attempt_unsubscribe_of_principal(
-            query_count=39,
+            query_count=40,
             target_users=[cordelia],
             is_realm_admin=True,
             is_subbed=True,
@@ -3496,7 +3496,7 @@ class StreamAdminTest(ZulipTestCase):
         cordelia = self.example_user("cordelia")
         iago = self.example_user("iago")
         result = self.attempt_unsubscribe_of_principal(
-            query_count=40,
+            query_count=41,
             target_users=[cordelia],
             is_realm_admin=True,
             is_subbed=False,
@@ -3532,7 +3532,7 @@ class StreamAdminTest(ZulipTestCase):
         cordelia = self.example_user("cordelia")
         iago = self.example_user("iago")
         result = self.attempt_unsubscribe_of_principal(
-            query_count=36,
+            query_count=37,
             target_users=[cordelia],
             is_realm_admin=True,
             is_subbed=True,
@@ -3554,7 +3554,7 @@ class StreamAdminTest(ZulipTestCase):
 
     def test_admin_remove_multiple_users_from_stream_legacy_emails(self) -> None:
         result = self.attempt_unsubscribe_of_principal(
-            query_count=38,
+            query_count=40,
             target_users=[self.example_user("cordelia"), self.example_user("prospero")],
             is_realm_admin=True,
             is_subbed=True,
@@ -3568,7 +3568,7 @@ class StreamAdminTest(ZulipTestCase):
 
     def test_remove_unsubbed_user_along_with_subbed(self) -> None:
         result = self.attempt_unsubscribe_of_principal(
-            query_count=14,
+            query_count=15,
             target_users=[self.example_user("cordelia"), self.example_user("iago")],
             is_realm_admin=True,
             is_subbed=True,
@@ -3601,7 +3601,7 @@ class StreamAdminTest(ZulipTestCase):
         webhook_bot = self.example_user("webhook_bot")
         do_change_bot_owner(webhook_bot, bot_owner=user_profile, acting_user=user_profile)
         result = self.attempt_unsubscribe_of_principal(
-            query_count=15,
+            query_count=16,
             target_users=[webhook_bot],
             is_realm_admin=False,
             is_subbed=True,
@@ -5180,7 +5180,7 @@ class SubscriptionAPITest(ZulipTestCase):
         # Sends 5 peer-remove events, 2 unsubscribe events
         # and 2 stream delete events for private streams.
         with (
-            self.assert_database_query_count(27),
+            self.assert_database_query_count(29),
             self.assert_memcached_count(5),
             self.capture_send_event_calls(expected_num_events=9) as events,
         ):

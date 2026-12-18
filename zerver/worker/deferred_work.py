@@ -16,6 +16,7 @@ from zerver.lib.remote_server import (
     send_server_data_to_push_bouncer,
 )
 from zerver.lib.soft_deactivation import reactivate_user_if_soft_deactivated
+from zerver.lib.stream_subscription import get_subscribed_stream_recipient_ids_for_user
 from zerver.lib.upload import handle_reupload_emojis_event
 from zerver.models import Realm
 from zerver.models.users import get_user_profile_by_id
@@ -53,7 +54,15 @@ class DeferredWorker(QueueProcessingWorker):
                 event["stream_recipient_ids"],
             )
 
+            # The user may have resubscribed to some of these channels
+            # while this event waited in the queue; their unread
+            # messages there are still meant to be unread.
+            subscribed_recipient_ids = set(
+                get_subscribed_stream_recipient_ids_for_user(user_profile)
+            )
             for recipient_id in event["stream_recipient_ids"]:
+                if recipient_id in subscribed_recipient_ids:
+                    continue
                 count = do_mark_stream_messages_as_read(user_profile, recipient_id)
                 logger.info(
                     "Marked %s messages as read for user %s, stream_recipient_id %s",
