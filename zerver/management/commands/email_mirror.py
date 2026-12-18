@@ -58,7 +58,11 @@ def get_imap_messages() -> Generator[EmailMessage, None, None]:
             "Please configure the email mirror gateway in /etc/zulip/, "
             "or specify $ORIGINAL_RECIPIENT if piping a single mail."
         )
-    mbox = IMAP4_SSL(settings.EMAIL_GATEWAY_IMAP_SERVER, settings.EMAIL_GATEWAY_IMAP_PORT)
+    mbox = IMAP4_SSL(
+        settings.EMAIL_GATEWAY_IMAP_SERVER,
+        settings.EMAIL_GATEWAY_IMAP_PORT,
+        timeout=settings.EMAIL_GATEWAY_IMAP_TIMEOUT_SECONDS,
+    )
     mbox.login(settings.EMAIL_GATEWAY_LOGIN, settings.EMAIL_GATEWAY_PASSWORD)
     try:
         mbox.select(settings.EMAIL_GATEWAY_IMAP_FOLDER)
