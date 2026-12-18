@@ -636,6 +636,9 @@ export function dispatch_normal_event(event) {
                     realm_user_settings_defaults,
                 );
             }
+            if (event.property === "emojiset" && user_settings.emojiset === "text") {
+                settings_preferences.select_effective_emojiset();
+            }
             break;
         }
 
