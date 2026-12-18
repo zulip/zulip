@@ -304,7 +304,7 @@ test("num_unread_for_topic", () => {
     // Test the num_unread_for_topic() function using many
     // messages.
     const stream_id = 301;
-    sub_store.add_hydrated_sub(stream_id, {stream_id, name: "Some stream"});
+    sub_store.add_hydrated_sub(stream_id, make_stream({stream_id, name: "Some stream"}));
 
     let count = unread.num_unread_for_topic(stream_id, "lunch");
     assert.equal(count, 0);
@@ -374,12 +374,12 @@ test("num_unread_for_topic", () => {
 
 test("home_messages", () => {
     const stream_id = 401;
-    const sub = {
+    const sub = make_stream({
         stream_id,
         name: "whatever",
         subscribed: true,
         is_muted: false,
-    };
+    });
     sub_store.add_hydrated_sub(stream_id, sub);
 
     const message = {
@@ -418,20 +418,20 @@ test("home_messages", () => {
 });
 
 test("archived_stream", () => {
-    const rome = {
+    const rome = make_stream({
         stream_id: 401,
         name: "Rome",
         subscribed: true,
         is_muted: false,
-    };
+    });
     sub_store.add_hydrated_sub(rome.stream_id, rome);
 
-    const denmark = {
+    const denmark = make_stream({
         stream_id: 501,
         name: "Denmark",
         subscribed: true,
         is_muted: false,
-    };
+    });
     sub_store.add_hydrated_sub(denmark.stream_id, denmark);
 
     const rome_message = {
@@ -648,18 +648,24 @@ test("mentions", () => {
     const muted_stream_name = "muted stream for testing unread mentions";
     const unmuted_stream_id = 901;
 
-    sub_store.add_hydrated_sub(muted_stream_id, {
+    sub_store.add_hydrated_sub(
         muted_stream_id,
-        name: muted_stream_name,
-        subscribed: true,
-        is_muted: true,
-    });
-    sub_store.add_hydrated_sub(unmuted_stream_id, {
+        make_stream({
+            stream_id: muted_stream_id,
+            name: muted_stream_name,
+            subscribed: true,
+            is_muted: true,
+        }),
+    );
+    sub_store.add_hydrated_sub(
         unmuted_stream_id,
-        name: "unmuted stream for testing unread mention",
-        subscribed: true,
-        is_muted: false,
-    });
+        make_stream({
+            stream_id: unmuted_stream_id,
+            name: "unmuted stream for testing unread mention",
+            subscribed: true,
+            is_muted: false,
+        }),
+    );
 
     user_topics.update_user_topics(
         muted_stream_id,
