@@ -44,6 +44,7 @@ from zerver.models import UserProfile
 fixture_to_headers = default_fixture_to_headers("HTTP_X_GITHUB_EVENT")
 
 TOPIC_FOR_DISCUSSION = "{repo} discussion #{number}: {title}"
+TOPIC_FOR_DISCUSSION_WITHOUT_REPO = "discussion #{number}: {title}"
 DISCUSSION_TEMPLATES = {
     "created": "{sender} created [discussion #{discussion_number}]({url}) in {category}:\n\n{body_fence} quote\n### {title}\n{body}\n{body_fence}",
     "generic_action": "{sender} {action} [discussion #{discussion_number}{configured_title}]({url}).",
@@ -1037,7 +1038,11 @@ def is_merge_queue_push_event(payload: WildValue) -> bool:
     return payload["ref"].tame(check_string).startswith("refs/heads/gh-readonly-queue/")
 
 
-def get_topic_based_on_type(payload: WildValue, event: str) -> str:
+def get_topic_based_on_type(
+    payload: WildValue,
+    event: str,
+    include_repository_name_in_topic: bool = True,
+) -> str:
     if "pull_request" in event:
         return TOPIC_WITH_PR_OR_ISSUE_INFO_TEMPLATE.format(
             repo=get_repository_name(payload),
@@ -1086,10 +1091,17 @@ def get_topic_based_on_type(payload: WildValue, event: str) -> str:
     elif event == "check_run":
         return f"{get_repository_name(payload)} / checks"
     elif event.startswith("discussion"):
-        return TOPIC_FOR_DISCUSSION.format(
-            repo=get_repository_name(payload),
-            number=payload["discussion"]["number"].tame(check_int),
-            title=payload["discussion"]["title"].tame(check_string),
+        number = payload["discussion"]["number"].tame(check_int)
+        title = payload["discussion"]["title"].tame(check_string)
+        if include_repository_name_in_topic:
+            return TOPIC_FOR_DISCUSSION.format(
+                repo=get_repository_name(payload),
+                number=number,
+                title=title,
+            )
+        return TOPIC_FOR_DISCUSSION_WITHOUT_REPO.format(
+            number=number,
+            title=title,
         )
     elif event in SPONSORS_EVENT_TYPES:
         return "sponsors"
@@ -1202,6 +1214,7 @@ def api_github_webhook(
     user_specified_topic: OptionalUserSpecifiedTopicStr = None,
     ignore_private_repositories: Json[bool] = False,
     include_repository_name: Json[bool] = False,
+    include_repository_name_in_topic: Json[bool] = True,
     include_emoji_indicators: Json[bool] = True,
     concise_edit_format: Json[bool] = True,
 ) -> HttpResponse:
@@ -1222,7 +1235,9 @@ def api_github_webhook(
         # for events that are valid but not yet handled by us.
         # See IGNORED_EVENTS, for example.
         return json_success(request)
-    topic_name = get_topic_based_on_type(payload, event)
+    topic_name = get_topic_based_on_type(
+        payload, event, include_repository_name_in_topic=include_repository_name_in_topic
+    )
 
     body_function = EVENT_FUNCTION_MAPPER[event]
 

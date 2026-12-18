@@ -910,6 +910,62 @@ A temporary team so that I can get some webhook fixtures!
         expected_message = "sbansal1999 edited a [comment](https://github.com/sbansal1999/testing-gh/discussions/20#discussioncomment-6332416) on [discussion #20](https://github.com/sbansal1999/testing-gh/discussions/20)."
         self.check_webhook("discussion_comment__edited", TOPIC_DISCUSSION_COMMENT, expected_message)
 
+    def test_discussion_with_repository_name_in_topic(self) -> None:
+        self.url = self.build_webhook_url(include_repository_name_in_topic="true")
+        expected_message = "Niloth-p created [discussion #3](https://github.com/Niloth-p/webhook-tester/discussions/3) in General:\n\n``` quote\n### Tips for Writing Clear and Concise Commit Messages\nWriting good commit messages is an art, but it's also an important part of maintaining a clear and understandable project history. What are some tips and tricks you've learned for writing clear and concise commit messages? Do you have any favorite templates or formats?\n```"
+        self.check_webhook("discussion__created", TOPIC_DISCUSSION, expected_message)
+
+    def test_discussion_without_repository_name_in_topic(self) -> None:
+        self.url = self.build_webhook_url(include_repository_name_in_topic="false")
+        expected_topic = "discussion #3: Tips for Writing Clear and Concise Commit ..."
+        expected_message = "Niloth-p created [discussion #3](https://github.com/Niloth-p/webhook-tester/discussions/3) in General:\n\n``` quote\n### Tips for Writing Clear and Concise Commit Messages\nWriting good commit messages is an art, but it's also an important part of maintaining a clear and understandable project history. What are some tips and tricks you've learned for writing clear and concise commit messages? Do you have any favorite templates or formats?\n```"
+        self.check_webhook("discussion__created", expected_topic, expected_message)
+
+    def test_discussion_edited_title_without_repository_name_in_topic(self) -> None:
+        self.url = self.build_webhook_url(include_repository_name_in_topic="false")
+        expected_topic = "discussion #3: Tips for Writing Good Commit Messages"
+        expected_message = "Niloth-p edited the title of [discussion #3](https://github.com/Niloth-p/webhook-tester/discussions/3):\n\n``` quote\n### Tips for Writing Good Commit Messages\n```"
+        self.check_webhook("discussion__edited_title", expected_topic, expected_message)
+
+    def test_discussion_comment_with_repository_name_in_topic(self) -> None:
+        self.url = self.build_webhook_url(include_repository_name_in_topic="true")
+        expected_message = "sbansal1999 [commented](https://github.com/sbansal1999/testing-gh/discussions/20#discussioncomment-6332416) on [discussion #20](https://github.com/sbansal1999/testing-gh/discussions/20):\n\n``` quote\nsome random comment\n```"
+        self.check_webhook("discussion_comment", TOPIC_DISCUSSION_COMMENT, expected_message)
+
+    def test_discussion_comment_without_repository_name_in_topic(self) -> None:
+        self.url = self.build_webhook_url(include_repository_name_in_topic="false")
+        expected_topic = "discussion #20: Lets discuss"
+        expected_message = "sbansal1999 [commented](https://github.com/sbansal1999/testing-gh/discussions/20#discussioncomment-6332416) on [discussion #20](https://github.com/sbansal1999/testing-gh/discussions/20):\n\n``` quote\nsome random comment\n```"
+        self.check_webhook("discussion_comment", expected_topic, expected_message)
+
+    def test_discussion_without_repository_name_in_topic_independent_of_include_repository_name(
+        self,
+    ) -> None:
+        self.url = self.build_webhook_url(
+            include_repository_name="true",
+            include_repository_name_in_topic="false",
+        )
+        expected_topic = "discussion #3: Tips for Writing Clear and Concise Commit ..."
+        expected_message = "Niloth-p created [discussion #3](https://github.com/Niloth-p/webhook-tester/discussions/3) in General:\n\n``` quote\n### Tips for Writing Clear and Concise Commit Messages\nWriting good commit messages is an art, but it's also an important part of maintaining a clear and understandable project history. What are some tips and tricks you've learned for writing clear and concise commit messages? Do you have any favorite templates or formats?\n```"
+        self.check_webhook("discussion__created", expected_topic, expected_message)
+
+    def test_push_1_commit_unaffected_by_include_repository_name_in_topic(self) -> None:
+        self.url = self.build_webhook_url(
+            include_repository_name="true",
+            include_repository_name_in_topic="false",
+        )
+        expected_message = "baxterthehacker [pushed](https://github.com/baxterthehacker/public-repo/compare/9049f1265b7d...0d1a26e67d8f) 1 commit to branch changes of [baxterthehacker/public-repo](https://github.com/baxterthehacker/public-repo).\n\n* Update README.md ([0d1a26e67d8](https://github.com/baxterthehacker/public-repo/commit/0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c))"
+        self.check_webhook("push__1_commit", TOPIC_BRANCH, expected_message)
+
+    def test_discussion_without_repository_name_in_topic_custom_topic_override(self) -> None:
+        self.url = self.build_webhook_url(
+            topic="discussions",
+            include_repository_name_in_topic="false",
+        )
+        expected_topic_name = "discussions"
+        expected_message = "Niloth-p changed the category of [discussion #3 Tips for Writing Clear and Concise Commit Messages](https://github.com/Niloth-p/webhook-tester/discussions/3) from General to Ideas."
+        self.check_webhook("discussion__category_changed", expected_topic_name, expected_message)
+
     def test_comment_edited_unchanged_skipped(self) -> None:
         self.check_webhook(
             fixture_name="issue_comment__edited__unchanged",
