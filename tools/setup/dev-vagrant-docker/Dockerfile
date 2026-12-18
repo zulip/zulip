@@ -5,7 +5,7 @@ ARG UBUNTU_MIRROR
 # Basic packages and dependencies of docker-systemctl-replacement
 RUN echo locales locales/default_environment_locale select C.UTF-8 | debconf-set-selections \
     && echo locales locales/locales_to_be_generated select "C.UTF-8 UTF-8" | debconf-set-selections \
-    && { [ ! "$UBUNTU_MIRROR" ] || sed -i "s|http://\(\w*\.\)*archive\.ubuntu\.com/ubuntu/\? |$UBUNTU_MIRROR |" /etc/apt/sources.list; } \
+    && { [ ! "$UBUNTU_MIRROR" ] || sed -E -i "s#http://((\w*\.)*archive\.ubuntu\.com/ubuntu|ports\.ubuntu\.com/ubuntu-ports)/? #$UBUNTU_MIRROR #" /etc/apt/sources.list; } \
     # This restores man pages and other documentation that have been
     # stripped from the default Ubuntu cloud image and installs
     # ubuntu-minimal and ubuntu-standard.
