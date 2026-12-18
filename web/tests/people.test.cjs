@@ -539,6 +539,21 @@ run_test("get_recipients", () => {
 
     muted_users.add_muted_user(304);
     assert.deepEqual(people.get_recipients("304,32"), ["Isaac Newton", "translated: Muted user"]);
+
+    // Placeholder users share one name.
+    for (const user_id of [42, 43]) {
+        people.add_active_user(
+            make_user({
+                email: `placeholder${user_id}@example.com`,
+                user_id,
+                full_name: "Loading…",
+                is_placeholder_user: true,
+            }),
+        );
+    }
+    assert.deepEqual(people.get_recipients("42,43"), ["Loading…"]);
+    assert.deepEqual(people.get_recipients("32,42,43"), ["Isaac Newton", "Loading…"]);
+    assert.equal(people.format_recipients("32,42,43", "long"), "Isaac Newton and Loading…");
 });
 
 run_test("get_full_name", () => {
@@ -837,6 +852,24 @@ run_test("merge_loading_user_ids", () => {
     muted_users.remove_muted_user(43);
 });
 
+run_test("get_display_names_with_loading_state", () => {
+    initialize();
+    people.add_active_user(isaac);
+    people.add_active_user(
+        make_user({
+            email: "placeholder42@example.com",
+            user_id: 42,
+            full_name: "Loading…",
+            is_placeholder_user: true,
+        }),
+    );
+
+    assert.deepEqual(people.get_display_names_with_loading_state([42, isaac.user_id]), [
+        {user_id: isaac.user_id, name: isaac.full_name, is_full_name_loading: false},
+        {user_id: 42, name: "Loading…", is_full_name_loading: true},
+    ]);
+});
+
 run_test("set_custom_profile_field_data", () => {
     initialize();
     const person = people.get_by_email(me.email);
@@ -1005,6 +1038,14 @@ run_test("dm_matches_search_string", () => {
     assert.ok(result);
     result = people.dm_matches_search_string([plain_noah], "ëm");
     assert.ok(!result);
+
+    // A placeholder user can't match a search, but the loaded users
+    // of the same conversation can.
+    const placeholder = people.add_placeholder_user(9101);
+    assert.ok(people.dm_matches_search_string([placeholder], ""));
+    assert.ok(!people.dm_matches_search_string([placeholder], "loa"));
+    assert.ok(!people.dm_matches_search_string([placeholder], "9101"));
+    assert.ok(people.dm_matches_search_string([placeholder, ashton], "ash"));
 });
 
 run_test("filter_other_guest_ids", ({override}) => {
@@ -1320,6 +1361,13 @@ run_test("get_people_for_search_bar", ({override}) => {
     // in message_user_ids, we will get a small result and not
     // search all people.
     assert.equal(small_results.length, 6);
+
+    // Placeholder users are never returned.
+    for (const user_id of user_ids) {
+        people.add_active_user({...people.get_by_user_id(user_id), is_placeholder_user: true});
+    }
+    const results_without_placeholders = people.get_people_for_search_bar("Jones");
+    assert.equal(results_without_placeholders.length, 14);
 });
 
 run_test("updates", () => {
@@ -1987,7 +2035,15 @@ run_test("user fetch during initialize", async ({override}) => {
         const promise = people.fetch_users_from_ids_internal([15]);
         assert.ok(promise instanceof Promise);
     };
-    await people.initialize(my_user_id, params, user_group_params);
+    people.initialize(my_user_id, params, user_group_params);
+
+    // Missing users are placeholders until the background fetch
+    // completes.
+    assert.equal(people.get_by_user_id(15).is_placeholder_user, true);
+    assert.equal(people.get_by_user_id(16).is_placeholder_user, true);
+
+    // Wait for the background fetch to complete.
+    await people.get_or_fetch_users_from_ids([15, 16]);
     await promise_for_user_already_in_transit;
     assert.equal(user_GET_request_calls, 1);
 
@@ -2069,7 +2125,11 @@ run_test("user fetch batches a large request", async ({override}) => {
         const batch = JSON.parse(data.user_ids);
         // Users from the earlier batches are already known by the time we
         // request this one, rather than only once every batch has arrived.
-        assert.ok(requested_batches.flat().every((user_id) => people.is_known_user_id(user_id)));
+        assert.ok(
+            requested_batches
+                .flat()
+                .every((user_id) => !people.get_by_user_id(user_id).is_placeholder_user),
+        );
         requested_batches.push(batch);
         success({
             members: batch.map((user_id) => make_fetched_user(user_id)),
@@ -2078,7 +2138,8 @@ run_test("user fetch batches a large request", async ({override}) => {
         });
     });
 
-    await people.initialize(my_user_id, people_params, user_group_params);
+    people.initialize(my_user_id, people_params, user_group_params);
+    await people.get_or_fetch_users_from_ids(user_ids_to_fetch);
 
     assert.deepEqual(
         requested_batches.map((batch) => batch.length),
@@ -2140,7 +2201,8 @@ run_test("user fetch resumes after a failed batch", async ({override, override_r
     people.set_users_fetch_failing_callback((is_failing) => {
         fetch_failing_notifications.push(is_failing);
     });
-    await people.initialize(my_user_id, people_params, user_group_params);
+    people.initialize(my_user_id, people_params, user_group_params);
+    await people.get_or_fetch_users_from_ids(inaccessible_user_ids);
     assert.deepEqual(fetch_failing_notifications, [true, false, true, false]);
 
     // Only the failed batches are requested twice; the rest are not refetched.
@@ -2374,6 +2436,66 @@ run_test("fetch inaccessible user", async ({override, override_rewire}) => {
     const [inaccessible_user] = await people.get_or_fetch_users_from_ids([1]);
     assert.equal(inaccessible_user.user_id, 1);
     assert.equal(inaccessible_user.is_inaccessible_user, true);
+});
+
+run_test("fetch_placeholder_user_now", async ({override}) => {
+    initialize();
+
+    // Set up two placeholders to exercise the active and non-active branches.
+    people.add_valid_user_id(61);
+    people.add_valid_user_id(62);
+    people.add_placeholder_user(61);
+    people.add_placeholder_user(62);
+
+    const fetched_notifications = [];
+    people.set_users_fetched_callback((user_ids) => {
+        fetched_notifications.push([...user_ids]);
+    });
+
+    override(channel, "get", ({url, data, success}) => {
+        assert.equal(url, "/json/users");
+        const requested_user_id = JSON.parse(data.user_ids)[0];
+        if (requested_user_id === 61) {
+            success({
+                members: [make_fetched_user(61)],
+                result: "success",
+                msg: "",
+            });
+        } else {
+            success({
+                members: [{...make_fetched_user(62), is_active: false}],
+                result: "success",
+                msg: "",
+            });
+        }
+    });
+
+    // A successful fetch ends the failing state of requests for users.
+    const fetch_failing_notifications = [];
+    people.set_users_fetch_failing_callback((is_failing) => {
+        fetch_failing_notifications.push(is_failing);
+    });
+    people.notify_users_fetch_failing(true);
+
+    await people.fetch_placeholder_user_now(61);
+    assert.equal(people.get_by_user_id(61).full_name, "User 61");
+    assert.deepEqual(fetched_notifications, [[61]]);
+    assert.deepEqual(fetch_failing_notifications, [true, false]);
+
+    await people.fetch_placeholder_user_now(62);
+    assert.equal(people.get_by_user_id(62).full_name, "User 62");
+    assert.ok(people.get_non_active_realm_users().some((u) => u.user_id === 62));
+    assert.deepEqual(fetched_notifications, [[61], [62]]);
+
+    // A failed request rejects, and the user stays a placeholder.
+    people.add_valid_user_id(63);
+    people.add_placeholder_user(63);
+    override(channel, "get", ({error}) => {
+        error({responseJSON: {msg: "Simulated failure"}});
+    });
+    await assert.rejects(people.fetch_placeholder_user_now(63), {message: "Simulated failure"});
+    assert.ok(people.is_placeholder_user(63));
+    assert.deepEqual(fetched_notifications, [[61], [62]]);
 });
 
 run_test("get_by_user_id", () => {
