@@ -45,6 +45,7 @@ export type Emoji =
     | UnicodeEmoji
     | {
           emoji_name: string;
+          search_keywords?: string[];
           reaction_type: "realm_emoji" | "zulip_extra_emoji";
           is_realm_emoji: true;
           emoji_url?: string | undefined;
@@ -54,6 +55,7 @@ export type Emoji =
 // emoji_code is only available for unicode emojis.
 type UnicodeEmoji = {
     emoji_name: string;
+    search_keywords?: string[];
     emoji_code: string;
     reaction_type: "unicode_emoji";
     is_realm_emoji: false;
@@ -64,7 +66,8 @@ export type EmojiSuggestion = Emoji & {
 };
 
 export type BaseEmoji = {emoji_name: string} & (
-    {is_realm_emoji: false; emoji_code: string} | {is_realm_emoji: true; emoji_code?: undefined}
+    | {is_realm_emoji: false; emoji_code: string; search_keywords?: string[]}
+    | {is_realm_emoji: true; emoji_code?: undefined; search_keywords?: string[]}
 );
 
 export function remove_diacritics(s: string): string {
@@ -234,9 +237,18 @@ export function get_emoji_matcher(query: string): (emoji: EmojiSuggestion) => bo
         const matches_emoji_literal =
             emoji.reaction_type === "unicode_emoji" &&
             util.convert_emoji_code_to_unicode(emoji.emoji_code) === query;
+        const matches_search_keyword = emoji.search_keywords?.some((keyword) =>
+            query_matches_string_in_order(
+                query,
+                keyword.replaceAll(" ", "_"),
+                "_",
+                should_remove_diacritics,
+            ),
+        );
         return (
             matches_emoji_literal ||
-            query_matches_string_in_order(query, emoji.emoji_name, "_", should_remove_diacritics)
+            query_matches_string_in_order(query, emoji.emoji_name, "_", should_remove_diacritics) ||
+            matches_search_keyword === true
         );
     };
 }
@@ -342,9 +354,13 @@ export function triage_raw<T>(
 export function triage<T>(
     query: string,
     objs: T[],
-    get_item: (x: T) => string,
+    get_item: (x: T) => string | string[],
     sorting_comparator?: (a: T, b: T) => number,
 ): {matches: T[]; rest: T[]} {
+    const get_items = (obj: T): string[] => {
+        const item = get_item(obj);
+        return typeof item === "string" ? [item] : item;
+    };
     const {
         exact_matches,
         begins_with_case_insensitive_diacritic_matches,
@@ -352,7 +368,7 @@ export function triage<T>(
         begins_with_case_insensitive_matches,
         word_boundary_matches,
         no_matches,
-    } = triage_raw(query, objs, (x) => [get_item(x)]);
+    } = triage_raw(query, objs, get_items);
 
     if (sorting_comparator) {
         const beginning_matches_sorted = [
@@ -414,7 +430,10 @@ export function sort_emojis<T extends BaseEmoji>(objs: T[], query: string): T[] 
     const popular_emoji_matches = without_perfect_matches.filter((obj) => is_popular(obj));
     const others = without_perfect_matches.filter((obj) => !is_popular(obj));
 
-    const triage_results = triage(query, others, (x) => x.emoji_name);
+    const triage_results = triage_raw(query, others, (x) => [
+        x.emoji_name,
+        ...(x.search_keywords ?? []).map((keyword) => keyword.replaceAll(" ", "_")),
+    ]);
 
     function prioritise_realm_emojis(emojis: T[]): T[] {
         return [
@@ -426,8 +445,12 @@ export function sort_emojis<T extends BaseEmoji>(objs: T[], query: string): T[] 
     const sorted_results_with_possible_duplicates = [
         ...perfect_emoji_matches,
         ...popular_emoji_matches,
-        ...prioritise_realm_emojis(triage_results.matches),
-        ...prioritise_realm_emojis(triage_results.rest),
+        ...prioritise_realm_emojis(triage_results.exact_matches),
+        ...prioritise_realm_emojis(triage_results.begins_with_case_insensitive_diacritic_matches),
+        ...prioritise_realm_emojis(triage_results.begins_with_case_sensitive_matches),
+        ...prioritise_realm_emojis(triage_results.begins_with_case_insensitive_matches),
+        ...prioritise_realm_emojis(triage_results.word_boundary_matches),
+        ...prioritise_realm_emojis(triage_results.no_matches),
     ];
     // remove unicode emojis with same code but different names
     // and unicode emojis overridden by realm emojis with same names

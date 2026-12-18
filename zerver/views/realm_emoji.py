@@ -25,7 +25,11 @@ def list_emoji(request: HttpRequest, user_profile: UserProfile) -> HttpResponse:
 @require_human_non_guest_user
 @typed_endpoint
 def upload_emoji(
-    request: HttpRequest, user_profile: UserProfile, *, emoji_name: PathOnly[str]
+    request: HttpRequest,
+    user_profile: UserProfile,
+    *,
+    emoji_name: PathOnly[str],
+    search_keywords: str = "",
 ) -> HttpResponse:
     emoji_name = emoji_name.strip().replace(" ", "_")
     valid_built_in_emoji = name_to_codepoint.keys()
@@ -53,7 +57,12 @@ def upload_emoji(
         )
 
     _filename, content_type = get_file_info(emoji_file)
-    check_add_realm_emoji(user_profile.realm, emoji_name, user_profile, emoji_file, content_type)
+    search_keyword_list = [
+        keyword.strip() for keyword in search_keywords.split(",") if keyword.strip()
+    ]
+    check_add_realm_emoji(
+        user_profile.realm, emoji_name, user_profile, emoji_file, content_type, search_keyword_list
+    )
     return json_success(request)
 
 

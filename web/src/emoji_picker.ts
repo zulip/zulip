@@ -427,6 +427,26 @@ export function is_emoji_present_in_text(text: string, emoji_dict: EmojiDict): b
     return false;
 }
 
+export function get_search_result_emoji_name(
+    emoji_dict: EmojiDict,
+    search_terms: string[],
+): string | undefined {
+    for (const alias of emoji_dict.aliases) {
+        if (search_terms.every((search_term) => alias.includes(search_term))) {
+            return alias;
+        }
+    }
+
+    const matches_search_keywords = search_terms.every((search_term) =>
+        emoji_dict.search_keywords.some((keyword) => keyword.toLowerCase().includes(search_term)),
+    );
+    if (matches_search_keywords) {
+        return emoji_dict.name;
+    }
+
+    return undefined;
+}
+
 function filter_emojis(): void {
     const $elt = $<HTMLInputElement>("input#emoji-popover-filter").expectOne();
     const query = $elt.val()!.trim().toLowerCase();
@@ -441,12 +461,12 @@ function filter_emojis(): void {
             }
             const emojis = category.emojis;
             for (const emoji_dict of emojis) {
-                for (const alias of emoji_dict.aliases) {
-                    const match = search_terms.every((search_term) => alias.includes(search_term));
-                    if (match) {
-                        search_results.push({...emoji_dict, emoji_name: alias});
-                        break; // We only need the first matching alias per emoji.
-                    }
+                const search_result_emoji_name = get_search_result_emoji_name(
+                    emoji_dict,
+                    search_terms,
+                );
+                if (search_result_emoji_name !== undefined) {
+                    search_results.push({...emoji_dict, emoji_name: search_result_emoji_name});
                 }
 
                 // using query instead of search_terms because it's possible multiple emojis were input

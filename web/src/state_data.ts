@@ -270,6 +270,7 @@ export const server_emoji_schema = z.object({
     name: z.string(),
     source_url: z.string(),
     still_url: z.nullable(z.string()),
+    search_keywords: z._default(z.array(z.string()), []),
 
     // Added later in `settings_emoji.ts` when setting up the emoji settings.
     author: z.nullish(user_schema),

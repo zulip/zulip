@@ -107,6 +107,7 @@ class EventsEndpointTest(ZulipTestCase):
             "still_url": None,
             "deactivated": False,
             "author_id": user.id,
+            "search_keywords": [],
         }
         test_event = dict(id=6, type=event_type, op="add", emoji=test_realm_emoji)
 
