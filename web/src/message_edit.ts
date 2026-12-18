@@ -61,6 +61,7 @@ import * as sub_store from "./sub_store.ts";
 import * as timerender from "./timerender.ts";
 import * as typing from "./typing.ts";
 import * as ui_report from "./ui_report.ts";
+import * as ui_util from "./ui_util.ts";
 import * as upload from "./upload.ts";
 import {the} from "./util.ts";
 import * as util from "./util.ts";
@@ -1131,7 +1132,6 @@ export function start_inline_topic_edit($recipient_row: JQuery): void {
     assert(message?.type === "stream");
     const $form = $(
         render_topic_edit_form({
-            max_topic_length: realm.max_topic_length,
             is_mandatory_topics: !stream_data.can_use_empty_topic(message.stream_id),
             empty_string_topic_display_name: util.get_final_topic_display_name(""),
         }),
@@ -1156,6 +1156,8 @@ export function start_inline_topic_edit($recipient_row: JQuery): void {
     $inline_topic_edit_input.on("input", function (this: HTMLInputElement) {
         handle_inline_topic_edit_change(this, message.stream_id);
     });
+
+    ui_util.enforce_max_code_points_on_input($inline_topic_edit_input, realm.max_topic_length);
 
     if (stream_data.can_use_empty_topic(message.stream_id)) {
         const $topic_not_mandatory_placeholder = $(".inline-topic-edit-placeholder");
