@@ -16,33 +16,24 @@ See `test-js-with-node --help` for useful options; even though the
 whole suite is quite fast, it still saves time to run a single test by
 name when debugging something.
 
-The JS unit tests are written to work with node. You can find them
-in `web/tests`. Here is an example test from
-`web/tests/stream_data.test.cjs`:
+Most modules in `web/src` have a corresponding test file in `web/tests`.
+For example, to run the tests for `web/src/stream_data.ts`, use:
 
-```js
-(function test_get_by_id() {
-    stream_data.clear_subscriptions();
-    var id = 42;
-    var sub = {
-        name: 'Denmark',
-        subscribed: true,
-        color: 'red',
-        stream_id: id
-    };
-    stream_data.add_sub_for_tests('Denmark', sub);
-    sub = stream_data.get_sub('Denmark');
-    assert.equal(sub.color, 'red');
-    sub = sub_store.get(id);
-    assert.equal(sub.color, 'red');
-}());
+```bash
+tools/test-js-with-node stream_data
 ```
 
-The names of the node tests generally align with the names of the
-modules they test. If you modify a JS module in `web/src` you should
-see if there are corresponding test in `web/tests`. If
-there are, you should strive to follow the patterns of the existing tests
-and add your own tests.
+Here is a test from `web/tests/stream_data.test.cjs`. The file defines a
+local `test` wrapper around `run_test` to set up shared state for each test.
+
+```js
+test("canonicalized_name", () => {
+    assert.deepStrictEqual(stream_data.canonicalized_name("Stream_Bar"), "stream_bar");
+});
+```
+
+When adding a test, follow the setup and naming conventions of the
+existing tests in that file.
 
 A good first test to read is
 [example1.test.cjs](https://github.com/zulip/zulip/blob/main/web/tests/example1.test.cjs).
