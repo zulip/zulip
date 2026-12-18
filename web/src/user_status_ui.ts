@@ -10,28 +10,13 @@ import type {EmojiRenderingDetails} from "./emoji.ts";
 import {$t, $t_html} from "./i18n.ts";
 import * as keydown_util from "./keydown_util.ts";
 import * as people from "./people.ts";
-import {user_settings} from "./user_settings.ts";
+import * as ui_report from "./ui_report.ts";
 import * as user_status from "./user_status.ts";
-import type {UserStatusEmojiInfo} from "./user_status.ts";
 
-let selected_emoji_info: Partial<UserStatusEmojiInfo> = {};
-let default_status_messages_and_emoji_details: {
-    status_text: string;
-    emoji: EmojiRenderingDetails;
-}[];
+let selected_emoji_info: Partial<EmojiRenderingDetails> = {};
+let default_status_messages_and_emoji_info: {status_text: string; emoji: EmojiRenderingDetails}[];
 
-function get_default_status_messages_and_emoji_info(): {
-    status_text: string;
-    emoji: UserStatusEmojiInfo;
-}[] {
-    const emoji_alt_code = user_settings.emojiset === "text";
-    return default_status_messages_and_emoji_details.map(({status_text, emoji}) => ({
-        status_text,
-        emoji: {...emoji, emoji_alt_code},
-    }));
-}
-
-export function set_selected_emoji_info(emoji_info: Partial<UserStatusEmojiInfo>): void {
+export function set_selected_emoji_info(emoji_info: Partial<EmojiRenderingDetails>): void {
     selected_emoji_info = {...emoji_info};
     rebuild_status_emoji_selector_ui(selected_emoji_info);
     toggle_clear_status_button();
@@ -45,11 +30,8 @@ export function submit_button(): JQuery {
 }
 
 export function open_user_status_modal(): void {
-    const user_id = people.my_current_user_id();
-    const selected_emoji_info = user_status.get_status_emoji(user_id) ?? {};
     const rendered_set_status_overlay = render_set_status_overlay({
-        default_status_messages_and_emoji_info: get_default_status_messages_and_emoji_info(),
-        selected_emoji_info,
+        default_status_messages_and_emoji_info,
     });
 
     dialog_widget.launch({
@@ -70,7 +52,7 @@ export function submit_new_status(): void {
     const user_id = people.my_current_user_id();
     let old_status_text = user_status.get_status_text(user_id) ?? "";
     old_status_text = old_status_text.trim();
-    const old_emoji_info = user_status.get_status_emoji(user_id);
+    const old_emoji_info = user_status.get_status_emoji_for_editing(user_id);
     const new_status_text = input_field().val()?.trim() ?? "";
 
     if (
@@ -89,6 +71,10 @@ export function submit_new_status(): void {
         success() {
             dialog_widget.close();
         },
+        error(xhr) {
+            ui_report.error($t_html({defaultMessage: "Failed"}), xhr, $("#dialog_error"));
+            dialog_widget.hide_dialog_spinner();
+        },
     });
 }
 
@@ -96,7 +82,7 @@ export function update_button(): void {
     const user_id = people.my_current_user_id();
     let old_status_text = user_status.get_status_text(user_id) ?? "";
     old_status_text = old_status_text.trim();
-    const old_emoji_info = user_status.get_status_emoji(user_id);
+    const old_emoji_info = user_status.get_status_emoji_for_editing(user_id);
     const new_status_text = input_field().val()?.trim() ?? "";
     const $button = submit_button();
 
@@ -129,8 +115,8 @@ export function toggle_clear_status_button(): void {
 }
 
 function emoji_status_fields_changed(
-    selected_emoji_info: Partial<UserStatusEmojiInfo>,
-    old_emoji_info?: UserStatusEmojiInfo,
+    selected_emoji_info: Partial<EmojiRenderingDetails>,
+    old_emoji_info?: EmojiRenderingDetails,
 ): boolean {
     if (old_emoji_info === undefined && Object.keys(selected_emoji_info).length === 0) {
         return false;
@@ -147,7 +133,9 @@ function emoji_status_fields_changed(
     return true;
 }
 
-function rebuild_status_emoji_selector_ui(selected_emoji_info: Partial<UserStatusEmojiInfo>): void {
+function rebuild_status_emoji_selector_ui(
+    selected_emoji_info: Partial<EmojiRenderingDetails>,
+): void {
     let selected_emoji = null;
     if (selected_emoji_info && Object.keys(selected_emoji_info).length > 0) {
         selected_emoji = selected_emoji_info;
@@ -159,7 +147,7 @@ function rebuild_status_emoji_selector_ui(selected_emoji_info: Partial<UserStatu
 function user_status_post_render(): void {
     const user_id = people.my_current_user_id();
     const old_status_text = user_status.get_status_text(user_id) ?? "";
-    const old_emoji_info = user_status.get_status_emoji(user_id) ?? {};
+    const old_emoji_info = user_status.get_status_emoji_for_editing(user_id) ?? {};
     set_selected_emoji_info(old_emoji_info);
     const $field = input_field();
     $field.val(old_status_text);
@@ -174,7 +162,7 @@ function user_status_post_render(): void {
         $("input.user-status").val(user_status_value);
 
         const emoji_info =
-            get_default_status_messages_and_emoji_info().find(
+            default_status_messages_and_emoji_info.find(
                 (status) => status.status_text === user_status_value,
             )?.emoji ?? {};
         set_selected_emoji_info(emoji_info);
@@ -222,7 +210,7 @@ function navigate_status_options($focused_element: JQuery, key: "ArrowUp" | "Arr
 }
 
 export function initialize(): void {
-    default_status_messages_and_emoji_details = [
+    default_status_messages_and_emoji_info = [
         {
             status_text: $t({defaultMessage: "Busy"}),
             emoji: emoji.get_emoji_details_by_name("working_on_it"),

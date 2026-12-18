@@ -5,6 +5,7 @@ import assert from "minimalistic-assert";
 
 import * as buddy_data from "./buddy_data.ts";
 import type {QuoteMenuSelection} from "./compose_reply.ts";
+import type {EmojiRenderingDetails} from "./emoji.ts";
 import * as gear_menu_util from "./gear_menu_util.ts";
 import * as hash_util from "./hash_util.ts";
 import {$t} from "./i18n.ts";
@@ -29,7 +30,6 @@ import * as timerender from "./timerender.ts";
 import {num_unread_for_topic} from "./unread.ts";
 import {user_settings} from "./user_settings.ts";
 import * as user_status from "./user_status.ts";
-import type {UserStatusEmojiInfo} from "./user_status.ts";
 import * as user_topics from "./user_topics.ts";
 import type {AllVisibilityPolicies} from "./user_topics.ts";
 import * as util from "./util.ts";
@@ -105,7 +105,7 @@ type PersonalMenuContext = {
     status_content_available: boolean;
     show_placeholder_for_status_text: boolean;
     status_text: string | undefined;
-    status_emoji_info: UserStatusEmojiInfo | undefined;
+    status_emoji_info: EmojiRenderingDetails | undefined;
     user_color_scheme: number;
     color_scheme_values: ColorSchemeValues;
     web_font_size_px: number;
@@ -414,6 +414,7 @@ export function get_personal_menu_content_context(): PersonalMenuContext {
     const invisible_mode = !user_settings.presence_enabled;
     const status_text = user_status.get_status_text(my_user_id);
     const status_emoji_info = user_status.get_status_emoji(my_user_id);
+    const has_status_emoji = user_status.get_status_emoji_for_editing(my_user_id) !== undefined;
     return {
         user_id: my_user_id,
         invisible_mode,
@@ -429,8 +430,8 @@ export function get_personal_menu_content_context(): PersonalMenuContext {
         user_type: people.get_user_type(my_user_id),
 
         // user status
-        status_content_available: Boolean(status_text ?? status_emoji_info),
-        show_placeholder_for_status_text: !status_text && status_emoji_info !== undefined,
+        status_content_available: Boolean(status_text) || has_status_emoji,
+        show_placeholder_for_status_text: !status_text && has_status_emoji,
         status_text,
         status_emoji_info,
 
