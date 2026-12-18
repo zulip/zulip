@@ -4,6 +4,7 @@ import assert from "minimalistic-assert";
 import render_search_description from "../templates/search_description.hbs";
 
 import * as date_util from "./date_util.ts";
+import * as emoji from "./emoji.ts";
 import * as filter_util from "./filter_util.ts";
 import * as hash_parser from "./hash_parser.ts";
 import {$t} from "./i18n.ts";
@@ -65,6 +66,11 @@ type Part =
           prefix_for_operator: string;
           operand: string;
           is_empty_string_topic?: boolean;
+      }
+    | {
+          type: "reaction";
+          verb: string;
+          emoji_details: emoji.EmojiDisplayDetails;
       };
 
 const channels_operands = new Set(["archived", "public", "web-public"]);
@@ -116,6 +122,9 @@ function build_term_predicate(term: NarrowCanonicalTerm): ((message: Message) =>
                 default:
                     return () => false;
             }
+
+        case "reaction":
+            return (message) => message_parser.message_has_specific_reaction(message, term.operand);
 
         case "is":
             switch (term.operand) {
@@ -339,6 +348,16 @@ export class Filter {
                 // images -> image, etc.
                 narrow_term.operand = narrow_term.operand.replace(/s$/, "");
                 break;
+            case "reaction": {
+                // Convert a literal Unicode emoji (e.g. "🐙") to its emoji
+                // name, so that the rest of the web app only needs to
+                // handle emoji names.
+                const emoji_name = emoji.get_emoji_name_for_unicode_emoji(narrow_term.operand);
+                if (emoji_name !== undefined) {
+                    narrow_term.operand = emoji_name;
+                }
+                break;
+            }
 
             case "channel":
                 break;
@@ -689,6 +708,10 @@ export class Filter {
             case "dm":
             case "dm-including":
                 return people.is_valid_user_ids(term.operand);
+            case "reaction":
+                // Accept aliases (e.g. "love" for "heart") as well as
+                // canonical emoji names, matching the server's behavior.
+                return emoji.get_canonical_name(term.operand) !== undefined;
             case "search":
             case "":
                 return true;
@@ -825,6 +848,8 @@ export class Filter {
             case "date":
                 return "messages sent around a specific date";
 
+            case "reaction":
+                return verb + "messages with a specific reaction";
             case "near":
                 return verb + "messages around";
 
@@ -951,6 +976,17 @@ export class Filter {
             const prefix_for_operator = this.operator_to_prefix(term.operator, term.negated);
             if (prefix_for_operator !== "") {
                 switch (term.operator) {
+                    case "reaction": {
+                        if (term.operand === "") {
+                            break;
+                        }
+                        const verb = term.negated ? "exclude " : "";
+                        return {
+                            type: "reaction",
+                            verb,
+                            emoji_details: emoji.get_emoji_display_details_by_name(term.operand),
+                        };
+                    }
                     case "channel": {
                         const stream = stream_data.get_sub_by_id_string(term.operand);
                         const verb = term.negated ? "exclude " : "";

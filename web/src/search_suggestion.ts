@@ -5,6 +5,8 @@ import {MAX_ITEMS} from "./bootstrap_typeahead.ts";
 import * as common from "./common.ts";
 import * as date_util from "./date_util.ts";
 import * as direct_message_group_data from "./direct_message_group_data.ts";
+import * as emoji from "./emoji.ts";
+import * as emoji_frequency_data from "./emoji_frequency_data.ts";
 import {Filter} from "./filter.ts";
 import * as filter_util from "./filter_util.ts";
 import * as narrow_state from "./narrow_state.ts";
@@ -161,6 +163,7 @@ const incompatible_patterns: Record<SearchFilter, TermPattern[]> = {
     // Details: https://github.com/zulip/zulip/pull/38486#issuecomment-4310019929
     date: [{operator: "date"}, {operator: "near"}],
     near: [{operator: "date"}],
+    reaction: [],
     // These below are not currently looked up.
     has: [],
     in: [],
@@ -1045,6 +1048,80 @@ export function search_text_matches_operator(search_operand: string, operator: s
     const operand = search_operand.startsWith("-") ? search_operand.slice(1) : search_operand;
     return common.phrase_match(operand, operator);
 }
+type EmojiCandidate = {
+    name: string;
+    canonical_name: string;
+    emoji_id: string;
+};
+
+let emoji_candidates: EmojiCandidate[] | undefined;
+let emoji_candidates_source: typeof emoji.emojis_by_name | undefined;
+let emoji_scores: Map<string, number> | undefined;
+
+function get_reaction_suggestions(
+    last: NarrowCanonicalTermSuggestion,
+    _terms: NarrowCanonicalTerm[],
+): Suggestion[] {
+    if (last.operator !== "reaction") {
+        return [];
+    }
+
+    const query = last.operand;
+
+    // We cache the candidates to avoid rebuilding the list on every keystroke and also
+    // check the source to invalidate the cache if the underlying emoji data changes.
+    // This works because rebuild_emoji_data() reassigns emoji.emojis_by_name to a new
+    // Map rather than mutating it, so a changed reference means the data changed.
+    if (emoji_candidates === undefined || emoji_candidates_source !== emoji.emojis_by_name) {
+        emoji_candidates = [];
+        emoji_candidates_source = emoji.emojis_by_name;
+        for (const [name, emoji_dict] of emoji.emojis_by_name) {
+            const details = emoji.get_emoji_details_by_name(name);
+            const emoji_id = [details.reaction_type, details.emoji_code].join(",");
+            emoji_candidates.push({name, canonical_name: name, emoji_id});
+            for (const alias of emoji_dict.aliases) {
+                emoji_candidates.push({name: alias, canonical_name: name, emoji_id});
+            }
+        }
+    }
+
+    // Usage scores rarely change while the user is typing, so we only
+    // recompute them when a new reaction search starts (empty operand),
+    // rather than on every keystroke.
+    if (emoji_scores === undefined || query === "") {
+        emoji_scores = emoji_frequency_data.get_emoji_scores();
+    }
+    const scores = emoji_scores;
+
+    // Rank by how well the name matches the query first (exact, then
+    // prefix, then word-boundary matches), and use usage frequency only
+    // to order emoji within each of those groups.
+    const {matches} = typeahead.triage(
+        query,
+        emoji_candidates,
+        (x) => x.name,
+        (a, b) => (scores.get(b.emoji_id) ?? 0) - (scores.get(a.emoji_id) ?? 0),
+    );
+
+    // Suggest each emoji once, using the name that best matches what the
+    // user typed (which may be an alias), as the emoji picker does. The
+    // search itself matches the emoji under any of its names.
+    const seen_canonicals = new Set<string>();
+    const suggested_names: string[] = [];
+    for (const {name, canonical_name} of matches) {
+        if (seen_canonicals.has(canonical_name)) {
+            continue;
+        }
+        seen_canonicals.add(canonical_name);
+        suggested_names.push(name);
+    }
+
+    return suggested_names
+        .slice(0, max_num_of_search_results)
+        .map((name) =>
+            format_as_suggestion([{operator: "reaction", operand: name, negated: last.negated}]),
+        );
+}
 
 function get_operator_suggestions(
     last: NarrowCanonicalTermSuggestion,
@@ -1073,6 +1150,7 @@ function get_operator_suggestions(
             "sender",
             "near",
             "mentions",
+            "reaction",
         ];
         legacy_operator_choices = ["from", "pm-with", "streams", "stream"];
     }
@@ -1327,6 +1405,7 @@ function build_filterer_list(
         get_topic_suggestions,
         get_has_filter_suggestions,
         get_date_suggestions,
+        get_reaction_suggestions,
     ];
 
     if (page_params.is_spectator) {

@@ -58,6 +58,11 @@ as an empty string.
 
 ## Changes
 
+* In Zulip 14.0 (feature level ZF-00039f), support was added for a new
+  filter operator, `reaction`, matching messages with the specified
+  emoji reaction. The operand can be an emoji name (e.g., `octopus`) or
+  a Unicode emoji (e.g., `🐙`).
+
 * In Zulip 12.0 (feature level 489), support was added for a new
   filter, `channels:archived`, which returns messages the current user
   received in channels that have been [archived](/help/archive-a-channel).
