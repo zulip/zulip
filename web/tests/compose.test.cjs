@@ -289,6 +289,12 @@ test_ui("send_message", ({disallow, override, override_rewire, mock_template}) =
 
     override_rewire(drafts, "update_draft", () => 100);
 
+    // The Outbox needs is_sending_saving left set on the echoed send paths, so
+    // they must not read the draft back out to rewrite it. The un-echoed error
+    // path must, and overrides these below.
+    disallow(drafts.draft_model, "getDraft");
+    disallow(drafts.draft_model, "editDraft");
+
     // Tests start here.
     (function test_message_send_success_codepath() {
         stub_state = initialize_state_stub_dict();
@@ -376,12 +382,6 @@ test_ui("send_message", ({disallow, override, override_rewire, mock_template}) =
     // Tests start here.
     (function test_param_error_function_passed_from_send_message() {
         stub_state = initialize_state_stub_dict();
-        override(drafts.draft_model, "getDraft", () => ({is_sending_saving: true}));
-        let edited_draft;
-        override(drafts.draft_model, "editDraft", (draft_id, draft) => {
-            assert.equal(draft_id, 100);
-            edited_draft = draft;
-        });
 
         compose.send_message();
 
@@ -391,18 +391,6 @@ test_ui("send_message", ({disallow, override, override_rewire, mock_template}) =
             send_msg_called: 1,
         };
         assert.deepEqual(stub_state, state);
-        assert.ok(echo_error_msg_checked);
-        assert.deepEqual(edited_draft, {is_sending_saving: false});
-    })();
-
-    (function test_error_after_message_event_deleted_draft() {
-        stub_state = initialize_state_stub_dict();
-        echo_error_msg_checked = false;
-        override(drafts.draft_model, "getDraft", () => false);
-        disallow(drafts.draft_model, "editDraft");
-
-        compose.send_message();
-
         assert.ok(echo_error_msg_checked);
     })();
 
@@ -421,11 +409,15 @@ test_ui("send_message", ({disallow, override, override_rewire, mock_template}) =
 
         override(sent_messages, "get_new_local_id", () => "loc-55");
 
-        override(drafts.draft_model, "getDraft", () => ({is_sending_saving: true}));
-        let edited_draft;
-        override(drafts.draft_model, "editDraft", (draft_id, draft) => {
-            assert.equal(draft_id, 100);
-            edited_draft = draft;
+        // With no local echo there is nothing for the Outbox to resend, so
+        // this path makes the message an ordinary draft again.
+        override(drafts.draft_model, "getDraft", () => ({
+            content: "default message",
+            is_sending_saving: true,
+        }));
+        let edit_draft_args;
+        override(drafts.draft_model, "editDraft", (draft_id, edited_draft) => {
+            edit_draft_args = {draft_id, edited_draft};
         });
 
         compose.send_message();
@@ -438,7 +430,10 @@ test_ui("send_message", ({disallow, override, override_rewire, mock_template}) =
         assert.deepEqual(stub_state, state);
         assert.ok(!echo_error_msg_checked);
         assert.ok(banner_rendered);
-        assert.deepEqual(edited_draft, {is_sending_saving: false});
+        assert.deepEqual(edit_draft_args, {
+            draft_id: 100,
+            edited_draft: {content: "default message", is_sending_saving: false},
+        });
         assert.equal(fake_compose_box.textarea_val(), "default message");
         assert.ok(fake_compose_box.is_textarea_focused());
         assert.ok(!fake_compose_box.is_submit_button_spinner_visible());
