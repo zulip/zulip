@@ -145,6 +145,10 @@ export class DropdownWidget {
     keep_focus_on_search: boolean;
     tab_moves_focus_to_target: ((event: JQuery.KeyDownEvent) => string | undefined) | undefined;
     current_hover_index: number;
+    // The list is a WAI-ARIA listbox controlled by the search input,
+    // which points at the highlighted option via aria-activedescendant.
+    listbox_id: string;
+    option_ids: Map<string | number, string>;
 
     // TODO: This is only used in one widget, with no implementation
     // here, so should be generalized or reworked.
@@ -195,6 +199,8 @@ export class DropdownWidget {
         this.keep_focus_on_search = !this.hide_search_box;
         this.tab_moves_focus_to_target = options.tab_moves_focus_to_target;
         this.current_hover_index = 0;
+        this.listbox_id = `${this.widget_name}-dropdown-listbox`;
+        this.option_ids = new Map();
         this.search_placeholder_text = options.search_placeholder_text ?? "";
         this.no_items_text = options.no_items_text ?? $t({defaultMessage: "Nothing to show"});
         this.sort_list_by_filter_value = options.sort_list_by_filter_value;
@@ -306,9 +312,23 @@ export class DropdownWidget {
         }
     }
 
+    get_option_id(unique_id: string | number): string {
+        // Option ids only need to be unique and stable while the
+        // dropdown is open; unique_id values can contain characters
+        // that aren't valid in an id, so we number them instead.
+        let option_id = this.option_ids.get(unique_id);
+        if (option_id === undefined) {
+            option_id = `${this.listbox_id}-option-${this.option_ids.size}`;
+            this.option_ids.set(unique_id, option_id);
+        }
+        return option_id;
+    }
+
     update_hover_state($popper: JQuery): void {
         assert(this.list_widget !== undefined);
         const list_items = this.list_widget.get_current_list();
+        const $search_input = $popper.find(".dropdown-list-search-input");
+        $search_input.removeAttr("aria-activedescendant");
         $popper.find(".list-item.current_selection").removeClass("current_selection");
         if (this.sticky_bottom_option) {
             $popper
@@ -324,11 +344,18 @@ export class DropdownWidget {
         }
         const current_hover_item = list_items[this.current_hover_index];
         assert(current_hover_item !== undefined);
-        const $item = $popper
-            .find(`.list-item[data-unique-id="${current_hover_item.unique_id}"]`)
-            .addClass("current_selection");
+        const item_selector = `.list-item[data-unique-id="${current_hover_item.unique_id}"]`;
+        let $item = $popper.find(item_selector);
         if ($item.length === 0) {
             this.list_widget.render(this.current_hover_index + 1);
+            $item = $popper.find(item_selector);
+        }
+        $item.addClass("current_selection");
+        if ($item.length > 0) {
+            $search_input.attr(
+                "aria-activedescendant",
+                this.get_option_id(current_hover_item.unique_id),
+            );
         }
         const element = $item[0];
         if (element) {
@@ -375,10 +402,12 @@ export class DropdownWidget {
                     const options = this.get_options(this.current_value);
                     this.hide_search_box = options.length <= this.min_items_to_show_search_box;
                 }
+                this.option_ids = new Map();
                 instance.setContent(
                     parse_html(
                         render_dropdown_list_container({
                             widget_name: this.widget_name,
+                            listbox_id: this.listbox_id,
                             hide_search_box: this.hide_search_box,
                             sticky_bottom_option: this.sticky_bottom_option,
                         }),
@@ -396,6 +425,8 @@ export class DropdownWidget {
 
                 const selected_item_unique_id = this.current_value;
                 const highlight_current_value = this.highlight_current_value;
+                const get_option_id = (unique_id: string | number): string =>
+                    this.get_option_id(unique_id);
 
                 this.list_widget = ListWidget.create(
                     $dropdown_list_body,
@@ -407,6 +438,7 @@ export class DropdownWidget {
                             return render_dropdown_list({
                                 item: {
                                     ...item,
+                                    option_id: get_option_id(item.unique_id),
                                     highlight_value:
                                         highlight_current_value &&
                                         // Checks if the current item is current_value.
