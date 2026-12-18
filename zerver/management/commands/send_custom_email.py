@@ -1,4 +1,4 @@
-from argparse import ArgumentParser
+from argparse import ArgumentParser, BooleanOptionalAction
 from collections.abc import Callable
 from typing import Any
 
@@ -116,6 +116,16 @@ class Command(ZulipBaseCommand):
             "notice and the link to deactivate the server's registration.",
         )
 
+        parser.add_argument(
+            "--distinct-email",
+            action=BooleanOptionalAction,
+            default=True,
+            help="Send at most one copy to each email address, even if it has accounts "
+            "in several organizations. Use --no-distinct-email to send a copy to each "
+            "account, for example if the email is about the organization, or if "
+            "--json-file has data for each account.",
+        )
+
     @override
     def handle(
         self,
@@ -123,14 +133,18 @@ class Command(ZulipBaseCommand):
         dry_run: bool = False,
         admins_only: bool = False,
         no_footer: bool = False,
+        distinct_email: bool = True,
         **options: str,
     ) -> None:
         if no_footer and not options["remote_servers"]:
             raise CommandError("--no-footer can only be used with --remote-servers")
+        if not distinct_email and (options["remote_servers"] or options["announce_release"]):
+            raise CommandError(
+                "--no-distinct-email cannot be used with --remote-servers or --announce-release"
+            )
 
         users: QuerySet[UserProfile] = UserProfile.objects.none()
         add_context: Callable[[dict[str, object], UserProfile], None] | None = None
-        distinct_email = False
 
         if options["remote_servers"]:
             servers = RemoteZulipServer.objects.filter(deactivated=False)
@@ -224,7 +238,6 @@ class Command(ZulipBaseCommand):
                     ]
                 )
             )
-            distinct_email = True
 
             def add_marketing_unsubscribe(context: dict[str, object], user: UserProfile) -> None:
                 context["unsubscribe_link"] = one_click_unsubscribe_link(user, "marketing")
@@ -232,8 +245,6 @@ class Command(ZulipBaseCommand):
             add_context = add_marketing_unsubscribe
 
         elif options["all_sponsored_org_admins"]:
-            # Sends at most one copy to each email address, even if it
-            # is an administrator in several organizations.
             sponsored_realms = Realm.objects.filter(
                 plan_type=Realm.PLAN_TYPE_STANDARD_FREE, deactivated=False
             )
@@ -246,7 +257,6 @@ class Command(ZulipBaseCommand):
                 realm__deactivated=False,
                 realm__in=sponsored_realms,
             )
-            distinct_email = True
         else:
             realm = self.get_realm(options)
             users = self.get_users(options, realm, is_bot=False)
