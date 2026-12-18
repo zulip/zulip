@@ -5456,6 +5456,146 @@ class GenericOpenIdConnectTest(SocialAuthBaseWithSyncAttrTest):
         code_challenge = base64.urlsafe_b64encode(digest).decode().rstrip("=")
         self.assertEqual(params["code_challenge"], [code_challenge])
 
+    def test_social_auth_oidc_public_client(self) -> None:
+        account_data_dict = self.get_account_data_dict(email=self.email, name=self.name)
+
+        for secret_config in (None, "", "omit"):
+            idps_dict = copy.deepcopy(settings.SOCIAL_AUTH_OIDC_ENABLED_IDPS)
+            if secret_config == "omit":
+                del idps_dict["testoidc"]["secret"]
+            else:
+                idps_dict["testoidc"]["secret"] = secret_config
+
+            with (
+                self.settings(SOCIAL_AUTH_OIDC_ENABLED_IDPS=idps_dict),
+                mock.patch.object(
+                    GenericOpenIdConnectBackend,
+                    "request_access_token",
+                    autospec=True,
+                    side_effect=GenericOpenIdConnectBackend.request_access_token,
+                ) as mock_request_access_token,
+            ):
+                result = self.social_auth_test(account_data_dict, subdomain="zulip")
+
+            self.assertEqual(result.status_code, 302)
+            data = load_subdomain_token(result)
+            self.assertEqual(data["email"], self.email)
+            mock_request_access_token.assert_called_once()
+            assert mock_request_access_token.call_args is not None
+            self.assertIsNone(mock_request_access_token.call_args.kwargs["auth"])
+            token_data = mock_request_access_token.call_args.kwargs["data"]
+            self.assertEqual(token_data["client_id"], "key")
+            self.assertNotIn("client_secret", token_data)
+            self.assertTrue(token_data["code_verifier"])
+
+        # Confidential clients default to HTTP Basic auth when supported.
+        with mock.patch.object(
+            GenericOpenIdConnectBackend,
+            "request_access_token",
+            autospec=True,
+            side_effect=GenericOpenIdConnectBackend.request_access_token,
+        ) as mock_request_access_token:
+            result = self.social_auth_test(account_data_dict, subdomain="zulip")
+
+        self.assertEqual(result.status_code, 302)
+        mock_request_access_token.assert_called_once()
+        assert mock_request_access_token.call_args is not None
+        self.assertEqual(mock_request_access_token.call_args.kwargs["auth"], ("key", "secret"))
+        token_data = mock_request_access_token.call_args.kwargs["data"]
+        self.assertNotIn("client_id", token_data)
+        self.assertNotIn("client_secret", token_data)
+        self.assertTrue(token_data["code_verifier"])
+
+        # Confidential clients using client_secret_post still include client_secret.
+        with (
+            self.settings(SOCIAL_AUTH_OIDC_TOKEN_ENDPOINT_AUTH_METHOD="client_secret_post"),
+            mock.patch.object(
+                GenericOpenIdConnectBackend,
+                "request_access_token",
+                autospec=True,
+                side_effect=GenericOpenIdConnectBackend.request_access_token,
+            ) as mock_request_access_token,
+        ):
+            result = self.social_auth_test(account_data_dict, subdomain="zulip")
+
+        self.assertEqual(result.status_code, 302)
+        mock_request_access_token.assert_called_once()
+        assert mock_request_access_token.call_args is not None
+        self.assertIsNone(mock_request_access_token.call_args.kwargs["auth"])
+        token_data = mock_request_access_token.call_args.kwargs["data"]
+        self.assertEqual(token_data["client_id"], "key")
+        self.assertEqual(token_data["client_secret"], "secret")
+
+    def test_social_auth_oidc_secret_required_without_pkce(self) -> None:
+        account_data_dict = self.get_account_data_dict(email=self.email, name=self.name)
+        missing_keys_log = self.logger_output(
+            "OIDC IdP 'testoidc' is missing required configuration keys: ['secret']",
+            "error",
+        )
+
+        for secret_config in (None, "", "omit"):
+            idps_dict = copy.deepcopy(settings.SOCIAL_AUTH_OIDC_ENABLED_IDPS)
+            if secret_config == "omit":
+                del idps_dict["testoidc"]["secret"]
+            else:
+                idps_dict["testoidc"]["secret"] = secret_config
+
+            with (
+                self.settings(
+                    SOCIAL_AUTH_OIDC_ENABLED_IDPS=idps_dict,
+                    SOCIAL_AUTH_OIDC_USE_PKCE=False,
+                ),
+                self.assertLogs(self.logger_string, level="ERROR") as oidc_log,
+            ):
+                self.assertFalse(GenericOpenIdConnectBackend.check_config())
+                self.assertEqual(oidc_log.output, [missing_keys_log])
+
+        idps_dict = copy.deepcopy(settings.SOCIAL_AUTH_OIDC_ENABLED_IDPS)
+        del idps_dict["testoidc"]["secret"]
+
+        with (
+            self.settings(
+                SOCIAL_AUTH_OIDC_ENABLED_IDPS=idps_dict,
+                SOCIAL_AUTH_OIDC_USE_PKCE=False,
+            ),
+            self.assertLogs(self.logger_string, level="ERROR") as oidc_log,
+            self.assertLogs("django.request", level="ERROR") as m,
+        ):
+            result = self.social_auth_test(account_data_dict, subdomain="zulip")
+            self.assertEqual(result.status_code, 500)
+            self.assert_in_response("Configuration error", result)
+            self.assert_in_response("OpenID Connect", result)
+            self.assertEqual(
+                m.output,
+                [f"ERROR:django.request:Internal Server Error: {self.LOGIN_URL}"],
+            )
+            self.assertEqual(oidc_log.output, [missing_keys_log])
+
+        # Global SOCIAL_AUTH_USE_PKCE=False also requires secret unless overridden.
+        with (
+            self.settings(
+                SOCIAL_AUTH_OIDC_ENABLED_IDPS=idps_dict,
+                SOCIAL_AUTH_USE_PKCE=False,
+            ),
+            self.assertLogs(self.logger_string, level="ERROR") as oidc_log,
+        ):
+            self.assertFalse(GenericOpenIdConnectBackend.check_config())
+            self.assertEqual(oidc_log.output, [missing_keys_log])
+
+        with self.settings(
+            SOCIAL_AUTH_OIDC_ENABLED_IDPS=idps_dict,
+            SOCIAL_AUTH_USE_PKCE=False,
+            SOCIAL_AUTH_OIDC_USE_PKCE=True,
+        ):
+            self.assertTrue(GenericOpenIdConnectBackend.check_config())
+
+        # Confidential clients still succeed when PKCE is disabled.
+        with self.settings(SOCIAL_AUTH_OIDC_USE_PKCE=False):
+            result = self.social_auth_test(account_data_dict, subdomain="zulip")
+        self.assertEqual(result.status_code, 302)
+        data = load_subdomain_token(result)
+        self.assertEqual(data["email"], self.email)
+
     def test_no_idp_parameter(self) -> None:
         with self.assertLogs(self.logger_string, level="INFO") as m:
             result = self.client_get(reverse("social:begin", args=[self.backend.name]))
