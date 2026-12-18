@@ -42,6 +42,14 @@ export function get_focused_element_id(context: Context): string | undefined {
     return row_with_focus(context).attr(context.id_attribute_name);
 }
 
+// The active element stays highlighted when focus moves to a control outside
+// the list, so it isn't always the focused one.
+export function get_active_element_id(context: Context): string | undefined {
+    return $(`.${CSS.escape(context.box_item_selector)}.active`)
+        .parent(`.${CSS.escape(context.row_item_selector)}`)
+        .attr(context.id_attribute_name);
+}
+
 export function focus_on_sibling_element(context: Context): void {
     const $next_row = row_after_focus(context);
     const $prev_row = row_before_focus(context);
