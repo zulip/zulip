@@ -342,3 +342,63 @@ run_test(
         assert.deepEqual(message_store.topic_links_to_narrow(denmark.stream_id, "dinner"), []);
     },
 );
+
+run_test(
+    "update_messages topic move keeps the message edit open",
+    ({override, override_rewire}) => {
+        override_rewire(message_events, "update_views_filtered_on_message_property", noop, {
+            unused: false,
+        });
+        override(message_edit, "end_message_edit", assert.fail, {unused: false});
+        message_lists.current = {
+            selected_id: () => -1,
+            data: {
+                filter: {can_apply_locally: () => true},
+                remove: noop,
+                add_messages: noop,
+            },
+            rerender: noop,
+            view: {rerender_messages: noop},
+        };
+        stream_topic_history.set_update_topic_last_message_id(noop);
+        const $message_edit_history_modal = $.create("#message-edit-history");
+        $message_edit_history_modal.set_parents_result(".micromodal", $.create("micromodal"));
+
+        const old_topic = "lunch plans";
+        const new_topic = "✔ lunch plans";
+        const message = message_helper.process_new_message({
+            type: "server_message",
+            raw_message: {
+                id: 444,
+                display_recipient: denmark.name,
+                flags: [],
+                sender_id: alice.user_id,
+                stream_id: denmark.stream_id,
+                topic: old_topic,
+                type: "stream",
+                content: "",
+                reactions: [],
+                submessages: [],
+                avatar_url: `/avatar/${alice.user_id}`,
+            },
+        }).message;
+
+        message_events.update_messages([
+            {
+                message_id: message.id,
+                message_ids: [message.id],
+                user_id: alice.user_id,
+                flags: [],
+                edit_timestamp: 1700000000,
+                stream_id: denmark.stream_id,
+                orig_subject: old_topic,
+                topic: new_topic,
+                topic_links: [],
+                propagate_mode: "change_one",
+                rendering_only: false,
+            },
+        ]);
+
+        assert.equal(message.topic, new_topic);
+    },
+);
