@@ -611,7 +611,8 @@ function toggle_section_collapse($container: JQuery): void {
     $container
         .find(".stream-list-section-toggle")
         .toggleClass("rotate-icon-down", !is_collapsed)
-        .toggleClass("rotate-icon-right", is_collapsed);
+        .toggleClass("rotate-icon-right", is_collapsed)
+        .attr("aria-expanded", String(!is_collapsed));
 
     const section_id = $container.attr("data-section-id")!;
     if (is_collapsed) {
@@ -676,7 +677,8 @@ export let set_sections_states = function (): void {
             $container
                 .find(".stream-list-section-toggle")
                 .toggleClass("rotate-icon-down", false)
-                .toggleClass("rotate-icon-right", true);
+                .toggleClass("rotate-icon-right", true)
+                .attr("aria-expanded", "false");
         }
     }
     for (const section_id of sections_showing_inactive_or_muted) {
