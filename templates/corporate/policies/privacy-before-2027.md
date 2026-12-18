@@ -1,4 +1,8 @@
-# Privacy Policy
+# Privacy Policy (prior to 2027)
+
+!!! warn ""
+    Starting December 31, 2026, this policy is replaced by the updated
+    [Privacy Policy](/policies/privacy).
 
 **Effective date: January 1, 2022.** View [change history][changes-privacy].
 

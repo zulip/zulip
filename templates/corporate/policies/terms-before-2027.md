@@ -1,4 +1,8 @@
-# Terms of Service
+# Terms of Service for the Zulip service by Kandra Labs (prior to 2027)
+
+!!! warn ""
+    Starting December 31, 2026, these terms are replaced by the updated
+    [Terms of Service](/policies/terms).
 
 **Effective date: February 7, 2022.** View [change history][changes-terms].
 
