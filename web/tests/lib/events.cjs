@@ -1279,6 +1279,13 @@ exports.fixtures = {
         value: true,
     },
 
+    user_settings__timezone: {
+        type: "user_settings",
+        op: "update",
+        property: "timezone",
+        value: "America/Phoenix",
+    },
+
     user_settings__translate_emoticons: {
         type: "user_settings",
         op: "update",

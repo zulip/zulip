@@ -350,6 +350,10 @@ export function render_user_timezone_dropdown_widget(): void {
     user_timezone_dropdown_widget.setup();
 }
 
+export function update_user_timezone_dropdown(): void {
+    user_timezone_dropdown_widget?.render(user_settings.timezone);
+}
+
 export function set_up(): void {
     // Add custom profile fields elements to user account settings.
     add_custom_profile_fields_to_settings();
