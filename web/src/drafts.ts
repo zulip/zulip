@@ -16,6 +16,7 @@ import * as narrow_state from "./narrow_state.ts";
 import * as people from "./people.ts";
 import * as stream_color from "./stream_color.ts";
 import * as stream_data from "./stream_data.ts";
+import * as stream_topic_history from "./stream_topic_history.ts";
 import * as sub_store from "./sub_store.ts";
 import * as timerender from "./timerender.ts";
 import * as ui_util from "./ui_util.ts";
@@ -48,6 +49,8 @@ const draft_schema = z.intersection(
             type: z.literal("stream"),
             topic: z.string(),
             stream_id: z.optional(z.number()),
+            // Distinguish replies from drafts that intentionally start a topic.
+            topic_had_messages: z.optional(z.literal(true)),
         }),
         z.object({
             type: z.literal("private"),
@@ -74,6 +77,7 @@ const possibly_buggy_draft_schema = z.intersection(
             type: z.literal("stream"),
             topic: z.optional(z.string()),
             stream_id: z.optional(z.number()),
+            topic_had_messages: z.optional(z.literal(true)),
             stream: z.optional(z.string()),
         }),
         z.object({
@@ -369,11 +373,18 @@ export function snapshot_message(force_save = false): LocalStorageDraft | undefi
         };
     }
     assert(message.type === "stream");
+    const stream_id = compose_state.stream_id();
+    const topic = compose_state.topic();
     return {
         ...message,
         type: "stream",
-        stream_id: compose_state.stream_id(),
-        topic: compose_state.topic(),
+        stream_id,
+        topic,
+        // Remember that the destination existed when the draft was saved.
+        ...(stream_id !== undefined &&
+            stream_topic_history.channel_has_locally_available_topic(stream_id, topic) && {
+                topic_had_messages: true,
+            }),
         is_sending_saving: false,
         drafts_version: CURRENT_DRAFT_VERSION,
     };
@@ -491,6 +502,18 @@ export let update_draft = (opts: UpdateDraftOptions = {}): string | undefined =>
     } else {
         draft.is_sending_saving =
             old_draft !== undefined && old_draft !== false && old_draft.is_sending_saving;
+    }
+
+    // Keep the evidence when autosave runs after the original topic disappeared.
+    if (
+        draft.type === "stream" &&
+        old_draft &&
+        old_draft.type === "stream" &&
+        old_draft.topic_had_messages &&
+        draft.stream_id === old_draft.stream_id &&
+        draft.topic === old_draft.topic
+    ) {
+        draft.topic_had_messages = true;
     }
 
     // Now that it's been updated, we consider it to be the most recent version.

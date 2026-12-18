@@ -211,6 +211,8 @@ export function update_on_recipient_change(): void {
     // Clear the topic moved banner when the recipient
     // is changed or compose box is closed.
     compose_validate.clear_topic_moved_info();
+    // A warning about the original draft destination no longer applies here.
+    $(`#compose_banners .${compose_banner.CLASSNAMES.draft_topic_empty}`).remove();
 }
 
 function switch_message_type(message_type: MessageType): void {

@@ -28,6 +28,7 @@ export function get_last_message_id_in_narrow(
     narrow: {operator: string; operand: unknown}[],
     on_success: (last_message_id: number) => void,
     extra_request_data: Record<string, unknown> = {},
+    on_empty?: () => void,
 ): void {
     // Fetches the newest message matching the narrow and, if one exists,
     // invokes `on_success` with its id.  Both stream_topic_history_util and
@@ -44,6 +45,10 @@ export function get_last_message_id_in_narrow(
         },
         success(raw_data) {
             const {messages} = last_message_id_response_schema.parse(raw_data);
+            // An empty response is distinct from a failed lookup.
+            if (messages.length === 0) {
+                on_empty?.();
+            }
             if (messages.length !== 1) {
                 return;
             }

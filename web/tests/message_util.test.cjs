@@ -56,16 +56,23 @@ test("get_last_message_id_in_narrow reports the last message id on success", () 
     assert.deepEqual(reported_ids, [987]);
 });
 
-test("get_last_message_id_in_narrow ignores an empty result", () => {
+test("get_last_message_id_in_narrow reports an empty result separately", () => {
     channel.get = (opts) => {
         opts.success({messages: []});
     };
 
+    let empty = false;
     message_util.get_last_message_id_in_narrow(
         [{operator: "dm", operand: [4]}],
         record_last_message_id,
+        {},
+        () => {
+            empty = true;
+        },
     );
 
+    // An empty topic has no message ID and still completes the lookup.
+    assert.equal(empty, true);
     assert.deepEqual(reported_ids, []);
 });
 
