@@ -49,16 +49,14 @@ function undo_draft_deletion(): void {
     }
 
     // Restoring a draft under its original id keeps it in sync with
-    // the compose box if the draft is open there.
-    for (const {id, draft} of draft_undo_delete_list) {
-        drafts.draft_model.undeleteDraft(id, draft);
+    // the compose box if the draft is open there. Only the last restore
+    // refreshes the UI, so that the overlay rerenders once.
+    const last_index = draft_undo_delete_list.length - 1;
+    for (const [index, {id, draft}] of draft_undo_delete_list.entries()) {
+        drafts.draft_model.undeleteDraft(id, draft, index === last_index);
     }
 
     clear_undo_list();
-    rerender_drafts();
-
-    $(".select-drafts-button").show();
-    $(".delete-selected-drafts-button").show();
 }
 
 function show_delete_banner(): void {
@@ -544,16 +542,18 @@ export function launch(): void {
         restore_id === undefined ||
         !messages_overlay_ui.try_set_initial_element(restore_id, keyboard_handling_context)
     ) {
-        const first_element_id = [...narrow_drafts, ...other_drafts][0]?.draft_id;
         // Delay focus initialization until the overlay DOM is fully rendered.
         // Otherwise, get_focused_element_id() returns undefined and the focus
-        // may not be applied.
+        // may not be applied. The first draft is looked up after the delay,
+        // since a rerender can remove drafts in the meantime.
         setTimeout(() => {
+            const first_element_id = keyboard_handling_context.get_items_ids()[0];
             messages_overlay_ui.set_initial_element(first_element_id, keyboard_handling_context);
         }, 0);
     }
     setup_event_handlers();
     setup_bulk_actions_handlers();
+    drafts.set_draft_rerender_listener(rerender_drafts);
 }
 
 export function update_bulk_delete_ui(): void {
@@ -567,6 +567,10 @@ export function update_bulk_delete_ui(): void {
     const $select_state_indicator = $(".select-drafts-button .select-state-indicator");
     const $delete_selected_drafts_button = $(".delete-selected-drafts-button");
 
+    const has_drafts = $checked_checkboxes.length + $unchecked_checkboxes.length > 0;
+    $select_drafts_button.toggle(has_drafts);
+    $delete_selected_drafts_button.toggle(has_drafts);
+
     if ($checked_checkboxes.length > 0) {
         $delete_selected_drafts_button.prop("disabled", false);
         if ($unchecked_checkboxes.length === 0) {
@@ -574,14 +578,9 @@ export function update_bulk_delete_ui(): void {
         } else {
             toggle_checkbox_icon_state($select_state_indicator, false);
         }
-    } else {
-        if ($unchecked_checkboxes.length > 0) {
-            toggle_checkbox_icon_state($select_state_indicator, false);
-            $delete_selected_drafts_button.prop("disabled", true);
-        } else {
-            $select_drafts_button.hide();
-            $delete_selected_drafts_button.hide();
-        }
+    } else if (has_drafts) {
+        toggle_checkbox_icon_state($select_state_indicator, false);
+        $delete_selected_drafts_button.prop("disabled", true);
     }
 }
 
@@ -594,6 +593,7 @@ export function open_overlay(): void {
             browser_history.exit_overlay();
             drafts.sync_count();
             draft_undo_delete_list = [];
+            drafts.set_draft_rerender_listener(undefined);
             server_rendered_cache.clear();
         },
     });
