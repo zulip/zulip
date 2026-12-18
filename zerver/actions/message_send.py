@@ -2301,6 +2301,7 @@ def internal_prep_stream_message(
     topic_name: str,
     content: str,
     *,
+    realm: Realm | None = None,
     email_gateway: bool = False,
     message_type: int = Message.MessageType.NORMAL,
     mention_backend: MentionBackend | None = None,
@@ -2313,7 +2314,10 @@ def internal_prep_stream_message(
     """
     See _internal_prep_message for details of how this works.
     """
-    realm = stream.realm
+    if realm is None:
+        realm = stream.realm
+    else:
+        assert stream.realm_id == realm.id
     addressee = Addressee.for_stream(stream, topic_name)
 
     return _internal_prep_message(
