@@ -295,10 +295,10 @@ export function paste_handler_converter(
         has_single_child_with_valid_text &&
         copied_html_fragment.firstElementChild !== null &&
         !outer_elements_to_retain.includes(copied_html_fragment.firstElementChild.nodeName) &&
-        // A mention anywhere in the selection (even wrapped in a <p> or
-        // nested inside .mention-content-wrapper) must reach the Turndown
-        // mention rule, so never take the plain-text fast path for it.
-        copied_html_fragment.querySelector(MENTION_SELECTOR) === null
+        // A mention or link anywhere in the selection (even wrapped in a <p>
+        // or nested inside another element) must reach Turndown's mention/links
+        // rule, so never take the plain-text fast path for it.
+        copied_html_fragment.querySelector(`${MENTION_SELECTOR}, a[href]`) === null
     ) {
         // This will always return some text as it is already ensured
         // that such a text node exists in `has_single_textful_child_node`.
