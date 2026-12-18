@@ -1,0 +1,122 @@
+# Hosts upload logs to S3 as JSON lines.  This host gets SQS
+# notifications for the uploads/ prefix.  It reads each file
+# and sends the log lines to Loki.
+#
+# These component names must not start with "ship_logs_", because
+# the S3 sink in vector_ship_logs.toml.template.erb reads from all
+# components with that prefix.
+[sources.loki_s3]
+  type = "aws_s3"
+  region = "us-east-1"
+  compression = "gzip"
+  framing.method = "newline_delimited"
+  decoding.codec = "json"
+  sqs.delete_message = true
+  sqs.poll_secs = 15
+  # Loki rejects a line which is more than 1 hour older than the
+  # newest line in its stream, so keep the files in order.
+  sqs.client_concurrency = 1
+  sqs.queue_url = "<%= @ship_logs_sqs_url %>"
+
+[transforms.loki_parse]
+  type = "remap"
+  inputs = ["loki_s3"]
+  source = '''
+  .level = "info"
+  # Loki stores these fields with each line, but does not index them
+  .fields = {}
+  # This is the time when the host read the line.  Where possible, we
+  # use the time in the line instead.
+  .timestamp = parse_timestamp(.timestamp, "%+") ?? now()
+  message = string!(.message)
+
+  if .service == "server" || .service == "slow_queries" {
+    line, err = parse_regex(message, r'^(?P<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) (?P<level>[A-Z]+) +\[(?P<logger>[^\]]*)\] (?P<rest>.*)')
+    if err == null {
+      .timestamp = parse_timestamp(line.ts, "%Y-%m-%d %H:%M:%S%.3f", timezone: "UTC") ?? .timestamp
+      level = downcase!(line.level)
+      .level = if level == "debg" { "debug" } else if level == "warn" { "warning" } else if level == "err" { "error" } else if level == "crit" { "critical" } else { level }
+      if line.logger != "" {
+        .fields.logger = line.logger
+      }
+
+      # The format is from write_log_line in zerver/middleware.py
+      request, err = parse_regex(line.rest, r'^\S+ +(?P<method>[A-Z]+) +(?P<status>\d{3}) +(?P<time_value>[0-9.]+)(?P<time_unit>m?s)(?P<timings>(?: \([a-z+]+: [^)]*\))*) (?P<path>.+?)(?: \[[^\]]*\])? \((?P<requester>\S+) via (?P<client>.*)\)$')
+      if err == null {
+        duration_ms = parse_float!(request.time_value)
+        if request.time_unit == "s" {
+          duration_ms = duration_ms * 1000
+        }
+        .fields.duration_ms = round(duration_ms)
+        .fields.method = request.method
+        .fields.status = request.status
+        .fields.path = request.path
+        .fields.client = request.client
+        .fields.requester = request.requester
+        requester, err = parse_regex(request.requester, r'^[^@]+@(?P<realm>.+)$')
+        if err == null {
+          .fields.realm = requester.realm
+        }
+
+        # Group requests by endpoint, without IDs or file names
+        endpoint = replace!(request.path, r'/\d+\b', "/{id}")
+        if starts_with(endpoint, "/user_uploads/") {
+          endpoint = join!(slice!(split(endpoint, "/"), 0, 3), "/") + "/..."
+        }
+        .fields.endpoint = endpoint
+
+        db, err = parse_regex(request.timings, r'\(db: (?P<time_value>[0-9.]+)(?P<time_unit>m?s)/(?P<queries>\d+)q\)')
+        if err == null {
+          db_ms = parse_float!(db.time_value)
+          if db.time_unit == "s" {
+            db_ms = db_ms * 1000
+          }
+          .fields.db_ms = round(db_ms)
+          .fields.db_queries = db.queries
+        }
+      }
+    }
+  } else if .service == "postgresql" {
+    # The format is from log_line_prefix in
+    # puppet/zulip/templates/postgresql/zulip.conf.template.erb
+    line, err = parse_regex(message, r'^(?P<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) UTC \[(?P<session>[^\]]*)\]: \[\d+-1\] (?P<severity>[A-Z]+): +(?P<rest>(?s:.*))')
+    if err == null {
+      .timestamp = parse_timestamp(line.ts, "%Y-%m-%d %H:%M:%S%.3f", timezone: "UTC") ?? .timestamp
+      severity = downcase!(line.severity)
+      .level = if severity == "fatal" || severity == "panic" { "critical" } else if severity == "error" || severity == "warning" { severity } else { "info" }
+      .fields.severity = line.severity
+      .fields.session = line.session
+
+      statement, err = parse_regex(line.rest, r'^duration: (?P<duration_ms>[0-9.]+) ms +(?:statement|execute [^:]*): (?P<query>(?s:.*))')
+      if err == null {
+        .fields.duration_ms = statement.duration_ms
+        # Ignore string and numeric constants in the query ID.
+        shape = replace!(statement.query, r'\x27(?:[^\x27]|\x27\x27)*\x27', "'?'")
+        shape = replace(shape, r'\b\d+(?:\.\d+)?\b', "?")
+        shape = replace(shape, r'\(\s*\?(?:\s*,\s*\?)*\s*\)', "(?)")
+        shape = replace(shape, r'\[\s*\?(?:\s*,\s*\?)*\s*\]', "[?]")
+        shape = strip_whitespace(replace(shape, r'\s+', " "))
+        .fields.query_id = slice!(md5(shape), 0, 12)
+      }
+    }
+  }
+  '''
+
+[sinks.loki]
+  type = "loki"
+  inputs = ["loki_parse"]
+  endpoint = "http://127.0.0.1:3100"
+  encoding.codec = "text"
+  out_of_order_action = "accept"
+  # Send one request at a time, so that a retry does not put lines out
+  # of order.
+  request.concurrency = 1
+  # Other pipelines run in this Vector process, so Vector must start
+  # even if Loki is not ready yet.
+  healthcheck.enabled = false
+  # Each label must have only a small number of values.
+  # https://grafana.com/docs/loki/latest/get-started/labels/bp-labels/
+  labels.host = "{{ host }}"
+  labels.service = "{{ service }}"
+  labels.level = "{{ level }}"
+  structured_metadata."*" = "{{ fields }}"
