@@ -199,7 +199,7 @@ class RedirectURLTest(ZulipTestCase):
     def test_landing_page_redirects(self) -> None:
         for redirect in LANDING_PAGE_REDIRECTS:
             result = self.client_get(redirect.old_url, follow=True)
-            self.assert_in_success_response(["Download"], result)
+            self.assert_in_success_response(["New organization"], result)
 
             result = self.client_get(redirect.old_url)
             self.assertEqual(result.status_code, 301)
