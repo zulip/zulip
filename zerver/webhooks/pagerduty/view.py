@@ -45,20 +45,16 @@ INCIDENT_WITH_SERVICE_AND_ASSIGNEE = (
 
 NUM_TITLE = "{incident_title} (#{incident_num})"
 
-INCIDENT_WITH_ASSIGNEE = """
-Incident [{incident_num_title}]({incident_url}) {action} by {assignee_info}.
-""".strip()
-
 INCIDENT_ASSIGNED = """
 Incident [{incident_num_title}]({incident_url}) {action} to {assignee_info}.
 """.strip()
 
-INCIDENT_RESOLVED_WITH_AGENT = """
-Incident [{incident_num_title}]({incident_url}) resolved by {agent_info}.
+INCIDENT_WITH_AGENT = """
+Incident [{incident_num_title}]({incident_url}) {action} by {agent_info}.
 """.strip()
 
-INCIDENT_RESOLVED = """
-Incident [{incident_num_title}]({incident_url}) resolved.
+INCIDENT_WITHOUT_AGENT = """
+Incident [{incident_num_title}]({incident_url}) {action}.
 """.strip()
 
 
@@ -142,15 +138,12 @@ def send_formatted_pagerduty(
         "incident.unacknowledged",
     ):
         template = INCIDENT_WITH_SERVICE_AND_ASSIGNEE
-    elif message_type in ("incident.resolve", "incident.resolved"):
-        if "agent_info" in format_dict:
-            template = INCIDENT_RESOLVED_WITH_AGENT
-        else:
-            template = INCIDENT_RESOLVED  # nocoverage
     elif message_type in ("incident.assign", "incident.reassigned"):
         template = INCIDENT_ASSIGNED
+    elif "agent_info" in format_dict:
+        template = INCIDENT_WITH_AGENT
     else:
-        template = INCIDENT_WITH_ASSIGNEE
+        template = INCIDENT_WITHOUT_AGENT
 
     topic_name = "Incident {incident_num_title}".format(**format_dict)
     body = template.format(**format_dict)
