@@ -152,12 +152,41 @@
     }
 }
 
+@keyframes typeahead-scroll-bottom-fade {
+    0%,
+    85% {
+        mask-image: linear-gradient(
+            to bottom,
+            hsl(0deg 0% 0%) calc(100% - 40px),
+            hsl(0deg 0% 0% / 55%) calc(100% - 16px),
+            transparent 100%
+        );
+    }
+
+    100% {
+        mask-image: linear-gradient(
+            to bottom,
+            hsl(0deg 0% 0%) calc(100% - 40px),
+            hsl(0deg 0% 0%) calc(100% - 16px),
+            hsl(0deg 0% 0%) 100%
+        );
+    }
+}
+
 .typeahead.dropdown-menu {
     .typeahead-menu {
         list-style: none;
         margin: 4px 0;
         max-height: min(248px, 95vh);
         overflow-y: auto;
+        margin-bottom: 0;
+
+        @supports (animation-timeline: scroll()) {
+            .simplebar-content-wrapper {
+                animation: typeahead-scroll-bottom-fade linear both;
+                animation-timeline: scroll(self);
+            }
+        }
     }
 
     .typeahead-footer {
