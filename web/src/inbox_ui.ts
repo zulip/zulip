@@ -2524,6 +2524,10 @@ export function initialize({hide_other_views}: {hide_other_views: () => void}): 
         compose_closed_ui.set_standard_text_for_reply_button();
     });
 
+    $("body").on("click", ".inbox-search-wrapper .input-close-filter-button", () => {
+        focus_inbox_search();
+    });
+
     $("body").on(
         "click",
         "#inbox-list .toggle-channel-visibility",
