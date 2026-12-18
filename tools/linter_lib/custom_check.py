@@ -551,7 +551,11 @@ css_rules = RuleList(
 prose_style_rules: list["Rule"] = [
     {
         "pattern": r'^[\t ]*[^\n{].*?[^\n\/\#\-"]([jJ]avascript)',  # exclude usage in hrefs/divs/custom-markdown
-        "exclude": {"docs/documentation/api.md", "templates/corporate/policies/privacy.md"},
+        "exclude": {
+            "docs/documentation/api.md",
+            "templates/corporate/policies/privacy.md",
+            "templates/corporate/policies/privacy-before-2027.md",
+        },
         "description": "javascript should be spelled JavaScript",
     },
     {
