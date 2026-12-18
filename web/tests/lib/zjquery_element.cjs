@@ -265,6 +265,10 @@ exports.FakeJQuery = class extends RejectMissing {
         return fake_element_state.get(this[0]).selector;
     }
 
+    toArray() {
+        return [...this];
+    }
+
     addClass(class_names) {
         class_names = split_words(class_names);
         for (const element of this) {
