@@ -616,6 +616,21 @@ export function scroll_to_selected(): void {
     }
 }
 
+export function scroll_to_selected_if_out_of_view(): void {
+    assert(message_lists.current !== undefined);
+    const $selected_row = message_lists.current.selected_row();
+    if ($selected_row.length === 0) {
+        return;
+    }
+    // A partially visible message is left where it is, since it is
+    // normal for scrolling to leave the selected message that way.
+    const info = message_viewport_info();
+    const offset = $selected_row.get_offset_to_window();
+    if (offset.bottom <= info.visible_top || offset.top >= info.visible_bottom) {
+        recenter_view($selected_row);
+    }
+}
+
 export let scroll_to_selected_planned = false;
 
 export function plan_scroll_to_selected(): void {
