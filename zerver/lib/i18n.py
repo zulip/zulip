@@ -3,20 +3,27 @@
 import logging
 import os
 from functools import lru_cache
-from typing import Any
 
 import orjson
 from django.conf import settings
 from django.http import HttpRequest
 from django.utils import translation
 from django.utils.translation.trans_real import parse_accept_lang_header
+from typing_extensions import NotRequired, TypedDict
 
 from zerver.lib.request import RequestNotes
 from zerver.models import Realm
 
 
+class LanguageInfo(TypedDict):
+    code: str
+    locale: str
+    name: str
+    percent_translated: NotRequired[int]
+
+
 @lru_cache(None)
-def get_language_list() -> list[dict[str, Any]]:
+def get_language_list() -> list[LanguageInfo]:
     path = os.path.join(settings.DEPLOY_ROOT, "locale", "language_name_map.json")
     with open(path, "rb") as reader:
         languages = orjson.loads(reader.read())
