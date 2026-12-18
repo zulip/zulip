@@ -424,12 +424,15 @@ function handle_message_row_edit_escape(e: JQuery.KeyDownEvent): void {
     e.preventDefault();
 }
 
-function handle_inline_topic_edit_keydown(
+export function handle_inline_topic_edit_keydown(
     $form: JQuery,
     typeahead: Typeahead<string>,
     e: JQuery.KeyDownEvent,
 ): void {
     e.stopPropagation();
+    if (typeahead.should_ignore_key_for_ime(e)) {
+        return;
+    }
     const $form_inline_input = $form.find<HTMLInputElement>("input.inline_topic_edit");
 
     if ($form_inline_input.is(":focus") && keydown_util.is_enter_event(e)) {
