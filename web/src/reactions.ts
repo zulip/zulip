@@ -36,6 +36,7 @@ const MAX_SEND_REACTION_RETRIES = 5;
 
 export type ReactionEvent = {
     message_id: number;
+    message_sender_id: number;
     user_id: number;
     reaction_type: "zulip_extra_emoji" | "realm_emoji" | "unicode_emoji";
     emoji_name: string;
@@ -44,6 +45,12 @@ export type ReactionEvent = {
 
 export function get_local_reaction_id(rendering_details: EmojiRenderingDetails): string {
     return [rendering_details.reaction_type, rendering_details.emoji_code].join(",");
+}
+
+export function get_reaction_event_key(event: ReactionEvent): string {
+    // Identifies one reaction (message, reactor, and emoji), so that state
+    // kept for it can be found again when it is retracted.
+    return `${event.message_id}:${event.user_id}:${get_local_reaction_id(event)}`;
 }
 
 export function current_user_has_reacted_to_emoji(message: Message, local_id: string): boolean {
@@ -72,11 +79,12 @@ export type RawReaction = {
 };
 
 function create_reaction(
-    message_id: number,
+    message: Message,
     rendering_details: EmojiRenderingDetails,
 ): ReactionEvent {
     return {
-        message_id,
+        message_id: message.id,
+        message_sender_id: message.sender_id,
         user_id: current_user.user_id,
         reaction_type: rendering_details.reaction_type,
         emoji_name: rendering_details.emoji_name,
@@ -98,7 +106,7 @@ function update_ui_and_send_reaction_ajax(
     const local_id = get_local_reaction_id(rendering_details);
     const has_reacted = current_user_has_reacted_to_emoji(message, local_id);
     const operation = has_reacted ? "remove" : "add";
-    const reaction = create_reaction(message.id, rendering_details);
+    const reaction = create_reaction(message, rendering_details);
 
     // To avoid duplicate requests to the server, we construct a
     // unique request ID combining the message ID and the local ID,
@@ -325,10 +333,15 @@ export function get_reaction_sections(message_id: number): JQuery {
     return $rows.find(".message_reactions");
 }
 
-export let find_reaction = (message_id: number, local_id: string): JQuery => {
-    const $reaction_section = get_reaction_sections(message_id);
+export function find_reaction_in_rows($rows: JQuery, local_id: string): JQuery {
+    const $reaction_section = $rows.find(".message_reactions");
     const $reaction = $reaction_section.find(`[data-reaction-id='${CSS.escape(local_id)}']`);
     return $reaction;
+}
+
+export let find_reaction = (message_id: number, local_id: string): JQuery => {
+    const $rows = message_lists.all_rendered_row_for_message_id(message_id);
+    return find_reaction_in_rows($rows, local_id);
 };
 
 export function rewire_find_reaction(value: typeof find_reaction): void {
