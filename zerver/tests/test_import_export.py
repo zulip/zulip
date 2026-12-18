@@ -13,7 +13,8 @@ from attr import dataclass
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.management.base import CommandError
-from django.db.models import Q, QuerySet
+from django.db import connection
+from django.db.models import Max, Q, QuerySet
 from django.forms.models import model_to_dict
 from django.utils.timezone import now as timezone_now
 from typing_extensions import override
@@ -62,6 +63,7 @@ from zerver.lib.import_realm import (
     reset_import_state,
 )
 from zerver.lib.migration_status import STALE_MIGRATIONS, AppMigrations, MigrationStatusJson
+from zerver.lib.soft_deactivation import add_missing_messages, do_soft_deactivate_users
 from zerver.lib.streams import create_stream_if_needed
 from zerver.lib.test_classes import ZulipTestCase
 from zerver.lib.test_helpers import (
@@ -2771,6 +2773,83 @@ class RealmImportExportTest(ExportFile):
         self.assertEqual(
             {message.topic_name(): message.has_attachment for message in imported_messages},
             {"kept upload": True, "deleted upload": False},
+        )
+
+    def test_import_subscription_history(self) -> None:
+        realm = get_realm("zulip")
+        hamlet = self.example_user("hamlet")
+        iago = self.example_user("iago")
+        with self.assertLogs("zulip.soft_deactivation", level="INFO"):
+            do_soft_deactivate_users([hamlet])
+        self.send_stream_message(iago, "Denmark", "Sent while subscribed", "history")
+        self.unsubscribe(hamlet, "Denmark")
+        self.send_stream_message(iago, "Denmark", "Sent while unsubscribed", "history")
+        self.subscribe(hamlet, "Denmark")
+        self.send_stream_message(iago, "Denmark", "Sent after resubscribing", "history")
+
+        self.export_realm_and_create_auditlog(realm)
+        with self.settings(BILLING_ENABLED=False), self.assertLogs(level="INFO"):
+            do_import_realm(get_output_dir(), "test-zulip")
+        imported_realm = Realm.objects.get(string_id="test-zulip")
+
+        imported_hamlet = get_user_by_delivery_email(hamlet.delivery_email, imported_realm)
+        add_missing_messages(imported_hamlet)
+        imported_messages = Message.objects.filter(
+            realm=imported_realm, **{DB_TOPIC_NAME: "history"}
+        )
+        self.assertEqual(
+            [
+                user_message.message.content
+                for user_message in UserMessage.objects.filter(
+                    user_profile=imported_hamlet, message__in=imported_messages
+                ).order_by("message_id")
+            ],
+            ["Sent while subscribed", "Sent after resubscribing"],
+        )
+
+    def test_import_subscription_history_into_smaller_message_ids(self) -> None:
+        """An organization that moves to a new server usually gets
+        smaller message IDs than the ones in its audit log."""
+        realm = get_realm("zulip")
+        hamlet = self.example_user("hamlet")
+        iago = self.example_user("iago")
+        next_message_id = Message.objects.aggregate(Max("id"))["id__max"] + 1
+
+        def set_next_message_id(message_id: int) -> None:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT setval(pg_get_serial_sequence('zerver_message', 'id'), %s, false)",
+                    [message_id],
+                )
+
+        set_next_message_id(next_message_id + 100000)
+        self.make_stream("New channel")
+        self.subscribe(iago, "New channel")
+        self.send_stream_message(iago, "New channel", "Sent before Hamlet joined", "history")
+        self.subscribe(hamlet, "New channel")
+        with self.assertLogs("zulip.soft_deactivation", level="INFO"):
+            do_soft_deactivate_users([hamlet])
+        self.send_stream_message(iago, "New channel", "Sent while Hamlet was away", "history")
+
+        self.export_realm_and_create_auditlog(realm)
+        set_next_message_id(next_message_id)
+        with self.settings(BILLING_ENABLED=False), self.assertLogs(level="INFO"):
+            do_import_realm(get_output_dir(), "test-zulip")
+        imported_realm = Realm.objects.get(string_id="test-zulip")
+
+        imported_hamlet = get_user_by_delivery_email(hamlet.delivery_email, imported_realm)
+        add_missing_messages(imported_hamlet)
+        imported_messages = Message.objects.filter(
+            realm=imported_realm, **{DB_TOPIC_NAME: "history"}
+        )
+        self.assertEqual(
+            [
+                user_message.message.content
+                for user_message in UserMessage.objects.filter(
+                    user_profile=imported_hamlet, message__in=imported_messages
+                )
+            ],
+            ["Sent while Hamlet was away"],
         )
 
     @use_s3_backend
