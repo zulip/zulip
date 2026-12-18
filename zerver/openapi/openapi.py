@@ -5,6 +5,7 @@
 # definitions and validate that Zulip's implementation matches what is
 # described in our documentation.
 
+import contextlib
 import json
 import os
 import re
@@ -16,6 +17,11 @@ from openapi_core import OpenAPI
 from openapi_core.protocols import Request, Response
 from openapi_core.testing import MockRequest, MockResponse
 from openapi_core.validation.exceptions import ValidationError as OpenAPIValidationError
+from openapi_core.validation.request.exceptions import MissingRequestBody
+from openapi_core.validation.request.validators import (
+    V30RequestBodyValidator,
+    V30RequestParametersValidator,
+)
 from pydantic import BaseModel
 
 OPENAPI_SPEC_PATH = os.path.abspath(
@@ -607,7 +613,16 @@ def validate_test_request(
     # Now using the openapi_core APIs, validate the request schema
     # against the OpenAPI documentation.
     try:
-        openapi_spec.spec().validate_request(request)
+        if request.path.startswith("/json/"):
+            # /json/ requests authenticate with a session cookie rather than
+            # the HTTP basic auth the API documents, so skip the security check.
+            spec = openapi_spec.spec().spec
+            V30RequestParametersValidator(spec).validate(request)
+            # Like the full request validator, accept a missing optional body.
+            with contextlib.suppress(MissingRequestBody):
+                V30RequestBodyValidator(spec).validate(request)
+        else:
+            openapi_spec.spec().validate_request(request)
     except OpenAPIValidationError as error:
         # Show a block error message explaining the options for fixing it.
         msg = f"""
