@@ -134,6 +134,15 @@ class zulip::common {
       },
     },
 
+    # https://github.com/grafana/mcp-grafana/releases
+    'mcp-grafana' => {
+      'version' => '2.4.0',
+      'sha256'  => {
+        'amd64'   => '6758ec29de0c300f662a4c74682048e7ab34722515296095928dd0d9c9bfc01f',
+        'aarch64' => '94923a8d83c373f62117a430d372433cd2c92da99587657d7520e4c627e4dba3',
+      },
+    },
+
     # https://prometheus.io/download/#node_exporter
     'node_exporter' => {
       'version' => '1.10.2',
