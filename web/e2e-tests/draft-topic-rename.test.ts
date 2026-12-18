@@ -36,9 +36,18 @@ async function test_restore_draft_after_signed_out_rename(page: Page): Promise<v
     const context = await page.browser().createBrowserContext();
     try {
         const admin = await context.newPage();
-        await admin.goto(new URL("devlogin/", realm_url).href);
-        const login_button = '.dev-login-button[value="iago@zulip.com"]';
-        await Promise.all([admin.waitForNavigation(), admin.click(login_button)]);
+        await admin.goto(new URL("login/", realm_url).href);
+        // The Puppeteer build omits the dev-login page bundle.
+        await admin.evaluate(async () => {
+            const response = await fetch("/accounts/login/local/", {
+                method: "POST",
+                body: new URLSearchParams({direct_email: "iago@zulip.com"}),
+            });
+            if (!response.ok) {
+                throw new Error(`Admin login failed: ${response.status}`);
+            }
+        });
+        await admin.goto(realm_url.href);
         await admin.waitForSelector("#inbox-main", {visible: true});
         await common.call_json_api(admin, "PATCH", `/messages/${message_id}`, {
             topic: new_topic,
