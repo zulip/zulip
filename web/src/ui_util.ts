@@ -38,7 +38,9 @@ export function place_caret_at_end(el: HTMLElement): void {
     }
 }
 
-function extract_emoji_code_from_class(emoji_class_string: string | undefined): string | undefined {
+export function extract_emoji_code_from_class(
+    emoji_class_string: string | undefined,
+): string | undefined {
     if (emoji_class_string === undefined) {
         return undefined;
     }

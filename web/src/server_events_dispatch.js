@@ -107,6 +107,7 @@ import * as user_group_edit from "./user_group_edit.ts";
 import * as user_groups from "./user_groups.ts";
 import {user_settings} from "./user_settings.ts";
 import * as user_status from "./user_status.ts";
+import * as user_status_ui from "./user_status_ui.ts";
 import * as user_topics from "./user_topics.ts";
 import * as user_topics_ui from "./user_topics_ui.ts";
 
@@ -1126,6 +1127,8 @@ export function dispatch_normal_event(event) {
                     settings_preferences.report_emojiset_change(
                         settings_preferences.user_settings_panel,
                     );
+                    // Refresh cached status emoji details before rerendering.
+                    user_status.rerender_emoji_info();
                     // Rerender the whole message list UI
                     for (const msg_list of message_lists.all_rendered_message_lists()) {
                         msg_list.rerender();
@@ -1137,6 +1140,7 @@ export function dispatch_normal_event(event) {
                     pm_list.update_private_messages();
                     inbox_ui.complete_rerender();
                     recent_view_ui.complete_rerender();
+                    user_status_ui.rerender_status_emoji_ui();
                     break;
                 case "display_emoji_reaction_users":
                     message_live_update.rerender_messages_view();
