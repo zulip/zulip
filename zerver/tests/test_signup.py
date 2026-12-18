@@ -4185,6 +4185,9 @@ class NameRestrictionsTest(ZulipTestCase):
     def test_override_allow_email_domains(self) -> None:
         self.assertFalse(is_disposable_domain("OPayQ.com"))
 
+    def test_disposable_domain_with_trailing_dot(self) -> None:
+        self.assertTrue(is_disposable_domain("mailnator.com."))
+
 
 class RealmRedirectTest(ZulipTestCase):
     def test_realm_redirect_without_next_param(self) -> None:
