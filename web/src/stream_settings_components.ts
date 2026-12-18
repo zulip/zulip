@@ -232,15 +232,17 @@ export function ajaxSubscribe(
                     $t_html({defaultMessage: "Already subscribed"}),
                     $(".stream_change_property_info"),
                 );
+                // We will not get a subscribe event, so we remove
+                // the loading indicators here.
+                if ($stream_row !== undefined) {
+                    hide_subscribe_toggle_spinner($stream_row);
+                }
+                if ($button_elem !== undefined) {
+                    buttons.hide_button_loading_indicator($button_elem);
+                }
             }
-            // The rest of the work is done via the subscribe event we will get
-
-            if ($stream_row !== undefined) {
-                hide_subscribe_toggle_spinner($stream_row);
-            }
-            if ($button_elem !== undefined) {
-                buttons.hide_button_loading_indicator($button_elem);
-            }
+            // The rest of the work is done via the subscribe event we
+            // will get, including removing the loading indicators.
         },
         error(xhr) {
             if ($stream_row !== undefined) {
@@ -273,16 +275,22 @@ function ajaxUnsubscribe(
     void channel.del({
         url: "/json/users/me/subscriptions",
         data: {subscriptions: JSON.stringify([sub.name])},
-        success() {
+        success(_resp, _statusText, xhr) {
             $(".stream_change_property_info").hide();
-            // The rest of the work is done via the unsubscribe event we will get
 
-            if ($stream_row !== undefined) {
-                hide_subscribe_toggle_spinner($stream_row);
+            const res = z.object({not_removed: z.array(z.string())}).parse(xhr.responseJSON);
+            if (res.not_removed.length > 0) {
+                // We will not get an unsubscribe event, so we remove
+                // the loading indicators here.
+                if ($stream_row !== undefined) {
+                    hide_subscribe_toggle_spinner($stream_row);
+                }
+                if ($button_elem !== undefined) {
+                    buttons.hide_button_loading_indicator($button_elem);
+                }
             }
-            if ($button_elem !== undefined) {
-                buttons.hide_button_loading_indicator($button_elem);
-            }
+            // The rest of the work is done via the unsubscribe event we
+            // will get, including removing the loading indicators.
         },
         error(xhr) {
             if ($stream_row !== undefined) {
