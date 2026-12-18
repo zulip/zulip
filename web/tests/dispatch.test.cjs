@@ -1525,6 +1525,16 @@ run_test("user_settings", ({override}) => {
     assert_same(user_settings.web_right_click_opens_message_actions_menu, true);
 
     {
+        const event = event_fixtures.user_settings__timezone;
+        override(user_settings, "timezone", "UTC");
+        const stub = make_stub();
+        override(settings_account, "update_user_timezone_dropdown", stub.f);
+        dispatch(event);
+        assert_same(user_settings.timezone, "America/Phoenix");
+        assert.equal(stub.num_calls, 1);
+    }
+
+    {
         const event = event_fixtures.user_settings_web_suggest_update_timezone;
         dispatch(event);
         assert.equal($("#automatically_offer_update_time_zone").prop("checked"), true);
