@@ -80,6 +80,8 @@ Some examples:
 
 ### Proxy bypass rules
 
-A comma-separated list of URIs. The URIs can be hostnames, IP address
-literals, or IP ranges in CIDR notation. Hostnames can use the `*`
-wildcard. Use `<local>` to match any of `127.0.0.1`, `::1`, or `localhost`.
+A comma-separated list of patterns for URLs to connect to directly. Rules
+can match hostnames, IP address literals, or IP ranges in CIDR notation.
+Hostname patterns can use the `*` wildcard. Use `<local>` to match
+hostnames without dots, such as `intranet`. A CIDR rule matches a URL
+when its host is an IP address in that range.
