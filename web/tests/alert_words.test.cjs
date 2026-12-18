@@ -206,3 +206,23 @@ run_test("basic get/set operations", () => {
     assert.ok(alert_words.has_alert_word("lunch"));
     assert.ok(!alert_words.has_alert_word("dinner"));
 });
+
+run_test("live update highlighting", () => {
+    const message = {
+        sender_id: 15,
+        content: "<p>lunch and dinner</p>",
+        alerted: true,
+    };
+
+    alert_words.initialize({alert_words: ["lunch"]});
+    alert_words.process_message(message);
+    assert.equal(message.content, "<p><span class='alert-word'>lunch</span> and dinner</p>");
+
+    alert_words.set_words(["dinner"]);
+    alert_words.process_message(message);
+    assert.equal(message.content, "<p>lunch and <span class='alert-word'>dinner</span></p>");
+
+    alert_words.set_words([]);
+    alert_words.process_message(message);
+    assert.equal(message.content, "<p>lunch and dinner</p>");
+});
