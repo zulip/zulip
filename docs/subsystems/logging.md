@@ -115,7 +115,7 @@ The format of this output is:
 - Time to process
 - (Optional perf data details, e.g., database time/queries, memcached
   time/queries, Django process startup time, Markdown processing time,
-  etc.)
+  the size of the request body if it is at least 10 KB, etc.)
 - Endpoint/URL from zproject/urls.py
 - "email via client" showing user account involved (if logged in) and
   the type of client they used ("web", "Android", etc.).
