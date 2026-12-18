@@ -673,6 +673,8 @@ export function handle_keydown(
         type = "link";
     } else if (key === "c" && event.shiftKey) {
         type = "code";
+    } else if (key === "x" && event.shiftKey) {
+        type = "strikethrough";
     }
 
     // detect Cmd and Ctrl key

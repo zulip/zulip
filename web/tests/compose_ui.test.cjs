@@ -1394,6 +1394,21 @@ run_test("markdown_shortcuts", ({override_rewire}) => {
         compose_ui.handle_keydown(event, $("textarea#compose-textarea"));
         assert.equal(format_text_type, "code");
         format_text_type = undefined;
+
+        // Test strikethrough:
+        // Mac = Cmd+Shift+X
+        // Windows/Linux = Ctrl+Shift+X
+        event.key = "x";
+        event.shiftKey = true;
+        compose_ui.handle_keydown(event, $("textarea#compose-textarea"));
+        assert.equal(format_text_type, "strikethrough");
+        format_text_type = undefined;
+
+        // Ctrl+X / Cmd+X without Shift must not trigger strikethrough (clipboard cut).
+        event.key = "x";
+        event.shiftKey = false;
+        compose_ui.handle_keydown(event, $("textarea#compose-textarea"));
+        assert.equal(format_text_type, undefined);
     }
 
     // This function cross tests the Cmd/Ctrl + Markdown shortcuts in
@@ -1414,6 +1429,11 @@ run_test("markdown_shortcuts", ({override_rewire}) => {
         assert.equal(format_text_type, undefined);
 
         event.key = "l";
+        event.shiftKey = true;
+        compose_ui.handle_keydown(event, $("textarea#compose-textarea"));
+        assert.equal(format_text_type, undefined);
+
+        event.key = "x";
         event.shiftKey = true;
         compose_ui.handle_keydown(event, $("textarea#compose-textarea"));
         assert.equal(format_text_type, undefined);
