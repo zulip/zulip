@@ -584,6 +584,35 @@ class RemindersTest(ZulipTestCase):
             )
             self.assertEqual(delivered_message.date_sent, more_than_scheduled_delivery_datetime)
 
+    def test_reminder_for_message_that_is_not_a_widget(self) -> None:
+        othello = self.example_user("othello")
+
+        # These look like widget commands, but aren't widgets.
+        for content in [
+            "/polling interval should be 30s, not 5s",
+            "/todos for tomorrow: fix reminder formatting",
+        ]:
+            reminder = self.create_reminder(content)
+            assert reminder.reminder_target_message_id is not None
+            self.assertEqual(
+                reminder.content,
+                self.get_dm_reminder_content(
+                    content, reminder.reminder_target_message_id, [othello]
+                ),
+            )
+
+        # Editing a message never makes it a widget.
+        message_id = self.send_dm_from_hamlet_to_othello("Favorite color?")
+        content = "/poll What is your favorite color?"
+        result = self.client_patch(f"/json/messages/{message_id}", {"content": content})
+        self.assert_json_success(result)
+        result = self.do_schedule_reminder(message_id, int(time.time() + 86400))
+        self.assert_json_success(result)
+        self.assertEqual(
+            self.last_scheduled_reminder().content,
+            self.get_dm_reminder_content(content, message_id, [othello]),
+        )
+
     def test_notes_in_reminder(self) -> None:
         content = "Test message with notes"
         note = "This is a note for the reminder."
