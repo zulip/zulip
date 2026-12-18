@@ -40,6 +40,7 @@ type AttachmentEvent =
       };
 
 let attachments: Attachment[];
+let attachments_widget: ListWidget.ListWidget<Attachment> | undefined;
 let upload_space_used: z.infer<typeof attachment_api_response_schema>["upload_space_used"];
 
 export function bytes_to_size(bytes: number, kb_with_1024_bytes = false): string {
@@ -151,15 +152,23 @@ function sort_mentioned_in(a: Attachment, b: Attachment): number {
 
 function render_attachments_ui(): void {
     set_upload_space_stats();
+    if (attachments_widget !== undefined) {
+        return;
+    }
 
     const $uploaded_files_table = $("#uploaded_files_table").expectOne();
     const $search_input = $<HTMLInputElement>("input#upload_file_search");
 
-    ListWidget.create<Attachment>($uploaded_files_table, attachments, {
+    attachments_widget = ListWidget.create<Attachment>($uploaded_files_table, attachments, {
         name: "uploaded-files-list",
         get_item: ListWidget.default_get_item,
         modifier_html(attachment) {
             return render_uploaded_files_list({attachment});
+        },
+        html_selector(attachment) {
+            return $uploaded_files_table.find(
+                `.uploaded_file_row[data-attachment-id="${attachment.id}"]`,
+            );
         },
         filter: {
             $element: $search_input,
@@ -195,20 +204,44 @@ function format_attachment_data(attachment: ServerAttachment): Attachment {
 }
 
 export function update_attachments(event: AttachmentEvent): void {
-    if (attachments === undefined) {
-        // If we haven't fetched attachment data yet, there's nothing to do.
+    if (attachments === undefined || attachments_widget === undefined) {
         return;
     }
+
     if (event.op === "remove" || event.op === "update") {
         attachments = attachments.filter((a) => a.id !== event.attachment.id);
     }
+
+    let updated_attachment: Attachment | undefined;
     if (event.op === "add" || event.op === "update") {
-        attachments.push(format_attachment_data(event.attachment));
+        updated_attachment = format_attachment_data(event.attachment);
+        attachments.push(updated_attachment);
     }
+
     upload_space_used = event.upload_space_used;
-    // TODO: This is inefficient and we should be able to do some sort
-    // of incremental ListWidget update instead.
-    render_attachments_ui();
+
+    attachments_widget.replace_list_data(attachments, false);
+    attachments_widget.filter_and_sort();
+
+    if (updated_attachment !== undefined) {
+        const $row = $("#uploaded_files_table").find(
+            `.uploaded_file_row[data-attachment-id="${updated_attachment.id}"]`,
+        );
+
+        if ($row.length > 0) {
+            attachments_widget.render_item(updated_attachment);
+        } else {
+            const list = attachments_widget.get_current_list();
+            const index = list.indexOf(updated_attachment);
+
+            if (index !== -1 && index < attachments_widget.get_rendered_count()) {
+                attachments_widget.insert_rendered_row(updated_attachment, () => index);
+            }
+        }
+    }
+
+    set_upload_space_stats();
+    scroll_util.reset_scrollbar($("#uploaded_files_table").closest(".progressive-table-wrapper"));
 }
 
 export function set_up_attachments(): void {
