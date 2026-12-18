@@ -2,6 +2,8 @@
 
 const assert = require("node:assert/strict");
 
+const render_decorated_channel_name = require("../templates/decorated_channel_name.hbs");
+
 const {make_realm} = require("./lib/example_realm.cjs");
 const {make_stream} = require("./lib/example_stream.cjs");
 const {mock_esm, set_global, zrequire} = require("./lib/namespace.cjs");
@@ -154,10 +156,14 @@ run_test("initialize", ({override, override_rewire, mock_template}) => {
             let expected_value = `<div class="search_list_item">\n            <div class="description">Search for ver</div>\n    \n</div>\n`;
             assert.equal(opts.item_html("ver")(search_suggestions[0]), expected_value);
 
-            const search_string = "channel: Verona";
             const verona_decorated = `<span class="decorated-channel-name-wrapper inline-decorated-channel-name"><span class="channel-privacy-type-icon"><i class="zulip-icon zulip-icon-hashtag" aria-hidden="true"></i></span><span class="decorated-channel-name">Verona</span></span>`;
+            const verona_colored_decorated = render_decorated_channel_name({
+                stream: verona,
+                inline_with_text: true,
+                show_colored_icon: true,
+            });
             const description_html = `Messages in ${verona_decorated}`;
-            expected_value = `<div class="search_list_item">\n            <span class="pill-container"><div class='pill ' tabindex=0>\n    <span class="pill-label">\n        <span class="pill-value">\n${search_string}\n        </span></span>\n    <div class="exit">\n        <i role="button" class="zulip-icon zulip-icon-close pill-close-button" aria-label="translated: Remove"></i>\n    </div>\n</div>\n</span>\n            <div class="description">${description_html}</div>\n</div>\n`;
+            expected_value = `<div class="search_list_item">\n            <span class="pill-container"><div class='pill ' tabindex=0>\n    <span class="pill-label">\n        <span class="pill-value">\n                ${verona_colored_decorated}\n        </span></span>\n    <div class="exit">\n        <i role="button" class="zulip-icon zulip-icon-close pill-close-button" aria-label="translated: Remove"></i>\n    </div>\n</div>\n</span>\n            <div class="description">${description_html}</div>\n</div>\n`;
             assert.equal(opts.item_html("ver")(search_suggestions[1]), expected_value);
 
             /* Test sorter */
@@ -232,7 +238,8 @@ run_test("initialize", ({override, override_rewire, mock_template}) => {
                     operand: verona_stream_id,
                 },
             ];
-            expected_pill_display_value = "channel: Verona";
+            // Channel pills render the decorated channel name, not a display value.
+            expected_pill_display_value = undefined;
             _setup(terms);
             input_pill_displayed = false;
             mock_pill_removes(search.search_pill_widget);
@@ -447,6 +454,56 @@ run_test("create_item_from_search_string with invalid string", () => {
     search_pill.create_item_from_search_string("is:invalid");
     const pills = search.search_pill_widget._get_pills_for_testing();
     assert.equal(pills.length, 0);
+});
+
+run_test("channel pills", ({mock_template}) => {
+    mock_template("search_list_item.hbs", true, (_data, html) => html);
+    const search_bar_pills_html = [];
+    mock_template("input_pill.hbs", true, (_data, html) => {
+        search_bar_pills_html.push(html);
+        return html;
+    });
+
+    // Channel pills show the channel's privacy icon, in the channel's
+    // color, and name, rather than the `channel:` operator.
+    const verona_decorated = render_decorated_channel_name({
+        stream: verona,
+        inline_with_text: true,
+        show_colored_icon: true,
+    });
+    const verona_pill_value = `<span class="pill-value">\n                ${verona_decorated}\n        </span>`;
+    const negated_verona_pill_value = `<span class="pill-value">\n                -${verona_decorated}\n        </span>`;
+
+    let html = search_pill.generate_pills_html(`channel:${verona.stream_id}`, "");
+    assert.ok(html.includes(verona_pill_value));
+    html = search_pill.generate_pills_html(`-channel:${verona.stream_id}`, "");
+    assert.ok(html.includes(negated_verona_pill_value));
+
+    const verona_stream_id = verona.stream_id.toString();
+    search_pill.set_search_bar_contents(
+        [
+            {operator: "channel", operand: verona_stream_id, negated: false},
+            {operator: "channel", operand: verona_stream_id, negated: true},
+        ],
+        search.search_pill_widget,
+        false,
+        noop,
+    );
+    assert.equal(search_bar_pills_html.length, 2);
+    assert.ok(search_bar_pills_html[0].includes(verona_pill_value));
+    assert.ok(search_bar_pills_html[1].includes(negated_verona_pill_value));
+
+    // The pills' text, used when copying them, keeps the operator.
+    const pills = search.search_pill_widget._get_pills_for_testing();
+    assert.deepEqual(
+        pills.map((pill) => search_pill.get_search_string_from_item(pill.item)),
+        ["channel: Verona", "-channel: Verona"],
+    );
+
+    for (const pill of pills) {
+        pill.$element[0].remove = noop;
+    }
+    search.search_pill_widget.clear(true);
 });
 
 run_test("generate_pills_html with unknown channel", ({mock_template, override}) => {
