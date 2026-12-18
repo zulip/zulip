@@ -33,7 +33,7 @@ type EditHistoryEntry = {
     initial_entry_for_move_history: boolean;
     edited_at_time: string;
     edited_by_notice: string;
-    timestamp: number; // require to set data-message-id for overlay message row
+    history_entry_id: number;
     is_stream: boolean;
     recipient_bar_color: string | undefined;
     body_to_render: string | undefined;
@@ -230,7 +230,7 @@ export function fetch_and_render_message_history(message: Message): void {
                     initial_entry_for_move_history,
                     edited_at_time,
                     edited_by_notice,
-                    timestamp: msg.timestamp,
+                    history_entry_id: index,
                     is_stream: message.is_stream,
                     recipient_bar_color: undefined,
                     body_to_render,
@@ -316,7 +316,7 @@ export function fetch_and_render_message_history(message: Message): void {
                     $img.removeClass("image-loading-placeholder");
                 });
 
-            const first_element_id = content_edit_history[0]!.timestamp;
+            const first_element_id = content_edit_history[0]!.history_entry_id;
             messages_overlay_ui.set_initial_element(
                 String(first_element_id),
                 keyboard_handling_context,
