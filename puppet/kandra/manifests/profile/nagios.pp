@@ -23,6 +23,7 @@ class kandra::profile::nagios inherits kandra::profile::base {
   $hosts_redis = split(zulipconf('nagios', 'hosts_redis', undef), ',')
   $hosts_fullstack = split(zulipconf('nagios', 'hosts_fullstack', undef), ',')
   $hosts_smokescreen = split(zulipconf('nagios', 'hosts_smokescreen', undef), ',')
+  $hosts_prometheus = split(zulipconf('nagios', 'hosts_prometheus', ''), ',')
   $hosts_other = split(zulipconf('nagios', 'hosts_other', undef), ',')
 
   $hosts = zulipconf_nagios_hosts()

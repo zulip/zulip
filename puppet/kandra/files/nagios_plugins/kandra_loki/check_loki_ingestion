@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+
+"""Nagios plugin to check that the app frontends' server.log lines
+reach Loki.
+
+The hosts upload their logs to S3, and Vector on this host loads them
+into Loki; see puppet/kandra/templates/vector_loki.toml.template.erb.
+This finds the hosts which sent server.log lines in the last few
+hours, and reports each one which sent none in the last few minutes.
+
+This can only use stdlib modules from python.
+"""
+
+import json
+import sys
+import time
+import urllib.parse
+import urllib.request
+
+# Hosts upload their logs every minute, so the lines usually arrive
+# in Loki in less than 2 minutes.
+RECENT_MINUTES = 10
+# We do not report a host which sent no lines in this time, such as a
+# host which was shut down.
+KNOWN_HOURS = 3
+
+
+def hosts_with_logs(seconds: int) -> set[str]:
+    now_ns = time.time_ns()
+    params = urllib.parse.urlencode(
+        {
+            "match[]": '{service="server"}',
+            "start": now_ns - seconds * 10**9,
+            "end": now_ns,
+        }
+    )
+    with urllib.request.urlopen(
+        f"http://127.0.0.1:3100/loki/api/v1/series?{params}", timeout=20
+    ) as response:
+        data = json.load(response)
+    return {series["host"] for series in data["data"]}
+
+
+try:
+    recent_hosts = hosts_with_logs(RECENT_MINUTES * 60)
+    known_hosts = hosts_with_logs(KNOWN_HOURS * 60 * 60)
+except (OSError, ValueError, KeyError) as e:
+    print(f"CRITICAL: Cannot query Loki: {e}")
+    sys.exit(2)
+
+if not recent_hosts:
+    print(f"CRITICAL: No server.log lines from any host in the last {RECENT_MINUTES} minutes")
+    sys.exit(2)
+
+missing_hosts = known_hosts - recent_hosts
+if missing_hosts:
+    print(
+        f"WARNING: No server.log lines in the last {RECENT_MINUTES} minutes from "
+        + ", ".join(sorted(missing_hosts))
+    )
+    sys.exit(1)
+
+print(f"OK: server.log lines from {len(recent_hosts)} hosts in the last {RECENT_MINUTES} minutes")
+sys.exit(0)
