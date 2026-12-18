@@ -1566,6 +1566,13 @@ function process_hotkey(e: JQuery.KeyDownEvent, hotkey: Hotkey): boolean {
 }
 
 export function process_keydown(e: JQuery.KeyDownEvent): boolean {
+    // Ignore keys typed during an IME composing session (e.g. Escape to
+    // cancel composing phonetic text), so that they are handled by the
+    // IME instead of triggering Zulip hotkeys.
+    if (e.originalEvent?.isComposing) {
+        return false;
+    }
+
     activity.set_new_user_input(true);
     const result = get_keydown_hotkey(e);
     if (!result) {

@@ -763,6 +763,24 @@ run_test("test new user input hook called", () => {
     assert.ok(hook_called);
 });
 
+run_test("ignore keydown events during IME composition", ({override_rewire}) => {
+    override_rewire(hotkey, "processing_text", () => false);
+    overlays.any_active = () => false;
+    overlays.settings_open = () => false;
+
+    // Keys pressed during an IME composing session, such as Escape to
+    // cancel composing phonetic text, are handled by the IME and should
+    // not trigger Zulip hotkeys.
+    stubbing(compose_actions, "start", (stub) => {
+        assert.equal(hotkey.process_keydown({key: "c", originalEvent: {isComposing: true}}), false);
+        assert.equal(stub.num_calls, 0);
+
+        // Hotkeys work normally once composition has ended.
+        assert.ok(hotkey.process_keydown({key: "c", originalEvent: {}}));
+        assert.equal(stub.num_calls, 1);
+    });
+});
+
 test_while_not_editing_text("e shortcut works for anonymous users", ({override_rewire}) => {
     page_params.is_spectator = true;
 
