@@ -5,8 +5,6 @@ import orjson
 from zerver.lib.message import truncate_topic
 from zerver.lib.test_classes import WebhookTestCase
 from zerver.lib.webhooks.git import COMMITS_LIMIT
-from zerver.models import CustomProfileField
-from zerver.models.realms import get_realm
 
 TOPIC_REPO = "public-repo"
 TOPIC_ISSUE = "public-repo / issue #2 Spelling error in the README file"
@@ -919,34 +917,83 @@ A temporary team so that I can get some webhook fixtures!
         )
 
     def test_issue_comment_silent_mention(self) -> None:
-        realm = get_realm("zulip")
-        github_field = CustomProfileField.objects.get(
-            realm=realm,
-            name="GitHub username",
-        )
         hamlet = self.example_user("hamlet")
-        self.set_user_custom_profile_data(
-            hamlet, [{"id": github_field.id, "value": "baxterthehacker"}]
-        )
+        self.set_user_external_account(hamlet, "github", "baxterthehacker")
         expected_message = f"@_**{hamlet.full_name}|{hamlet.id}** [commented](https://github.com/baxterthehacker/public-repo/issues/2#issuecomment-99262140) on [issue #2](https://github.com/baxterthehacker/public-repo/issues/2):\n\n``` quote\nYou are totally right! I'll get this fixed right away.\n```"
         self.check_webhook("issue_comment", TOPIC_ISSUE, expected_message)
 
     def test_issue_comment_silent_mention_with_multiple_matches(self) -> None:
-        realm = get_realm("zulip")
-        github_field = CustomProfileField.objects.get(
-            realm=realm,
-            name="GitHub username",
-        )
         hamlet = self.example_user("hamlet")
-        self.set_user_custom_profile_data(
-            hamlet, [{"id": github_field.id, "value": "baxterthehacker"}]
-        )
         cordelia = self.example_user("cordelia")
-        self.set_user_custom_profile_data(
-            cordelia, [{"id": github_field.id, "value": "baxterthehacker"}]
-        )
+        self.set_user_external_account(hamlet, "github", "baxterthehacker")
+        self.set_user_external_account(cordelia, "github", "baxterthehacker")
         expected_message = "baxterthehacker [commented](https://github.com/baxterthehacker/public-repo/issues/2#issuecomment-99262140) on [issue #2](https://github.com/baxterthehacker/public-repo/issues/2):\n\n``` quote\nYou are totally right! I'll get this fixed right away.\n```"
         self.check_webhook("issue_comment", TOPIC_ISSUE, expected_message)
+
+    def test_issue_assigned_silent_mention(self) -> None:
+        hamlet = self.example_user("hamlet")
+        self.set_user_external_account(hamlet, "github", "sbansal1999")
+        mention = f"@_**{hamlet.full_name}|{hamlet.id}**"
+        expected_message = f"{mention} assigned {mention} to [issue #7](https://github.com/sbansal1999/testing-gh/issues/7)."
+        expected_topic_name = "testing-gh / issue #7 Testing when issue assigned!"
+        self.check_webhook("issues__assigned", expected_topic_name, expected_message)
+
+    def test_pull_request_assigned_silent_mention(self) -> None:
+        hamlet = self.example_user("hamlet")
+        self.set_user_external_account(hamlet, "github", "baxterthehacker")
+        mention = f"@_**{hamlet.full_name}|{hamlet.id}**"
+        expected_message = f"{mention} assigned {mention} to [PR #1](https://github.com/baxterthehacker/public-repo/pull/1)."
+        self.check_webhook("pull_request__assigned", TOPIC_PR, expected_message)
+
+    def test_pull_request_opened_with_preassigned_assignee_silent_mention(self) -> None:
+        hamlet = self.example_user("hamlet")
+        self.set_user_external_account(hamlet, "github", "eeshangarg")
+        mention = f"@_**{hamlet.full_name}|{hamlet.id}**"
+        expected_topic_name = "Scheduler / PR #4 Improve README"
+        expected_message = f"{mention} opened [PR #4](https://github.com/eeshangarg/Scheduler/pull/4) from `eeshangarg:improve-readme-2` to `eeshangarg:master` (assigned to {mention})."
+        self.check_webhook(
+            "pull_request__opened_with_preassigned_assignee", expected_topic_name, expected_message
+        )
+
+    def test_pull_request_review_requested_silent_mention(self) -> None:
+        hamlet = self.example_user("hamlet")
+        self.set_user_external_account(hamlet, "github", "showell")
+        mention = f"@_**{hamlet.full_name}|{hamlet.id}**"
+        expected_message = f"eeshangarg requested {mention} for a review on [PR #1](https://github.com/eeshangarg/Scheduler/pull/1)."
+        self.check_webhook(
+            "pull_request__review_requested",
+            "Scheduler / PR #1 This is just a test commit",
+            expected_message,
+        )
+
+    def test_membership_silent_mention(self) -> None:
+        hamlet = self.example_user("hamlet")
+        self.set_user_external_account(hamlet, "github", "kdaigle")
+        mention = f"@_**{hamlet.full_name}|{hamlet.id}**"
+        expected_message = f"baxterthehacker added {mention} to the Contractors team."
+        self.check_webhook("membership", TOPIC_ORGANIZATION, expected_message)
+
+    def test_member_silent_mention(self) -> None:
+        hamlet = self.example_user("hamlet")
+        self.set_user_external_account(hamlet, "github", "octocat")
+        mention = f"@_**{hamlet.full_name}|{hamlet.id}**"
+        expected_message = f"baxterthehacker added {mention} to [public-repo](https://github.com/baxterthehacker/public-repo)."
+        self.check_webhook("member", TOPIC_REPO, expected_message)
+
+    def test_page_build_silent_mention(self) -> None:
+        hamlet = self.example_user("hamlet")
+        self.set_user_external_account(hamlet, "github", "baxterthehacker")
+        mention = f"@_**{hamlet.full_name}|{hamlet.id}**"
+        expected_message = f"GitHub Pages build, triggered by {mention}, has finished building."
+        self.check_webhook("page_build", TOPIC_REPO, expected_message)
+
+    def test_push_commit_author_silent_mention(self) -> None:
+        hamlet = self.example_user("hamlet")
+        self.set_user_external_account(hamlet, "github", "Tomasz")
+        mention = f"@_**{hamlet.full_name}|{hamlet.id}**"
+        commits_info = "* Update README.md ([0d1a26e67d8](https://github.com/baxterthehacker/public-repo/commit/0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c))\n"
+        expected_message = f"""baxterthehacker [pushed](https://github.com/baxterthehacker/public-repo/compare/9049f1265b7d...0d1a26e67d8f) 6 commits to branch changes. Commits by {mention} (3), Ben (2) and baxterthehacker (1).\n\n{commits_info * 5}* Update README.md ([0d1a26e67d8](https://github.com/baxterthehacker/public-repo/commit/0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c))"""
+        self.check_webhook("push__multiple_committers", TOPIC_BRANCH, expected_message)
 
 
 class GitHubSponsorsHookTests(WebhookTestCase):

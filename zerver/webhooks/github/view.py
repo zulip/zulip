@@ -125,7 +125,7 @@ def get_opened_or_update_pull_request_body(helper: Helper) -> str:
         action = "updated"
     assignee = None
     if pull_request.get("assignee"):
-        assignee = pull_request["assignee"]["login"].tame(check_string)
+        assignee = get_user_mention(helper, pull_request["assignee"]["login"].tame(check_string))
     description = None
     changes = payload.get("changes", {})
     if action == "opened" or (
@@ -155,7 +155,7 @@ def get_assigned_or_unassigned_pull_request_body(helper: Helper) -> str:
     payload = helper.payload
     include_title = helper.include_title
     pull_request = payload["pull_request"]
-    assignee = payload["assignee"]["login"].tame(check_string)
+    assignee = get_user_mention(helper, payload["assignee"]["login"].tame(check_string))
 
     return get_pull_request_event_message(
         user_name=get_sender_name(helper),
@@ -188,11 +188,10 @@ def get_membership_body(helper: Helper) -> str:
     member = payload["member"]
     team_name = payload["team"]["name"].tame(check_string)
 
-    return "{sender} {action} [{username}]({html_url}) {preposition} the {team_name} team.".format(
+    return "{sender} {action} {member} {preposition} the {team_name} team.".format(
         sender=get_sender_name(helper),
         action=action,
-        username=member["login"].tame(check_string),
-        html_url=member["html_url"].tame(check_string),
+        member=get_member_display(helper, member),
         preposition="from" if action == "removed" else "to",
         team_name=team_name,
     )
@@ -200,14 +199,21 @@ def get_membership_body(helper: Helper) -> str:
 
 def get_member_body(helper: Helper) -> str:
     payload = helper.payload
-    return "{} {} [{}]({}) to [{}]({}).".format(
+    return "{} {} {} to [{}]({}).".format(
         get_sender_name(helper),
         payload["action"].tame(check_string),
-        payload["member"]["login"].tame(check_string),
-        payload["member"]["html_url"].tame(check_string),
+        get_member_display(helper, payload["member"]),
         get_repository_name(payload),
         payload["repository"]["html_url"].tame(check_string),
     )
+
+
+def get_member_display(helper: Helper, member: WildValue) -> str:
+    login = member["login"].tame(check_string)
+    mention = get_user_mention(helper, login)
+    if mention != login:
+        return mention
+    return f"[{login}]({member['html_url'].tame(check_string)})"
 
 
 def get_issue_body(helper: Helper) -> str:
@@ -231,7 +237,9 @@ def get_issue_body(helper: Helper) -> str:
         message=message,
         title=issue["title"].tame(check_string) if include_title else None,
         assignee_updated=(
-            payload["assignee"]["login"].tame(check_string) if "assignee" in payload else None
+            get_user_mention(helper, payload["assignee"]["login"].tame(check_string))
+            if "assignee" in payload
+            else None
         ),
     )
 
@@ -354,7 +362,7 @@ def get_push_commits_body(helper: Helper) -> str:
     commits_data = []
     for commit in payload["commits"]:
         if commit["author"].get("username"):
-            name = commit["author"]["username"].tame(check_string)
+            name = get_user_mention(helper, commit["author"]["username"].tame(check_string))
         else:
             name = commit["author"]["name"].tame(check_string)
         commits_data.append(
@@ -640,7 +648,7 @@ def get_page_build_body(helper: Helper) -> str:
         )
 
     return "GitHub Pages build, triggered by {}, {}.".format(
-        payload["build"]["pusher"]["login"].tame(check_string),
+        get_user_mention(helper, payload["build"]["pusher"]["login"].tame(check_string)),
         action,
     )
 
@@ -731,23 +739,26 @@ def get_pull_request_review_body(helper: Helper) -> str:
     )
 
 
-def get_requested_reviewer_link(payload: WildValue) -> str:
+def get_requested_reviewer_link(helper: Helper) -> str:
+    payload = helper.payload
     # Requested review from a user
     if "requested_reviewer" in payload:
         reviewer = payload["requested_reviewer"]
-        reviewer_name = reviewer["login"].tame(check_string)
+        reviewer_login = reviewer["login"].tame(check_string)
+        mention = get_user_mention(helper, reviewer_login)
+        if mention != reviewer_login:
+            return mention
+        return f"[{reviewer_login}]({reviewer['html_url'].tame(check_string)})"
     # Requested review from a team
-    else:
-        reviewer = payload["requested_team"]
-        reviewer_name = reviewer["name"].tame(check_string)
-
+    reviewer = payload["requested_team"]
+    reviewer_name = reviewer["name"].tame(check_string)
     return f"[{reviewer_name}]({reviewer['html_url'].tame(check_string)})"
 
 
 def get_pull_request_review_requested_or_removed_body(helper: Helper) -> str:
     payload = helper.payload
     sender = get_sender_name(helper)
-    reviewer_link = get_requested_reviewer_link(payload)
+    reviewer_link = get_requested_reviewer_link(helper)
     pr_number = payload["pull_request"]["number"].tame(check_int)
     pr_title = payload["pull_request"]["title"].tame(check_string)
     pr_url = payload["pull_request"]["html_url"].tame(check_string)
