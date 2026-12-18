@@ -39,7 +39,7 @@ from zerver.lib.attachments import (
     validate_attachment_request,
     validate_attachment_request_for_spectator_access,
 )
-from zerver.lib.cache import cache_get, display_recipient_cache_key
+from zerver.lib.cache import cache_get, display_recipient_cache_key, to_dict_cache_key_id
 from zerver.lib.display_recipient import bulk_fetch_stream_names
 from zerver.lib.exceptions import JsonableError
 from zerver.lib.message import UnreadStreamInfo, aggregate_unread_data, get_raw_unread_data
@@ -1856,6 +1856,16 @@ class StreamAdminTest(ZulipTestCase):
         )
         self.assertEqual(cache_get(display_recipient_cache_key(stream.recipient_id)), "stream_name")
 
+        message_id = self.send_stream_message(user_profile, "stream_name")
+
+        def fetched_display_recipient() -> str:
+            [message] = [m for m in self.get_messages() if m["id"] == message_id]
+            return message["display_recipient"]
+
+        self.assertEqual(fetched_display_recipient(), "stream_name")
+        cached_message = cache_get(to_dict_cache_key_id(message_id))
+        assert cached_message is not None
+
         self.set_user_role(user_profile, UserProfile.ROLE_REALM_ADMINISTRATOR)
         result = self.client_patch(f"/json/streams/{stream.id}", {"new_name": "stream_name1"})
         self.assert_json_success(result)
@@ -1863,6 +1873,10 @@ class StreamAdminTest(ZulipTestCase):
         self.assertEqual(
             bulk_fetch_stream_names(recipient_tuples), {stream.recipient_id: "stream_name1"}
         )
+        # The cached message does not hold the name, and so is still
+        # good; the new name is added to it when it is fetched.
+        self.assertEqual(cache_get(to_dict_cache_key_id(message_id)), cached_message)
+        self.assertEqual(fetched_display_recipient(), "stream_name1")
 
         result = self.client_patch(f"/json/streams/{stream.id}", {"new_name": "stream_name1"})
         self.assert_json_error(result, "Channel already has that name.")
