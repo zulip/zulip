@@ -4,6 +4,7 @@ from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Sequence
 from collections.abc import Set as AbstractSet
+from datetime import timedelta
 from typing import Any, TypedDict
 
 import sentry_sdk
@@ -12,6 +13,7 @@ from django.db import transaction
 from django.db.models import Exists, Max, OuterRef, QuerySet
 from django.utils.timezone import now as timezone_now
 
+from zerver.lib.event_types import LongTermIdleEvent
 from zerver.lib.logging_util import log_to_file
 from zerver.lib.queue import queue_event_on_commit
 from zerver.lib.user_message import bulk_insert_all_ums
@@ -28,6 +30,7 @@ from zerver.models import (
 )
 from zerver.models.realm_audit_logs import AuditLogEventType
 from zerver.models.scheduled_jobs import NotificationTriggers
+from zerver.tornado.django_api import send_event_on_commit
 
 logger = logging.getLogger("zulip.soft_deactivation")
 log_to_file(logger, settings.SOFT_DEACTIVATION_LOG_PATH)
@@ -412,6 +415,16 @@ def reactivate_user_if_soft_deactivated(user_profile: UserProfile) -> UserProfil
         return user_profile
 
 
+def reactivate_user_for_queued_job(user_profile: UserProfile, *, notify_client: bool) -> None:
+    """Reactivate the user, and if a client is waiting for their account,
+    tell it that the account is ready, even if some other path did the
+    backfill first.
+    """
+    reactivate_user_if_soft_deactivated(user_profile)
+    if notify_client:
+        send_event_on_commit(user_profile.realm, LongTermIdleEvent(value=False), [user_profile.id])
+
+
 def get_users_for_soft_deactivation(
     inactive_for_days: int, filter_kwargs: Any
 ) -> list[UserProfile]:
@@ -472,15 +485,40 @@ def get_soft_deactivated_users_for_catch_up(filter_kwargs: Any) -> QuerySet[User
     return users_to_catch_up
 
 
-def queue_soft_reactivation(user_profile_id: int) -> None:
+def queue_soft_reactivation(user_profile_id: int, *, notify_client: bool = False) -> None:
+    # Only the register flow tells a client that the user is long-term idle,
+    # so only it has a client waiting to hear that they no longer are.
     event = {
         "type": "soft_reactivate",
         "user_profile_id": user_profile_id,
+        "notify_client": notify_client,
     }
     if settings.DEDICATED_SOFT_REACTIVATION_QUEUE:
         queue_event_on_commit("soft_reactivation", event)
     else:
         queue_event_on_commit("deferred_work", event)
+
+
+def get_days_since_last_visit(user_profile: UserProfile) -> int | None:
+    """Whole days since the user's last visit before this session, or None if
+    that is unknown or less than a day.
+
+    This reads the same signal that get_users_for_soft_deactivation uses to
+    decide a user has gone idle, so it reports the absence that soft
+    deactivation acted on.
+
+    Visits from the last few minutes are skipped because the queue worker that
+    records UserActivity may well have caught up with this very request by the
+    time we look.
+    """
+    before_this_session = timezone_now() - timedelta(minutes=10)
+    last_visit = UserActivity.objects.filter(
+        user_profile=user_profile, last_visit__lt=before_this_session
+    ).aggregate(last_visit=Max("last_visit"))["last_visit"]
+    if last_visit is None:
+        return None
+    days = (timezone_now() - last_visit).days
+    return days if days >= 1 else None
 
 
 def soft_reactivate_if_personal_notification(
