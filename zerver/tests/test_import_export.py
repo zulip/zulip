@@ -3722,6 +3722,7 @@ class SingleUserExportTest(ExportFile):
             realm,
             "Favorite city",
             CustomProfileField.SHORT_TEXT,
+            acting_user=None,
         )
 
         def set_favorite_city(user: UserProfile, city: str) -> None:
