@@ -25,6 +25,7 @@ const alice = make_user({
 
 const isaac = make_user({
     email: "isaac@example.com",
+    delivery_email: "isaac-delivery@example.com",
     user_id: 102,
     full_name: "Isaac Newton",
 });
@@ -103,7 +104,21 @@ test("create_item", ({override}) => {
     settings_data.user_can_access_all_other_users = () => false;
 
     test_create_item(isaac_item.user_id.toString(), [], isaac_item);
-    test_create_item(isaac_item.user_id.toString(), [isaac_item], undefined);
+
+    const already_added_error = {
+        kind: "error",
+        message: "translated: Isaac Newton is already added.",
+    };
+
+    assert.equal(
+        people.get_user_id_from_text(isaac_item.user_id.toString(), [isaac_item]),
+        isaac_item.user_id,
+    );
+
+    test_create_item(isaac_item.user_id.toString(), [isaac_item], already_added_error);
+    test_create_item("isaac@example.com", [isaac_item], already_added_error);
+    test_create_item("isaac-delivery@example.com", [isaac_item], already_added_error);
+    test_create_item("Isaac Newton", [isaac_item], already_added_error);
 
     override(realm, "realm_bot_domain", "example.com");
     people.add_inaccessible_user(inaccessible_user_id);
@@ -234,4 +249,30 @@ test("update_pill_full_name", () => {
     pill_updated = false;
     user_pill.update_pill_full_name(pill_widget, 999, "Nobody");
     assert.ok(!pill_updated);
+});
+
+test("get_already_member_error", () => {
+    const get_message = (user_name) => `${user_name} is already a member.`;
+
+    assert.deepEqual(
+        user_pill.get_already_member_error(
+            isaac.user_id,
+            (user_id) => user_id === isaac.user_id,
+            get_message,
+        ),
+        {
+            kind: "error",
+            message: "Isaac Newton is already a member.",
+        },
+    );
+
+    assert.equal(
+        user_pill.get_already_member_error(isaac.user_id, () => false, get_message),
+        undefined,
+    );
+
+    assert.equal(
+        user_pill.get_already_member_error(isaac.user_id, undefined, get_message),
+        undefined,
+    );
 });

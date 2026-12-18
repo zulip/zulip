@@ -1,10 +1,12 @@
 import assert from "minimalistic-assert";
 
 import * as blueslip from "./blueslip.ts";
+import {$t} from "./i18n.ts";
 import * as input_pill from "./input_pill.ts";
 import * as keydown_util from "./keydown_util.ts";
 import * as loading from "./loading.ts";
 import type {User} from "./people.ts";
+import * as people from "./people.ts";
 import * as pill_typeahead from "./pill_typeahead.ts";
 import * as stream_pill from "./stream_pill.ts";
 import type {UserIdsFetchResult} from "./stream_pill.ts";
@@ -17,7 +19,8 @@ import * as user_pill from "./user_pill.ts";
 export function create_item_from_text(
     text: string,
     current_items: CombinedPill[],
-): CombinedPill | undefined {
+    is_user_subscribed?: (user_id: number) => boolean,
+): input_pill.InputPillCreationResult<CombinedPill> {
     const funcs = [
         stream_pill.create_item_from_stream_name,
         user_group_pill.create_item_from_group_name,
@@ -25,11 +28,53 @@ export function create_item_from_text(
     ];
     for (const func of funcs) {
         const item = func(text, current_items);
-        if (item) {
+        if (!item) {
+            continue;
+        }
+
+        if (input_pill.is_creation_error(item)) {
             return item;
         }
+
+        if (item.type === "user") {
+            const error = user_pill.get_already_member_error(
+                item.user_id,
+                is_user_subscribed,
+                (user_name) =>
+                    $t(
+                        {defaultMessage: "{user} is already subscribed to this channel"},
+                        {user: user_name},
+                    ),
+            );
+            if (error) {
+                return error;
+            }
+        }
+
+        return item;
     }
-    return undefined;
+
+    const existing_users = current_items.filter(
+        (item): item is user_pill.UserPill => item.type === "user",
+    );
+    const user_id = people.get_user_id_from_text(text, existing_users);
+
+    if (user_id !== undefined) {
+        return user_pill.get_already_member_error(user_id, is_user_subscribed, (user_name) =>
+            $t(
+                {defaultMessage: "{user} is already subscribed to this channel."},
+                {user: user_name},
+            ),
+        );
+    }
+
+    return {
+        kind: "error",
+        message: $t(
+            {defaultMessage: 'No user, group or channel matches "{text}".'},
+            {text: text.trim()},
+        ),
+    };
 }
 
 export function get_text_from_item(item: CombinedPill): string {
@@ -141,6 +186,7 @@ export function set_up_handlers_for_add_button_state(
 export function create({
     $parent_container,
     $pill_container,
+    $error_element,
     get_potential_subscribers,
     get_user_groups,
     with_add_button,
@@ -148,9 +194,11 @@ export function create({
     onPillRemoveAction,
     add_button_pill_update_callback,
     onTextInputCallback,
+    is_user_subscribed,
 }: {
     $parent_container: JQuery;
     $pill_container: JQuery;
+    $error_element: JQuery;
     get_potential_subscribers: () => User[];
     get_user_groups: () => UserGroup[];
     with_add_button: boolean;
@@ -158,10 +206,13 @@ export function create({
     onPillRemoveAction?: (pill_user_ids: number[]) => void;
     add_button_pill_update_callback?: () => void;
     onTextInputCallback?: () => void;
+    is_user_subscribed?: (user_id: number) => boolean;
 }): CombinedPillContainer {
     const pill_widget = input_pill.create<CombinedPill>({
         $container: $pill_container,
-        create_item_from_text,
+        $error_element,
+        create_item_from_text: (text, existing_items) =>
+            create_item_from_text(text, existing_items, is_user_subscribed),
         get_text_from_item,
         get_display_value_from_item,
         generate_pill_html,
