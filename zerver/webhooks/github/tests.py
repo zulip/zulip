@@ -19,9 +19,13 @@ TOPIC_DISCUSSION = "webhook-tester discussion #3: Tips for Writing Clear and ...
 TOPIC_DISCUSSION_ANSWERS = "webhook-tester discussion #5: Understanding Project Direc..."
 TOPIC_DISCUSSION_COMMENT = "testing-gh discussion #20: Lets discuss"
 TOPIC_SPONSORS = "sponsors"
+WEBHOOK_SECRET = "testingthis"
 
 
 class GitHubWebhookTest(WebhookTestCase):
+    WEBHOOK_TEST_SECRET: str | None = WEBHOOK_SECRET
+    VERIFY_WEBHOOK_SIGNATURES: bool = True
+
     def test_ping_event(self) -> None:
         expected_message = "GitHub webhook has been successfully configured by TomaszKolek."
         self.check_webhook("ping", TOPIC_REPO, expected_message)
@@ -950,6 +954,7 @@ A temporary team so that I can get some webhook fixtures!
 
 
 class GitHubSponsorsHookTests(WebhookTestCase):
+    WEBHOOK_TEST_SECRET: str | None = WEBHOOK_SECRET
     URL_TEMPLATE = "/api/v1/external/githubsponsors?stream={stream}&api_key={api_key}"
 
     def test_cancelled_message(self) -> None:
