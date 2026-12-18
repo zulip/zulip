@@ -52,4 +52,16 @@
             {{> dropdown_options_widget option_values=(object_values demote_inactive_streams_values)}}
         </select>
     </div>
+
+    <div class="input-group">
+        <label for="{{prefix}}web_left_sidebar_views_collapse_policy" class="settings-field-label">{{t "Automatically collapse views section in the left sidebar" }}
+            {{> ../help_link_widget link="/help/left-sidebar#configure-whether-the-views-section-collapses-automatically" }}
+            {{#if for_realm_settings}}
+                {{> ../components/icon_button icon="reset" intent="neutral" custom_classes="reset-user-setting-to-default" data-tippy-content=(t "Reset users to default") aria-label=(t "Reset users to default") }}
+            {{/if}}
+        </label>
+        <select name="web_left_sidebar_views_collapse_policy" class="setting_web_left_sidebar_views_collapse_policy prop-element settings_select bootstrap-focus-style" id="{{prefix}}web_left_sidebar_views_collapse_policy" data-setting-widget-type="number">
+            {{> dropdown_options_widget option_values=(object_values web_left_sidebar_views_collapse_policy_values)}}
+        </select>
+    </div>
 </div>

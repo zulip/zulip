@@ -6,6 +6,7 @@ import {Steps, TabItem, Tabs} from "@astrojs/starlight/components";
 
 import FlattenedSteps from "../../components/FlattenedSteps.astro";
 import KeyboardTip from "../../components/KeyboardTip.astro";
+import NavigationSteps from "../../components/NavigationSteps.astro";
 import ZulipNote from "../../components/ZulipNote.astro";
 import ZulipTip from "../../components/ZulipTip.astro";
 import ComposeAndSendMessage from "../include/_ComposeAndSendMessage.mdx";
@@ -118,6 +119,33 @@ information you need in the moment.
       1. Click **Expand all sections** or **Collapse all sections**, as
          desired.
     </Steps>
+  </TabItem>
+</Tabs>
+
+### Configure whether the views section collapses automatically
+
+The **views** section can collapse automatically when you scroll down the left
+sidebar, leaving more room for your conversations. Its heading stays at the top
+of the left sidebar, and clicking it scrolls the **views** section back into
+view.
+
+<Tabs>
+  <TabItem label="Via left sidebar">
+    <Steps>
+      1. Hover over the **views** heading in the left sidebar.
+      1. Click on the **ellipsis** (<MoreVerticalIcon />).
+      1. Click **Always keep views section expanded** or **Collapse views
+         section when scrolled down**, as desired.
+    </Steps>
+  </TabItem>
+
+  <TabItem label="Via personal settings">
+    <FlattenedSteps>
+      <NavigationSteps target="settings/preferences" />
+
+      1. Under **Left sidebar**, configure **Automatically collapse views
+         section in the left sidebar**.
+    </FlattenedSteps>
   </TabItem>
 </Tabs>
 

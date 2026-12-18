@@ -11,6 +11,7 @@ import * as keydown_util from "./keydown_util.ts";
 import * as left_sidebar_navigation_area from "./left_sidebar_navigation_area.ts";
 import * as pm_list from "./pm_list.ts";
 import * as popover_menus from "./popover_menus.ts";
+import * as scroll_util from "./scroll_util.ts";
 import * as settings_config from "./settings_config.ts";
 import * as settings_data from "./settings_data.ts";
 import {current_user} from "./state_data.ts";
@@ -84,6 +85,8 @@ function do_change_show_channel_folders_inbox(instance: tippy.Instance): void {
 }
 
 function expand_all_sections(instance: tippy.Instance): void {
+    const views_looked_collapsed = !left_sidebar_navigation_area.views_header_looks_expanded();
+
     // Expand Views section
     left_sidebar_navigation_area.force_expand_views();
 
@@ -94,6 +97,18 @@ function expand_all_sections(instance: tippy.Instance): void {
 
     // Expand all channel/stream sections
     stream_list.expand_all_stream_sections();
+
+    // Scroll back to the top, so that expanded lists are in view, if
+    // the views header looked collapsed and the views section doesn't
+    // stay at the top, or if the direct messages list is scrolled out
+    // of view under its header.
+    if (
+        (views_looked_collapsed && !left_sidebar_navigation_area.views_section_stays_at_top()) ||
+        (pm_list.is_list_scrolled_out_of_view() &&
+            !$("#left-sidebar").hasClass("direct-messages-hidden-by-filters"))
+    ) {
+        scroll_util.get_left_sidebar_scroll_container().scrollTop(0);
+    }
 
     popover_menus.hide_current_popover_if_visible(instance);
 }
