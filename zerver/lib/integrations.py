@@ -652,7 +652,14 @@ INCOMING_WEBHOOK_INTEGRATIONS: list[IncomingWebhookIntegration] = [
         "gitea",
         ["version-control"],
         [WebhookScreenshotConfig("pull_request__merged.json", channel="commits")],
-        url_options=[WebhookUrlOption.build_preset_config(PresetUrlOption.BRANCHES)],
+        url_options=[
+            WebhookUrlOption.build_preset_config(PresetUrlOption.BRANCHES),
+            WebhookUrlOption(
+                name="include_repository_name",
+                label="Include repository name in the notifications",
+                input_type="checkbox",
+            ),
+        ],
     ),
     IncomingWebhookIntegration(
         "github",
@@ -721,7 +728,14 @@ INCOMING_WEBHOOK_INTEGRATIONS: list[IncomingWebhookIntegration] = [
         "gogs",
         ["version-control"],
         [WebhookScreenshotConfig("pull_request__opened.json", channel="commits")],
-        url_options=[WebhookUrlOption.build_preset_config(PresetUrlOption.BRANCHES)],
+        url_options=[
+            WebhookUrlOption.build_preset_config(PresetUrlOption.BRANCHES),
+            WebhookUrlOption(
+                name="include_repository_name",
+                label="Include repository name in the notifications",
+                input_type="checkbox",
+            ),
+        ],
     ),
     IncomingWebhookIntegration(
         "gong",
