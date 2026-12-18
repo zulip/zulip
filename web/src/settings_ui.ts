@@ -1,8 +1,10 @@
+import Handlebars from "handlebars/runtime.js";
 import {$} from "jquery";
 
 import checkbox_image from "../images/checkbox-green.svg";
 
-import type {AjaxRequestHandler} from "./channel.ts";
+import * as banners from "./banners.ts";
+import {type AjaxRequestHandler, xhr_error_message} from "./channel.ts";
 import {$t, $t_html} from "./i18n.ts";
 import * as loading from "./loading.ts";
 import * as ui_report from "./ui_report.ts";
@@ -15,6 +17,7 @@ export type RequestOpts = {
     error_continuation?: (xhr: JQuery.jqXHR) => void;
     sticky?: boolean | undefined;
     $error_msg_element?: JQuery;
+    $banner_container?: JQuery;
 };
 
 export function display_checkmark($elem: JQuery): void {
@@ -44,9 +47,12 @@ export function do_settings_change(
         error_continuation,
         sticky = false,
         $error_msg_element,
+        $banner_container,
     }: RequestOpts = {},
 ): void {
     const $spinner = $status_element.expectOne();
+    const request_id = Symbol();
+    $banner_container?.empty().data("settings-save-request", request_id);
     $spinner.fadeTo(0, 1);
     loading.make_indicator($spinner, {text: strings.saving});
     const remove_after = sticky ? undefined : 1000;
@@ -59,6 +65,24 @@ export function do_settings_change(
         success(response_data) {
             const remaining_delay = util.get_remaining_time(request_start_time, appear_after);
             setTimeout(() => {
+                if ($banner_container) {
+                    if ($banner_container.data("settings-save-request") !== request_id) {
+                        return;
+                    }
+                    loading.destroy_indicator($spinner);
+                    const banner: banners.Banner = {
+                        intent: "success",
+                        label: new Handlebars.SafeString(success_msg_html),
+                        buttons: [],
+                        close_button: false,
+                    };
+                    if (remove_after === undefined) {
+                        banners.open(banner, $banner_container);
+                    } else {
+                        banners.open_and_close(banner, $banner_container, remove_after);
+                    }
+                    return;
+                }
                 ui_report.success(success_msg_html, $spinner, remove_after);
                 display_checkmark($spinner);
             }, remaining_delay);
@@ -67,7 +91,21 @@ export function do_settings_change(
             }
         },
         error(xhr) {
-            if ($error_msg_element) {
+            if ($banner_container) {
+                if ($banner_container.data("settings-save-request") !== request_id) {
+                    return;
+                }
+                loading.destroy_indicator($spinner);
+                banners.open(
+                    {
+                        intent: "danger",
+                        label: new Handlebars.SafeString(xhr_error_message(failure_msg_html, xhr)),
+                        buttons: [],
+                        close_button: false,
+                    },
+                    $banner_container,
+                );
+            } else if ($error_msg_element) {
                 loading.destroy_indicator($spinner);
                 ui_report.error(failure_msg_html, xhr, $error_msg_element);
             } else {

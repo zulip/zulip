@@ -1,7 +1,7 @@
 <div id="channel-folder-settings" class="settings-section" data-name="channel-folders">
     <div class="settings_panel_list_header">
         <h3 class="settings-table-title">{{t "Channel folders"}}</h3>
-        <div class="alert-notification" id="admin-channel-folder-status"></div>
+        <div id="admin-channel-folder-status"></div>
         {{#if is_admin}}
             {{> ../components/action_button
               custom_classes="add-channel-folder-button"
@@ -11,6 +11,7 @@
               }}
         {{/if}}
     </div>
+    <div id="admin-channel-folder-banner" class="banner-wrapper"></div>
     <div class="progressive-table-wrapper" data-simplebar data-simplebar-tab-index="-1">
         <table class="table table-striped admin_channel_folders_table">
             <thead>
