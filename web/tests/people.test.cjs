@@ -539,6 +539,21 @@ run_test("get_recipients", () => {
 
     muted_users.add_muted_user(304);
     assert.deepEqual(people.get_recipients("304,32"), ["Isaac Newton", "translated: Muted user"]);
+
+    // Placeholder users share one name.
+    for (const user_id of [42, 43]) {
+        people.add_active_user(
+            make_user({
+                email: `placeholder${user_id}@example.com`,
+                user_id,
+                full_name: "Loading…",
+                is_placeholder_user: true,
+            }),
+        );
+    }
+    assert.deepEqual(people.get_recipients("42,43"), ["Loading…"]);
+    assert.deepEqual(people.get_recipients("32,42,43"), ["Isaac Newton", "Loading…"]);
+    assert.equal(people.format_recipients("32,42,43", "long"), "Isaac Newton and Loading…");
 });
 
 run_test("get_full_name", () => {
@@ -837,6 +852,24 @@ run_test("merge_loading_user_ids", () => {
     muted_users.remove_muted_user(43);
 });
 
+run_test("get_display_names_with_loading_state", () => {
+    initialize();
+    people.add_active_user(isaac);
+    people.add_active_user(
+        make_user({
+            email: "placeholder42@example.com",
+            user_id: 42,
+            full_name: "Loading…",
+            is_placeholder_user: true,
+        }),
+    );
+
+    assert.deepEqual(people.get_display_names_with_loading_state([42, isaac.user_id]), [
+        {user_id: isaac.user_id, name: isaac.full_name, is_full_name_loading: false},
+        {user_id: 42, name: "Loading…", is_full_name_loading: true},
+    ]);
+});
+
 run_test("set_custom_profile_field_data", () => {
     initialize();
     const person = people.get_by_email(me.email);
@@ -1005,6 +1038,14 @@ run_test("dm_matches_search_string", () => {
     assert.ok(result);
     result = people.dm_matches_search_string([plain_noah], "ëm");
     assert.ok(!result);
+
+    // A placeholder user can't match a search, but the loaded users
+    // of the same conversation can.
+    const placeholder = people.add_placeholder_user(9101);
+    assert.ok(people.dm_matches_search_string([placeholder], ""));
+    assert.ok(!people.dm_matches_search_string([placeholder], "loa"));
+    assert.ok(!people.dm_matches_search_string([placeholder], "9101"));
+    assert.ok(people.dm_matches_search_string([placeholder, ashton], "ash"));
 });
 
 run_test("filter_other_guest_ids", ({override}) => {
@@ -1320,6 +1361,13 @@ run_test("get_people_for_search_bar", ({override}) => {
     // in message_user_ids, we will get a small result and not
     // search all people.
     assert.equal(small_results.length, 6);
+
+    // Placeholder users are never returned.
+    for (const user_id of user_ids) {
+        people.add_active_user({...people.get_by_user_id(user_id), is_placeholder_user: true});
+    }
+    const results_without_placeholders = people.get_people_for_search_bar("Jones");
+    assert.equal(results_without_placeholders.length, 14);
 });
 
 run_test("updates", () => {

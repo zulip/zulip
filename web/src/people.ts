@@ -286,6 +286,12 @@ export function is_display_full_name_loading(user_id: number): boolean {
     return is_placeholder_user(user_id) && !muted_users.is_user_muted(user_id);
 }
 
+// Leaves out placeholder users. We don't know their name or email
+// yet, so they can't be searched or picked.
+export function filter_placeholder_users(users: User[]): User[] {
+    return users.filter((user) => !user.is_placeholder_user);
+}
+
 // Repeating "Loading…" for every loading user in a list of names is
 // noise, so we keep only the first loading user.
 export function merge_loading_user_ids(user_ids: number[]): number[] {
@@ -427,6 +433,24 @@ export function get_display_full_names(user_ids: number[]): string[] {
     return user_ids.map((user_id) => get_display_full_name(user_id));
 }
 
+export type DisplayNameWithLoadingState = {
+    user_id: number;
+    name: string;
+    is_full_name_loading: boolean;
+};
+
+export function get_display_names_with_loading_state(
+    user_ids: number[],
+): DisplayNameWithLoadingState[] {
+    return user_ids
+        .map((user_id) => ({
+            user_id,
+            name: get_display_full_name(user_id),
+            is_full_name_loading: is_display_full_name_loading(user_id),
+        }))
+        .toSorted((a, b) => util.strcmp(a.name, b.name));
+}
+
 export function get_full_name(user_id: number): string {
     const person = get_by_user_id(user_id);
     return person.full_name;
@@ -451,7 +475,7 @@ export function get_recipients(user_ids_string: string): string[] {
         return [my_full_name()];
     }
 
-    const sorted_names = get_display_full_names(other_ids);
+    const sorted_names = get_display_full_names(merge_loading_user_ids(other_ids));
     sorted_names.sort(util.make_strcmp());
 
     return sorted_names;
@@ -1114,7 +1138,8 @@ export function get_people_for_dm(opts: {
 }
 
 export function get_people_for_search_bar(query: string): User[] {
-    const pred = build_person_matcher(query);
+    const person_matcher = build_person_matcher(query);
+    const pred = (user: User): boolean => !user.is_placeholder_user && person_matcher(user);
 
     const message_people = get_message_people().filter(
         (user) => !user.is_inaccessible_user && !user.is_deleted,
@@ -1206,6 +1231,11 @@ export function filter_people_by_search_terms(users: User[], search_string: stri
 export function dm_matches_search_string(users: User[], search_string: string): boolean {
     const matcher = build_person_matcher(search_string);
 
+    if (search_string !== "") {
+        // The name and email of a placeholder user are not known yet,
+        // so they can't match.
+        users = filter_placeholder_users(users);
+    }
     return users.some((user) => matcher(user));
 }
 
