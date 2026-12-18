@@ -13,7 +13,6 @@ import render_settings_dev_env_email_access from "../templates/settings/dev_env_
 import * as banners from "./banners.ts";
 import type {Banner} from "./banners.ts";
 import * as channel from "./channel.ts";
-import * as common from "./common.ts";
 import * as components from "./components.ts";
 import {show_copied_confirmation} from "./copied_tooltip.ts";
 import {csrf_token} from "./csrf.ts";
@@ -33,7 +32,6 @@ import * as stream_data from "./stream_data.ts";
 import * as stream_pill from "./stream_pill.ts";
 import * as timerender from "./timerender.ts";
 import type {HTMLSelectOneElement} from "./types.ts";
-import * as ui_report from "./ui_report.ts";
 import * as user_group_picker_pill from "./user_group_picker_pill.ts";
 import * as user_group_pill from "./user_group_pill.ts";
 import * as util from "./util.ts";
@@ -65,12 +63,25 @@ const DEV_ENV_EMAIL_ACCESS_BANNER: Banner = {
 };
 
 function reset_invite_modal_banners(): void {
-    $("#dialog_error").hide().text("").removeClass(common.status_classes);
+    $("#invite-error-banner-container").empty();
     $("#invite-success-banner-container").empty();
 
     if (page_params.development_environment) {
         $("#dev-env-email-access-banner-container").empty();
     }
+}
+
+function show_invite_error_banner(error_html: string): void {
+    const $banner = banners.open(
+        {
+            intent: "danger",
+            label: new Handlebars.SafeString(error_html),
+            buttons: [],
+            close_button: false,
+        },
+        $("#invite-error-banner-container"),
+    );
+    util.the($banner).scrollIntoView();
 }
 
 function get_common_invitation_data(): CommonInvitationData {
@@ -168,7 +179,6 @@ function beforeSend(): void {
 
 function submit_invitation_form(): void {
     const $expires_in = $<HTMLSelectOneElement>("select:not([multiple])#expires_in");
-    const $invite_status = $("#dialog_error");
     const data = get_common_invitation_data();
 
     void channel.post({
@@ -234,7 +244,9 @@ function submit_invitation_form(): void {
                 .safeParse(xhr.responseJSON);
             if (!parsed.success) {
                 // There was a fatal error, no partial processing occurred.
-                ui_report.error($t({defaultMessage: "Failed"}), xhr, $invite_status);
+                show_invite_error_banner(
+                    channel.xhr_error_message($t_html({defaultMessage: "Failed"}), xhr),
+                );
             } else {
                 // Some users were not invited.
                 const invitee_emails_errored = [];
@@ -257,7 +269,7 @@ function submit_invitation_form(): void {
                     has_billing_access: settings_data.user_has_billing_access(),
                     daily_limit_reached: parsed.data.daily_limit_reached,
                 });
-                ui_report.message(error_response, $invite_status, "alert-error");
+                show_invite_error_banner(error_response);
 
                 if (parsed.data.sent_invitations) {
                     for (const email of invitee_emails_errored) {
@@ -270,7 +282,6 @@ function submit_invitation_form(): void {
             $("#invite-user-modal .dialog_submit_button").text($t({defaultMessage: "Invite"}));
             $("#invite-user-modal .dialog_submit_button").prop("disabled", false);
             $("#invite-user-modal .dialog_exit_button").prop("disabled", false);
-            util.the($invite_status).scrollIntoView();
         },
     });
 }
@@ -299,7 +310,6 @@ const copy_invite_link_banner = (invite_link: string): Banner => ({
 });
 
 function generate_multiuse_invite(): void {
-    const $invite_status = $("#dialog_error");
     const data = get_common_invitation_data();
     void channel.post({
         url: "/json/invites/multiuse",
@@ -326,13 +336,14 @@ function generate_multiuse_invite(): void {
             });
         },
         error(xhr) {
-            ui_report.error($t({defaultMessage: "Failed"}), xhr, $invite_status);
+            show_invite_error_banner(
+                channel.xhr_error_message($t_html({defaultMessage: "Failed"}), xhr),
+            );
         },
         complete() {
             $("#invite-user-modal .dialog_submit_button").text($t({defaultMessage: "Create link"}));
             $("#invite-user-modal .dialog_submit_button").prop("disabled", false);
             $("#invite-user-modal .dialog_exit_button").prop("disabled", false);
-            util.the($invite_status).scrollIntoView();
         },
     });
 }
