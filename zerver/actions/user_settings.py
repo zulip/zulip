@@ -11,6 +11,7 @@ from confirmation.models import Confirmation, create_confirmation_link
 from confirmation.settings import STATUS_REVOKED, STATUS_USED
 from zerver.actions.message_send import send_user_profile_update_notification
 from zerver.actions.presence import do_update_user_presence
+from zerver.actions.streams import do_change_subscription_property
 from zerver.lib.avatar import avatar_url, generate_and_upload_jdenticon_avatar
 from zerver.lib.cache import (
     bulk_flush_users,
@@ -33,6 +34,7 @@ from zerver.lib.event_types import (
 from zerver.lib.i18n import get_language_name
 from zerver.lib.queue import queue_event_on_commit
 from zerver.lib.send_email import FromAddress, clear_scheduled_emails, send_email
+from zerver.lib.stream_subscription import get_stream_subscriptions_for_user
 from zerver.lib.timezone import canonicalize_timezone
 from zerver.lib.types import UserProfileChangeDict
 from zerver.lib.upload import delete_avatar_image
@@ -53,6 +55,7 @@ from zerver.models import (
     RealmAuditLog,
     ScheduledEmail,
     ScheduledMessageNotificationEmail,
+    Stream,
     UserActivity,
     UserPresence,
     UserProfile,
@@ -702,6 +705,39 @@ def bulk_change_user_setting(
                 status,
                 force_send_update=True,
             )
+        )
+
+
+def do_turn_off_message_notification_emails(
+    user_profile: UserProfile, *, acting_user: UserProfile | None
+) -> None:
+    for setting_name in [
+        "enable_offline_email_notifications",
+        "enable_stream_email_notifications",
+        "enable_followed_topic_email_notifications",
+    ]:
+        if getattr(user_profile, setting_name):
+            do_change_user_setting(user_profile, setting_name, False, acting_user=acting_user)
+
+    # Resubscribing to a channel keeps the subscription's settings, so
+    # this includes channels the user has left.
+    subscriptions = list(
+        get_stream_subscriptions_for_user(user_profile).filter(email_notifications=True)
+    )
+    streams = {
+        stream.recipient_id: stream
+        for stream in Stream.objects.filter(
+            recipient_id__in=[sub.recipient_id for sub in subscriptions]
+        )
+    }
+    for sub in subscriptions:
+        do_change_subscription_property(
+            user_profile,
+            sub,
+            streams[sub.recipient_id],
+            "email_notifications",
+            False,
+            acting_user=acting_user,
         )
 
 

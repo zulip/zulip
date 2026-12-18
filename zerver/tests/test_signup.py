@@ -29,6 +29,8 @@ from zerver.actions.realm_settings import (
     do_set_realm_property,
     do_set_realm_user_default_setting,
 )
+from zerver.actions.streams import do_change_subscription_property
+from zerver.actions.user_settings import do_change_user_setting
 from zerver.actions.users import change_user_is_active, do_deactivate_user
 from zerver.decorator import do_two_factor_login
 from zerver.forms import HomepageForm
@@ -56,6 +58,7 @@ from zerver.lib.test_helpers import (
     HostRequestMock,
     avatar_disk_path,
     find_key_by_email,
+    get_subscription,
     get_test_image_file,
     load_subdomain_token,
     message_stream_count,
@@ -1243,12 +1246,34 @@ class EmailUnsubscribeTests(ZulipTestCase):
     def test_message_notification_emails_unsubscribe(self) -> None:
         """
         We provide one-click unsubscribe links in message notification emails
-        that you can click even when logged out to update your
-        email notification settings.
+        that you can click even when logged out to turn off all message
+        notification emails.
         """
         user_profile = self.example_user("hamlet")
-        user_profile.enable_offline_email_notifications = True
-        user_profile.save()
+        do_change_user_setting(
+            user_profile, "enable_stream_email_notifications", True, acting_user=None
+        )
+        do_change_subscription_property(
+            user_profile,
+            get_subscription("Denmark", user_profile),
+            get_stream("Denmark", user_profile.realm),
+            "email_notifications",
+            True,
+            acting_user=None,
+        )
+        self.subscribe(user_profile, "design")
+        do_change_subscription_property(
+            user_profile,
+            get_subscription("design", user_profile),
+            get_stream("design", user_profile.realm),
+            "email_notifications",
+            True,
+            acting_user=None,
+        )
+        self.unsubscribe(user_profile, "design")
+        self.assertTrue(user_profile.enable_offline_email_notifications)
+        self.assertTrue(user_profile.enable_followed_topic_email_notifications)
+        self.assertIsNone(get_subscription("Verona", user_profile).email_notifications)
 
         unsubscribe_link = one_click_unsubscribe_link(user_profile, "missed_messages")
         result = self.client_get(urlsplit(unsubscribe_link).path)
@@ -1257,6 +1282,12 @@ class EmailUnsubscribeTests(ZulipTestCase):
 
         user_profile.refresh_from_db()
         self.assertFalse(user_profile.enable_offline_email_notifications)
+        self.assertFalse(user_profile.enable_stream_email_notifications)
+        self.assertFalse(user_profile.enable_followed_topic_email_notifications)
+        self.assertFalse(get_subscription("Denmark", user_profile).email_notifications)
+        self.assertIsNone(get_subscription("Verona", user_profile).email_notifications)
+        self.subscribe(user_profile, "design")
+        self.assertFalse(get_subscription("design", user_profile).email_notifications)
 
     def test_welcome_unsubscribe(self) -> None:
         """
