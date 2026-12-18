@@ -265,9 +265,6 @@ eyeballing screenshots — especially small full-page ones. Instead:
 - Focus rings drawn as `::before` / `::after` pseudo-elements aren't
   visible in `getComputedStyle` of the focused element — verify them
   in a screenshot, not via computed styles.
-- For visual changes, produce before/after screenshot pairs by writing
-  one test and running it twice with a `SCREENSHOT_SUFFIX` env var
-  (`-old` on `main`, `-updated` on your branch).
 
 ### 2. Run the test
 
@@ -318,6 +315,84 @@ when rebasing or iterating on the pull request. The `_claude_` prefix
 is a convention to distinguish these from Zulip's committed test
 files. Do not commit them.
 
+## Before-and-after pairs
+
+To check a change to existing UI, or to get screenshots for a pull
+request, capture the same states before and after the change. In the
+development environment, run:
+
+```bash
+.claude/skills/visual-test/capture-pairs _claude_<feature>
+```
+
+This runs the steps in `web/e2e-tests/_claude_<feature>.ts` at 1920px,
+1280px, 768px and 480px wide (all 1024px tall), in the light and dark
+themes, against two servers in turn at the usual test server URL: one
+for the merge-base with `upstream/main`, and one for your checkout,
+including uncommitted changes. The merge-base runs from a copy under
+`var/`, so your files and branch stay as they are. It finds the browser
+on aarch64 by itself. It takes 2–6 minutes, depending on the number of
+states, and longer if the branch changes dependencies; use a 600000ms
+timeout.
+
+Unlike the test script above, this script exports a `visual_test`
+function, and the tool runs it:
+
+```typescript
+import type {Page} from "puppeteer";
+
+import * as common from "./lib/common.ts";
+
+export async function visual_test(
+    page: Page,
+    capture: (state: string, selector?: string) => Promise<void>,
+): Promise<void> {
+    await common.log_in(page);
+    await page.click("#settings-dropdown");
+    await page.waitForSelector("#gear-menu-dropdown", {visible: true});
+    await capture("gear-menu", "#gear-menu-dropdown");
+}
+```
+
+- **Name each state for its file name,** like `gear-menu`. The optional
+  selector is an element that the cropped pair should show in full.
+- **Capture every place that uses the selectors you changed,** and the
+  states that could look different, like hover.
+- **Every width and theme starts over,** with a new browser and a clean
+  test database, so the steps don't need to undo anything. `capture`
+  waits for the page to settle, so don't add delays before it.
+- **768px and 480px have a touch screen,** and the others have a mouse.
+  When `page.viewport()!.width < 768`, click `#streamlist-toggle` to
+  show the left sidebar.
+- **If a step fails before the change,** for example because a button
+  is new, the "before" screenshot shows the page at that point. Capture
+  the states that exist on both sides first. If only a selector changed,
+  match both: `page.click(".old-name, .new-name")`. If a step fails
+  after the change, the tool stops and says where to look.
+- **For a branch on top of another one,** pass `--base <branch>`.
+
+The tool prints how many pixels differ in each pair and where, in CSS
+pixels; the screenshots have twice that resolution. It writes to
+`var/visual-test/_claude_<feature>/`:
+
+- `before/` and `after/`: the full screenshots.
+- `pairs/`: the pairs that differ, cropped to what changed, and for
+  each a `-diff.png` that marks the changed pixels in red.
+- `pairs/table.md`: those pairs as a table for the pull request. Keep
+  the rows a reviewer needs, usually one width in both themes and any
+  width where the layout differs, and replace each image with its
+  upload.
+
+`var/visual-test/` is safe to delete when no run is in progress.
+
+Look at the pairs, and at one full screenshot of each state: if every
+pair is identical, the steps may not have reached what you changed.
+Explain or fix every difference you didn't intend, however small. One
+source of noise remains: at 1920px, Chromium sometimes draws the edges
+of some letters or rounded corners slightly differently, most often the
+topic names in recipient bars. The diff shows them in red although the
+two crops look the same. Rerun the tool to check such a difference.
+
 ## Environment details
 
 - **Architecture:** On x86_64, Puppeteer's bundled Chrome works. On
@@ -342,7 +417,8 @@ files. Do not commit them.
 - **Window size:** 1400 x 1024
 - **Test data:** The test database includes channels like "Verona",
   "Denmark", "Scotland" with topics and messages. Non-system user
-  group `hamletcharacters` (members: Cordelia, Hamlet).
+  group `hamletcharacters` (members: Cordelia, Hamlet). Desdemona has
+  read every message, so Inbox, her home view, starts empty.
 - **`zulip_test` global:** Only a limited set of internal functions
   are exposed — see `web/src/zulip_test.ts`. Functions like
   `get_stream_id` and `get_user_id_from_name` are available, but
@@ -372,3 +448,4 @@ files. Do not commit them.
 | `common.send_message(page, type, params)`     | Send a stream or DM message              |
 | `common.send_multiple_messages(page, msgs)`   | Send several messages in sequence        |
 | `common.select_item_via_typeahead(page, ...)` | Type into a field and select a typeahead |
+| `common.call_json_api(page, method, path, …)` | Change data through the API              |
