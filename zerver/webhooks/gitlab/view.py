@@ -565,11 +565,16 @@ def get_emoji_event_url_id(payload: WildValue, type: str) -> tuple[str, str]:
 
     url = payload["object_attributes"]["awarded_on_url"].tame(check_string)
 
+    clean_url = url.split("#")[0]
+    if type == "commit":
+        match = re.search(r"/([0-9a-fA-F]{7,40})(?:/)?$", clean_url)
+        assert match is not None
+        return url, match.group(1)[:7]
+
     # Extract the last numeric ID in the URL path before any '#' fragment.
     # Example:
     # https://gitlab.com/abc/def/issues/123 → "123"
     # https://gitlab.com/abc/def/-/merge_requests/456#note_789 → "456"
-    clean_url = url.split("#")[0]
     match = re.search(r"/(\d+)(?:/)?$", clean_url)
     assert match is not None
     return url, match.group(1)
@@ -597,7 +602,7 @@ def get_emoji_event_topic_title(
 
 
 def get_emoji_event_number_sign(type: str) -> str:
-    return "" if type == "design" else "#"
+    return "" if type in ("design", "commit") else "#"
 
 
 def get_emoji_event_body(action: str, payload: WildValue, include_title: bool, realm: Realm) -> str:
@@ -871,6 +876,8 @@ def get_topic_based_on_event(event: str, payload: WildValue, use_merge_request_t
             return TOPIC_WITH_DESIGN_INFO_TEMPLATE.format(
                 repo=get_repo_name(payload), type="design", design_name=id
             )
+        if transformed_type == "commit":
+            return f"{get_repo_name(payload)} / commit {id}"
 
         return TOPIC_WITH_PR_OR_ISSUE_INFO_TEMPLATE.format(
             repo=get_repo_name(payload),
