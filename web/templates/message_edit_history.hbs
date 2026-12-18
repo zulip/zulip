@@ -35,6 +35,7 @@
                             </p>
                         </div>
                         {{else}}
+                        {{#unless is_pure_move}}
                         {{#if stream_changed}}
                         <div class="message_content message_edit_history_content">
                             <p>{{t "Channel" }}: <span class="highlight_text_inserted">{{ new_stream }}</span>
@@ -42,6 +43,7 @@
                             </p>
                         </div>
                         {{/if}}
+                        {{/unless}}
                         {{#if topic_edited}}
                         <div class="message_content message_edit_history_content">
                             <p>{{t "Topic" }}:
