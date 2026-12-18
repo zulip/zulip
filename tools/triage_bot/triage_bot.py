@@ -16,11 +16,13 @@ In GitHub Actions (see .github/workflows/triage-bot.yml):
   triage_bot.py --scan     post cards for recently updated items that
                            don't have one yet, status updates and
                            reviewer suggestions
-  triage_bot.py --item N
+  triage_bot.py --items NUMBERS
+                           process items by number, as in
+                           "41050,41037" or "41050, 41037"
 
 Locally:
 
-  triage_bot.py --item N --dry-run   print the card and its topic
+  triage_bot.py --items NUMBERS --dry-run   print the card and its topic
 
 Configuration comes from the environment: ZULIP_TRIAGE_BOT_EMAIL,
 ZULIP_TRIAGE_BOT_API_KEY, ZULIP_TRIAGE_CHANNEL_ID and ANTHROPIC_API_KEY.
@@ -234,8 +236,8 @@ def process(
     zulip: Zulip | None,
     number: int,
     dry_run: bool,
-    wait_for_ci: bool = False,
-    judged_before: datetime | None = None,
+    wait_for_ci: bool,
+    judged_before: datetime | None,
 ) -> None:
     if zulip is None:
         log("No Zulip credentials; skipping the check for an existing card.")
@@ -401,7 +403,7 @@ def launch_time() -> datetime:
 
 def last_scan_time() -> datetime | None:
     """When the last successful scheduled scan started.  Manual runs
-    don't count, since one may have processed only one item."""
+    don't count, since one processes only the items it was given."""
     workflow = gather.repository().get_workflow(Path(WORKFLOW_PATH).name)
     for run in workflow.get_runs(event="schedule", status="success"):
         return run.run_started_at
@@ -422,15 +424,37 @@ def scan(zulip: Zulip, dry_run: bool) -> list[int]:
     # Oldest first, so the cards are in the order the items were opened.
     numbers = sorted(issue.number for issue in gather.search_issues(query, MAX_SEARCH_RESULTS))
     log(f"Found {len(numbers)} items updated since {since:%Y-%m-%d %H:%M} UTC.")
-    judged_before = last_scan_time()
+    return process_items(zulip, numbers, dry_run, wait_for_ci=True, judged_before=last_scan_time())
+
+
+def process_items(
+    zulip: Zulip | None,
+    numbers: list[int],
+    dry_run: bool,
+    wait_for_ci: bool = False,
+    judged_before: datetime | None = None,
+) -> list[int]:
+    """Process each item, going on past items that fail.  Returns the
+    items that failed."""
     failed = []
     for number in numbers:
         try:
-            process(zulip, number, dry_run, wait_for_ci=True, judged_before=judged_before)
+            process(zulip, number, dry_run, wait_for_ci, judged_before)
         except POST_ERRORS as e:
             notice(f"No card posted for #{number}: {e}.", level="error")
             failed.append(number)
     return failed
+
+
+def item_numbers(value: str) -> list[int]:
+    """Issue or PR numbers separated by commas, as in "41050,41037" or
+    "41050, 41037"."""
+    parts = [part.strip() for part in value.split(",") if part.strip()]
+    if not parts or not all(part.isdigit() for part in parts):
+        raise argparse.ArgumentTypeError(
+            f"{value!r} isn't a list of issue or PR numbers, as in '41050,41037' or '41050, 41037'"
+        )
+    return [int(part) for part in parts]
 
 
 def main() -> None:
@@ -438,7 +462,12 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     target = parser.add_mutually_exclusive_group(required=True)
-    target.add_argument("--item", type=int, help="process this issue or PR")
+    target.add_argument(
+        "--items",
+        type=item_numbers,
+        metavar="NUMBERS",
+        help="process these issues and PRs, separated by commas",
+    )
     target.add_argument(
         "--scan", action="store_true", help="process the recently updated issues and PRs"
     )
@@ -457,12 +486,10 @@ def main() -> None:
         if args.scan:
             assert zulip is not None
             failed = scan(zulip, args.dry_run)
-            if failed:
-                numbers = ", ".join(f"#{number}" for number in failed)
-                notice(f"No card posted for {numbers}. Run the bot again to retry.", level="error")
-                sys.exit(1)
         else:
-            process(zulip, args.item, args.dry_run)
+            failed = process_items(zulip, args.items, args.dry_run)
+        if failed:
+            sys.exit(1)
     except POST_ERRORS as e:
         notice(f"No card posted: {e}. Run the bot again to retry.", level="error")
         sys.exit(1)

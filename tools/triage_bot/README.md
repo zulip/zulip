@@ -51,8 +51,11 @@ You need `GITHUB_TOKEN` set to a GitHub token. With the `gh` CLI,
 To print the card for an item instead of posting it:
 
 ```
-$ ./tools/triage_bot/triage_bot.py --item 12345 --dry-run
+$ ./tools/triage_bot/triage_bot.py --items 12345 --dry-run
 ```
+
+`--items` also takes several numbers, separated by commas, as in
+`--items 12345,12346` or `--items "12345, 12346"`.
 
 To write a card, the bot needs `ANTHROPIC_API_KEY` set. Without it,
 you only get cards for maintainer items.
