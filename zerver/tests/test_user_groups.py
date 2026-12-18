@@ -950,6 +950,28 @@ class UserGroupAPITestCase(UserGroupTestCase):
         self.assert_json_error(result, "User group name cannot start with 'channel:'.")
         self.assert_length(NamedUserGroup.objects.filter(realm_for_sharding=hamlet.realm), 10)
 
+        # Test non-printable characters in user group name.
+        params["name"] = "new\n\rgroup"
+        result = self.client_post("/json/user_groups/create", info=params)
+        self.assert_json_error(result, "Invalid character in user group name, at position 4.")
+        self.assert_length(NamedUserGroup.objects.filter(realm_for_sharding=hamlet.realm), 10)
+
+        params["name"] = "new\ufffegroup"
+        result = self.client_post("/json/user_groups/create", info=params)
+        self.assert_json_error(result, "Invalid character in user group name, at position 4.")
+        self.assert_length(NamedUserGroup.objects.filter(realm_for_sharding=hamlet.realm), 10)
+
+        params["name"] = "abc\000"
+        result = self.client_post("/json/user_groups/create", info=params)
+        self.assert_json_error(result, "Invalid character in user group name, at position 4.")
+        self.assert_length(NamedUserGroup.objects.filter(realm_for_sharding=hamlet.realm), 10)
+
+        # Unicode format characters (e.g. ZWJ in emoji sequences) remain allowed.
+        params["name"] = "team \N{WAVING WHITE FLAG}\N{ZERO WIDTH JOINER}\N{RAINBOW}"
+        result = self.client_post("/json/user_groups/create", info=params)
+        self.assert_json_success(result)
+        self.assert_length(NamedUserGroup.objects.filter(realm_for_sharding=hamlet.realm), 11)
+
     def test_creating_groups_with_subgroups(self) -> None:
         realm = get_realm("zulip")
         hamlet = self.example_user("hamlet")
@@ -1290,6 +1312,19 @@ class UserGroupAPITestCase(UserGroupTestCase):
         params = {"name": "channel:1"}
         result = self.client_patch(f"/json/user_groups/{user_group.id}", info=params)
         self.assert_json_error(result, "User group name cannot start with 'channel:'.")
+
+        # Test non-printable characters in user group name.
+        params = {"name": "test\n\rgroup"}
+        result = self.client_patch(f"/json/user_groups/{user_group.id}", info=params)
+        self.assert_json_error(result, "Invalid character in user group name, at position 5.")
+
+        params = {"name": "test\ufffegroup"}
+        result = self.client_patch(f"/json/user_groups/{user_group.id}", info=params)
+        self.assert_json_error(result, "Invalid character in user group name, at position 5.")
+
+        params = {"name": "abc\000"}
+        result = self.client_patch(f"/json/user_groups/{user_group.id}", info=params)
+        self.assert_json_error(result, "Invalid character in user group name, at position 4.")
 
         do_deactivate_user_group(user_group, acting_user=None)
         params = {"description": "Troubleshooting and support team"}
