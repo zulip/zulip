@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import orjson
 from attr import dataclass
+from bs4 import BeautifulSoup
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.management.base import CommandError
@@ -21,8 +22,10 @@ from typing_extensions import override
 from analytics.models import UserCount
 from version import ZULIP_VERSION
 from zerver.actions.alert_words import do_add_alert_words
+from zerver.actions.channel_folders import check_add_channel_folder
 from zerver.actions.create_user import do_create_user
 from zerver.actions.custom_profile_fields import try_add_realm_custom_profile_field
+from zerver.actions.message_delete import do_delete_messages
 from zerver.actions.muted_users import do_mute_user
 from zerver.actions.navigation_views import do_add_navigation_view
 from zerver.actions.presence import do_update_user_presence
@@ -59,6 +62,7 @@ from zerver.lib.import_realm import (
     do_import_realm,
     get_db_table,
     get_incoming_message_ids,
+    remap_narrow_terms,
     reset_import_state,
 )
 from zerver.lib.migration_status import STALE_MIGRATIONS, AppMigrations, MigrationStatusJson
@@ -81,6 +85,8 @@ from zerver.lib.upload import (
     upload_avatar_image,
     upload_message_attachment,
 )
+from zerver.lib.url_decoding import parse_narrow_url
+from zerver.lib.url_encoding import search_terms_to_hash
 from zerver.lib.utils import get_fk_field_name
 from zerver.models import (
     AlertWord,
@@ -1633,6 +1639,9 @@ class RealmImportExportTest(ExportFile):
         stream_mention_message = "Subscribe to #**Denmark**"
         self.send_stream_message(self.example_user("hamlet"), "Verona", stream_mention_message)
 
+        topic_link_message = "See #**Scotland>desktop**"
+        self.send_stream_message(self.example_user("hamlet"), "Verona", topic_link_message)
+
         user_group_mention_message = "Hello @*hamletcharacters*"
         self.send_stream_message(self.example_user("othello"), "Verona", user_group_mention_message)
 
@@ -2115,6 +2124,347 @@ class RealmImportExportTest(ExportFile):
             f'data-user-id="{imported_hamlet_id}"', prev_version_of_message["prev_rendered_content"]
         )
 
+    def test_import_message_local_links(self) -> None:
+        """Each line of `content` has a line in `expected_content`, and each
+        link that it renders has an entry, in order, in the list of
+        expected links. Both are written after the import, since they use
+        the imported organization's IDs.
+        """
+        realm = get_realm("zulip")
+        hamlet = self.example_user("hamlet")
+        iago = self.example_user("iago")
+        cordelia = self.example_user("cordelia")
+        denmark = get_stream("Denmark", realm)
+        private_channel = self.make_stream("Secret plans", invite_only=True)
+        self.make_stream("0-day")
+        linked_message_id = self.send_stream_message(hamlet, "Denmark", "Linked message", "links")
+        deleted_message_id = self.send_stream_message(hamlet, "Denmark", "Deleted message", "links")
+        do_delete_messages(realm, [Message.objects.get(id=deleted_message_id)], acting_user=None)
+        channel_folder = check_add_channel_folder(realm, "Frontend", "", acting_user=iago)
+        user_group = NamedUserGroup.objects.get(realm_for_sharding=realm, name="hamletcharacters")
+        other_realm_user = self.lear_user("cordelia")
+        # Links to other servers, whose fragments match or extend the
+        # fragments of links in the message.
+        other_server_links = [
+            f"https://chat.example.com/#narrow/channel/{denmark.id}-Denmark",
+            f"https://example.com/zulip/#narrow/channel/{denmark.id}-Denmark",
+            f"https://zulip.example.org/#narrow/channel/{denmark.id}-Denmark.20Archive",
+            f"https://zulip.example.org/#narrow/dm/{iago.id},{cordelia.id}",
+        ]
+        imported_realm_url = settings.EXTERNAL_URI_SCHEME + Realm.host_for_subdomain("test-zulip")
+        content = "\n".join(
+            [
+                f"{realm.url}/#narrow/channel/{denmark.id}-Denmark/topic/links/near/{linked_message_id}",
+                f"{realm.url}/#narrow/dm/{iago.id}",
+                f"See {realm.url}/#narrow/dm/{iago.id},{hamlet.id}.,;:!?'\"",
+                # Starts with the URL of a link in this message, but isn't a link.
+                f"`{realm.url}/#narrow/dm/{iago.id}/near/1`",
+                # Markdown includes the "]" in this link.
+                f"[see {realm.url}/#narrow/channel/{denmark.id}-Denmark]",
+                f"[relative link](#narrow/channel/{denmark.id}-Denmark)",
+                f"[slash link](/#narrow/dm/{iago.id}-Iago)",
+                f"[bracketed link](<#narrow/dm/{iago.id}-I.C3.A1go>)",
+                f"[spaced link]( #narrow/channel/{denmark.id}-Denmark/topic/links)",
+                f"[sender link](#narrow/sender/{iago.id}-Iago)",
+                f"[DMs including link](#narrow/dm-including/{iago.id}-Iago)",
+                f"[mentions link](#narrow/mentions/{iago.id}-Iago)",
+                f"[undecodable name link](#narrow/dm/{iago.id}-I.ago)",
+                f"[](#narrow/dm/{iago.id})",
+                f"[#narrow/dm/{iago.id}](#narrow/dm/{iago.id})",
+                f"[`{realm.url}/#narrow/dm/{iago.id}`]({realm.url}/#narrow/dm/{iago.id})",
+                f"{realm.url}/#narrow/channel/{private_channel.id}",
+                f"{realm.url}/#narrow/channel/{private_channel.id}-Secret.20plans",
+                # The web app ignores the rest of a link after an empty operator.
+                f"{realm.url}/#narrow/channel/{denmark.id}-Denmark//topic/links",
+                f"[topic link](#narrow/channel/{denmark.id}-Denmark/topic/release.20(v2))",
+                # Markdown leaves the "!" out of this link, unlike the ones below.
+                f"{realm.url}/#narrow/channel/{denmark.id}-Denmark/topic/wow!",
+                f"[excited topic link](#narrow/channel/{denmark.id}-Denmark/topic/wow!)",
+                f"[excited bracketed link](<#narrow/channel/{denmark.id}-Denmark/topic/wow!>)",
+                f"[{realm.url}/#narrow/channel/{denmark.id}-Denmark/topic/wow!]({realm.url}/#narrow/channel/{denmark.id}-Denmark/topic/wow!)",
+                # Markdown leaves the "!" out of this link, unlike the one above.
+                f"https://zulip.example.org/#narrow/channel/{denmark.id}-Denmark/topic/wow!",
+                # Messages sent before Zulip 1.8 have absolute links to
+                # the organization's own URL.
+                f"{imported_realm_url}/#narrow/channel/{denmark.id}-Denmark/topic/links/near/{linked_message_id}",
+                f"{realm.url}/#narrow/stream/Denmark/topic/links/near/{linked_message_id}",
+                f"{imported_realm_url}/#narrow/stream/Denmark/topic/links",
+                # Read as a name, since no channel has the ID 0.
+                f"{realm.url}/#narrow/stream/0-day",
+                f"{realm.url}/#narrow/stream/Atlantis",
+                f"#**Denmark>links@{linked_message_id}**",
+                f"#**Denmark>links@{deleted_message_id}**",
+                "#**Denmark>links@99999999999999999999**",
+                "```",
+                "#**Denmark>links@1**",
+                # On a server that the message links to.
+                f"https://zulip.example.org/#narrow/channel/{denmark.id}-Denmark",
+                "```",
+                "#**Denmark**",
+                *other_server_links,
+                f"{realm.url}/#narrow/is/starred",
+                # A link without IDs keeps its legacy form.
+                f"{realm.url}/#narrow/streams/public",
+                f"{realm.url}/#narrow/dm/-1",
+                f"{realm.url}/#topics/channel/{denmark.id}-Denmark",
+                f"{realm.url}/#channels/{denmark.id}/Denmark/general",
+                f"{realm.url}/#streams/{denmark.id}/Denmark",
+                f"{realm.url}/#channels/folders/{channel_folder.id}/new",
+                f"{realm.url}/#groups/{user_group.id}/hamletcharacters/general",
+                f"{realm.url}/#user/{iago.id}",
+                f"{realm.url}/#user/{other_realm_user.id}",
+                f"{realm.url}/#channels/all",
+                f"{realm.url}/#channels",
+                f"{realm.url}/#inbox",
+            ]
+        )
+        message_id = self.send_stream_message(hamlet, "Denmark", content, "links")
+        # Messages rendered before Zulip 3.0 have the link's URL as its
+        # title.
+        old_message_id = self.send_stream_message(
+            hamlet, "Denmark", f"{realm.url}/#narrow/dm/{iago.id}", "old links"
+        )
+        Message.objects.filter(id=old_message_id).update(
+            rendered_content=f'<p><a href="#narrow/dm/{iago.id}" title="#narrow/dm/{iago.id}">{realm.url}/#narrow/dm/{iago.id}</a></p>'
+        )
+        # The links of channel mentions sent before Zulip 1.8 name the
+        # channel.
+        old_mentions_message_id = self.send_stream_message(
+            hamlet, "Denmark", "#**Denmark**", "old mentions"
+        )
+        Message.objects.filter(id=old_mentions_message_id).update(
+            rendered_content=f'<p><a class="stream" data-stream-id="{denmark.id}" href="/#narrow/stream/Danmark">#Danmark</a> <a class="stream" data-stream-id="99999999" href="/#narrow/stream/Atlantis">#Atlantis</a></p>'
+        )
+        self.login_user(hamlet)
+        result = self.client_patch(f"/json/messages/{message_id}", {"content": f"{content} edited"})
+        self.assert_json_success(result)
+        check_schedule_message(
+            sender=hamlet,
+            client=get_client("website"),
+            recipient_type_name="stream",
+            message_to=[denmark.id],
+            topic_name="links",
+            message_content=content,
+            deliver_at=timezone_now() + timedelta(days=365),
+            realm=realm,
+        )
+
+        self.export_realm_and_create_auditlog(realm)
+        with self.settings(BILLING_ENABLED=False), self.assertLogs(level="INFO"):
+            do_import_realm(get_output_dir(), "test-zulip")
+        imported_realm = Realm.objects.get(string_id="test-zulip")
+
+        imported_denmark = get_stream("Denmark", imported_realm)
+        imported_hamlet = get_user_by_delivery_email(hamlet.delivery_email, imported_realm)
+        imported_iago = get_user_by_delivery_email(iago.delivery_email, imported_realm)
+        imported_private_channel = get_stream("Secret plans", imported_realm)
+        imported_zero_day_channel = get_stream("0-day", imported_realm)
+        imported_group_ids = ",".join(
+            str(user_id) for user_id in sorted([imported_hamlet.id, imported_iago.id])
+        )
+        imported_channel_folder = ChannelFolder.objects.get(realm=imported_realm, name="Frontend")
+        imported_user_group = NamedUserGroup.objects.get(
+            realm_for_sharding=imported_realm, name="hamletcharacters"
+        )
+        imported_linked_message = Message.objects.get(
+            realm=imported_realm, content="Linked message"
+        )
+        imported_message = Message.objects.filter(
+            realm=imported_realm, **{DB_TOPIC_NAME: "links"}
+        ).latest("id")
+        assert imported_message.edit_history is not None
+        edit_history = orjson.loads(imported_message.edit_history)
+        imported_scheduled_message = ScheduledMessage.objects.get(
+            realm=imported_realm, **{DB_TOPIC_NAME: "links"}
+        )
+
+        imported_denmark_link = f"#narrow/channel/{imported_denmark.id}-Denmark"
+        imported_message_link = (
+            f"{imported_denmark_link}/topic/links/near/{imported_linked_message.id}"
+        )
+        imported_iago_link = f"#narrow/dm/{imported_iago.id}"
+        unparsable_message_link = (
+            f"/#narrow/channel/{denmark.id}-Denmark/topic/links/near/99999999999999999999"
+        )
+        expected_content = "\n".join(
+            [
+                f"{imported_realm.url}/{imported_message_link}",
+                f"{imported_realm.url}/{imported_iago_link}",
+                f"See {imported_realm.url}/#narrow/dm/{imported_group_ids}-group.,;:!?'\"",
+                f"`{realm.url}/#narrow/dm/{iago.id}/near/1`",
+                f"[see {imported_realm.url}/{imported_denmark_link}.5D",
+                f"[relative link]({imported_denmark_link})",
+                f"[slash link](/{imported_iago_link}-Iago)",
+                f"[bracketed link](<{imported_iago_link}-I.C3.A1go>)",
+                f"[spaced link]( {imported_denmark_link}/topic/links)",
+                f"[sender link](#narrow/sender/{imported_iago.id}-Iago)",
+                f"[DMs including link](#narrow/dm-including/{imported_iago.id}-Iago)",
+                f"[mentions link](#narrow/mentions/{imported_iago.id}-Iago)",
+                f"[undecodable name link]({imported_iago_link})",
+                f"[]({imported_iago_link})",
+                f"[{imported_iago_link}]({imported_iago_link})",
+                f"[`{realm.url}/#narrow/dm/{iago.id}`]({imported_realm.url}/{imported_iago_link})",
+                f"{imported_realm.url}/#narrow/channel/{imported_private_channel.id}",
+                f"{imported_realm.url}/#narrow/channel/{imported_private_channel.id}-Secret-plans",
+                f"{imported_realm.url}/{imported_denmark_link}",
+                f"[topic link]({imported_denmark_link}/topic/release.20.28v2.29)",
+                f"{imported_realm.url}/{imported_denmark_link}/topic/wow!",
+                f"[excited topic link]({imported_denmark_link}/topic/wow.21)",
+                f"[excited bracketed link](<{imported_denmark_link}/topic/wow.21>)",
+                f"[{imported_realm.url}/{imported_denmark_link}/topic/wow.21]({imported_realm.url}/{imported_denmark_link}/topic/wow.21)",
+                f"https://zulip.example.org/#narrow/channel/{denmark.id}-Denmark/topic/wow!",
+                f"{imported_realm.url}/{imported_message_link}",
+                f"{imported_realm.url}/{imported_message_link}",
+                f"{imported_realm.url}/{imported_denmark_link}/topic/links",
+                f"{imported_realm.url}/#narrow/channel/{imported_zero_day_channel.id}-0-day",
+                f"{imported_realm.url}/#narrow/stream/Atlantis",
+                f"#**Denmark>links@{imported_linked_message.id}**",
+                "#**Denmark>links**",
+                "#**Denmark>links@99999999999999999999**",
+                "```",
+                "#**Denmark>links@1**",
+                f"https://zulip.example.org/#narrow/channel/{denmark.id}-Denmark",
+                "```",
+                "#**Denmark**",
+                *other_server_links,
+                f"{imported_realm.url}/#narrow/is/starred",
+                f"{imported_realm.url}/#narrow/streams/public",
+                f"{imported_realm.url}/#narrow/dm/-1",
+                f"{imported_realm.url}/#topics/channel/{imported_denmark.id}-Denmark",
+                f"{imported_realm.url}/#channels/{imported_denmark.id}/Denmark/general",
+                f"{imported_realm.url}/#streams/{imported_denmark.id}/Denmark",
+                f"{imported_realm.url}/#channels/folders/{imported_channel_folder.id}/new",
+                f"{imported_realm.url}/#groups/{imported_user_group.id}/hamletcharacters/general",
+                f"{imported_realm.url}/#user/{imported_iago.id}",
+                f"{imported_realm.url}/#user/{other_realm_user.id}",
+                f"{imported_realm.url}/#channels/all",
+                f"{imported_realm.url}/#channels",
+                f"{imported_realm.url}/#inbox",
+            ]
+        )
+        self.assertEqual(imported_message.content, f"{expected_content} edited")
+        self.assertEqual(edit_history[0]["prev_content"], expected_content)
+        self.assertEqual(imported_scheduled_message.content, expected_content)
+
+        def autolink(href: str) -> tuple[str, str]:
+            return (href, f"{imported_realm.url}/{href}")
+
+        for rendered_content in [
+            imported_message.rendered_content,
+            edit_history[0]["prev_rendered_content"],
+            imported_scheduled_message.rendered_content,
+        ]:
+            assert rendered_content is not None
+            soup = BeautifulSoup(rendered_content, "html.parser")
+            self.assertEqual(
+                [(link["href"], link.get_text()) for link in soup.find_all("a")],
+                [
+                    autolink(imported_message_link),
+                    autolink(imported_iago_link),
+                    autolink(f"#narrow/dm/{imported_group_ids}-group"),
+                    autolink(f"{imported_denmark_link}.5D"),
+                    (imported_denmark_link, "relative link"),
+                    (f"/{imported_iago_link}-Iago", "slash link"),
+                    (f"{imported_iago_link}-I.C3.A1go", "bracketed link"),
+                    (f"{imported_denmark_link}/topic/links", "spaced link"),
+                    (f"#narrow/sender/{imported_iago.id}-Iago", "sender link"),
+                    (f"#narrow/dm-including/{imported_iago.id}-Iago", "DMs including link"),
+                    (f"#narrow/mentions/{imported_iago.id}-Iago", "mentions link"),
+                    (imported_iago_link, "undecodable name link"),
+                    (imported_iago_link, imported_iago_link),
+                    (imported_iago_link, imported_iago_link),
+                    (imported_iago_link, f"{realm.url}/#narrow/dm/{iago.id}"),
+                    autolink(f"#narrow/channel/{imported_private_channel.id}"),
+                    autolink(f"#narrow/channel/{imported_private_channel.id}-Secret-plans"),
+                    autolink(imported_denmark_link),
+                    (f"{imported_denmark_link}/topic/release.20.28v2.29", "topic link"),
+                    autolink(f"{imported_denmark_link}/topic/wow"),
+                    (f"{imported_denmark_link}/topic/wow.21", "excited topic link"),
+                    (f"{imported_denmark_link}/topic/wow.21", "excited bracketed link"),
+                    autolink(f"{imported_denmark_link}/topic/wow.21"),
+                    (f"https://zulip.example.org/#narrow/channel/{denmark.id}-Denmark/topic/wow",)
+                    * 2,
+                    (f"{imported_realm.url}/{imported_message_link}",) * 2,
+                    autolink(imported_message_link),
+                    (f"{imported_realm.url}/{imported_denmark_link}/topic/links",) * 2,
+                    autolink(f"#narrow/channel/{imported_zero_day_channel.id}-0-day"),
+                    autolink("#narrow/stream/Atlantis"),
+                    (f"/{imported_message_link}", "#Denmark > links @ 💬"),
+                    (f"/{imported_denmark_link}/topic/links", "#Denmark > links @ 💬"),
+                    (unparsable_message_link, "#Denmark > links @ 💬"),
+                    (f"/{imported_denmark_link}", "#Denmark"),
+                    *((url, url) for url in other_server_links),
+                    autolink("#narrow/is/starred"),
+                    autolink("#narrow/streams/public"),
+                    autolink("#narrow/dm/-1"),
+                    autolink(f"#topics/channel/{imported_denmark.id}-Denmark"),
+                    autolink(f"#channels/{imported_denmark.id}/Denmark/general"),
+                    autolink(f"#streams/{imported_denmark.id}/Denmark"),
+                    autolink(f"#channels/folders/{imported_channel_folder.id}/new"),
+                    autolink(f"#groups/{imported_user_group.id}/hamletcharacters/general"),
+                    autolink(f"#user/{imported_iago.id}"),
+                    autolink(f"#user/{other_realm_user.id}"),
+                    autolink("#channels/all"),
+                    autolink("#channels"),
+                    autolink("#inbox"),
+                ],
+            )
+
+        imported_old_message = Message.objects.get(
+            realm=imported_realm, **{DB_TOPIC_NAME: "old links"}
+        )
+        self.assertEqual(
+            imported_old_message.rendered_content,
+            f'<p><a href="{imported_iago_link}" title="{imported_iago_link}">{imported_realm.url}/{imported_iago_link}</a></p>',
+        )
+        imported_old_mentions_message = Message.objects.get(
+            realm=imported_realm, **{DB_TOPIC_NAME: "old mentions"}
+        )
+        self.assertEqual(
+            imported_old_mentions_message.rendered_content,
+            f'<p><a class="stream" data-stream-id="{imported_denmark.id}" href="/#narrow/channel/{imported_denmark.id}-Danmark">#Danmark</a> <a class="stream" data-stream-id="99999999" href="/#narrow/stream/Atlantis">#Atlantis</a></p>',
+        )
+
+    def test_import_message_user_mention_ids(self) -> None:
+        realm = get_realm("zulip")
+        hamlet = self.example_user("hamlet")
+        cordelia = self.example_user("cordelia")
+        othello = self.example_user("othello")
+        iago = self.example_user("iago")
+        content = "\n".join(
+            [
+                f"@**{hamlet.full_name}|{hamlet.id}** @_**{hamlet.full_name}|{hamlet.id}**",
+                f"@**|{othello.id}** @**{cordelia.full_name}**",
+                "```",
+                f"@**{hamlet.full_name}|{hamlet.id}** @**{iago.full_name}|{iago.id}**",
+                "```",
+            ]
+        )
+        self.send_stream_message(hamlet, "Denmark", content, "mention IDs")
+
+        self.export_realm_and_create_auditlog(realm)
+        with self.settings(BILLING_ENABLED=False), self.assertLogs(level="INFO"):
+            do_import_realm(get_output_dir(), "test-zulip")
+        imported_realm = Realm.objects.get(string_id="test-zulip")
+
+        imported_hamlet = get_user_by_delivery_email(hamlet.delivery_email, imported_realm)
+        imported_othello = get_user_by_delivery_email(othello.delivery_email, imported_realm)
+        imported_message = Message.objects.get(
+            realm=imported_realm, **{DB_TOPIC_NAME: "mention IDs"}
+        )
+        expected_content = "\n".join(
+            [
+                f"@**{hamlet.full_name}|{imported_hamlet.id}** @_**{hamlet.full_name}|{imported_hamlet.id}**",
+                f"@**|{imported_othello.id}** @**{cordelia.full_name}**",
+                "```",
+                # Hamlet's ID changes since the message mentions him
+                # outside the code block too.
+                f"@**{hamlet.full_name}|{imported_hamlet.id}** @**{iago.full_name}|{iago.id}**",
+                "```",
+            ]
+        )
+        self.assertEqual(imported_message.content, expected_content)
+
     def test_import_message_edit_history_without_editor(self) -> None:
         """Edits from before March 2017 don't record who made them."""
         realm = get_realm("zulip")
@@ -2448,6 +2798,13 @@ class RealmImportExportTest(ExportFile):
             data_stream_id = f'data-stream-id="{mentioned_stream.id}"'
             mention_message = get_stream_messages(r).get(rendered_content__contains=data_stream_id)
             return mention_message.content
+
+        @getter
+        def get_topic_link(r: Realm) -> str:
+            linked_stream = get_stream("Scotland", r)
+            data_stream_id = f'data-stream-id="{linked_stream.id}"'
+            link_message = get_stream_messages(r).get(rendered_content__contains=data_stream_id)
+            return link_message.content
 
         @getter
         def get_user_group_mention(r: Realm) -> str:
@@ -3982,3 +4339,82 @@ class GetFKFieldNameTest(ZulipTestCase):
         self.assertEqual(get_fk_field_name(UserProfile, Realm), "realm")
         self.assertEqual(get_fk_field_name(Reaction, Stream), None)
         self.assertEqual(get_fk_field_name(Message, UserProfile), "sender")
+
+
+class RemapNarrowTermsTest(ZulipTestCase):
+    def remap_narrow_url(self, url: str) -> str | None:
+        terms = parse_narrow_url(url)
+        assert terms is not None
+        remapped_terms = remap_narrow_terms(
+            terms,
+            user_id_map={9: 109, 10: 110, 11: 99},
+            channel_id_map={5: 105},
+            message_id_map={100: 1100},
+        )
+        if remapped_terms is None:
+            return None
+        return search_terms_to_hash(
+            remapped_terms,
+            channel_names={105: "Denmark"},
+            user_full_names={109: "King Hamlet", 110: "Iago", 99: "Cordelia"},
+        )
+
+    def test_remap_ids(self) -> None:
+        tests = {
+            "#narrow/channel/5-Denmark/topic/hello/near/100": (
+                "#narrow/channel/105-Denmark/topic/hello/near/1100"
+            ),
+            "#narrow/channel/5-old-name/topic/hello/with/100": (
+                "#narrow/channel/105-Denmark/topic/hello/with/1100"
+            ),
+            "#narrow/dm/9-Old-Name": "#narrow/dm/109-King-Hamlet",
+            # New IDs can sort differently from the old ones.
+            "#narrow/dm/9,11-group": "#narrow/dm/99,109-group",
+            "#narrow/dm-including/9,10": "#narrow/dm-including/109,110-group",
+            "#narrow/sender/9/-mentions/10": "#narrow/sender/109-King-Hamlet/-mentions/110-Iago",
+            "#narrow/is/starred/-id/100": "#narrow/is/starred/-id/1100",
+        }
+        for url, expected in tests.items():
+            with self.subTest(url=url):
+                self.assertEqual(self.remap_narrow_url(url), expected)
+
+    def test_other_terms_unchanged(self) -> None:
+        tests = [
+            "#narrow/sender/me",
+            "#narrow/dm-including/me",
+            "#narrow/is/starred/has/image",
+            "#narrow/search/Hello.20.22world.22",
+            "#narrow/topic/",
+        ]
+        for url in tests:
+            with self.subTest(url=url):
+                self.assertEqual(self.remap_narrow_url(url), url)
+
+    def test_legacy_operators_canonicalized(self) -> None:
+        self.assertEqual(
+            self.remap_narrow_url(f"#narrow/stream/5-Denmark/{DB_TOPIC_NAME}/hello/pm-with/9"),
+            "#narrow/channel/105-Denmark/topic/hello/dm/109-King-Hamlet",
+        )
+
+    def test_missing_message_drops_term(self) -> None:
+        tests = {
+            "#narrow/channel/5-Denmark/topic/hello/near/404": (
+                "#narrow/channel/105-Denmark/topic/hello"
+            ),
+            "#narrow/channel/5-Denmark/topic/hello/with/404": (
+                "#narrow/channel/105-Denmark/topic/hello"
+            ),
+            "#narrow/id/404": "#narrow",
+        }
+        for url, expected in tests.items():
+            with self.subTest(url=url):
+                self.assertEqual(self.remap_narrow_url(url), expected)
+
+    def test_missing_user_or_channel(self) -> None:
+        self.assertIsNone(self.remap_narrow_url("#narrow/channel/404-gone/topic/hello"))
+        self.assertIsNone(self.remap_narrow_url("#narrow/dm/9,404-group"))
+        self.assertIsNone(self.remap_narrow_url("#narrow/dm-including/9,404-group"))
+        self.assertIsNone(self.remap_narrow_url("#narrow/sender/404"))
+        self.assertIsNone(self.remap_narrow_url("#narrow/mentions/404"))
+        # An unknown user's ID is never in the map.
+        self.assertIsNone(self.remap_narrow_url("#narrow/sender/-1"))
