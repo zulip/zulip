@@ -49,13 +49,14 @@ function undo_draft_deletion(): void {
     }
 
     // Restoring a draft under its original id keeps it in sync with
-    // the compose box if the draft is open there.
-    for (const {id, draft} of draft_undo_delete_list) {
-        drafts.draft_model.undeleteDraft(id, draft);
+    // the compose box if the draft is open there. Only the last restore
+    // refreshes the UI, so that the overlay rerenders once.
+    const last_index = draft_undo_delete_list.length - 1;
+    for (const [index, {id, draft}] of draft_undo_delete_list.entries()) {
+        drafts.draft_model.undeleteDraft(id, draft, index === last_index);
     }
 
     clear_undo_list();
-    rerender_drafts();
 
     $(".select-drafts-button").show();
     $(".delete-selected-drafts-button").show();
@@ -553,6 +554,7 @@ export function launch(): void {
     }
     setup_event_handlers();
     setup_bulk_actions_handlers();
+    drafts.set_draft_rerender_listener(rerender_drafts);
 }
 
 export function update_bulk_delete_ui(): void {
@@ -593,6 +595,7 @@ export function open_overlay(): void {
             browser_history.exit_overlay();
             drafts.sync_count();
             draft_undo_delete_list = [];
+            drafts.set_draft_rerender_listener(undefined);
             server_rendered_cache.clear();
         },
     });

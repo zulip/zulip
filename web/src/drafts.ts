@@ -209,6 +209,7 @@ export const draft_model = (function () {
         if (refresh_ui) {
             set_count(Object.keys(drafts).length);
             update_compose_draft_count();
+            draft_rerender_listener?.();
         }
     }
 
@@ -242,10 +243,10 @@ export const draft_model = (function () {
         return changed;
     }
 
-    function undeleteDraft(id: string, draft: LocalStorageDraft): void {
+    function undeleteDraft(id: string, draft: LocalStorageDraft, refresh_ui = true): void {
         const drafts = get();
         drafts[id] = draft;
-        save(drafts);
+        save(drafts, refresh_ui);
     }
 
     function deleteDrafts(ids: string[]): void {
@@ -269,6 +270,15 @@ export const draft_model = (function () {
         deleteDrafts,
     };
 })();
+
+// Always `drafts_overlay_ui.rerender_drafts` while the overlay is open. It's a
+// callback rather than a direct call because drafts_overlay_ui imports this
+// module.
+let draft_rerender_listener: (() => void) | undefined;
+
+export function set_draft_rerender_listener(callback: (() => void) | undefined): void {
+    draft_rerender_listener = callback;
+}
 
 export let update_compose_draft_count = (): void => {
     const $count_container = $(".compose-drafts-count-container");

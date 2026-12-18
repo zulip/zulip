@@ -14,6 +14,7 @@ const user_pill = mock_esm("../src/user_pill", {get_user_ids: () => []});
 const settings_data = mock_esm("../src/settings_data");
 const messages_overlay_ui = mock_esm("../src/messages_overlay_ui");
 const channel = mock_esm("../src/channel");
+const browser_history = mock_esm("../src/browser_history");
 const scroll_util = mock_esm("../src/scroll_util");
 
 const people = zrequire("people");
@@ -169,6 +170,8 @@ function test(label, f) {
             $("<compose-drafts-count-stub>"),
         );
         window.localStorage.clear();
+        // The overlay sets this on launch, and these tests never close it.
+        drafts.set_draft_rerender_listener(undefined);
         f(helpers);
     });
 }
@@ -350,11 +353,15 @@ test("undo draft deletion keeps the draft id", ({override, mock_template}) => {
     $draft_row[0].remove = noop;
     const $delete_button = $("#drafts_table .overlay_message_controls .delete-overlay-message");
     $delete_button.set_closest_results(".overlay-message-row", [$draft_row[0]]);
-    $delete_button.get_on_handler("click").call($delete_button[0]);
+    const delete_handler = $delete_button.get_on_handler("click");
+
+    // Deleting and undoing each re-render the overlay, which rebinds
+    // the row handlers on fresh elements in a real DOM.
+    $.clear_all_elements();
+    set_overlay_results();
+    delete_handler.call($delete_button[0]);
     assert.equal(draft_model.getDraft(draft_id), false);
 
-    // Undo re-renders the overlay, which rebinds the row handlers on
-    // fresh elements in a real DOM.
     $.clear_all_elements();
     set_overlay_results();
     undo_handler();
@@ -463,6 +470,115 @@ test("rerendering keeps selection, focus and scroll", ({override, mock_template}
     );
     assert.equal(focused_id, "id2");
     assert.equal(scroll_top, 120);
+});
+
+test("draft model changes notify the rerender listener", () => {
+    const draft_model = drafts.draft_model;
+    let rerender_count = 0;
+    drafts.set_draft_rerender_listener(() => {
+        rerender_count += 1;
+    });
+
+    const id = draft_model.addDraft(draft_1);
+    assert.equal(rerender_count, 1);
+    draft_model.editDraft(id, draft_2);
+    assert.equal(rerender_count, 2);
+    draft_model.deleteDrafts([id]);
+    assert.equal(rerender_count, 3);
+    draft_model.undeleteDraft(id, draft_1);
+    assert.equal(rerender_count, 4);
+
+    // Writes that skip refreshing the UI skip the rerender too.
+    draft_model.addDraft(draft_2, false);
+    draft_model.undeleteDraft(id, draft_2, false);
+    assert.equal(rerender_count, 4);
+
+    drafts.set_draft_rerender_listener(undefined);
+    draft_model.deleteDrafts([id]);
+    assert.equal(rerender_count, 4);
+});
+
+test("drafts overlay rerenders when drafts change while open", ({override, mock_template}) => {
+    const draft_model = drafts.draft_model;
+    const ls = localstorage();
+    ls.set("drafts", {id1: draft_1, id2: draft_2, id3: draft_1});
+    override(settings_data, "using_dark_theme", () => false);
+    override(messages_overlay_ui, "set_initial_element", noop);
+    override(messages_overlay_ui, "get_and_clear_pending_restore_element_id", () => undefined);
+    override(messages_overlay_ui, "get_focused_element_id", () => undefined);
+    override(overlays, "drafts_open", () => true);
+    override(browser_history, "exit_overlay", noop);
+    let on_close;
+    override(overlays, "open_overlay", (opts) => {
+        on_close = opts.on_close;
+    });
+    mock_template("components/banner.hbs", false, () => "<banner stub>");
+
+    let rendered_draft_ids;
+    mock_template("draft_table_body.hbs", false, (data) => {
+        rendered_draft_ids = [...data.context.narrow_drafts, ...data.context.other_drafts]
+            .map((draft) => draft.draft_id)
+            .toSorted();
+        return "<draft table stub>";
+    });
+    // These selectors are accessed during render_widgets(),
+    // update_bulk_delete_ui(), set_count() and the rerender's
+    // capture of selection and scroll state.
+    function set_overlay_results() {
+        $.set_results(".drafts-list", []);
+        $.set_results(".drafts-tab-pane .overlay-message-row", []);
+        $.set_results("#drafts_table .overlay-message-row", []);
+        $.set_results(".draft-selection-checkbox", []);
+        $(".top_left_drafts").set_find_results(".unread_count", $("<unread-count-stub>"));
+        $(".compose-drafts-count-container").set_find_results(
+            ".compose-drafts-count",
+            $("<compose-drafts-count-stub>"),
+        );
+    }
+
+    set_overlay_results();
+    drafts_overlay_ui.launch();
+    drafts_overlay_ui.initialize();
+    const undo_handler = $("body").get_on_handler(
+        "click",
+        "#draft_overlay_banner_container .draft-delete-banner-undo-button",
+    );
+    assert.deepEqual(rendered_draft_ids, ["id1", "id2", "id3"]);
+
+    // A message that was sending when the overlay opened finishes, which
+    // deletes its draft.
+    $.clear_all_elements();
+    set_overlay_results();
+    draft_model.deleteDrafts(["id1"]);
+    assert.deepEqual(rendered_draft_ids, ["id2", "id3"]);
+
+    // Undoing a deletion of several drafts rerenders once.
+    const $delete_button = $("#drafts_table .overlay_message_controls .delete-overlay-message");
+    const delete_handler = $delete_button.get_on_handler("click");
+    for (const draft_id of ["id2", "id3"]) {
+        const $row = $.create(`draft row ${draft_id}`);
+        $row.attr("data-draft-id", draft_id);
+        $row[0].remove = noop;
+        $delete_button.set_closest_results(".overlay-message-row", [$row[0]]);
+        $.clear_all_elements();
+        set_overlay_results();
+        delete_handler.call($delete_button[0]);
+    }
+    assert.deepEqual(rendered_draft_ids, []);
+    let render_count = 0;
+    mock_template("draft_table_body.hbs", false, () => {
+        render_count += 1;
+        return "<draft table stub>";
+    });
+    $.clear_all_elements();
+    set_overlay_results();
+    undo_handler();
+    assert.equal(render_count, 1);
+
+    // Once the overlay closes, draft changes no longer render it.
+    on_close();
+    draft_model.deleteDrafts(["id2"]);
+    assert.equal(render_count, 1);
 });
 
 test("snapshot_message", ({override}) => {
