@@ -485,6 +485,7 @@ def bulk_change_user_setting(
         assert isinstance(db_setting_value, str)
         assert isinstance(event_value, str)
         db_setting_value = canonicalize_timezone(db_setting_value)
+        event_value = db_setting_value
     else:
         property_type = UserProfile.property_types[setting_name]
         if isinstance(setting_value, Enum):
