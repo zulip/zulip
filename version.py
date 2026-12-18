@@ -48,4 +48,4 @@ API_FEATURE_LEVEL = 531
 #   historical commits sharing the same major version, in which case a
 #   minor version bump suffices.
 
-PROVISION_VERSION = (394, 4)  # bumped 2026-12-16 to add anthropic
+PROVISION_VERSION = (395, 0)  # bumped 2026-12-17 to remove pyoembed dependency
