@@ -204,15 +204,15 @@ export const draft_model = (function () {
         return Object.keys(drafts).length;
     }
 
-    function save(drafts: Record<string, LocalStorageDraft>, update_count = true): void {
+    function save(drafts: Record<string, LocalStorageDraft>, refresh_ui = true): void {
         ls.set(KEY, drafts);
-        if (update_count) {
+        if (refresh_ui) {
             set_count(Object.keys(drafts).length);
             update_compose_draft_count();
         }
     }
 
-    function addDraft(draft: LocalStorageDraft, update_count = true): string {
+    function addDraft(draft: LocalStorageDraft, refresh_ui = true): string {
         const drafts = get();
 
         // use the base16 of the current time + a random string to reduce
@@ -220,7 +220,7 @@ export const draft_model = (function () {
         const id = getTimestamp().toString(16) + "-" + Math.random().toString(16).split(/\./).pop();
 
         drafts[id] = draft;
-        save(drafts, update_count);
+        save(drafts, refresh_ui);
 
         return id;
     }
@@ -448,7 +448,7 @@ export function set_compose_draft_id(draft_id: string | undefined): void {
 
 type UpdateDraftOptions = {
     no_notify?: boolean;
-    update_count?: boolean;
+    refresh_ui?: boolean;
     is_sending_saving?: boolean;
     force_save?: boolean;
 };
@@ -507,8 +507,8 @@ export let update_draft = (opts: UpdateDraftOptions = {}): string | undefined =>
     }
 
     // We have never saved a draft for this message, so add one.
-    const update_count = opts.update_count ?? true;
-    const new_draft_id = draft_model.addDraft(draft, update_count);
+    const refresh_ui = opts.refresh_ui ?? true;
+    const new_draft_id = draft_model.addDraft(draft, refresh_ui);
     compose_draft_id = new_draft_id;
     maybe_notify(no_notify);
 
