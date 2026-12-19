@@ -193,9 +193,9 @@ def build_email(
     if language:
         with override_language(language):
             # Make sure that we render the email using the target's native language
-            (html_message, message, email_subject) = render_templates()
+            html_message, message, email_subject = render_templates()
     else:
-        (html_message, message, email_subject) = render_templates()
+        html_message, message, email_subject = render_templates()
         logger.warning("Missing language for email template '%s'", template_prefix)
 
     if from_name is None:
