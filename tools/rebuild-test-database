@@ -34,7 +34,7 @@ create_zulip_test
 ./manage.py populate_db --test-suite -n30 --threads=1 \
     --max-topics=3 \
     --direct-message-groups=0 --personals=0 --percent-direct-message-groups=0 --percent-personals=0 \
-    --percent-attachments=0
+    --percent-attachments=0 --percent-topic-uppercase=0 --percent-reactions=20
 
 ./manage.py dumpdata \
     zerver.UserProfile zerver.Stream zerver.Recipient \

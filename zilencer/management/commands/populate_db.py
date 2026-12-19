@@ -335,10 +335,24 @@ class Command(ZulipBaseCommand):
         )
 
         parser.add_argument(
+            "--percent-topic-uppercase",
+            type=float,
+            default=5,
+            help="The percent of topics with an uppercase word in them.",
+        )
+
+        parser.add_argument(
             "--percent-attachments",
             type=float,
             default=3,
             help="The percent of messages to have attachments.",
+        )
+
+        parser.add_argument(
+            "--percent-reactions",
+            type=float,
+            default=10,
+            help="The percent of messages to have reactions.",
         )
 
         parser.add_argument(
@@ -361,6 +375,14 @@ class Command(ZulipBaseCommand):
 
         if options["percent_direct_message_groups"] + options["percent_personals"] > 100:
             self.stderr.write("Error!  More than 100% of messages allocated.\n")
+            return
+
+        if not 0 <= options["percent_topic_uppercase"] <= 100:
+            self.stderr.write("Error!  Topic uppercase percentage must be between 0 and 100.\n")
+            return
+
+        if not 0 <= options["percent_reactions"] <= 100:
+            self.stderr.write("Error!  Reaction percentage must be between 0 and 100.\n")
             return
 
         # Get consistent data for backend tests.
@@ -1330,7 +1352,9 @@ def generate_and_send_messages(
             num_topics = options["max_topics"]
 
         possible_topic_names[stream_id] = generate_topics(
-            num_topics, options["percent_topic_links"]
+            num_topics,
+            options["percent_topic_links"],
+            options["percent_topic_uppercase"],
         )
 
     message_batch_size = options["batch_size"]
@@ -1421,17 +1445,17 @@ def generate_and_send_messages(
 
         if (num_messages % message_batch_size) == 0:
             # Send the batch and empty the list:
-            send_messages(messages)
+            send_messages(messages, options["percent_reactions"])
             messages = []
 
     if len(messages) > 0:
         # If there are unsent messages after exiting the loop, send them:
-        send_messages(messages)
+        send_messages(messages, options["percent_reactions"])
 
     return tot_messages
 
 
-def send_messages(messages: list[Message]) -> None:
+def send_messages(messages: list[Message], percent_reactions: float) -> None:
     # We disable USING_RABBITMQ here, so that deferred work is
     # executed in do_send_message_messages, rather than being
     # queued.  This is important, because otherwise, if run-dev
@@ -1440,7 +1464,7 @@ def send_messages(messages: list[Message]) -> None:
     # life of the database, which naturally throws exceptions.
     settings.USING_RABBITMQ = False
     do_send_messages([build_message_send_dict(message=message) for message in messages])
-    bulk_create_reactions(messages)
+    bulk_create_reactions(messages, percent_reactions)
     settings.USING_RABBITMQ = True
 
 
@@ -1457,10 +1481,10 @@ def get_message_to_users(message_ids: list[int]) -> dict[int, list[int]]:
     return result
 
 
-def bulk_create_reactions(all_messages: list[Message]) -> None:
+def bulk_create_reactions(all_messages: list[Message], percent_reactions: float) -> None:
     reactions: list[Reaction] = []
 
-    num_messages = int(0.2 * len(all_messages))
+    num_messages = int(percent_reactions / 100.0 * len(all_messages))
     messages = random.sample(all_messages, num_messages)
     message_ids = [message.id for message in messages]
 
