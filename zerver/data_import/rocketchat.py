@@ -4,6 +4,7 @@ import struct
 import uuid
 from collections import defaultdict
 from collections.abc import Callable, Iterator
+from email.headerregistry import Address
 from typing import IO, Any
 
 import bson
@@ -40,6 +41,7 @@ from zerver.lib.export import batched, do_common_export_processes
 from zerver.lib.markdown import IMAGE_EXTENSIONS
 from zerver.lib.upload import sanitize_name
 from zerver.models import Reaction, RealmEmoji, Recipient, UserProfile
+from zerver.models.realms import get_fake_email_domain
 
 bson_codec_options = bson.DEFAULT_CODEC_OPTIONS.with_options(tz_aware=True)
 
@@ -256,6 +258,39 @@ def process_users(
             bot_user["bot_owner"] = realm_owners[0]
 
 
+def create_deleted_user(
+    rc_user_id: str,
+    date_joined: float,
+    realm_id: int,
+    domain_name: str,
+    user_handler: UserHandler,
+    user_id_mapper: IdMapper[str],
+) -> int:
+    user_id = user_id_mapper.get(rc_user_id)
+    email = Address(
+        username=f"deleteduser{user_id}",
+        domain=get_fake_email_domain(domain_name),
+    ).addr_spec
+    user = build_user_profile(
+        avatar_source=UserProfile.DEFAULT_AVATAR_SOURCE,
+        date_joined=date_joined,
+        delivery_email=email,
+        email=email,
+        full_name="Deleted user",
+        id=user_id,
+        is_active=False,
+        role=UserProfile.ROLE_MEMBER,
+        is_mirror_dummy=True,
+        realm_id=realm_id,
+        short_name=f"deleteduser{user_id}",
+        timezone=UserProfile._meta.get_field("timezone").get_default(),
+        is_deleted=True,
+        is_imported_stub=False,
+    )
+    user_handler.add_user(user)
+    return user_id
+
+
 def truncate_name(name: str, name_id: int, max_length: int = 60) -> str:
     if len(name) > max_length:
         name_id_suffix = f" [{name_id}]"
@@ -369,6 +404,9 @@ def convert_direct_message_group_data(
     direct_message_group_id_mapper: IdMapper[str],
     user_id_mapper: IdMapper[str],
     subscriber_handler: SubscriberHandler[str],
+    realm_id: int | None = None,
+    domain_name: str | None = None,
+    user_handler: UserHandler | None = None,
 ) -> list[ZerverFieldsT]:
     zerver_direct_message_group: list[ZerverFieldsT] = []
 
@@ -382,9 +420,22 @@ def convert_direct_message_group_data(
         )
         zerver_direct_message_group.append(direct_message_group)
 
-        direct_message_group_user_ids = {
-            user_id_mapper.get(rc_user_id) for rc_user_id in direct_message_group_dict["uids"]
-        }
+        direct_message_group_user_ids: set[int] = set()
+        for rc_user_id in direct_message_group_dict["uids"]:
+            if not user_id_mapper.has(rc_user_id) and user_handler is not None:
+                assert realm_id is not None and domain_name is not None
+                user_id = create_deleted_user(
+                    rc_user_id=rc_user_id,
+                    date_joined=float(direct_message_group_dict["ts"].timestamp()),
+                    realm_id=realm_id,
+                    domain_name=domain_name,
+                    user_handler=user_handler,
+                    user_id_mapper=user_id_mapper,
+                )
+            else:
+                user_id = user_id_mapper.get(rc_user_id)
+            direct_message_group_user_ids.add(user_id)
+
         subscriber_handler.set_info(
             users=direct_message_group_user_ids,
             direct_message_group_id=direct_message_group_id,
@@ -723,6 +774,7 @@ def get_topic_name(
 
 def process_messages(
     realm_id: int,
+    domain_name: str,
     rocketchat_messages: Iterator[dict[str, Any]],
     subscriber_map: dict[int, set[int]],
     username_to_user_id_map: dict[str, str],
@@ -845,7 +897,17 @@ def process_messages(
                 continue
 
             rc_sender_id = message["u"]["_id"]
-            sender_id = user_id_mapper.get(rc_sender_id)
+            if not user_id_mapper.has(rc_sender_id):
+                sender_id = create_deleted_user(
+                    rc_user_id=rc_sender_id,
+                    date_joined=float(message["ts"].timestamp()),
+                    realm_id=realm_id,
+                    domain_name=domain_name,
+                    user_handler=user_handler,
+                    user_id_mapper=user_id_mapper,
+                )
+            else:
+                sender_id = user_id_mapper.get(rc_sender_id)
             if "msg" in message:
                 content = message["msg"]
             else:  # nocoverage
@@ -1177,6 +1239,9 @@ def do_convert_data(rocketchat_data_dir: str, output_dir: str) -> None:
         direct_message_group_id_mapper=direct_message_group_id_mapper,
         user_id_mapper=user_id_mapper,
         subscriber_handler=subscriber_handler,
+        realm_id=realm_id,
+        domain_name=domain_name,
+        user_handler=user_handler,
     )
     realm["zerver_huddle"] = zerver_direct_message_group
 
@@ -1259,6 +1324,7 @@ def do_convert_data(rocketchat_data_dir: str, output_dir: str) -> None:
 
         process_messages(
             realm_id=realm_id,
+            domain_name=domain_name,
             rocketchat_messages=message_stream(),
             subscriber_map=subscriber_map,
             username_to_user_id_map=username_to_user_id_map,

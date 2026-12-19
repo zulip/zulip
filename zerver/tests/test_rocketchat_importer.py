@@ -573,6 +573,40 @@ class RocketChatImporter(ZulipTestCase):
             subscriber_handler.get_users(direct_message_group_id=direct_message_group_id), {3, 4, 5}
         )
 
+        # Direct message groups referencing a deleted user not in users.bson
+        # should synthesize a Deleted user profile and reuse its ID.
+        deleted_uid = "missingDMUser001"
+        dm_with_deleted = {
+            "dmWithDeleted": {
+                "_id": "dmWithDeleted",
+                "t": "d",
+                "uids": [rocketchat_data["user"][2]["_id"], deleted_uid],
+                "ts": datetime(2021, 11, 6, 12, 0, 0, tzinfo=timezone.utc),
+            }
+        }
+        convert_direct_message_group_data(
+            direct_message_group_id_to_direct_message_group_map=dm_with_deleted,
+            direct_message_group_id_mapper=direct_message_group_id_mapper,
+            user_id_mapper=user_id_mapper,
+            subscriber_handler=subscriber_handler,
+            realm_id=realm_id,
+            domain_name=domain_name,
+            user_handler=user_handler,
+        )
+        deleted_user_id = user_id_mapper.get(deleted_uid)
+        deleted_user = user_handler.get_user(deleted_user_id)
+        self.assertEqual(deleted_user["full_name"], "Deleted user")
+        self.assertEqual(deleted_user["email"], f"deleteduser{deleted_user_id}@zulip.com")
+        self.assertFalse(deleted_user["is_active"])
+        self.assertTrue(deleted_user["is_mirror_dummy"])
+        self.assertTrue(deleted_user["is_deleted"])
+        self.assertFalse(deleted_user["is_imported_stub"])
+        dm_group_id = direct_message_group_id_mapper.get("dmWithDeleted")
+        self.assertEqual(
+            subscriber_handler.get_users(direct_message_group_id=dm_group_id),
+            {3, deleted_user_id},
+        )
+
     def test_write_emoticon_data(self) -> None:
         fixture_dir_name = self.fixture_file_name("", "rocketchat_fixtures")
         rocketchat_data = rocketchat_data_to_dict(fixture_dir_name)
@@ -1076,7 +1110,7 @@ class RocketChatImporter(ZulipTestCase):
         )
 
         exported_user_ids = self.get_set(realm["zerver_userprofile"], "id")
-        self.assert_length(exported_user_ids, 6)
+        self.assert_length(exported_user_ids, 7)
 
         exported_user_full_names = self.get_set(realm["zerver_userprofile"], "full_name")
         self.assertEqual(
@@ -1088,6 +1122,7 @@ class RocketChatImporter(ZulipTestCase):
                 "Hermione Granger",
                 "Ron Weasley",
                 "Lord Voldemort",
+                "Deleted user",
             },
         )
 
@@ -1101,6 +1136,7 @@ class RocketChatImporter(ZulipTestCase):
                 "hermionegranger@email.com",
                 "ronweasley@email.com",
                 "lordvoldemort@email.com",
+                "deleteduser7@zulip.example.com",
             },
         )
 
@@ -1149,7 +1185,7 @@ class RocketChatImporter(ZulipTestCase):
             messages["zerver_usermessage"], "user_profile"
         )
         # Rocket.Cat is not subscribed to any recipient (stream/direct messages) with messages.
-        self.assert_length(exported_usermessage_userprofiles, 5)
+        self.assert_length(exported_usermessage_userprofiles, 6)
         exported_usermessage_messages = self.get_set(messages["zerver_usermessage"], "message")
         self.assertEqual(exported_usermessage_messages, exported_messages_id)
 
@@ -1170,18 +1206,37 @@ class RocketChatImporter(ZulipTestCase):
         self.assertFalse(get_user("hermionegranger@email.com", realm).is_mirror_dummy)
         self.assertFalse(get_user("hermionegranger@email.com", realm).is_bot)
 
+        deleted_user = get_user("deleteduser7@zulip.example.com", realm)
+        self.assertEqual(deleted_user.full_name, "Deleted user")
+        self.assertEqual(deleted_user.delivery_email, "deleteduser7@zulip.example.com")
+        self.assertFalse(deleted_user.is_active)
+        self.assertTrue(deleted_user.is_mirror_dummy)
+        self.assertTrue(deleted_user.is_deleted)
+        self.assertFalse(deleted_user.is_bot)
+        self.assertIsNone(deleted_user.bot_type)
+        self.assertIsNone(deleted_user.bot_owner)
+        self.assertEqual(deleted_user.role, UserProfile.ROLE_MEMBER)
+        self.assertEqual(deleted_user.timezone, "")
+        self.assertEqual(deleted_user.default_language, "en")
+        self.assertEqual(
+            deleted_user.email_address_visibility,
+            UserProfile.EMAIL_ADDRESS_VISIBILITY_EVERYONE,
+        )
+        self.assertFalse(deleted_user.is_imported_stub)
+        self.assertFalse(deleted_user.has_usable_password())
+
         imported_messages = Message.objects.filter(realm_id=realm.id)
         for message in imported_messages:
             self.assertIsNotNone(message.rendered_content)
         # After removing user_joined, added_user, discussion_created, etc.
-        # messages. (Total messages were 66.)
-        self.assert_length(imported_messages, 58)
+        # messages.
+        self.assert_length(imported_messages, 60)
 
         stream_messages = imported_messages.filter(recipient__type=Recipient.STREAM).order_by(
             "date_sent"
         )
         stream_recipients = stream_messages.values_list("recipient", flat=True)
-        self.assert_length(stream_messages, 44)
+        self.assert_length(stream_messages, 46)
         self.assert_length(set(stream_recipients), 5)
         self.assertEqual(stream_messages[0].sender.email, "priyansh3133@email.com")
         self.assertEqual(stream_messages[0].content, "Hey everyone, how's it going??")
@@ -1194,6 +1249,13 @@ class RocketChatImporter(ZulipTestCase):
         self.assertTrue(stream_messages[23].has_attachment)
         self.assertTrue(stream_messages[23].has_image)
         self.assertTrue(stream_messages[23].has_link)
+
+        deleted_user_messages = stream_messages.filter(sender=deleted_user)
+        self.assert_length(deleted_user_messages, 2)
+        self.assertEqual(deleted_user_messages[0].content, "First message from a deleted user.")
+        self.assertEqual(
+            deleted_user_messages[1].content, "Second message from the same deleted user."
+        )
 
         group_direct_messages = imported_messages.filter(
             recipient__type=Recipient.DIRECT_MESSAGE_GROUP
