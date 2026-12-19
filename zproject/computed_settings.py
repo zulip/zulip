@@ -32,10 +32,12 @@ from .configured_settings import (
     CUSTOM_HOME_NOT_LOGGED_IN,
     DEBUG,
     DEBUG_ERROR_REPORTING,
+    DEFAULT_OAUTH_CIMD_CLIENTS,
     DEFAULT_RATE_LIMITING_RULES,
     EMAIL_BACKEND,
     EMAIL_HOST,
     EMAIL_MAX_CONNECTION_LIFETIME_IN_MINUTES,
+    ENABLE_ZULIP_OAUTH,
     ERROR_REPORTING,
     EXTERNAL_HOST,
     EXTERNAL_HOST_WITHOUT_PORT,
@@ -46,6 +48,7 @@ from .configured_settings import (
     LOCAL_UPLOADS_DIR,
     MEMCACHED_LOCATION,
     MEMCACHED_USERNAME,
+    OAUTH_CIMD_CLIENTS,
     PUSH_NOTIFICATION_BOUNCER_URL,
     RATE_LIMITING_RULES,
     REALM_HOSTS,
@@ -292,6 +295,8 @@ INSTALLED_APPS = [
 ]
 if USING_PGROONGA:
     INSTALLED_APPS += ["pgroonga"]
+if ENABLE_ZULIP_OAUTH:
+    INSTALLED_APPS += ["oauth2_provider"]
 INSTALLED_APPS += EXTRA_INSTALLED_APPS
 
 ZILENCER_ENABLED = "zilencer" in INSTALLED_APPS
@@ -1229,6 +1234,54 @@ SOCIAL_AUTH_PIPELINE = [
     "zproject.backends.social_auth_associate_user",
     "zproject.backends.social_auth_finish",
 ]
+
+########################################################################
+# OAUTH PROVIDER SETTINGS
+########################################################################
+
+OAUTH_CIMD_CLIENTS = {**DEFAULT_OAUTH_CIMD_CLIENTS, **OAUTH_CIMD_CLIENTS}
+
+# django-oauth-toolkit settings, used when ENABLE_ZULIP_OAUTH is on.
+OAUTH2_PROVIDER = {
+    "OAUTH2_VALIDATOR_CLASS": "zerver.lib.oauth2.ZulipOAuth2Validator",
+    "SCOPES": {
+        "mcp_read": "Read access to your Zulip account",
+        # Some apps ask for offline_access, the OpenID Connect scope
+        # for refresh tokens. Apps always get refresh tokens, so
+        # accept it without giving it any meaning.
+        "offline_access": "Stay connected while you're away",
+    },
+    "DEFAULT_SCOPES": ["mcp_read"],
+    # Advertised in the RFC 8414 metadata. Apps are public clients
+    # with no secret, so they don't authenticate to the token endpoint.
+    "OAUTH2_GRANT_TYPES_SUPPORTED": ["authorization_code", "refresh_token"],
+    "OAUTH2_TOKEN_ENDPOINT_AUTH_METHODS_SUPPORTED": ["none"],
+    # Native apps like Claude Code listen for the redirect on whatever
+    # port the OS gives them (RFC 8252). django-oauth-toolkit allows
+    # any port on 127.0.0.1 and [::1]; this also allows it on localhost.
+    "ALLOW_LOCALHOST_LOOPBACK": True,
+    # Apps on OAUTH_CIMD_CLIENTS can use their client ID metadata
+    # document's URL as their client ID. The document is fetched on
+    # first use and cached in the app's row.
+    "CIMD_ENABLED": True,
+    "CIMD_METADATA_FETCHER": "zerver.lib.oauth2.ZulipCIMDMetadataFetcher",
+    "ACCESS_TOKEN_EXPIRE_SECONDS": 60 * 60,
+    # Counted from the last refresh, so only unused refresh tokens expire.
+    "REFRESH_TOKEN_EXPIRE_SECONDS": 90 * 24 * 60 * 60,
+    "REFRESH_TOKEN_REUSE_PROTECTION": True,
+    # Comply with RFC 9700, the OAuth security best practices. This
+    # rejects the implicit and password grants, plain PKCE, and API
+    # requests that send the access token in the URL instead of the
+    # Authorization header. It also sends iss with authorization codes
+    # and stores tokens hashed. django-oauth-toolkit only defaults to
+    # this in 4.0.
+    "COMPLIANT_BCP_RFC9700_IMPLICIT_GRANT": True,
+    "COMPLIANT_BCP_RFC9700_PASSWORD_GRANT": True,
+    "COMPLIANT_BCP_RFC9700_PKCE_METHOD": True,
+    "COMPLIANT_BCP_RFC9700_ACCESS_TOKEN_TRANSPORT": True,
+    "COMPLIANT_BCP_RFC9700_AUTHZ_RESPONSE_ISS": True,
+    "COMPLIANT_BCP_RFC9700_TOKEN_STORAGE": True,
+}
 
 ########################################################################
 # EMAIL SETTINGS
