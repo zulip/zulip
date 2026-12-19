@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+
 import type {Page} from "puppeteer";
 
 import * as common from "./lib/common.ts";
@@ -50,9 +52,34 @@ async function test_user_status(page: Page): Promise<void> {
     await page.waitForSelector(`.user-presence-link .status-emoji${laughing_emoji_selector}`);
 }
 
+async function test_escape_closes_only_emoji_picker(page: Page): Promise<void> {
+    await open_set_user_status_modal(page);
+    await page.click(".status-emoji-wrapper");
+    await page.waitForSelector(".emoji-popover", {visible: true});
+    await page.waitForSelector("#emoji-popover-filter:focus");
+
+    // Escape should close the emoji picker, but not the modal behind it.
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".emoji-picker-popover", {hidden: true});
+    // Unlike the modal--open class, aria-hidden changes synchronously
+    // when Micromodal closes a modal.
+    const is_modal_still_open = await page.evaluate(
+        () =>
+            document
+                .querySelector(".micromodal:has(#set-user-status-modal)")!
+                .getAttribute("aria-hidden") === "false",
+    );
+    assert.ok(is_modal_still_open);
+
+    // A second Escape should close the modal.
+    await page.keyboard.press("Escape");
+    await common.wait_for_micromodal_to_close(page);
+}
+
 async function user_status_test(page: Page): Promise<void> {
     await common.log_in(page);
     await test_user_status(page);
+    await test_escape_closes_only_emoji_picker(page);
 }
 
 await common.run_test(user_status_test);
