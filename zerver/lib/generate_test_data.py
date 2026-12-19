@@ -19,7 +19,9 @@ def load_config() -> dict[str, Any]:
     return config
 
 
-def generate_topics(num_topics: int, percent_topic_links: float = 0) -> list[str]:
+def generate_topics(
+    num_topics: int, percent_topic_links: float = 0, percent_topic_uppercase: float = 0
+) -> list[str]:
     config = load_config()["gen_fodder"]
 
     # Make single word topics account for 30% of total topics.
@@ -49,6 +51,8 @@ def generate_topics(num_topics: int, percent_topic_links: float = 0) -> list[str
 
     results = []
     for topic_name in topic_names:
+        if percent_topic_uppercase > 0 and random.random() < percent_topic_uppercase / 100.0:
+            topic_name = add_uppercase_word_to_topic(topic_name)
         if percent_topic_links > 0 and random.random() < percent_topic_links / 100.0:
             topic_name = add_link_to_topic(topic_name)
         if random.random() < resolved_topic_probability:
@@ -193,6 +197,13 @@ def add_link(text: str, link: str) -> str:
 def add_link_to_topic(topic: str) -> str:
     url = random.choice(config["gen_fodder"]["topic-links"])
     return truncate_topic(f"{url} {topic}")
+
+
+def add_uppercase_word_to_topic(topic: str) -> str:
+    words = topic.split()
+    word_index = random.randrange(len(words))
+    words[word_index] = words[word_index].upper()
+    return " ".join(words)
 
 
 def remove_line_breaks(fh: Any) -> list[str]:

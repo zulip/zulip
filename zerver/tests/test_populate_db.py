@@ -1,12 +1,52 @@
 from collections import defaultdict
 from datetime import timedelta
 from math import floor
+from unittest.mock import patch
 
+from zerver.lib.generate_test_data import add_uppercase_word_to_topic, generate_topics
 from zerver.lib.stream_subscription import get_active_subscriptions_for_stream_ids
 from zerver.lib.test_classes import ZulipTestCase
-from zerver.models import Stream
+from zerver.models import Message, Stream
 from zerver.models.realms import get_realm
-from zilencer.management.commands.populate_db import choose_date_sent
+from zilencer.management.commands.populate_db import bulk_create_reactions, choose_date_sent
+
+
+class TestGenerateTopics(ZulipTestCase):
+    def test_add_uppercase_word_to_topic(self) -> None:
+        with patch("zerver.lib.generate_test_data.random.randrange", return_value=1):
+            self.assertEqual(add_uppercase_word_to_topic("hello world topic"), "hello WORLD topic")
+
+    def test_generate_topics_with_all_uppercase(self) -> None:
+        topics = generate_topics(10, percent_topic_uppercase=100)
+        for topic in topics:
+            words = topic.split()
+            self.assertTrue(any(word.isupper() for word in words))
+
+
+class TestBulkCreateReactions(ZulipTestCase):
+    def test_percent_reactions(self) -> None:
+        messages = [Message(id=i) for i in range(100)]
+        message_to_users = {i: [1000 + i] for i in range(10)}
+
+        with (
+            patch(
+                "zilencer.management.commands.populate_db.random.sample",
+                side_effect=lambda population, k: population[:k],
+            ),
+            patch(
+                "zilencer.management.commands.populate_db.get_message_to_users",
+                return_value=message_to_users,
+            ),
+            patch(
+                "zilencer.management.commands.populate_db.Reaction.objects.bulk_create"
+            ) as mock_bulk_create,
+        ):
+            bulk_create_reactions(messages, 10)
+
+        reactions = mock_bulk_create.call_args.args[0]
+        self.assertEqual({reaction.message_id for reaction in reactions}, set(range(10)))
+        self.assertGreaterEqual(len(reactions), 10)
+        self.assertLessEqual(len(reactions), 30)
 
 
 class TestChoosePubDate(ZulipTestCase):
