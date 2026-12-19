@@ -1496,6 +1496,21 @@
       ""
     ],
     [
+      "core-js@2.6.11",
+      "<p>core-js@2.6.11</p>",
+      ""
+    ],
+    [
+      "test@1.0",
+      "<p>test@1.0</p>",
+      ""
+    ],
+    [
+      "mailto:bob@example.com",
+      "<p><a href=\"mailto:bob@example.com\">mailto:bob@example.com</a></p>",
+      ""
+    ],
+    [
       "http://leo@foo.com/my/file",
       "<p>%s</p>",
       "http://leo@foo.com/my/file"

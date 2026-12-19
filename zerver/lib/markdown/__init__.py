@@ -271,7 +271,9 @@ def get_web_link_regex() -> Pattern[str]:
                 |
                 (?: \? (?![)\"\s]|\Z) {nested_paren_chunk} ) # Query starting with ? (must not be trailing punctuation)
             )?)              # Path is optional
-            | (?:[\w.-]+\@[\w.-]+\.[\w]+) # Email is separate, since it can't have a path
+            # Email is separate, since it can't have a path.  Require a
+            # valid TLD, and allow a `mailto:` prefix to be part of the link.
+            | (?:mailto:)?[\w.-]+\@(?:[\w-]+\.)+(?i:{tlds})
             {file_links}               # File path start with file:///, enable by setting ENABLE_FILE_LINKS=True
             | (?:bitcoin:[13][a-km-zA-HJ-NP-Z1-9]{{25,34}})  # Bitcoin address pattern, see https://mokagio.github.io/tech-journal/2014/11/21/regex-bitcoin.html
         )
