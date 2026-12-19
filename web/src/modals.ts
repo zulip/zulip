@@ -145,15 +145,16 @@ export function open(
         }
     });
 
-    // Micromodal registers a document-level keydown handler that closes
-    // the modal on Escape. When a popover is open inside the modal,
-    // Escape should close just the popover, not the modal behind it.
-    // We intercept the event here so that Micromodal's handler never
-    // sees it when a popover is active.
+    // Micromodal registers its own keydown handler on the modal element
+    // that closes the modal on Escape. When a popover is open inside the
+    // modal, Escape should close just the popover, not the modal behind
+    // it. Both handlers are on the same element, so we need
+    // stopImmediatePropagation to keep Micromodal's handler from
+    // running after this one when a popover is active.
     $micromodal.on("keydown", (e) => {
         if (e.key === "Escape" && popovers.any_active()) {
             popovers.hide_all();
-            e.stopPropagation();
+            e.stopImmediatePropagation();
         }
     });
 
