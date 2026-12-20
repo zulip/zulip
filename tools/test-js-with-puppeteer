@@ -78,7 +78,11 @@ def run_single_test(test_file: str, test_number: int, total_tests: int) -> int:
     reset_zulip_test_database()
 
     # We are calling to /flush_caches to remove all the server-side caches.
-    response = requests.post("http://zulip.zulipdev.com:9981/flush_caches")
+    # Connect to 127.0.0.1 with a Host header so this works without DNS.
+    response = requests.post(
+        "http://127.0.0.1:9981/flush_caches",
+        headers={"Host": "zulip.zulipdev.com:9981"},
+    )
     assert response.status_code == 200
 
     return ret

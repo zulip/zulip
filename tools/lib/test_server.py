@@ -45,8 +45,14 @@ def server_is_up(server: "subprocess.Popen[bytes]", log_file: str | None) -> boo
     assert_server_running(server, log_file)
     try:
         # We could get a 501 error if the reverse proxy is up but the Django app isn't.
-        # Note that zulipdev.com is mapped via DNS to 127.0.0.1.
-        return requests.get("http://zulipdev.com:9981/accounts/home").status_code == 200
+        # Connect to 127.0.0.1 with a Host header so this check works without DNS.
+        return (
+            requests.get(
+                "http://127.0.0.1:9981/accounts/home",
+                headers={"Host": "zulipdev.com:9981"},
+            ).status_code
+            == 200
+        )
     except requests.RequestException:
         return False
 

@@ -73,12 +73,17 @@ export const window_size = {
 };
 
 export async function ensure_browser(): Promise<Browser> {
+    const args = [
+        `--window-size=${window_size.width},${window_size.height}`,
+        "--no-sandbox",
+        "--disable-setuid-sandbox",
+    ];
+    if (!is_firefox) {
+        // Resolve zulipdev.com and its subdomains locally so tests work offline.
+        args.push("--host-resolver-rules=MAP zulipdev.com 127.0.0.1,MAP *.zulipdev.com 127.0.0.1");
+    }
     browser ??= await puppeteer.launch({
-        args: [
-            `--window-size=${window_size.width},${window_size.height}`,
-            "--no-sandbox",
-            "--disable-setuid-sandbox",
-        ],
+        args,
         // TODO: Change defaultViewport to 1280x1024 when puppeteer fixes the window size issue with firefox.
         // Here is link to the issue that is tracking the above problem https://github.com/puppeteer/puppeteer/issues/6442.
         defaultViewport: null,
