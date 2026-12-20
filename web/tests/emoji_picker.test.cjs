@@ -26,6 +26,10 @@ const emoji_frequency_data = mock_esm("../src/emoji_frequency_data", {
     },
 });
 
+const user_settings = {emojiset: "google"};
+mock_esm("../src/user_settings", {user_settings});
+const user_status_ui = mock_esm("../src/user_status_ui");
+
 const emoji_picker = zrequire("emoji_picker");
 const typeahead = zrequire("typeahead");
 
@@ -144,4 +148,29 @@ run_test("is_emoji_present_in_text", () => {
         emoji_picker.is_emoji_present_in_text("emojis with text no space😎🌡🎧", headphones_emoji),
         true,
     );
+});
+
+run_test("update_the_status_emoji_for_our_user_text_emojiset", ({override}) => {
+    emoji.initialize({
+        realm_emoji: {},
+        emoji_codes,
+    });
+    override(user_settings, "emojiset", "text");
+
+    let selected_emoji_info;
+    override(user_status_ui, "set_selected_emoji_info", (info) => {
+        selected_emoji_info = info;
+    });
+    override(user_status_ui, "update_button", () => {});
+    override(user_status_ui, "toggle_clear_status_button", () => {});
+
+    const session = new emoji_picker.UserStatusSession();
+    session.update_the_status_emoji_for_our_user("rocket");
+
+    assert.deepEqual(selected_emoji_info, {
+        emoji_name: "rocket",
+        emoji_code: "1f680",
+        reaction_type: "unicode_emoji",
+        emoji_alt_code: true,
+    });
 });
