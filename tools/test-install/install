@@ -63,8 +63,15 @@ EOF
 )"
 trap 'set +x; echo "$message"' EXIT
 
+is_working_copy=false
 if [ -d "$INSTALLER" ]; then
     installer_dir="$(readlink -f "$INSTALLER")"
+    if [ ! -e "$installer_dir/zulip-server/scripts/setup/install" ] && [ -e "$installer_dir/scripts/setup/install" ]; then
+        is_working_copy=true
+    elif [ ! -e "$installer_dir/zulip-server/scripts/setup/install" ]; then
+        echo "error: $installer_dir does not contain scripts/setup/install or zulip-server/scripts/setup/install" >&2
+        exit 1
+    fi
 else
     installer_dir="$(mktemp -d --tmpdir zulip-server-XXXXX)"
     tar -xf "$INSTALLER" -C "$installer_dir" --transform='s,^[^/]*,zulip-server,'
@@ -73,18 +80,34 @@ fi
 mkdir -p /srv/zulip/test-install/pip-cache
 
 mkdir "$shared_dir"/upper "$shared_dir"/work "$shared_dir"/mnt
-mount -t overlay overlay \
-    -o lowerdir="$installer_dir",upperdir="$shared_dir"/upper,workdir="$shared_dir"/work \
-    "$shared_dir"/mnt
+if [ "$is_working_copy" = true ]; then
+    mkdir "$shared_dir"/overlay
+    mount -t overlay overlay \
+        -o lowerdir="$installer_dir",upperdir="$shared_dir"/upper,workdir="$shared_dir"/work \
+        "$shared_dir"/overlay
+    lxc_mounts="bind=$shared_dir/mnt:/mnt/src/,bind=$shared_dir/overlay:/mnt/checkout/,bind=/srv/zulip/test-install/pip-cache:/root/.cache/pip"
+else
+    mount -t overlay overlay \
+        -o lowerdir="$installer_dir",upperdir="$shared_dir"/upper,workdir="$shared_dir"/work \
+        "$shared_dir"/mnt
+    lxc_mounts="bind=$shared_dir/mnt:/mnt/src/,bind=/srv/zulip/test-install/pip-cache:/root/.cache/pip"
+fi
 
 lxc-copy --ephemeral --keepdata -n "$BASE_CONTAINER_NAME" -N "$CONTAINER_NAME" \
-    -m bind="$shared_dir"/mnt:/mnt/src/,bind=/srv/zulip/test-install/pip-cache:/root/.cache/pip
+    -m "$lxc_mounts"
 
 "$THIS_DIR"/lxc-wait -n "$CONTAINER_NAME"
 
 run() {
     lxc-attach --clear-env -n "$CONTAINER_NAME" -- "$@"
 }
+
+if [ "$is_working_copy" = true ]; then
+    # Copy the overlay-backed checkout into a regular directory inside
+    # /mnt/src so scripts/lib/install can move it to the deploy path
+    # without hitting a mountpoint error.
+    run cp -a /mnt/checkout /mnt/src/zulip-server
+fi
 
 run eatmydata -- /mnt/src/zulip-server/scripts/setup/install --self-signed-cert "${INSTALLER_ARGS[@]}"
 

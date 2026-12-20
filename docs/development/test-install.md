@@ -62,12 +62,23 @@ branch, or a significant time has passed since you last used it.
 ### Test an install
 
 The `test-install` tooling takes a distribution release name
-(e.g., "jammy"), the path to an unpacked release directory
-or tarball, and then any of the normal options you want to pass down
-into the installer.
+(e.g., "jammy"), the path to a working copy checkout, an unpacked
+release directory, or a release tarball, and then any of the normal
+options you want to pass down into the installer.
 
-For example, to test an install onto Ubuntu 22.04 "Jammy", we might
-call:
+For example, to test an install directly from your current Zulip
+checkout onto Ubuntu 22.04 "Jammy", we might call:
+
+```bash
+sudo ./tools/test-install/install \
+  -r jammy \
+  . \
+  --hostname=zulip.example.net \
+  --email=username@example.net
+```
+
+To test from an unpacked release directory (containing `zulip-server/`),
+pass that directory path instead:
 
 ```bash
 sudo ./tools/test-install/install \
