@@ -338,7 +338,7 @@ The major version of PostgreSQL is upgraded separately from the Zulip
 server version. Further, the version of PostgreSQL included with a
 Zulip server is not linked to that of the host OS; the Zulip installer
 uses the latest available version of PostgreSQL at installation time
-(currently, version 16).
+(currently, version 18).
 
 The following table details which versions each major Zulip Server
 version supports:
