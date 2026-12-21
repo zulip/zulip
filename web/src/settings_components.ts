@@ -845,7 +845,7 @@ export function parse_time_limit(
     unit: CustomTimeUnit = "minutes",
 ): number {
     const custom_value = util.check_time_input($elem.val()!, true);
-    return Math.floor(util.get_custom_time_in_minutes(unit, custom_value) * 60);
+    return Math.round(util.get_custom_time_in_minutes(unit, custom_value) * 60);
 }
 
 export function get_custom_time_unit($custom_input_elem: JQuery<HTMLInputElement>): CustomTimeUnit {
@@ -1491,12 +1491,17 @@ function should_disable_save_button_for_time_limit_settings(
         const $custom_input_elem = $(setting_elem).find<HTMLInputElement>(
             "input.time-limit-custom-input",
         );
-        const custom_input_elem_val = util.check_time_input($custom_input_elem.val()!);
-
         const for_realm_default_settings =
             $dropdown_elem.closest(".settings-section.show").attr("id") ===
             "realm-user-default-settings";
         const property_name = extract_property_name($dropdown_elem, for_realm_default_settings);
+        // Fractional values are valid for the time-limit settings parsed
+        // by parse_time_limit, but not for integer settings such as
+        // realm_waiting_period_threshold.
+        const custom_input_elem_val = util.check_time_input(
+            $custom_input_elem.val()!,
+            property_name !== "realm_waiting_period_threshold",
+        );
 
         disable_save_button =
             $dropdown_elem.val() === "custom_period" &&

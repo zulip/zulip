@@ -356,17 +356,24 @@ function test_parse_time_limit({override}) {
     // Values entered in a larger unit are converted to seconds, and
     // saved values load back in the largest unit that divides evenly.
     const unit_cases = [
-        ["3", "hours", 3 * 60 * 60],
-        ["10", "days", 10 * 24 * 60 * 60],
-        ["2", "weeks", 2 * 7 * 24 * 60 * 60],
-        ["1.5", "hours", 90 * 60],
+        // [value, unit, seconds, expected_value, expected_unit]
+        ["3", "hours", 3 * 60 * 60, "3", "hours"],
+        ["10", "days", 10 * 24 * 60 * 60, "10", "days"],
+        ["2", "weeks", 2 * 7 * 24 * 60 * 60, "2", "weeks"],
+        ["1.5", "hours", 90 * 60, "90", "minutes"],
+        ["1.5", "days", 36 * 60 * 60, "36", "hours"],
+        ["1.5", "weeks", 252 * 60 * 60, "252", "hours"],
+        ["0", "minutes", 0, "0", "minutes"],
+        ["1", "weeks", 604800, "1", "weeks"],
+        // Fractional inputs and values that would lose a second to
+        // floating-point error with Math.floor.
+        ["0.5", "hours", 30 * 60, "30", "minutes"],
+        ["4.1", "hours", 14760, "246", "minutes"],
     ];
-    for (const [value, unit, seconds] of unit_cases) {
+    for (const [value, unit, seconds, expected_value, expected_unit] of unit_cases) {
         $elem.val(value);
         assert.equal(settings_components.parse_time_limit($elem, unit), seconds);
         override(realm, "realm_message_content_edit_limit_seconds", seconds);
-        const expected_unit = value === "1.5" ? "minutes" : unit;
-        const expected_value = value === "1.5" ? "90" : value;
         assert.deepEqual(
             settings_components.get_realm_time_limit_custom_value(
                 "realm_message_content_edit_limit_seconds",
@@ -381,9 +388,12 @@ function test_parse_time_limit({override}) {
             "select.time-limit-custom-unit",
             $("#id_realm_message_content_edit_limit_custom_unit"),
         );
-    $("#id_realm_message_content_edit_limit_custom_unit").val("days");
-    assert.equal(settings_components.get_custom_time_unit($elem), "days");
-    $("#id_realm_message_content_edit_limit_custom_unit").val("minutes");
+    for (const unit of ["hours", "days", "weeks", "minutes"]) {
+        $("#id_realm_message_content_edit_limit_custom_unit").val(unit);
+        assert.equal(settings_components.get_custom_time_unit($elem), unit);
+    }
+    // Without a unit dropdown, fall back to minutes.
+    $elem.parent().set_find_results("select.time-limit-custom-unit", $());
     assert.equal(settings_components.get_custom_time_unit($elem), "minutes");
 
     override(realm, "realm_message_content_edit_limit_seconds", null);
@@ -425,6 +435,8 @@ function test_discard_changes_button({override}, discard_changes) {
     const $message_content_delete_limit_custom_input = $(
         "#id_realm_message_content_delete_limit_custom_input",
     ).val(130);
+    // Discarding should also reset a modified unit dropdown.
+    $("#id_realm_message_content_edit_limit_custom_unit").val("days");
 
     $message_edit_history_visibility_policy.attr(
         "id",
