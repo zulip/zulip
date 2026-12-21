@@ -7,11 +7,15 @@ import requests
 from django.http import HttpRequest, QueryDict
 from django.http.response import HttpResponse
 from django.test import override_settings
+from django.utils import translation
 from django.utils.encoding import force_bytes
 from typing_extensions import override
 
 from version import ZULIP_VERSION
-from zerver.actions.custom_profile_fields import try_add_realm_custom_profile_field
+from zerver.actions.custom_profile_fields import (
+    try_add_realm_custom_profile_field,
+    try_add_realm_default_custom_profile_field,
+)
 from zerver.actions.streams import do_rename_stream
 from zerver.decorator import webhook_view
 from zerver.lib.exceptions import InvalidJSONError, JsonableError
@@ -212,12 +216,11 @@ class TestGuessZulipUserFromExternalAccount(ZulipTestCase):
         self.realm = get_realm("zulip")
         self.hamlet = self.example_user("hamlet")
         self.othello = self.example_user("othello")
-        self.github_name = "GitHub username"
 
     def get_github_field(self) -> CustomProfileField:
         return CustomProfileField.objects.get(
             realm=self.realm,
-            name=self.github_name,
+            name="GitHub username",
         )
 
     def set_user_external_account(
@@ -230,13 +233,13 @@ class TestGuessZulipUserFromExternalAccount(ZulipTestCase):
         self.set_user_external_account(self.hamlet, github_field, "octocat")
 
         result = guess_zulip_user_from_external_account(
-            self.realm, "octocat", self.github_name, external_username_case_insensitive=True
+            self.realm, "octocat", "github", external_username_case_insensitive=True
         )
         self.assertEqual(result, self.hamlet)
 
         # Test case-sensitive account names
         result = guess_zulip_user_from_external_account(
-            self.realm, "ocTOcat", self.github_name, external_username_case_insensitive=False
+            self.realm, "ocTOcat", "github", external_username_case_insensitive=False
         )
         self.assertIsNone(result)
 
@@ -244,12 +247,12 @@ class TestGuessZulipUserFromExternalAccount(ZulipTestCase):
         self.set_user_external_account(self.othello, github_field, "octocat")
 
         result = guess_zulip_user_from_external_account(
-            self.realm, "octocat", self.github_name, external_username_case_insensitive=True
+            self.realm, "octocat", "github", external_username_case_insensitive=True
         )
         self.assertIsNone(result)
 
     def test_no_matches_found(self) -> None:
-        # Test no matching field
+        # Test no matching default external account field in the realm
         result = guess_zulip_user_from_external_account(
             self.realm, "someuser", "gitlab", external_username_case_insensitive=True
         )
@@ -257,9 +260,22 @@ class TestGuessZulipUserFromExternalAccount(ZulipTestCase):
 
         # test no matching field value
         result = guess_zulip_user_from_external_account(
-            self.realm, "nonexistentuser", self.github_name, external_username_case_insensitive=True
+            self.realm, "nonexistentuser", "github", external_username_case_insensitive=True
         )
         self.assertIsNone(result)
+
+    def test_matches_default_field_created_in_non_english_language(self) -> None:
+        with translation.override("es"):
+            gitlab_field = try_add_realm_default_custom_profile_field(
+                self.realm, field_subtype="gitlab"
+            )
+        self.assertNotEqual(gitlab_field.name, "GitLab username")
+        self.set_user_external_account(self.hamlet, gitlab_field, "octocat")
+
+        result = guess_zulip_user_from_external_account(
+            self.realm, "octocat", "gitlab", external_username_case_insensitive=True
+        )
+        self.assertEqual(result, self.hamlet)
 
     def test_matches_from_custom_external_account_field(self) -> None:
         external_account_field_name = "Otherhub username"
@@ -274,10 +290,21 @@ class TestGuessZulipUserFromExternalAccount(ZulipTestCase):
         result = guess_zulip_user_from_external_account(
             self.realm,
             "octocat",
-            external_account_field_name,
+            "custom",
             external_username_case_insensitive=True,
+            custom_field_name=external_account_field_name,
         )
         self.assertEqual(result, self.hamlet)
+
+    def test_no_match_for_missing_custom_external_account_field(self) -> None:
+        result = guess_zulip_user_from_external_account(
+            self.realm,
+            "octocat",
+            "custom",
+            external_username_case_insensitive=True,
+            custom_field_name="Nonexistent field",
+        )
+        self.assertIsNone(result)
 
 
 class WebhookURLConfigurationTestCase(WebhookTestCase):

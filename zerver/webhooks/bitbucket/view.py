@@ -7,7 +7,6 @@ from django.http import HttpRequest, HttpResponse
 
 from zerver.decorator import log_unsupported_webhook_event, webhook_view
 from zerver.lib.exceptions import UnsupportedWebhookEventTypeError
-from zerver.lib.external_accounts import DEFAULT_EXTERNAL_ACCOUNTS
 from zerver.lib.mention import silent_mention_syntax_for_user
 from zerver.lib.partial import partial
 from zerver.lib.response import json_success
@@ -514,11 +513,10 @@ def get_user_info(request: HttpRequest, user: WildValue) -> str:
     # Bitbucket Data Center do not include account_id in their webhook payloads.
     if "account_id" in user:
         account_id = user["account_id"].tame(check_string)
-        external_account_field_name = str(DEFAULT_EXTERNAL_ACCOUNTS["atlassian"].name)
         zulip_user = guess_zulip_user_from_external_account(
             realm,
             account_id,
-            external_account_field_name,
+            "atlassian",
             external_username_case_insensitive=True,
         )
         if zulip_user is not None:
