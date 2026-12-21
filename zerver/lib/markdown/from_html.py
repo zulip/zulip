@@ -139,7 +139,7 @@ class ZulipMarkdownConverter(markdownify.MarkdownConverter):
             return alt
         url = sanitize_url(src)
         if not url:
-            # Unlinkable src (e.g. data: URIs, unsafe schemes): emit just the
+            # Unlinkable src (e.g. data: URLs, unsafe schemes): emit just the
             # alt text rather than a bogus link.
             return alt
         label = alt or posixpath.basename(urlsplit(url).path)
