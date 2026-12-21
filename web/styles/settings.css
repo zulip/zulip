@@ -1468,6 +1468,10 @@ label.preferences-radio-choice-label {
         text-align: right;
     }
 
+    .time-limit-custom-unit {
+        width: auto;
+    }
+
     .realm-time-limit-label {
         vertical-align: middle;
     }

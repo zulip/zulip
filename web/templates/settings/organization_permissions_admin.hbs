@@ -164,20 +164,16 @@
                     {{/each}}
                 </select>
                 <div class="dependent-settings-block">
-                    <label for="id_realm_message_content_edit_limit_minutes" class="inline-block realm-time-limit-label">
-                        {{t 'Time limit'}}:&nbsp;
-                    </label>
-                    <input type="text" id="id_realm_message_content_edit_limit_minutes"
-                      name="realm_message_content_edit_limit_minutes"
-                      class="time-limit-custom-input"
-                      autocomplete="off"
-                      value="{{ realm_message_content_edit_limit_minutes }}"
-                      {{#unless realm_allow_message_editing}}disabled{{/unless}}/>&nbsp;
-                    <span class="time-unit-text">
-                        {{t "{realm_message_content_edit_limit_minutes, plural, one {minute} other {minutes}}"}}
-                    </span>
-
-
+                    <label for="id_realm_message_content_edit_limit_custom_input" class="settings-field-label">{{t "Time limit"}}</label>
+                    <input type="text" id="id_realm_message_content_edit_limit_custom_input"
+                        name="realm_message_content_edit_limit_custom_input"
+                        class="time-limit-custom-input"
+                        autocomplete="off" {{#unless realm_allow_message_editing}}disabled{{/unless}}/>&nbsp;
+                    <select id="id_realm_message_content_edit_limit_custom_unit" name="realm_message_content_edit_limit_custom_unit" class="time-limit-custom-unit settings_select bootstrap-focus-style" {{#unless realm_allow_message_editing}}disabled{{/unless}}>
+                        {{#each custom_time_unit_values}}
+                            <option value="{{name}}">{{description}}</option>
+                        {{/each}}
+                    </select>
                 </div>
             </div>
         </div>
@@ -202,16 +198,16 @@
                     {{/each}}
                 </select>
                 <div class="dependent-settings-block">
-                    <label for="id_realm_move_messages_within_stream_limit_minutes" class="inline-block realm-time-limit-label">
-                        {{t 'Time limit'}}:&nbsp;
-                    </label>
-                    <input type="text" id="id_realm_move_messages_within_stream_limit_minutes"
-                      name="realm_move_messages_within_stream_limit_minutes"
-                      class="time-limit-custom-input"
-                      autocomplete="off"/>&nbsp;
-                    <span class="time-unit-text">
-                        {{t "{realm_move_messages_within_stream_limit_minutes, plural, one {minute} other {minutes}}"}}
-                    </span>
+                    <label for="id_realm_move_messages_within_stream_limit_custom_input" class="settings-field-label">{{t "Time limit"}}</label>
+                    <input type="text" id="id_realm_move_messages_within_stream_limit_custom_input"
+                        name="realm_move_messages_within_stream_limit_custom_input"
+                        class="time-limit-custom-input"
+                        autocomplete="off"/>&nbsp;
+                    <select id="id_realm_move_messages_within_stream_limit_custom_unit" name="realm_move_messages_within_stream_limit_custom_unit" class="time-limit-custom-unit settings_select bootstrap-focus-style">
+                        {{#each custom_time_unit_values}}
+                            <option value="{{name}}">{{description}}</option>
+                        {{/each}}
+                    </select>
                 </div>
             </div>
 
@@ -227,16 +223,16 @@
                     {{/each}}
                 </select>
                 <div class="dependent-settings-block">
-                    <label for="id_realm_move_messages_between_streams_limit_minutes" class="inline-block realm-time-limit-label">
-                        {{t 'Time limit'}}:&nbsp;
-                    </label>
-                    <input type="text" id="id_realm_move_messages_between_streams_limit_minutes"
-                      name="realm_move_messages_between_streams_limit_minutes"
-                      class="time-limit-custom-input"
-                      autocomplete="off"/>&nbsp;
-                    <span class="time-unit-text">
-                        {{t "{realm_move_messages_between_streams_limit_minutes, plural, one {minute} other {minutes}}"}}
-                    </span>
+                    <label for="id_realm_move_messages_between_streams_limit_custom_input" class="settings-field-label">{{t "Time limit"}}</label>
+                    <input type="text" id="id_realm_move_messages_between_streams_limit_custom_input"
+                        name="realm_move_messages_between_streams_limit_custom_input"
+                        class="time-limit-custom-input"
+                        autocomplete="off"/>&nbsp;
+                    <select id="id_realm_move_messages_between_streams_limit_custom_unit" name="realm_move_messages_between_streams_limit_custom_unit" class="time-limit-custom-unit settings_select bootstrap-focus-style">
+                        {{#each custom_time_unit_values}}
+                            <option value="{{name}}">{{description}}</option>
+                        {{/each}}
+                    </select>
                 </div>
             </div>
 
@@ -270,15 +266,16 @@
                     {{/each}}
                 </select>
                 <div class="dependent-settings-block">
-                    <label for="id_realm_message_content_delete_limit_minutes" class="inline-block realm-time-limit-label">
-                        {{t "Time limit" }}:&nbsp;
-                    </label>
-                    <input type="text" id="id_realm_message_content_delete_limit_minutes"
-                      name="realm_message_content_delete_limit_minutes"
-                      class="time-limit-custom-input"
-                      autocomplete="off"
-                      value="{{ realm_message_content_delete_limit_minutes }}"/>&nbsp;
-                    <span class="time-unit-text">{{t "{realm_message_content_delete_limit_minutes, plural, one {minute} other {minutes}}"}}</span>
+                    <label for="id_realm_message_content_delete_limit_custom_input" class="settings-field-label">{{t "Time limit"}}</label>
+                    <input type="text" id="id_realm_message_content_delete_limit_custom_input"
+                        name="realm_message_content_delete_limit_custom_input"
+                        class="time-limit-custom-input"
+                        autocomplete="off"/>&nbsp;
+                    <select id="id_realm_message_content_delete_limit_custom_unit" name="realm_message_content_delete_limit_custom_unit" class="time-limit-custom-unit settings_select bootstrap-focus-style">
+                        {{#each custom_time_unit_values}}
+                            <option value="{{name}}">{{description}}</option>
+                        {{/each}}
+                    </select>
                 </div>
             </div>
 

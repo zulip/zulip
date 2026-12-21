@@ -237,15 +237,15 @@ function test_extract_property_name() {
         "realm_allow_message_editing",
     );
 
-    $("#id_realm_message_content_edit_limit_minutes_label").attr(
+    $("#id_realm_message_content_edit_limit_custom_input_label").attr(
         "id",
-        "id_realm_message_content_edit_limit_minutes_label",
+        "id_realm_message_content_edit_limit_custom_input_label",
     );
     assert.equal(
         settings_components.extract_property_name(
-            $("#id_realm_message_content_edit_limit_minutes_label"),
+            $("#id_realm_message_content_edit_limit_custom_input_label"),
         ),
-        "realm_message_content_edit_limit_minutes_label",
+        "realm_message_content_edit_limit_custom_input_label",
     );
 
     $("#id-realm-allow-message-deleting").attr("id", "id-realm-allow-message-deleting");
@@ -264,9 +264,9 @@ function test_sync_realm_settings({override}) {
 
     {
         /* Test message content edit limit minutes sync */
-        const $property_elem = $("#id_realm_message_content_edit_limit_minutes");
+        const $property_elem = $("#id_realm_message_content_edit_limit_custom_input");
         const $property_dropdown_elem = $("#id_realm_message_content_edit_limit_seconds");
-        $property_elem.attr("id", "id_realm_message_content_edit_limit_minutes");
+        $property_elem.attr("id", "id_realm_message_content_edit_limit_custom_input");
         $property_dropdown_elem.attr("id", "id_realm_message_content_edit_limit_seconds");
         $property_dropdown_elem.set_closest_results(
             ".settings-subsection-parent",
@@ -276,7 +276,13 @@ function test_sync_realm_settings({override}) {
         override(realm, "realm_message_content_edit_limit_seconds", 120);
 
         settings_org.sync_realm_settings("message_content_edit_limit_seconds");
-        assert.equal($("#id_realm_message_content_edit_limit_minutes").val(), "2");
+        assert.equal($("#id_realm_message_content_edit_limit_custom_input").val(), "2");
+        assert.equal($("#id_realm_message_content_edit_limit_custom_unit").val(), "minutes");
+
+        override(realm, "realm_message_content_edit_limit_seconds", 10 * 24 * 60 * 60);
+        settings_org.sync_realm_settings("message_content_edit_limit_seconds");
+        assert.equal($("#id_realm_message_content_edit_limit_custom_input").val(), "10");
+        assert.equal($("#id_realm_message_content_edit_limit_custom_unit").val(), "days");
     }
 
     {
@@ -314,7 +320,7 @@ function test_sync_realm_settings({override}) {
 }
 
 function test_parse_time_limit({override}) {
-    const $elem = $("#id_realm_message_content_edit_limit_minutes");
+    const $elem = $("#id_realm_message_content_edit_limit_custom_input");
     const test_function = (value, expected_value = value) => {
         $elem.val(value);
         override(
@@ -322,11 +328,11 @@ function test_parse_time_limit({override}) {
             "realm_message_content_edit_limit_seconds",
             settings_components.parse_time_limit($elem),
         );
-        assert.equal(
-            settings_components.get_realm_time_limits_in_minutes(
+        assert.deepEqual(
+            settings_components.get_realm_time_limit_custom_value(
                 "realm_message_content_edit_limit_seconds",
             ),
-            expected_value,
+            {value: expected_value, unit: "minutes"},
         );
     };
 
@@ -346,6 +352,47 @@ function test_parse_time_limit({override}) {
     test_function("201.1");
     test_function("501.15", "501.1");
     test_function("501.34", "501.3");
+
+    // Values entered in a larger unit are converted to seconds, and
+    // saved values load back in the largest unit that divides evenly.
+    const unit_cases = [
+        ["3", "hours", 3 * 60 * 60],
+        ["10", "days", 10 * 24 * 60 * 60],
+        ["2", "weeks", 2 * 7 * 24 * 60 * 60],
+        ["1.5", "hours", 90 * 60],
+    ];
+    for (const [value, unit, seconds] of unit_cases) {
+        $elem.val(value);
+        assert.equal(settings_components.parse_time_limit($elem, unit), seconds);
+        override(realm, "realm_message_content_edit_limit_seconds", seconds);
+        const expected_unit = value === "1.5" ? "minutes" : unit;
+        const expected_value = value === "1.5" ? "90" : value;
+        assert.deepEqual(
+            settings_components.get_realm_time_limit_custom_value(
+                "realm_message_content_edit_limit_seconds",
+            ),
+            {value: expected_value, unit: expected_unit},
+        );
+    }
+
+    $elem
+        .parent()
+        .set_find_results(
+            "select.time-limit-custom-unit",
+            $("#id_realm_message_content_edit_limit_custom_unit"),
+        );
+    $("#id_realm_message_content_edit_limit_custom_unit").val("days");
+    assert.equal(settings_components.get_custom_time_unit($elem), "days");
+    $("#id_realm_message_content_edit_limit_custom_unit").val("minutes");
+    assert.equal(settings_components.get_custom_time_unit($elem), "minutes");
+
+    override(realm, "realm_message_content_edit_limit_seconds", null);
+    assert.deepEqual(
+        settings_components.get_realm_time_limit_custom_value(
+            "realm_message_content_edit_limit_seconds",
+        ),
+        {value: "", unit: "minutes"},
+    );
 }
 
 function test_discard_changes_button({override}, discard_changes) {
@@ -369,14 +416,14 @@ function test_discard_changes_button({override}, discard_changes) {
     const $msg_edit_limit_setting = $("#id_realm_message_content_edit_limit_seconds").val(
         "custom_period",
     );
-    const $message_content_edit_limit_minutes = $(
-        "#id_realm_message_content_edit_limit_minutes",
+    const $message_content_edit_limit_custom_input = $(
+        "#id_realm_message_content_edit_limit_custom_input",
     ).val(130);
     const $msg_delete_limit_setting = $("#id_realm_message_content_delete_limit_seconds").val(
         "custom_period",
     );
-    const $message_content_delete_limit_minutes = $(
-        "#id_realm_message_content_delete_limit_minutes",
+    const $message_content_delete_limit_custom_input = $(
+        "#id_realm_message_content_delete_limit_custom_input",
     ).val(130);
 
     $message_edit_history_visibility_policy.attr(
@@ -385,10 +432,13 @@ function test_discard_changes_button({override}, discard_changes) {
     );
     $msg_edit_limit_setting.attr("id", "id_realm_message_content_edit_limit_seconds");
     $msg_delete_limit_setting.attr("id", "id_realm_message_content_delete_limit_seconds");
-    $message_content_edit_limit_minutes.attr("id", "id_realm_message_content_edit_limit_minutes");
-    $message_content_delete_limit_minutes.attr(
+    $message_content_edit_limit_custom_input.attr(
         "id",
-        "id_realm_message_content_delete_limit_minutes",
+        "id_realm_message_content_edit_limit_custom_input",
+    );
+    $message_content_delete_limit_custom_input.attr(
+        "id",
+        "id_realm_message_content_delete_limit_custom_input",
     );
 
     const $discard_button_parent = $(".settings-subsection-parent");
@@ -410,9 +460,11 @@ function test_discard_changes_button({override}, discard_changes) {
         settings_config.message_edit_history_visibility_policy_values.always.code,
     );
     assert.equal($msg_edit_limit_setting.val(), "3600");
-    assert.equal($message_content_edit_limit_minutes.val(), "60");
+    assert.equal($message_content_edit_limit_custom_input.val(), "1");
+    assert.equal($("#id_realm_message_content_edit_limit_custom_unit").val(), "hours");
     assert.equal($msg_delete_limit_setting.val(), "120");
-    assert.equal($message_content_delete_limit_minutes.val(), "2");
+    assert.equal($message_content_delete_limit_custom_input.val(), "2");
+    assert.equal($("#id_realm_message_content_delete_limit_custom_unit").val(), "minutes");
     assert.ok(!$save_button_controls.visible());
 }
 
@@ -456,16 +508,16 @@ test("set_up", ({override, override_rewire}) => {
 
     override_rewire(settings_org, "init_dropdown_widgets", noop);
     override_rewire(settings_org, "initialize_group_setting_widgets", noop);
-    $("#id_realm_message_content_edit_limit_minutes").set_parent(
+    $("#id_realm_message_content_edit_limit_custom_input").set_parent(
         $.create("<stub edit limit custom input parent>"),
     );
-    $("#id_realm_move_messages_within_stream_limit_minutes").set_parent(
+    $("#id_realm_move_messages_within_stream_limit_custom_input").set_parent(
         $.create("<stub move within stream custom input parent>"),
     );
-    $("#id_realm_move_messages_between_streams_limit_minutes").set_parent(
+    $("#id_realm_move_messages_between_streams_limit_custom_input").set_parent(
         $.create("<stub move between streams custom input parent>"),
     );
-    $("#id_realm_message_content_delete_limit_minutes").set_parent(
+    $("#id_realm_message_content_delete_limit_custom_input").set_parent(
         $.create("<stub delete limit custom input parent>"),
     );
     const $stub_message_content_edit_limit_parent = $.create(
@@ -494,43 +546,59 @@ test("set_up", ({override, override_rewire}) => {
         $stub_message_content_delete_limit_parent,
     );
 
-    const $custom_edit_limit_input = $("#id_realm_message_content_edit_limit_minutes");
+    const $custom_edit_limit_input = $("#id_realm_message_content_edit_limit_custom_input");
     $stub_message_content_edit_limit_parent.set_find_results(
         ".time-limit-custom-input",
         $custom_edit_limit_input,
     );
-    $custom_edit_limit_input.attr("id", "id_realm_message_content_edit_limit_minutes");
+    $stub_message_content_edit_limit_parent.set_find_results(
+        "select.time-limit-custom-unit",
+        $("#id_realm_message_content_edit_limit_custom_unit"),
+    );
+    $custom_edit_limit_input.attr("id", "id_realm_message_content_edit_limit_custom_input");
 
     const $custom_move_within_stream_limit_input = $(
-        "#id_realm_move_messages_within_stream_limit_minutes",
+        "#id_realm_move_messages_within_stream_limit_custom_input",
     );
     $stub_move_within_stream_limit_parent.set_find_results(
         ".time-limit-custom-input",
         $custom_move_within_stream_limit_input,
     );
+    $stub_move_within_stream_limit_parent.set_find_results(
+        "select.time-limit-custom-unit",
+        $("#id_realm_move_messages_within_stream_limit_custom_unit"),
+    );
     $custom_move_within_stream_limit_input.attr(
         "id",
-        "id_realm_move_messages_within_stream_limit_minutes",
+        "id_realm_move_messages_within_stream_limit_custom_input",
     );
 
     const $custom_move_between_streams_limit_input = $(
-        "#id_realm_move_messages_between_streams_limit_minutes",
+        "#id_realm_move_messages_between_streams_limit_custom_input",
     );
     $stub_move_between_streams_limit_parent.set_find_results(
         ".time-limit-custom-input",
         $custom_move_between_streams_limit_input,
     );
+    $stub_move_between_streams_limit_parent.set_find_results(
+        "select.time-limit-custom-unit",
+        $("#id_realm_move_messages_between_streams_limit_custom_unit"),
+    );
     $custom_move_between_streams_limit_input.attr(
         "id",
-        "id_realm_move_messages_between_streams_limit_minutes",
+        "id_realm_move_messages_between_streams_limit_custom_input",
     );
 
-    const $custom_delete_limit_input = $("#id_realm_message_content_delete_limit_minutes");
+    const $custom_delete_limit_input = $("#id_realm_message_content_delete_limit_custom_input");
     $stub_message_content_delete_limit_parent.set_find_results(
         ".time-limit-custom-input",
         $custom_delete_limit_input,
     );
-    $custom_delete_limit_input.attr("id", "id_realm_message_content_delete_limit_minutes");
+    $stub_message_content_delete_limit_parent.set_find_results(
+        "select.time-limit-custom-unit",
+        $("#id_realm_message_content_delete_limit_custom_unit"),
+    );
+    $custom_delete_limit_input.attr("id", "id_realm_message_content_delete_limit_custom_input");
 
     const $stub_realm_message_retention_parent = $.create(
         "<stub message retention setting parent>",

@@ -99,17 +99,35 @@ export type MessageTimeLimitSetting =
     | "realm_message_content_edit_limit_seconds"
     | "realm_message_content_delete_limit_seconds";
 
-export function get_realm_time_limits_in_minutes(property: MessageTimeLimitSetting): string {
+export type CustomTimeUnit = "minutes" | "hours" | "days" | "weeks";
+
+export function get_realm_time_limit_custom_value(property: MessageTimeLimitSetting): {
+    value: string;
+    unit: CustomTimeUnit;
+} {
     const setting_value = realm[property];
     if (setting_value === null) {
         // This represents "Anytime" case.
-        return "";
+        return {value: "", unit: "minutes"};
+    }
+    // Show the saved value in the largest unit that represents it
+    // exactly, so that e.g. a one-week limit is shown as "1 weeks"
+    // rather than "10080 minutes".
+    const larger_units: [CustomTimeUnit, number][] = [
+        ["weeks", 7 * 24 * 60 * 60],
+        ["days", 24 * 60 * 60],
+        ["hours", 60 * 60],
+    ];
+    for (const [unit, seconds_per_unit] of larger_units) {
+        if (setting_value > 0 && setting_value % seconds_per_unit === 0) {
+            return {value: (setting_value / seconds_per_unit).toString(), unit};
+        }
     }
     let val = (setting_value / 60).toFixed(1);
     if (Number.parseFloat(val) === Number.parseInt(val, 10)) {
         val = (setting_value / 60).toFixed(0);
     }
-    return val;
+    return {value: val, unit: "minutes"};
 }
 
 type RealmSetting = typeof realm;
@@ -313,17 +331,13 @@ function get_jitsi_server_url_setting_value(
     return JSON.stringify($custom_input_elem.val());
 }
 
-export function update_custom_time_limit_minute_text($input: JQuery<HTMLInputElement>): void {
-    const $minutes_text = $input.parent().find(".time-unit-text");
-    const count = Number.parseInt($input.val()!, 10);
-    $minutes_text.text(
-        $t(
-            {
-                defaultMessage: "{count, plural, one {minute} other {minutes}}",
-            },
-            {count},
-        ),
-    );
+function set_custom_time_limit_inputs(
+    $dropdown_elem: JQuery,
+    property_name: MessageTimeLimitSetting,
+): void {
+    const {value, unit} = get_realm_time_limit_custom_value(property_name);
+    $dropdown_elem.parent().find(".time-limit-custom-input").val(value);
+    $dropdown_elem.parent().find("select.time-limit-custom-unit").val(unit);
 }
 
 export function update_custom_value_input(property_name: MessageTimeLimitSetting): void {
@@ -338,8 +352,7 @@ export function update_custom_value_input(property_name: MessageTimeLimitSetting
     if (!show_custom_limit_input) {
         return;
     }
-    $(`#${CSS.escape(custom_input_elem_id)}`).val(get_realm_time_limits_in_minutes(property_name));
-    update_custom_time_limit_minute_text($(`#${CSS.escape(custom_input_elem_id)}`));
+    set_custom_time_limit_inputs($dropdown_elem, property_name);
 }
 
 export function get_time_limit_dropdown_setting_value(
@@ -362,10 +375,9 @@ export function set_time_limit_setting(property_name: MessageTimeLimitSetting): 
     const dropdown_elem_val = get_time_limit_dropdown_setting_value(property_name);
     $(`#id_${CSS.escape(property_name)}`).val(dropdown_elem_val);
 
-    const $custom_input = $(`#id_${CSS.escape(property_name)}`)
-        .parent()
-        .find(".time-limit-custom-input");
-    $custom_input.val(get_realm_time_limits_in_minutes(property_name));
+    const $dropdown_elem = $(`#id_${CSS.escape(property_name)}`);
+    const $custom_input = $dropdown_elem.parent().find(".time-limit-custom-input");
+    set_custom_time_limit_inputs($dropdown_elem, property_name);
 
     change_element_block_display_property(
         $custom_input.attr("id")!,
@@ -828,9 +840,22 @@ export function get_auth_method_list_data(): Record<string, boolean> {
     return new_auth_methods;
 }
 
-export function parse_time_limit($elem: JQuery<HTMLInputElement>): number {
-    const time_limit_in_minutes = util.check_time_input($elem.val()!, true);
-    return Math.floor(time_limit_in_minutes * 60);
+export function parse_time_limit(
+    $elem: JQuery<HTMLInputElement>,
+    unit: CustomTimeUnit = "minutes",
+): number {
+    const custom_value = util.check_time_input($elem.val()!, true);
+    return Math.floor(util.get_custom_time_in_minutes(unit, custom_value) * 60);
+}
+
+export function get_custom_time_unit($custom_input_elem: JQuery<HTMLInputElement>): CustomTimeUnit {
+    // Settings without a unit dropdown (e.g. the email notification
+    // batching period) keep their existing minutes-only behavior.
+    const unit = $custom_input_elem.parent().find("select.time-limit-custom-unit").val();
+    if (unit === "hours" || unit === "days" || unit === "weeks") {
+        return unit;
+    }
+    return "minutes";
 }
 
 function get_time_limit_setting_value(
@@ -871,7 +896,7 @@ function get_time_limit_setting_value(
         return util.check_time_input($custom_input_elem.val()!);
     }
 
-    return parse_time_limit($custom_input_elem);
+    return parse_time_limit($custom_input_elem, get_custom_time_unit($custom_input_elem));
 }
 
 export function check_realm_settings_property_changed(elem: HTMLElement): boolean {
@@ -1434,7 +1459,10 @@ function check_maximum_valid_value(
         property_name === "realm_move_messages_within_stream_limit_seconds" ||
         property_name === "email_notifications_batching_period_seconds"
     ) {
-        setting_value = parse_time_limit($custom_input_elem);
+        setting_value = parse_time_limit(
+            $custom_input_elem,
+            get_custom_time_unit($custom_input_elem),
+        );
     }
     return setting_value <= MAX_CUSTOM_TIME_LIMIT_SETTING_VALUE;
 }
@@ -1457,7 +1485,9 @@ function should_disable_save_button_for_time_limit_settings(
 ): boolean {
     let disable_save_button = false;
     for (const setting_elem of time_limit_settings) {
-        const $dropdown_elem = $(setting_elem).find<HTMLSelectOneElement>("select:not([multiple])");
+        const $dropdown_elem = $(setting_elem).find<HTMLSelectOneElement>(
+            "select.prop-element:not([multiple])",
+        );
         const $custom_input_elem = $(setting_elem).find<HTMLInputElement>(
             "input.time-limit-custom-input",
         );
