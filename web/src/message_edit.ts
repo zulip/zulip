@@ -19,6 +19,7 @@ import render_topic_edit_form from "../templates/topic_edit_form.hbs";
 import {detached_uploads_api_response_schema} from "./attachments.ts";
 import * as attachments_ui from "./attachments_ui.ts";
 import * as blueslip from "./blueslip.ts";
+import {is_ime_provider_input} from "./bootstrap_typeahead.ts";
 import type {Typeahead} from "./bootstrap_typeahead.ts";
 import * as buttons from "./buttons.ts";
 import * as channel from "./channel.ts";
@@ -424,12 +425,21 @@ function handle_message_row_edit_escape(e: JQuery.KeyDownEvent): void {
     e.preventDefault();
 }
 
-function handle_inline_topic_edit_keydown(
+export function handle_inline_topic_edit_keydown(
     $form: JQuery,
     typeahead: Typeahead<string>,
     e: JQuery.KeyDownEvent,
 ): void {
     e.stopPropagation();
+    if (is_ime_provider_input(e, typeahead.in_ime_composition)) {
+        return;
+    }
+    if (typeahead.should_ignore_key_for_ime(e)) {
+        // Prevent native HTML <form> submission on post-compositionend confirming
+        // Enter (where isComposing is already false) without saving the topic.
+        e.preventDefault();
+        return;
+    }
     const $form_inline_input = $form.find<HTMLInputElement>("input.inline_topic_edit");
 
     if ($form_inline_input.is(":focus") && keydown_util.is_enter_event(e)) {
