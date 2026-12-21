@@ -4,6 +4,7 @@ import orjson
 
 from zerver.lib.message import truncate_topic
 from zerver.lib.test_classes import WebhookTestCase
+from zerver.lib.webhooks.common import call_fixture_to_headers, standardize_headers
 from zerver.lib.webhooks.git import COMMITS_LIMIT
 from zerver.models import CustomProfileField
 from zerver.models.realms import get_realm
@@ -909,6 +910,34 @@ A temporary team so that I can get some webhook fixtures!
     def test_discussion_comment_edited_msg_concise(self) -> None:
         expected_message = "sbansal1999 edited a [comment](https://github.com/sbansal1999/testing-gh/discussions/20#discussioncomment-6332416) on [discussion #20](https://github.com/sbansal1999/testing-gh/discussions/20)."
         self.check_webhook("discussion_comment__edited", TOPIC_DISCUSSION_COMMENT, expected_message)
+
+    def test_topics_without_repository_name(self) -> None:
+        self.url = self.build_webhook_url(include_repository_name_in_topic="false")
+        self.subscribe(self.test_user, self.channel_name)
+        expected_topic_names = {
+            "discussion__created": "discussion #3: Tips for Writing Clear and Concise Commit ...",
+            "discussion_comment": "discussion #20: Lets discuss",
+            "pull_request__opened": "PR #1 Update the README with new information",
+            "issues": "issue #2 Spelling error in the README file",
+            "push__1_commit": "changes",
+            "deployment": "Deployment on production",
+            "gollum__wiki_pages": "wiki pages",
+            "check_run__completed_success": "checks",
+            # The repository name is the entire topic for this event.
+            "release": TOPIC_REPO,
+        }
+        for fixture_name, expected_topic_name in expected_topic_names.items():
+            with self.subTest(fixture_name=fixture_name):
+                message = self.send_webhook_payload(
+                    self.test_user,
+                    self.url,
+                    self.get_payload(fixture_name),
+                    content_type="application/json",
+                    **standardize_headers(
+                        call_fixture_to_headers(self.webhook_dir_name, fixture_name)
+                    ),
+                )
+                self.assertEqual(message.topic_name(), expected_topic_name)
 
     def test_comment_edited_unchanged_skipped(self) -> None:
         self.check_webhook(

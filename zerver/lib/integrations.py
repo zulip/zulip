@@ -670,6 +670,11 @@ INCOMING_WEBHOOK_INTEGRATIONS: list[IncomingWebhookIntegration] = [
                 input_type="checkbox",
             ),
             WebhookUrlOption(
+                name="include_repository_name_in_topic",
+                label="Include repository name in topics",
+                input_type="checkbox_enabled",
+            ),
+            WebhookUrlOption(
                 name="include_emoji_indicators",
                 label="Include emoji indicators in the notifications",
                 input_type="checkbox_enabled",
