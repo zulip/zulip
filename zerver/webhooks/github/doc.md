@@ -20,6 +20,9 @@ Get GitHub notifications in Zulip!
     - Which branches you'll receive notifications from.
     - Whether to exclude notifications from private repositories.
     - Whether to include the repository name in the notifications.
+    - Whether to include the repository name in topics. Recommended if the
+      channel receives notifications from multiple repositories, since most
+      messages don't include the repository name.
     - Whether to include emoji indicators in the notifications.
     - Whether to use a concise message format for edited issue, pull request,
       and discussion notifications.

@@ -1036,7 +1036,9 @@ def is_merge_queue_push_event(payload: WildValue) -> bool:
     return payload["ref"].tame(check_string).startswith("refs/heads/gh-readonly-queue/")
 
 
-def get_topic_based_on_type(payload: WildValue, event: str) -> str:
+def get_topic_based_on_type(
+    payload: WildValue, event: str, include_repository_name_in_topic: bool
+) -> str:
     if "pull_request" in event:
         topic_within_repository = TOPIC_WITH_PR_OR_ISSUE_INFO_WITHOUT_REPO_TEMPLATE.format(
             type="PR",
@@ -1084,6 +1086,9 @@ def get_topic_based_on_type(payload: WildValue, event: str) -> str:
         return "sponsors"
     else:
         return get_repository_name(payload)
+
+    if not include_repository_name_in_topic:
+        return topic_within_repository
 
     separator = " " if event.startswith("discussion") else " / "
     return f"{get_repository_name(payload)}{separator}{topic_within_repository}"
@@ -1194,6 +1199,7 @@ def api_github_webhook(
     user_specified_topic: OptionalUserSpecifiedTopicStr = None,
     ignore_private_repositories: Json[bool] = False,
     include_repository_name: Json[bool] = False,
+    include_repository_name_in_topic: Json[bool] = True,
     include_emoji_indicators: Json[bool] = True,
     concise_edit_format: Json[bool] = True,
 ) -> HttpResponse:
@@ -1214,7 +1220,7 @@ def api_github_webhook(
         # for events that are valid but not yet handled by us.
         # See IGNORED_EVENTS, for example.
         return json_success(request)
-    topic_name = get_topic_based_on_type(payload, event)
+    topic_name = get_topic_based_on_type(payload, event, include_repository_name_in_topic)
 
     body_function = EVENT_FUNCTION_MAPPER[event]
 
