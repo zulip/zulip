@@ -324,10 +324,13 @@ include directories you can use, in different [contexts][context]:
 
 :::{important}
 
-If you are using [Docker](docker.md), PostgreSQL is upgraded via
-image bumps rather than the `upgrade-postgresql` script; see
-{doc}`docker:how-to/compose-upgrading` and
-{doc}`docker:reference/versioning`.
+If you are using [Docker](docker.md), do not follow the steps below.
+The version of PostgreSQL is set by the release of the Docker
+packaging which you are running. When a release changes the major
+version of PostgreSQL, the data has to be moved to the new version
+with that packaging's own tools; see the instructions for {ref}`Docker
+Compose <docker:compose-upgrading-postgresql>` or the {ref}`Helm chart
+<docker:helm-upgrading-postgresql>`.
 
 :::
 
