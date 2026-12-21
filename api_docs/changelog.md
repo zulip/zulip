@@ -20,6 +20,15 @@ format used by the Zulip server that they are interacting with.
 
 ## Changes in Zulip 14.0
 
+**Feature level 532**
+
+* `POST /bots`: Fixed a bug where an outgoing-webhook
+  bot was created without a payload URL when the
+  `payload_url` parameter was omitted; the request now
+  returns an error. Starting with Zulip 13.0 (feature level
+  513), the request returned an HTTP 500 error, but still
+  created the bot.
+
 **Feature level 531**
 
 * [`POST /register`](/api/register-queue), [`GET /events`](/api/get-events):
