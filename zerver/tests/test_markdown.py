@@ -4334,13 +4334,13 @@ class TestHtmlToMarkdown(ZulipTestCase):
     def test_img_without_src(self) -> None:
         self.assertEqual(convert_html_to_markdown('<img alt="logo">'), "logo")
 
-    def test_data_uri_img(self) -> None:
+    def test_data_url_img(self) -> None:
         # Inline base64 data: images (e.g. email/canvas placeholders) aren't
         # linkable and Zulip can't render them; emit the alt text, or nothing,
         # rather than a bogus link or a dumped base64 blob.
-        data_uri = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
-        self.assertEqual(convert_html_to_markdown(f'<img src="{data_uri}" alt="logo">'), "logo")
-        self.assertEqual(convert_html_to_markdown(f'<img src="{data_uri}">'), "")
+        data_url = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
+        self.assertEqual(convert_html_to_markdown(f'<img src="{data_url}" alt="logo">'), "logo")
+        self.assertEqual(convert_html_to_markdown(f'<img src="{data_url}">'), "")
 
     def test_linked_external_img(self) -> None:
         # Inside an <a>, only the image's label is emitted, so that the
