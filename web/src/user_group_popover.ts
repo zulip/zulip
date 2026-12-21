@@ -108,6 +108,37 @@ function second_member_name_is_hidden(popper: HTMLElement): boolean {
     return visible_width < Math.min(min_visible_width, second_name_rect.width) - 1;
 }
 
+// CSS ellipsis can leave gaps around the "…", so cut the last name to fit here instead.
+function trim_truncated_last_member_name(popper: HTMLElement): void {
+    const $names = $(popper).find(".popover-group-menu-member-names");
+    if ($names.length === 0) {
+        return;
+    }
+    const names = util.the($names);
+    if (names.scrollWidth <= names.clientWidth) {
+        return;
+    }
+    // Keep the card at its width while the name gets shorter.
+    const summary = util.the($(popper).find(".popover-group-menu-members-summary"));
+    summary.style.minWidth = `${Math.floor(summary.getBoundingClientRect().width)}px`;
+    const last_name = util.the($names.find(".popover-group-menu-member-name").last());
+    const characters = [...(last_name.textContent ?? "")];
+    const trimmed_name = (length: number): string =>
+        characters.slice(0, length).join("").trimEnd() + "…";
+    let low = 0;
+    let high = characters.length - 1;
+    while (low < high) {
+        const mid = Math.ceil((low + high) / 2);
+        last_name.textContent = trimmed_name(mid);
+        if (names.scrollWidth <= names.clientWidth) {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    last_name.textContent = trimmed_name(low);
+}
+
 // element is the target element to pop off of;
 // the element could be user group pill or mentions in a message;
 // in case of message, message_id is the message id containing it;
@@ -163,6 +194,7 @@ export function toggle_user_group_info_popover(
                     );
                     set_up_simplebar();
                 }
+                trim_truncated_last_member_name(instance.popper);
             },
             onHidden() {
                 hide();
