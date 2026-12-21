@@ -7,6 +7,7 @@ from zerver.lib.validator import WildValue
 
 TOPIC_WITH_BRANCH_TEMPLATE = "{repo} / {branch}"
 TOPIC_WITH_PR_OR_ISSUE_INFO_TEMPLATE = "{repo} / {type} #{id} {title}"
+TOPIC_WITH_PR_OR_ISSUE_INFO_WITHOUT_REPO_TEMPLATE = "{type} #{id} {title}"
 TOPIC_WITH_RELEASE_TEMPLATE = "{repo} / {tag} {title}"
 
 EMPTY_SHA = "0000000000000000000000000000000000000000"

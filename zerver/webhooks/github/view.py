@@ -25,8 +25,7 @@ from zerver.lib.webhooks.common import (
 )
 from zerver.lib.webhooks.git import (
     CONTENT_MESSAGE_TEMPLATE,
-    TOPIC_WITH_BRANCH_TEMPLATE,
-    TOPIC_WITH_PR_OR_ISSUE_INFO_TEMPLATE,
+    TOPIC_WITH_PR_OR_ISSUE_INFO_WITHOUT_REPO_TEMPLATE,
     get_commits_comment_action_message,
     get_issue_event_message,
     get_issue_labeled_or_unlabeled_event_message,
@@ -43,7 +42,7 @@ from zerver.models import UserProfile
 
 fixture_to_headers = default_fixture_to_headers("HTTP_X_GITHUB_EVENT")
 
-TOPIC_FOR_DISCUSSION = "{repo} discussion #{number}: {title}"
+TOPIC_FOR_DISCUSSION_WITHOUT_REPO = "discussion #{number}: {title}"
 DISCUSSION_TEMPLATES = {
     "created": "{sender} created [discussion #{discussion_number}]({url}) in {category}:\n\n{body_fence} quote\n### {title}\n{body}\n{body_fence}",
     "generic_action": "{sender} {action} [discussion #{discussion_number}{configured_title}]({url}).",
@@ -1039,39 +1038,30 @@ def is_merge_queue_push_event(payload: WildValue) -> bool:
 
 def get_topic_based_on_type(payload: WildValue, event: str) -> str:
     if "pull_request" in event:
-        return TOPIC_WITH_PR_OR_ISSUE_INFO_TEMPLATE.format(
-            repo=get_repository_name(payload),
+        topic_within_repository = TOPIC_WITH_PR_OR_ISSUE_INFO_WITHOUT_REPO_TEMPLATE.format(
             type="PR",
             id=payload["pull_request"]["number"].tame(check_int),
             title=payload["pull_request"]["title"].tame(check_string),
         )
     elif event.startswith("issue"):
         type_for_topic = "PR" if is_pull_request_comment_event(payload) else "issue"
-        return TOPIC_WITH_PR_OR_ISSUE_INFO_TEMPLATE.format(
-            repo=get_repository_name(payload),
+        topic_within_repository = TOPIC_WITH_PR_OR_ISSUE_INFO_WITHOUT_REPO_TEMPLATE.format(
             type=type_for_topic,
             id=payload["issue"]["number"].tame(check_int),
             title=payload["issue"]["title"].tame(check_string),
         )
     elif event.startswith("deployment"):
-        return "{} / Deployment on {}".format(
-            get_repository_name(payload),
-            payload["deployment"]["environment"].tame(check_string),
+        topic_within_repository = "Deployment on {}".format(
+            payload["deployment"]["environment"].tame(check_string)
         )
     elif event == "membership":
         return "{} organization".format(payload["organization"]["login"].tame(check_string))
     elif event == "team":
         return "team {}".format(payload["team"]["name"].tame(check_string))
     elif event == "push_commits":
-        return TOPIC_WITH_BRANCH_TEMPLATE.format(
-            repo=get_repository_name(payload),
-            branch=get_branch_name_from_ref(payload["ref"].tame(check_string)),
-        )
+        topic_within_repository = get_branch_name_from_ref(payload["ref"].tame(check_string))
     elif event == "gollum":
-        return TOPIC_WITH_BRANCH_TEMPLATE.format(
-            repo=get_repository_name(payload),
-            branch="wiki pages",
-        )
+        topic_within_repository = "wiki pages"
     elif event == "ping":
         if "repository" in payload:
             return get_repository_name(payload)
@@ -1084,17 +1074,19 @@ def get_topic_based_on_type(payload: WildValue, event: str) -> str:
             return "sponsors"
         raise UnsupportedWebhookEventTypeError(f"ping:{hook_type}")
     elif event == "check_run":
-        return f"{get_repository_name(payload)} / checks"
+        topic_within_repository = "checks"
     elif event.startswith("discussion"):
-        return TOPIC_FOR_DISCUSSION.format(
-            repo=get_repository_name(payload),
+        topic_within_repository = TOPIC_FOR_DISCUSSION_WITHOUT_REPO.format(
             number=payload["discussion"]["number"].tame(check_int),
             title=payload["discussion"]["title"].tame(check_string),
         )
     elif event in SPONSORS_EVENT_TYPES:
         return "sponsors"
+    else:
+        return get_repository_name(payload)
 
-    return get_repository_name(payload)
+    separator = " " if event.startswith("discussion") else " / "
+    return f"{get_repository_name(payload)}{separator}{topic_within_repository}"
 
 
 EVENT_FUNCTION_MAPPER: dict[str, Callable[[Helper], str]] = {
