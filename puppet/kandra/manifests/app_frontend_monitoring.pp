@@ -5,7 +5,7 @@ class kandra::app_frontend_monitoring {
   include kandra::prometheus::rabbitmq
   include kandra::prometheus::uwsgi
   include kandra::prometheus::process
-  include kandra::prometheus::grok
+  include kandra::prometheus::nginx_logs
   kandra::teleport::prometheus_app { 'tusd': port => '9900' }
   kandra::teleport::prometheus_app { 'katex': port => '9700' }
 

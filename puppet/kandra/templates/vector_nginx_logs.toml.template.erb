@@ -1,0 +1,98 @@
+# Turns the nginx access log into request count, byte count, and
+# response time metrics, by response code, method, and normalized
+# path.  The log format is combined_with_host_and_time, from
+# nginx.conf.template.erb.
+
+[sources.nginx_access_log]
+  type = "file"
+  include = ["/var/log/nginx/access.log"]
+  read_from = "end"
+  data_dir = "<%= @data_dir %>"
+
+[transforms.nginx_logs_parse]
+  type = "remap"
+  inputs = ["nginx_access_log"]
+  source = '''
+  line, err = parse_regex(.message, r'^\S+ - \S+ \[[^\]]+\] "(?P<method>\w+) (?P<target>\S+) HTTP/[0-9.]+" (?P<code>[0-9]+) (?:(?P<bytes>[0-9]+)|-) "(?:\\.|[^\\"])*" "(?:\\.|[^\\"])*" (?P<host>\S+) (?P<response_time>[0-9.]+)')
+  if err != null {
+    abort
+  }
+  target = string!(line.target)
+
+  # Each pattern may have a query string after it; the first pattern
+  # which matches the whole target picks the path label.
+  api = parse_regex(target, r'^/+(?:api/v1|json)(?P<path>/(?:events|users/me/presence|messages(?:/flags)?|remotes/push/(?:register|unregister|notify)|remotes/server/(?:register|analytics|analytics/status)|typing|register|server_settings|tus/))(?:\?\S+)?$') ?? null
+  top = parse_regex(target, r'^/+(?P<path>api/internal/(?:email_mirror_message|tusd)|compatibility|error_tracing)(?:\?\S+)?$') ?? null
+  prefix = parse_regex(target, r'^/+(?P<path>(?:static|user_uploads|avatar|api/v1/tus)/)\S+$') ?? null
+  path = if api != null {
+    "/api/v1" + string!(api.path)
+  } else if match(target, r'^/+api/v1/external/[a-zA-Z0-9_-]+(?:\?\S+)?$') {
+    "/api/v1/external/..."
+  } else if top != null {
+    "/" + string!(top.path)
+  } else if prefix != null {
+    "/" + string!(prefix.path) + "..."
+  } else if match(target, r'^/+(?:\?\S+)?$') {
+    if match(string!(line.host), r'^(?:<%= @realm_names_regex %>)$') {
+      "/"
+    } else {
+      "(other)"
+    }
+  } else if match(target, r'^[^? ]+(?:\?\S+)?$') {
+    "(other)"
+  } else {
+    null
+  }
+  if path == null {
+    abort
+  }
+
+  . = {
+    "code": line.code,
+    "method": line.method,
+    "path": path,
+    "bytes": to_int(line.bytes) ?? 0,
+    "response_time": to_float!(line.response_time),
+  }
+  '''
+
+[transforms.nginx_logs2metrics]
+  type = "log_to_metric"
+  inputs = ["nginx_logs_parse"]
+
+  [[transforms.nginx_logs2metrics.metrics]]
+    field = "code"
+    name = "nginx_http_response_codes_total"
+    type = "counter"
+      [transforms.nginx_logs2metrics.metrics.tags]
+      code = "{{code}}"
+      method = "{{method}}"
+      path = "{{path}}"
+
+  [[transforms.nginx_logs2metrics.metrics]]
+    field = "bytes"
+    name = "nginx_http_response_bytes"
+    type = "counter"
+    increment_by_value = true
+      [transforms.nginx_logs2metrics.metrics.tags]
+      path = "{{path}}"
+
+  [[transforms.nginx_logs2metrics.metrics]]
+    field = "response_time"
+    name = "nginx_http_response_time_seconds"
+    type = "histogram"
+      [transforms.nginx_logs2metrics.metrics.tags]
+      code = "{{code}}"
+      method = "{{method}}"
+      path = "{{path}}"
+
+# This has its own exporter, not the shared one in kandra::vector,
+# because it needs different histogram buckets, and its counters
+# must not expire when a label set gets no requests for a while.
+[sinks.nginx_logs_prometheus_exporter]
+  type = "prometheus_exporter"
+  inputs = ["nginx_logs2metrics"]
+  address = "127.0.0.1:9144"
+  suppress_timestamp = true
+  flush_period_secs = 31536000
+  buckets = [0.001, 0.002, 0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 60, 120]
