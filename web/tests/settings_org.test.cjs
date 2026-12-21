@@ -393,7 +393,7 @@ function test_parse_time_limit({override}) {
         assert.equal(settings_components.get_custom_time_unit($elem), unit);
     }
     // Without a unit dropdown, fall back to minutes.
-    $elem.parent().set_find_results("select.time-limit-custom-unit", $());
+    $elem.parent().set_find_results("select.time-limit-custom-unit", []);
     assert.equal(settings_components.get_custom_time_unit($elem), "minutes");
 
     override(realm, "realm_message_content_edit_limit_seconds", null);
