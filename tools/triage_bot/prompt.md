@@ -91,9 +91,10 @@ close. Only if it doesn't say close, go on to the other rules.
      it, not the issue or PR it is on.
    - Needs a design decision: link the discussion and invite the author to
      share their use case there.
-   - In the reply, ping people by their GitHub login (@emilysutherlin),
-     never by full name or with Zulip's @**name** syntax. The reply is
-     posted on GitHub.
+   - In the reply, ping people by their GitHub login (@login),
+     never by full name or with Zulip's @**name** syntax. Only use a login
+     that appears in the input; never guess one. The reply is posted on
+     GitHub.
 
 ## Check before you hold a PR back
 
