@@ -46,9 +46,10 @@ def delete_icon_backend(request: HttpRequest, user_profile: UserProfile) -> Http
     # We don't actually delete the icon because it might still
     # be needed if the URL was cached and it is rewritten
     # in any case after next update.
-    do_change_icon_source(
-        user_profile.realm, user_profile.realm.ICON_FROM_GRAVATAR, acting_user=user_profile
-    )
+    if user_profile.realm.icon_source == user_profile.realm.ICON_UPLOADED:
+        do_change_icon_source(
+            user_profile.realm, user_profile.realm.ICON_FROM_GRAVATAR, acting_user=user_profile
+        )
     gravatar_url = realm_icon_url(user_profile.realm)
     json_result = dict(
         icon_url=gravatar_url,
