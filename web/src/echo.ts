@@ -517,9 +517,15 @@ export let reify_message_id = (local_id: string, server_id: number): void => {
     message.locally_echoed = false;
 
     const opts = {old_id: Number.parseFloat(local_id), new_id: server_id};
+    const already_fetched = message_store.get(server_id) !== undefined;
 
     message_store.reify_message_id(opts);
     update_message_lists(opts);
+    if (already_fetched) {
+        // message_store now has the local echo for this id, so lists
+        // that only have the fetched copy would miss later updates.
+        replace_message_in_lists(message);
+    }
     compose_notifications.reify_message_id(opts);
     recent_view_data.reify_message_id_if_available(opts);
 
@@ -554,6 +560,16 @@ export function update_message_lists({old_id, new_id}: {old_id: number; new_id: 
 
     for (const msg_list_data of message_lists.non_rendered_data()) {
         msg_list_data.change_message_id(old_id, new_id);
+    }
+}
+
+function replace_message_in_lists(message: Message): void {
+    for (const msg_list of message_lists.all_rendered_message_lists()) {
+        msg_list.replace_message(message);
+    }
+
+    for (const msg_list_data of message_lists.non_rendered_data()) {
+        msg_list_data.replace_message(message);
     }
 }
 

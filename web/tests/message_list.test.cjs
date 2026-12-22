@@ -243,6 +243,31 @@ run_test("change_message_id", () => {
     assert.equal(list.change_message_id(13, 15), undefined);
 });
 
+run_test("replace_message", ({override}) => {
+    override(activity_ui, "rerender_user_sidebar_participants", noop);
+    const list = new MessageList({
+        data: new MessageListData({
+            excludes_muted_topics: false,
+            filter: new Filter([]),
+        }),
+    });
+    list.add_messages([{id: 10}, {id: 20}], {}, true);
+
+    let num_rerenders = 0;
+    list.view.rerender_preserving_scrolltop = () => {
+        num_rerenders += 1;
+    };
+    list.reselect_selected_id = noop;
+
+    const message = {id: 20};
+    list.replace_message(message);
+    assert.equal(list.get(20), message);
+    assert.equal(num_rerenders, 1);
+
+    list.replace_message(message);
+    assert.equal(num_rerenders, 1);
+});
+
 run_test("last_sent_by_me", ({override}) => {
     const list = new MessageList({
         data: new MessageListData({

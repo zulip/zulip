@@ -590,12 +590,21 @@ export class MessageListData {
     change_message_id(old_id: number, new_id: number): boolean {
         // Update our local cache that uses the old id to the new id
         const msg = this._hash.get(old_id);
-        if (msg !== undefined) {
-            this._hash.delete(old_id);
-            this._hash.set(new_id, msg);
-        } else {
+        if (msg === undefined) {
             return false;
         }
+
+        // A message we sent can be fetched before we learn its server
+        // id, in which case both the local echo and the fetched copy
+        // are in this list. We keep only the local echo.
+        const fetched_copy = this._hash.get(new_id);
+        if (fetched_copy !== undefined) {
+            this._items = this._items.filter((item) => item !== fetched_copy);
+            this._all_items = this._all_items.filter((item) => item !== fetched_copy);
+        }
+
+        this._hash.delete(old_id);
+        this._hash.set(new_id, msg);
 
         if (this._local_only.has(old_id)) {
             if (this._is_localonly_id(new_id)) {
@@ -608,7 +617,27 @@ export class MessageListData {
             this._selected_id = new_id;
         }
 
-        return this.reorder_messages(new_id);
+        const reordered = this.reorder_messages(new_id);
+        return reordered || fetched_copy !== undefined;
+    }
+
+    // Makes this list use the given object for the message with its id.
+    // Returns whether the list had a different object for it.
+    replace_message(message: Message): boolean {
+        const old_message = this._hash.get(message.id);
+        if (old_message === undefined || old_message === message) {
+            return false;
+        }
+
+        if (util.get_match_topic(old_message) !== undefined) {
+            util.set_match_data(message, old_message);
+        }
+
+        const replace = (item: Message): Message => (item === old_message ? message : item);
+        this._items = this._items.map((item) => replace(item));
+        this._all_items = this._all_items.map((item) => replace(item));
+        this._hash.set(message.id, message);
+        return true;
     }
 
     reorder_messages(new_id: number): boolean {

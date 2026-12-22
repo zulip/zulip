@@ -144,6 +144,55 @@ run_test("basics", () => {
     assert.equal(mld.has_unread_messages(), false);
 });
 
+run_test("change_message_id drops an already fetched copy", () => {
+    const mld = new MessageListData({
+        excludes_muted_topics: false,
+        filter: new Filter([]),
+    });
+
+    // With only the local echo in the list, the new id leaves the
+    // order as is, so there is nothing to rerender.
+    mld.add_messages(make_msgs([10, 10.01]), true);
+    mld.get(10.01).id = 13;
+    assert.equal(mld.change_message_id(10.01, 13), false);
+    assert_contents(mld, [10, 13]);
+
+    // The order is also unchanged here, but dropping the fetched copy
+    // requires a rerender.
+    mld.clear();
+    mld.add_messages(make_msgs([10, 10.01, 13]), true);
+    const local_echo = mld.get(10.01);
+    local_echo.id = 13;
+    assert.equal(mld.change_message_id(10.01, 13), true);
+    assert_contents(mld, [10, 13]);
+    assert.equal(mld.get(13), local_echo);
+    assert.equal(mld.last(), local_echo);
+    assert.equal(mld.last_including_muted(), local_echo);
+});
+
+run_test("replace_message", () => {
+    const mld = new MessageListData({
+        excludes_muted_topics: false,
+        filter: new Filter([]),
+    });
+    const [other, fetched] = make_msgs([10, 13]);
+    fetched.match_subject = "highlighted topic";
+    fetched.match_content = "highlighted content";
+    mld.add_messages([other, fetched], true);
+
+    const [missing, replacement] = make_msgs([12, 13]);
+    assert.equal(mld.replace_message(missing), false);
+    assert.equal(mld.replace_message(other), false);
+
+    assert.equal(mld.replace_message(replacement), true);
+    assert.equal(mld.get(13), replacement);
+    assert.equal(mld.last(), replacement);
+    assert.equal(mld.last_including_muted(), replacement);
+    assert.equal(replacement.match_subject, "highlighted topic");
+    assert.equal(replacement.match_content, "highlighted content");
+    assert.deepEqual(mld.all_messages_after_mute_filtering(), [other, replacement]);
+});
+
 run_test("muting", () => {
     const dm_filter = new Filter([{operator: "dm", operand: [1]}]);
     let mld = new MessageListData({
