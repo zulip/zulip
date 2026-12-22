@@ -19,10 +19,11 @@ from zerver.lib.display_recipient import get_recipient_ids
 from zerver.lib.event_types import (
     ReminderFields,
     RemindersAddEvent,
-    ScheduledMessageFields,
+    ScheduledDirectMessageFields,
     ScheduledMessagesAddEvent,
     ScheduledMessagesRemoveEvent,
     ScheduledMessagesUpdateEvent,
+    ScheduledStreamMessageFields,
 )
 from zerver.lib.exceptions import (
     DeliveryTimeNotInFutureError,
@@ -83,12 +84,21 @@ def check_schedule_message(
     )[0]
 
 
+def get_scheduled_message_fields(
+    scheduled_message: ScheduledMessage,
+) -> ScheduledDirectMessageFields | ScheduledStreamMessageFields:
+    scheduled_message_dict = scheduled_message.to_dict()
+    if scheduled_message_dict["type"] == "private":
+        return ScheduledDirectMessageFields(**scheduled_message_dict)
+    return ScheduledStreamMessageFields(**scheduled_message_dict)
+
+
 def notify_new_scheduled_message(
     user_profile: UserProfile, scheduled_messages: list[ScheduledMessage]
 ) -> None:
     event = ScheduledMessagesAddEvent(
         scheduled_messages=[
-            ScheduledMessageFields(**scheduled_message.to_dict())
+            get_scheduled_message_fields(scheduled_message)
             for scheduled_message in scheduled_messages
         ],
     )
@@ -158,7 +168,7 @@ def notify_update_scheduled_message(
     user_profile: UserProfile, scheduled_message: ScheduledMessage
 ) -> None:
     event = ScheduledMessagesUpdateEvent(
-        scheduled_message=ScheduledMessageFields(**scheduled_message.to_dict()),
+        scheduled_message=get_scheduled_message_fields(scheduled_message),
     )
     send_event_on_commit(user_profile.realm, event, [user_profile.id])
 

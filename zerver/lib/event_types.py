@@ -823,19 +823,30 @@ class SavedSnippetsRemoveEvent(BaseEvent):
     saved_snippet_id: int
 
 
-class ScheduledMessageFieldsCore(BaseEventModel):
+class ScheduledDirectMessageFields(BaseEventModel):
     scheduled_message_id: int
-    type: Literal["private", "stream"]
-    to: list[int] | int
+    type: Literal["private"]
+    to: list[int]
     content: str
     rendered_content: str
     scheduled_delivery_timestamp: int
     failed: bool
 
 
-class ScheduledMessageFields(ScheduledMessageFieldsCore):
-    # TODO: fix types to avoid optional fields
-    topic: str | MISSING = MISSING
+class ScheduledStreamMessageFields(BaseEventModel):
+    scheduled_message_id: int
+    type: Literal["stream"]
+    to: int
+    topic: str
+    content: str
+    rendered_content: str
+    scheduled_delivery_timestamp: int
+    failed: bool
+
+
+ScheduledMessageFields = Annotated[
+    ScheduledDirectMessageFields | ScheduledStreamMessageFields, Field(discriminator="type")
+]
 
 
 class ScheduledMessagesAddEvent(BaseEvent):
