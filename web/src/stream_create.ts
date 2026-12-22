@@ -560,7 +560,7 @@ export function show_new_stream_modal(): void {
         true,
     );
 
-    $("#id_new_topics_policy").val(settings_config.get_stream_topics_policy_values().inherit.code);
+    $("#id_new_topics_policy").val(settings_config.stream_topics_policy_codes.inherit);
     if (!stream_data.user_can_set_topics_policy()) {
         $("#id_new_topics_policy").prop("disabled", true);
     }

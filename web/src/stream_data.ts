@@ -1255,13 +1255,11 @@ export function can_use_empty_topic(stream_id: number | undefined): boolean {
     }
 
     let topics_policy = sub.topics_policy;
-    if (sub.topics_policy === settings_config.get_stream_topics_policy_values().inherit.code) {
+    if (topics_policy === settings_config.stream_topics_policy_codes.inherit) {
         topics_policy = realm.realm_topics_policy;
     }
 
-    if (
-        topics_policy === settings_config.get_stream_topics_policy_values().disable_empty_topic.code
-    ) {
+    if (topics_policy === settings_config.stream_topics_policy_codes.disable_empty_topic) {
         return false;
     }
 
@@ -1289,12 +1287,10 @@ export function is_empty_topic_only_channel(stream_id: number | undefined): bool
     }
 
     let topics_policy = sub.topics_policy;
-    if (sub.topics_policy === settings_config.get_stream_topics_policy_values().inherit.code) {
+    if (topics_policy === settings_config.stream_topics_policy_codes.inherit) {
         topics_policy = realm.realm_topics_policy;
     }
-    return (
-        topics_policy === settings_config.get_stream_topics_policy_values().empty_topic_only.code
-    );
+    return topics_policy === settings_config.stream_topics_policy_codes.empty_topic_only;
 }
 
 /*
