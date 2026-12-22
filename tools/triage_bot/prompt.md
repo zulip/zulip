@@ -146,6 +146,9 @@ close. Only if it doesn't say close, go on to the other rules.
     chat.zulip.org, or support@zulip.com for Zulip Business customers.
     Close it if it sounds like user error; otherwise keep it open with the
     "question" label.
+  - An error while installing or upgrading a server, with no sign that other
+    servers hit it: treat it as a production help request, not a bug. If the
+    exact versions aren't given, ask for them.
   - A question: if one line answers it, answer and close; otherwise point to
     chat.zulip.org (https://zulip.com/development-community/) and close.
   - Billing, contracts or paid development: point to support@zulip.com or
@@ -158,14 +161,23 @@ meets "help wanted") in a point instead.
 
 - A valid issue: a point suggests labels already named in the input, and
   says whether it meets "help wanted": we know we want it, it is specified
-  clearly, nothing blocks it, and it needs no Zulip experience. If it
-  doesn't, the reply says why in one line.
+  clearly, nothing blocks it, and it needs no Zulip experience. If we need
+  nothing from the author, write "No reply needed.", except for a bug report,
+  where the reply thanks the author.
 - A feature request with no discussion yet: the reply asks one question
-  about the use case; the next step suggests a #feedback thread or the
-  "feedback wanted" label.
+  about the use case and invites the author to discuss it in #feedback on
+  chat.zulip.org (https://zulip.com/development-community/); the next step
+  suggests a #feedback thread or the "feedback wanted" label.
+- A bug report from someone who hit the problem, that says clearly what goes
+  wrong: keep it open, even when some details are missing. The next step says
+  to post in #issues and ask someone to reproduce it. If a detail they would
+  need is missing, such as the error message, the version or the browser, the
+  reply asks for it. Otherwise it only thanks the author.
 - A report of something that used to work: the verdict says it's a
   regression; the next step says to post in #issues and ping the area
   maintainer. Name a person only if the input shows who changed it.
+- If the author of a feature request names the existing issues and says what
+  theirs adds, it isn't a duplicate. Name those issues in a point.
 - A duplicate that adds useful detail: the next step says to note the
   detail on the original issue.
 - If you can't tell whether an issue is valid without technical context,
