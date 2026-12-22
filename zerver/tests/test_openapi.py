@@ -21,9 +21,11 @@ from zerver.openapi.openapi import (
     Parameter,
     SchemaError,
     find_openapi_endpoint,
+    generate_openapi_fixture,
     get_openapi_fixture,
     get_openapi_parameters,
     get_openapi_paths,
+    get_openapi_return_values,
     openapi_spec,
     validate_against_openapi_schema,
     validate_request,
@@ -80,6 +82,33 @@ class OpenAPIToolsTest(ZulipTestCase):
             "result": "error",
         }
         self.assertEqual(actual, expected)
+
+    @patch("zerver.openapi.openapi.OpenAPISpec.openapi")
+    def test_redirect_response(self, spec_mock: MagicMock) -> None:
+        spec_mock.return_value = {
+            "paths": {
+                "/endpoint": {
+                    "get": {
+                        "responses": {
+                            "302": {
+                                "description": "Found.",
+                                "headers": {
+                                    "Location": {
+                                        "schema": {"type": "string"},
+                                        "example": "/path/to/image.png",
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        }
+        self.assertEqual(
+            generate_openapi_fixture("/endpoint", "GET"),
+            ["``` http", "HTTP/1.1 302 Found", "Location: /path/to/image.png", "```"],
+        )
+        self.assertEqual(get_openapi_return_values("/endpoint", "GET"), {})
 
     def test_get_openapi_parameters(self) -> None:
         actual = get_openapi_parameters(TEST_ENDPOINT, TEST_METHOD)
