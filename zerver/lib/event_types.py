@@ -183,6 +183,21 @@ class TopicLink(BaseEventModel):
     url: str
 
 
+class MessageReactionFields(BaseEventModel):
+    emoji_name: str
+    emoji_code: str
+    reaction_type: ReactionType
+    user_id: int
+
+
+class SubmessageFields(BaseEventModel):
+    id: int
+    message_id: int
+    sender_id: int
+    msg_type: str
+    content: str
+
+
 class DirectMessageDisplayRecipient(BaseEventModel):
     id: int
     is_mirror_dummy: bool
@@ -197,7 +212,7 @@ class MessageFieldForDirectMessageEvent(BaseEventModel):
     content_type: Literal["text/html"]
     id: int
     is_me_message: bool
-    reactions: list[dict[str, object]]
+    reactions: list[MessageReactionFields]
     recipient_id: int
     sender_realm_str: str
     sender_email: str
@@ -205,9 +220,9 @@ class MessageFieldForDirectMessageEvent(BaseEventModel):
     sender_id: int
     subject: str
     topic_links: list[TopicLink]
-    submessages: list[dict[str, object]]
+    submessages: list[SubmessageFields]
     timestamp: int
-    type: str
+    type: Literal["private"]
     display_recipient: list[DirectMessageDisplayRecipient]
 
 
@@ -278,7 +293,7 @@ class MessageFieldForMessageEvent(BaseEventModel):
     content_type: Literal["text/html"]
     id: int
     is_me_message: bool
-    reactions: list[dict[str, object]]
+    reactions: list[MessageReactionFields]
     recipient_id: int
     sender_realm_str: str
     sender_email: str
@@ -286,9 +301,9 @@ class MessageFieldForMessageEvent(BaseEventModel):
     sender_id: int
     subject: str
     topic_links: list[TopicLink]
-    submessages: list[dict[str, object]]
+    submessages: list[SubmessageFields]
     timestamp: int
-    type: str
+    type: Literal["stream"]
     display_recipient: str
     stream_id: int
 

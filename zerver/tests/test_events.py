@@ -751,6 +751,27 @@ class NormalActionsTest(BaseAction):
             )
         self.assertEqual(events[0]["message"][TOPIC_NAME], "")
 
+    def test_send_message_with_widget_events(self) -> None:
+        with self.verify_action() as events:
+            self.send_stream_message(
+                self.example_user("cordelia"),
+                "Verona",
+                "/poll Preference?\n\nyes\nno",
+                skip_capture_on_commit_callbacks=True,
+            )
+        check_message("events[0]", events[0])
+        self.assert_length(events[0]["message"]["submessages"], 1)
+
+        with self.verify_action() as events:
+            self.send_personal_message(
+                self.example_user("cordelia"),
+                self.user_profile,
+                "/poll Preference?\n\nyes\nno",
+                skip_capture_on_commit_callbacks=True,
+            )
+        check_direct_message("events[0]", events[0])
+        self.assert_length(events[0]["message"]["submessages"], 1)
+
     def test_user_creation_events_on_sending_messages(self) -> None:
         self.set_up_db_for_testing_user_access()
         polonius = self.example_user("polonius")
