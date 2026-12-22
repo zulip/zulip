@@ -43,23 +43,29 @@ export function get_corrected_color(hex_color: string): Colord {
     return colord(color);
 }
 
-export function get_stream_privacy_icon_color(
-    hex_color: string,
-    return_light_and_dark = false,
-): string {
+function get_stream_privacy_icon_colors(hex_color: string): {light: string; dark: string} {
     const corrected_color = get_corrected_color(hex_color);
-    const corrected_color_light = corrected_color.darken(0.12).toHex();
-    const corrected_color_dark = corrected_color.toHex();
+    return {
+        light: corrected_color.darken(0.12).toHex(),
+        dark: corrected_color.toHex(),
+    };
+}
 
-    if (return_light_and_dark) {
-        return `${corrected_color_light}, ${corrected_color_dark}`;
-    }
+export function get_stream_privacy_icon_color(hex_color: string): string {
+    const colors = get_stream_privacy_icon_colors(hex_color);
 
     if (settings_data.using_dark_theme()) {
-        return corrected_color_dark;
+        return colors.dark;
     }
 
-    return corrected_color_light;
+    return colors.light;
+}
+
+export function get_stream_privacy_icon_light_dark_color(hex_color: string): string {
+    // A CSS `light-dark()` value, which follows theme changes
+    // without the element using it being rerendered.
+    const colors = get_stream_privacy_icon_colors(hex_color);
+    return `light-dark(${colors.light}, ${colors.dark})`;
 }
 
 export function get_recipient_bar_color(color: string): string {
@@ -83,10 +89,6 @@ export function adjust_stream_privacy_icon_colors(
         const privacy_icon_color = stream.color;
 
         assert(privacy_icon_color);
-        const privacy_icon_colors_modified = get_stream_privacy_icon_color(
-            privacy_icon_color,
-            true,
-        );
 
         // We set a couple of CSS variables on the privacy icon, and let the
         // stylesheets decide when and how to use them. This gives us the
@@ -95,7 +97,7 @@ export function adjust_stream_privacy_icon_colors(
         // which would be otherwise impossible by specifying `color:` directly
         // in the `style` attribute in HTML.
         const original_color_css_variable = `--privacy-icon-color-original: ${privacy_icon_color};`;
-        const modified_colors_css_variable = `--privacy-icon-color-modified: light-dark(${privacy_icon_colors_modified});`;
+        const modified_colors_css_variable = `--privacy-icon-color-modified: ${get_stream_privacy_icon_light_dark_color(privacy_icon_color)};`;
 
         const stream_privacy_icon = document.querySelector<HTMLElement>(icon_selector);
 
