@@ -1144,17 +1144,21 @@ class UpdateMessageFlagsAddEvent(BaseEvent):
     all: bool
 
 
-class MessageDetailsCore(BaseEventModel):
-    type: Literal["private", "stream"]
-
-
-class MessageDetails(MessageDetailsCore):
-    # TODO: fix types to avoid optional fields
+class DirectMessageDetails(BaseEventModel):
+    type: Literal["private"]
+    user_ids: list[int]
     mentioned: bool | MISSING = MISSING
-    user_ids: list[int] | MISSING = MISSING
-    stream_id: int | MISSING = MISSING
-    topic: str | MISSING = MISSING
-    unmuted_stream_msg: bool | MISSING = MISSING
+
+
+class StreamMessageDetails(BaseEventModel):
+    type: Literal["stream"]
+    stream_id: int
+    topic: str
+    unmuted_stream_msg: bool
+    mentioned: bool | MISSING = MISSING
+
+
+MessageDetails = Annotated[DirectMessageDetails | StreamMessageDetails, Field(discriminator="type")]
 
 
 class UpdateMessageFlagsRemoveCoreEvent(BaseEvent):
