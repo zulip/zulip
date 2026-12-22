@@ -58,6 +58,9 @@ then installed in a fresh container. Various Nagios and other
 checks are run to confirm the installation worked.
 `commit-message-lint.yml` runs `gitlint` on a pull request's commits,
 using the rules in `.gitlint`, and rejects merge commits.
+`agent-and-workflow-files-changed-check.yml` shows a warning on pull
+requests that change AI agent instructions or GitHub workflows, so
+that reviewers read those changes on purpose. It never fails.
 
 `zulip-ci.yml` is designed to run our main test suites on all of our
 supported platforms. Out of them, only one of them runs the frontend

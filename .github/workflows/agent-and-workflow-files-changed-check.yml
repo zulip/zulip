@@ -1,0 +1,30 @@
+name: Agent and workflow file changes
+
+on:
+  pull_request:
+    paths:
+      - "**/AGENTS.md"
+      - "**/CLAUDE.md"
+      - "**/CLAUDE.local.md"
+      - "**/.claude/**"
+      - "**/.mcp.json"
+      - ".github/workflows/**"
+
+permissions: {}
+
+jobs:
+  warn-about-agent-and-workflow-changes:
+    runs-on: ubuntu-slim
+
+    steps:
+      - name: Show review guidance
+        run: |
+          echo "::warning title=Agent or workflow files changed::Read these changes yourself before running an AI agent on this branch or approving its workflows. See the job summary for guidance."
+          cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          This pull request changes files that instruct AI agents or define GitHub Actions workflows: `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.mcp.json` or `.github/workflows/`.
+
+          - Read the changes to these files yourself, rather than relying on an agent's summary.
+          - If the author is outside the Zulip organization, don't start an AI agent on this branch. See the [guide to reviewing with an AI agent](https://zulip.readthedocs.io/en/latest/contributing/code-reviewing.html#reviewing-with-an-ai-agent).
+
+          This check always passes. It doesn't mean that anyone has reviewed these files.
+          EOF
