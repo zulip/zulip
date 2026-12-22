@@ -33,8 +33,9 @@ from zerver.lib.email_mirror_helpers import (
 )
 from zerver.lib.exceptions import JsonableError, RateLimitedError
 from zerver.lib.markdown import get_markdown_link_for_url
-from zerver.lib.markdown.fenced_code import close_unclosed_fences, wrap_in_quote_block
+from zerver.lib.markdown.fenced_code import FENCE_RE, close_unclosed_fences, wrap_in_quote_block
 from zerver.lib.markdown.from_html import convert_html_to_markdown
+from zerver.lib.mention import BEFORE_MENTION_ALLOWED_REGEX, stream_wildcards, topic_wildcards
 from zerver.lib.message import normalize_body, truncate_topic
 from zerver.lib.rate_limiter import RateLimitedObject
 from zerver.lib.send_email import FromAddress
@@ -223,12 +224,49 @@ def construct_zulip_body(
 ## Sending the Zulip ##
 
 
+EMAIL_WILDCARD_ALTERNATION = "|".join(
+    sorted(stream_wildcards | topic_wildcards, key=len, reverse=True)
+)
+EMAIL_WILDCARD_RE = re.compile(
+    rf"(?P<code>(?P<ticks>`+)(?:(?!(?P=ticks)).)+?(?P=ticks))"
+    rf"|{BEFORE_MENTION_ALLOWED_REGEX}@\*\*(?P<wildcard>{EMAIL_WILDCARD_ALTERNATION})\*\*",
+)
+
+
+def _replace_email_wildcard(match: Match[str]) -> str:
+    code = match.group("code")
+    if code is not None:
+        return code
+    return f"@_**{match.group('wildcard')}**"
+
+
+def silence_email_gateway_wildcards(content: str) -> str:
+    lines = content.split("\n")
+    output = []
+    open_fence: str | None = None
+    for line in lines:
+        m = FENCE_RE.match(line)
+        if m:
+            fence = m.group("fence")
+            if open_fence is None:
+                open_fence = fence
+            elif fence[0] == open_fence[0] and len(fence) >= len(open_fence):
+                open_fence = None
+            output.append(line)
+        elif open_fence is not None:
+            output.append(line)
+        else:
+            output.append(EMAIL_WILDCARD_RE.sub(_replace_email_wildcard, line))
+    return "\n".join(output)
+
+
 def send_zulip(sender: UserProfile, stream: Stream, topic_name: str, content: str) -> None:
+    silenced_content = silence_email_gateway_wildcards(content)
     internal_send_stream_message(
         sender,
         stream,
         truncate_topic(topic_name),
-        normalize_body(content),
+        normalize_body(silenced_content),
         email_gateway=True,
     )
 
