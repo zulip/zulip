@@ -77,7 +77,9 @@ Zulip organization:
   computer, including its `.git` directory, so use a separate clone for
   code you don't trust, and don't start an agent there.
 - **Read changes to agent instructions and `.github/workflows/`
-  yourself**, rather than relying on the agent's summary.
+  yourself**, rather than relying on the agent's summary. Pull requests
+  that change these files get a warning from the "Agent and workflow
+  file changes" check.
 
 ### Code review checklist
 
