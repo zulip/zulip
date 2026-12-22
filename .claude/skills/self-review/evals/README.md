@@ -24,7 +24,8 @@ Then, for each case:
    `git fetch upstream <head>`. When adding a case, check that the
    problem is present at `head`.
 2. Start a fresh subagent with the reviewer prompt below, on the
-   model being tested. Don't tell it the known problem.
+   model being tested. Don't tell it the known problem. Turn off its
+   auto memory, which can mention the pull requests used as cases.
 3. Give all the reports for the case to one judge subagent, under
    random labels so that it can't tell which skill wrote which. It
    scores each report against the case's problem:
@@ -124,6 +125,21 @@ numbers are two runs.
 | `/code-review`, medium | 13     | 2        | 5      | 5.3            | 62k            | 1.5             |
 | `/code-review`, high   | 18, 15 | 0, 2     | 2, 3   | 5.7, 5.8       | 66k            | 2.6             |
 
+Claude Opus 5.6 on the same cases, with the current skill, which runs
+`/code-review` at high effort. "Effort" is the reviewer's own effort
+level. Each row is one run, scored twice by an Opus 5.5 judge that saw
+the reports and the diff but had no tools. The two scorings differed
+only on R18.
+
+| Effort | Hits   | Partials | Misses | Findings, mean | Tokens, median | Minutes, median |
+| ------ | ------ | -------- | ------ | -------------- | -------------- | --------------- |
+| Medium | 16, 16 | 2, 1     | 2, 3   | 6.4            | 108k           | 2.3             |
+| High   | 16, 16 | 2, 1     | 2, 3   | 5.9            | 118k           | 2.9             |
+
+Both efforts found the same 16 problems, so use medium, the default.
+That is no better or worse than Opus 5.5, which found 18 and 15 in two
+runs. The effort level of the Opus 5.5 runs wasn't recorded.
+
 Things the evals showed:
 
 - `/code-review` was the only version that stated the problem in P11,
@@ -132,13 +148,16 @@ Things the evals showed:
 - An earlier version listed patterns to look for, several taken
   from held-out cases. It found 15 and 14, about as many as the
   review steps without them.
-- No version reliably caught a misleading comment (R12, R18).
+- No version reliably caught a misleading comment (R12, R18). Opus 5.6
+  missed those and R08, a test that doesn't exercise its intended
+  path.
 
 ## Cost
 
-Large branches take up to 6 minutes per reviewer run. A judge run
-takes about 55,000 tokens. A held-out comparison of two skills is 40
-reviewer runs and 20 judge runs.
+Large branches take up to 6 minutes per reviewer run. With Opus 5.6,
+a run takes about 110,000 tokens, and up to 250,000 on the largest
+branch. A judge run takes about 55,000 tokens. A held-out comparison
+of two skills is 40 reviewer runs and 20 judge runs.
 
 ## Known limits
 
