@@ -4,18 +4,7 @@ from typing import Any
 
 import orjson
 from django.db import connection
-from django.db.models import (
-    Exists,
-    F,
-    Func,
-    JSONField,
-    OuterRef,
-    Q,
-    QuerySet,
-    Subquery,
-    TextField,
-    Value,
-)
+from django.db.models import Exists, F, Func, JSONField, OuterRef, Q, QuerySet, TextField, Value
 from django.db.models.functions import Cast
 from django.utils.translation import gettext as _
 from django.utils.translation import override as override_language
@@ -373,17 +362,11 @@ def participants_for_topic(realm_id: int, recipient_id: int, topic_name: str) ->
         subject__iexact=topic_name,
         is_channel_message=True,
     )
-    participants = set(
-        UserProfile.objects.filter(
-            Q(id__in=Subquery(messages.values("sender_id")))
-            | Q(
-                id__in=Subquery(
-                    Reaction.objects.filter(message__in=messages).values("user_profile_id")
-                )
-            )
-        ).values_list("id", flat=True)
+    sender_ids = messages.values_list("sender_id", flat=True)
+    reactor_ids = Reaction.objects.filter(message__in=messages).values_list(
+        "user_profile_id", flat=True
     )
-    return participants
+    return set(sender_ids.union(reactor_ids))
 
 
 def maybe_rename_general_chat_to_empty_topic(topic_name: str) -> str:
