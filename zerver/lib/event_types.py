@@ -230,6 +230,8 @@ class DirectMessageEvent(BaseEvent):
     type: Literal["message"]
     flags: list[str]
     message: MessageFieldForDirectMessageEvent
+    # Only sent to the client that sent the message.
+    local_message_id: str | MISSING = MISSING
 
 
 class DraftFieldsCore(BaseEventModel):
@@ -312,6 +314,8 @@ class MessageEvent(BaseEvent):
     type: Literal["message"]
     flags: list[str]
     message: MessageFieldForMessageEvent
+    # Only sent to the client that sent the message.
+    local_message_id: str | MISSING = MISSING
 
 
 class MutedTopicsEvent(BaseEvent):
