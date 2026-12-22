@@ -1949,7 +1949,8 @@ label.preferences-radio-choice-label {
     }
 }
 
-#attachments-load-error:has(.banner) {
+#attachments-load-error:has(.banner),
+#export-status-banner:has(.banner) {
     margin-bottom: 20px;
 }
 
