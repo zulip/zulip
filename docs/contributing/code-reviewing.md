@@ -56,6 +56,29 @@ the Zulip server codebase, use our [Git tool][git-tool]
 `tools/fetch-rebase-pull-request` to check out a pull request locally and rebase
 it onto `main`.
 
+### Reviewing with an AI agent
+
+AI coding agents take instructions from files in the checkout they run
+in, such as `AGENTS.md`, `.claude/` and READMEs. Some of those files
+can also run commands, or allow commands to run without asking you.
+Once you check out a pull request, its author controls all of them.
+
+When using an agent to review a pull request from someone outside the
+Zulip organization:
+
+- **Start the agent on an up-to-date `main`**, and have it read the
+  changes with `gh pr diff <number>`. An agent started on the pull
+  request's branch reads that branch's instructions instead of ours.
+- **Turn off automatic approval.** Use the mode where the agent asks
+  before running each command, and read each command before allowing it.
+- **Run the pull request's code only inside the [development
+  container][development-environment]**, never directly on your
+  computer. The container can write to the checkout it shares with your
+  computer, including its `.git` directory, so use a separate clone for
+  code you don't trust, and don't start an agent there.
+- **Read changes to agent instructions and `.github/workflows/`
+  yourself**, rather than relying on the agent's summary.
+
 ### Code review checklist
 
 The following review steps apply to the majority of PRs.
