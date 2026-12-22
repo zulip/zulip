@@ -286,6 +286,16 @@ export function is_display_full_name_loading(user_id: number): boolean {
     return is_placeholder_user(user_id) && !muted_users.is_user_muted(user_id);
 }
 
+export function has_placeholder_users(): boolean {
+    return people_by_user_id_dict.values().some((user) => user.is_placeholder_user);
+}
+
+// Leaves out placeholder users. We don't know their name or email
+// yet, so they can't be searched or picked.
+export function filter_placeholder_users(users: User[]): User[] {
+    return users.filter((user) => !user.is_placeholder_user);
+}
+
 // Repeating "Loading…" for every loading user in a list of names is
 // noise, so we keep only the first loading user.
 export function merge_loading_user_ids(user_ids: number[]): number[] {
@@ -427,6 +437,24 @@ export function get_display_full_names(user_ids: number[]): string[] {
     return user_ids.map((user_id) => get_display_full_name(user_id));
 }
 
+export type DisplayNameWithLoadingState = {
+    user_id: number;
+    name: string;
+    is_full_name_loading: boolean;
+};
+
+export function get_display_names_with_loading_state(
+    user_ids: number[],
+): DisplayNameWithLoadingState[] {
+    return user_ids
+        .map((user_id) => ({
+            user_id,
+            name: get_display_full_name(user_id),
+            is_full_name_loading: is_display_full_name_loading(user_id),
+        }))
+        .toSorted((a, b) => util.strcmp(a.name, b.name));
+}
+
 export function get_full_name(user_id: number): string {
     const person = get_by_user_id(user_id);
     return person.full_name;
@@ -451,7 +479,7 @@ export function get_recipients(user_ids_string: string): string[] {
         return [my_full_name()];
     }
 
-    const sorted_names = get_display_full_names(other_ids);
+    const sorted_names = get_display_full_names(merge_loading_user_ids(other_ids));
     sorted_names.sort(util.make_strcmp());
 
     return sorted_names;
@@ -1114,7 +1142,8 @@ export function get_people_for_dm(opts: {
 }
 
 export function get_people_for_search_bar(query: string): User[] {
-    const pred = build_person_matcher(query);
+    const person_matcher = build_person_matcher(query);
+    const pred = (user: User): boolean => !user.is_placeholder_user && person_matcher(user);
 
     const message_people = get_message_people().filter(
         (user) => !user.is_inaccessible_user && !user.is_deleted,
@@ -1206,6 +1235,11 @@ export function filter_people_by_search_terms(users: User[], search_string: stri
 export function dm_matches_search_string(users: User[], search_string: string): boolean {
     const matcher = build_person_matcher(search_string);
 
+    if (search_string !== "") {
+        // The name and email of a placeholder user are not known yet,
+        // so they can't match.
+        users = filter_placeholder_users(users);
+    }
     return users.some((user) => matcher(user));
 }
 
@@ -2168,11 +2202,19 @@ function mark_unfetched_placeholder_users_inaccessible(requested_user_ids: Itera
     }
 }
 
-export async function initialize(
+// The background fetch may still have many users to go, so this
+// fetches one user right away when the UI needs their data now.
+export async function fetch_placeholder_user_now(user_id: number): Promise<void> {
+    add_fetched_users(await fetch_user_batch([user_id]));
+    notify_users_fetch_failing(false);
+    mark_unfetched_placeholder_users_inaccessible([user_id]);
+}
+
+export function initialize(
     my_user_id: number,
     people_params: StateData["people"],
     user_group_params: StateData["user_groups"],
-): Promise<void> {
+): void {
     initialize_current_user(my_user_id);
     populate_valid_user_ids(
         user_group_params,
@@ -2201,8 +2243,11 @@ export async function initialize(
         user_ids_to_fetch.delete(person.user_id);
     }
 
-    // Fetch all the missing users. This code path is temporary: We
-    // plan to move to a model where the web app expects to have an
-    // incomplete users dataset in large organizations.
-    await get_or_fetch_users_from_ids([...user_ids_to_fetch]);
+    // We don't wait for the missing users to be fetched, so that the
+    // app can load quickly in large organizations. Placeholder users
+    // stand in for them until their data arrives.
+    for (const user_id of user_ids_to_fetch) {
+        add_placeholder_user(user_id);
+    }
+    void get_or_fetch_users_from_ids([...user_ids_to_fetch]);
 }

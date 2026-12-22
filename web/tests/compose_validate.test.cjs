@@ -1009,3 +1009,105 @@ test_ui("test_warn_if_guest_in_dm_recipient", ({mock_template, override}) => {
     );
     assert.deepEqual(compose_state.get_recipient_guest_ids_for_dm_warning(), [33, 34]);
 });
+
+test_ui("handle_users_fetched", ({mock_template, override, override_rewire}) => {
+    override(realm, "realm_can_access_all_users_group", everyone.id);
+    override(realm, "realm_direct_message_permission_group", everyone.id);
+    override(realm, "realm_direct_message_initiator_group", everyone.id);
+    override(realm, "realm_enable_guest_user_dm_warning", true);
+
+    const loading_guest_id = 51;
+    const loading_deactivated_user_id = 52;
+    people.add_placeholder_user(loading_guest_id);
+    people.add_placeholder_user(loading_deactivated_user_id);
+
+    const guest_banner_selector = `#compose_banners .${CSS.escape(
+        compose_banner.CLASSNAMES.guest_in_dm_recipient_warning,
+    )}`;
+    function compose_dm_to(user_id) {
+        compose_state.set_message_type("private");
+        compose_state.set_recipient_guest_ids_for_dm_warning([]);
+        initialize_pm_pill(mock_template);
+        $("textarea#compose-textarea").val("draft text");
+        $("#send_message_form").set_find_results(
+            ".message-textarea",
+            $("textarea#compose-textarea"),
+        );
+        $("#compose-send-button")[0] = {};
+        compose_state.set_private_message_recipient_ids([user_id]);
+        $.reset_selector(guest_banner_selector);
+        $.set_results(guest_banner_selector, []);
+        const pill = compose_pm_pill.widget.getPillByPredicate((item) => item.user_id === user_id);
+        pill.$element.replaceWith = noop;
+        compose_validate.validate_and_update_send_button_status();
+        assert.ok(!$("#compose-send-button").hasClass("disabled-message-send-controls"));
+    }
+
+    let guest_warning_shown = false;
+    mock_template("compose_banner/guest_in_dm_recipient_warning.hbs", false, (data) => {
+        assert.equal(
+            data.banner_text,
+            $t({defaultMessage: "Loaded Guest is a guest in this organization."}),
+        );
+        guest_warning_shown = true;
+        return "<banner-stub>";
+    });
+    let deactivated_error_shown = false;
+    mock_template("compose_banner/compose_banner.hbs", false, (data) => {
+        assert.equal(data.classname, compose_banner.CLASSNAMES.deactivated_user);
+        deactivated_error_shown = true;
+        return "<banner-stub>";
+    });
+
+    // A recipient who turns out to be a guest gets the guest warning.
+    compose_dm_to(loading_guest_id);
+    people.add_active_user(
+        make_user({
+            email: "loaded_guest@example.com",
+            user_id: loading_guest_id,
+            full_name: "Loaded Guest",
+            role: Role.GUEST,
+        }),
+    );
+    compose_recipient.handle_users_fetched([loading_guest_id]);
+    assert.ok(guest_warning_shown);
+    assert.ok(!$("#compose-send-button").hasClass("disabled-message-send-controls"));
+    assert.equal($("textarea#compose-textarea").val(), "draft text");
+
+    // A recipient who turns out to be deactivated disables sending.
+    compose_dm_to(loading_deactivated_user_id);
+    people.add_active_user(
+        make_user({
+            email: "loaded_deactivated@example.com",
+            user_id: loading_deactivated_user_id,
+            full_name: "Loaded Deactivated",
+        }),
+    );
+    people.deactivate(people.get_by_user_id(loading_deactivated_user_id));
+    compose_recipient.handle_users_fetched([loading_deactivated_user_id]);
+    assert.ok(deactivated_error_shown);
+    assert.ok($("#compose-send-button").hasClass("disabled-message-send-controls"));
+    assert.ok($("textarea#compose-textarea").prop("disabled"));
+    assert.equal($("textarea#compose-textarea").val(), "draft text");
+
+    // The placeholder text is updated for any fetched recipient, and
+    // the checks run only for a fetched recipient of a DM being composed.
+    let checks_run = 0;
+    override_rewire(compose_validate, "validate_and_update_send_button_status", () => {
+        checks_run += 1;
+    });
+    let placeholder_text_updates = 0;
+    override_rewire(compose_recipient, "update_compose_area_placeholder_text", () => {
+        placeholder_text_updates += 1;
+    });
+    compose_recipient.handle_users_fetched([loading_deactivated_user_id]);
+    assert.equal(checks_run, 1);
+    assert.equal(placeholder_text_updates, 1);
+    compose_recipient.handle_users_fetched([alice.user_id]);
+    assert.equal(checks_run, 1);
+    assert.equal(placeholder_text_updates, 1);
+    compose_state.set_message_type(undefined);
+    compose_recipient.handle_users_fetched([loading_deactivated_user_id]);
+    assert.equal(checks_run, 1);
+    assert.equal(placeholder_text_updates, 2);
+});

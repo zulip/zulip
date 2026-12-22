@@ -260,6 +260,10 @@ export function initialize_kitchen_sink_stuff() {
     //      the code here can probably be moved to more
     //      specific-purpose modules like message_viewport.ts.
 
+    if (SHIMMER_DURATION !== null) {
+        document.documentElement.style.setProperty("--shimmer-duration", SHIMMER_DURATION + "s");
+    }
+
     const throttled_mousewheelhandler = _.throttle((_e, delta) => {
         if (!narrow_state.is_message_feed_visible()) {
             // Since this function is called with a delay, it's
@@ -435,7 +439,7 @@ function initialize_unread_ui() {
     unread_ui.initialize({mark_narrow_as_read: unread_ops.mark_narrow_as_read});
 }
 
-export async function initialize_everything(state_data) {
+export function initialize_everything(state_data) {
     /*
         When we initialize our various modules, a lot
         of them will consume data from the server
@@ -523,7 +527,7 @@ export async function initialize_everything(state_data) {
     // has permission to access all other users.
     user_groups.initialize(state_data.user_groups);
 
-    await people.initialize(current_user.user_id, state_data.people, state_data.user_groups);
+    people.initialize(current_user.user_id, state_data.people, state_data.user_groups);
     starred_messages.initialize(state_data.starred_messages);
 
     // Must happen after people.initialize(). And also before

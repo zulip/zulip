@@ -323,6 +323,23 @@ export function update_user_name_in_compose(user_id: number, full_name: string):
     update_compose_area_placeholder_text();
 }
 
+export function handle_users_fetched(user_ids: number[]): void {
+    const is_recipient_fetched = compose_pm_pill
+        .get_user_ids()
+        .some((user_id) => user_ids.includes(user_id));
+    if (!is_recipient_fetched) {
+        return;
+    }
+    compose_pm_pill.update_placeholder_user_pills();
+    update_compose_area_placeholder_text();
+    if (compose_state.get_message_type() === "private") {
+        // Whether a placeholder user is a guest or deactivated is only
+        // known once their data is fetched.
+        compose_validate.warn_if_guest_in_dm_recipient();
+        compose_validate.validate_and_update_send_button_status();
+    }
+}
+
 function item_click_callback(event: JQuery.ClickEvent, dropdown: tippy.Instance): void {
     const recipient_id_str = $(event.currentTarget).attr("data-unique-id");
     assert(recipient_id_str !== undefined);

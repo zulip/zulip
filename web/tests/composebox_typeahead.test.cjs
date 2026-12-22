@@ -3571,6 +3571,83 @@ test("muted users excluded from results", () => {
     assert.deepEqual(results, [mention_all, call_center]);
 });
 
+test("user typeaheads wait for users to load", ({override, override_rewire}) => {
+    function make_fake_typeahead() {
+        return {
+            is_loading: false,
+            lookup_args: [],
+            lookup(...args) {
+                this.lookup_args.push(args);
+            },
+        };
+    }
+    const options_by_element = new Map();
+    const typeahead_by_element = new Map();
+    override(bootstrap_typeahead, "Typeahead", (input_element, options) => {
+        options_by_element.set(input_element.$element[0], options);
+        const typeahead = make_fake_typeahead();
+        typeahead_by_element.set(input_element.$element[0], typeahead);
+        return typeahead;
+    });
+    ct.initialize({on_enter_send: noop});
+    const compose_options = options_by_element.get($("textarea#compose-textarea")[0]);
+    const pm_recipient_options = options_by_element.get($("#private_message_recipient")[0]);
+    const pm_recipient_typeahead = typeahead_by_element.get($("#private_message_recipient")[0]);
+
+    const input_element = {
+        $element: {
+            closest: () => [],
+        },
+        type: "textarea",
+    };
+    const typeahead_instance = make_fake_typeahead();
+    function get_candidates(input) {
+        override_rewire(ct, "split_at_cursor", () => [input, ""]);
+        return ct.get_candidates(input, input_element, typeahead_instance, "");
+    }
+
+    assert.deepEqual(get_candidates("@corde"), [{...cordelia_item, is_silent: false}]);
+    assert.equal(compose_options.loading_text(), false);
+    assert.equal(pm_recipient_options.loading_text(), false);
+
+    people.add_placeholder_user(1000);
+
+    // Mentions are ranked among all users, so none are listed until
+    // every user has loaded.
+    assert.deepEqual(get_candidates("@corde"), []);
+    assert.equal(compose_options.loading_text(), "translated: Loading users…");
+    assert.deepEqual(get_candidates("@_corde"), []);
+    assert.equal(compose_options.loading_text(), "translated: Loading users…");
+    assert.equal(pm_recipient_options.loading_text(), "translated: Loading users…");
+
+    // Once users are fetched, the DM recipient box and the compose box
+    // or message edit box that waits for them are rerun, while they
+    // still show the loading indicator.
+    pm_recipient_typeahead.is_loading = true;
+    typeahead_instance.is_loading = true;
+    ct.handle_users_fetched();
+    assert.deepEqual(pm_recipient_typeahead.lookup_args, [[false, true]]);
+    assert.deepEqual(typeahead_instance.lookup_args, [[false]]);
+    pm_recipient_typeahead.is_loading = false;
+    typeahead_instance.is_loading = false;
+    ct.handle_users_fetched();
+    assert.deepEqual(pm_recipient_typeahead.lookup_args, [[false, true]]);
+    assert.deepEqual(typeahead_instance.lookup_args, [[false]]);
+
+    // Other completions don't wait for users.
+    assert.deepEqual(get_candidates(":tada"), [make_emoji(emoji_tada)]);
+    assert.equal(compose_options.loading_text(), false);
+});
+
+test("placeholder users excluded from results", () => {
+    let results = ct.get_person_suggestions("corde", {});
+    assert.deepEqual(results, [cordelia_item]);
+
+    people.add_active_user({...cordelia, is_placeholder_user: true});
+    results = ct.get_person_suggestions("corde", {});
+    assert.deepEqual(results, []);
+});
+
 test("direct message recipients sorted according to stream / topic being viewed", () => {
     // This tests that direct message recipient results are sorted with
     // subscribers of the stream / topic being viewed being given priority.

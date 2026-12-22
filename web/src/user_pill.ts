@@ -142,6 +142,7 @@ export function typeahead_source(
     setting_type?: "realm" | "stream" | "group",
 ): UserPillData[] {
     let users = exclude_bots ? people.get_realm_active_human_users() : people.get_realm_users();
+    users = people.filter_placeholder_users(users);
     if (setting_name !== undefined) {
         assert(setting_type !== undefined);
         const group_setting_config = group_permission_settings.get_group_permission_setting_config(
@@ -197,6 +198,28 @@ export function update_pill_full_name(
         return;
     }
     pill_widget.updatePill(pill.$element[0]!, {...pill.item, full_name});
+}
+
+export function update_placeholder_user_pills(
+    pill_widget: UserPillWidget | CombinedPillContainer | GroupSettingPillContainer,
+): void {
+    for (const item of pill_widget.items()) {
+        if (item.type !== "user" || !item.is_placeholder_user) {
+            continue;
+        }
+        const user = people.maybe_get_user_by_id(item.user_id, true);
+        if (user === undefined || user.is_placeholder_user) {
+            continue;
+        }
+        const pill = pill_widget.getPillByPredicate(
+            (pill_item: CombinedPill) =>
+                pill_item.type === "user" && pill_item.user_id === item.user_id,
+        );
+        assert(pill !== undefined);
+        // updatePill doesn't run the widget's create and remove
+        // callbacks, so this isn't treated as an edit by the user.
+        pill_widget.updatePill(pill.$element[0]!, create_pill_data(user));
+    }
 }
 
 export function generate_pill_html(item: UserPill, show_user_status_emoji = false): string {

@@ -144,7 +144,7 @@ export function update_placeholder_user_mentions(user_ids: number[]): void {
         if (user_id === undefined || user_id === "*" || !fetched_user_ids.has(user_id)) {
             return;
         }
-        $(this).removeClass("is-placeholder-user");
+        $(this).removeClass("is-placeholder-user view_user_card_tooltip");
         const person = people.maybe_get_user_by_id(user_id, true);
         if (
             person !== undefined &&
@@ -241,7 +241,7 @@ export const update_elements = ($content: JQuery): void => {
                 if (person === undefined) {
                     people.add_inaccessible_user(user_id);
                 } else if (person.is_placeholder_user) {
-                    $(this).addClass("is-placeholder-user");
+                    $(this).addClass("is-placeholder-user view_user_card_tooltip");
                 }
                 wrap_mention_content_in_dom_element(this);
                 return;
