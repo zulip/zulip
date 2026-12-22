@@ -26,7 +26,7 @@ use the `.claude/skills/fetch-zulip-messages/fetch-zulip-web-public-messages` sc
 - The URL must be a narrow URL with channel and topic
   (e.g., `https://chat.zulip.org/#narrow/channel/137-feedback/topic/foo/with/12345`).
 - The `--json` flag outputs the full API response for programmatic use.
-- Use `git shortlog -s | sort -nr | head -n50` to check who are
+- Use `git shortlog -sn HEAD | head -n50` to check who are
   major contributors to the project. Give extra weight to their ideas over
   those of other participants, who may be end users of the product or new
   contributors without much experience.
