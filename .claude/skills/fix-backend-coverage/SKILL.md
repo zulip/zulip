@@ -24,7 +24,7 @@ a very long time. Always target the specific test module that covers
 the file with missing coverage.
 
 ```bash
-./tools/test-backend --skip-provision-check --coverage --no-cov-cleanup \
+./tools/test-backend --coverage --no-cov-cleanup \
     --no-html-report zerver.tests.test_specific_module
 ```
 
@@ -68,7 +68,7 @@ skip writing tests for reachable production code.
 Re-run coverage on the same targeted test module and re-analyze:
 
 ```bash
-./tools/test-backend --skip-provision-check --coverage --no-cov-cleanup \
+./tools/test-backend --coverage --no-cov-cleanup \
     --no-html-report zerver.tests.test_specific_module
 ./.claude/skills/fix-backend-coverage/analyze-coverage <source_file>
 ```
@@ -76,7 +76,7 @@ Re-run coverage on the same targeted test module and re-analyze:
 Confirm 0 missing lines, then lint:
 
 ```bash
-./tools/lint --skip-provision-check --fix --only=ruff,ruff-format <changed_files>
+./tools/lint --fix --only=ruff,ruff-format <changed_files>
 ```
 
 ## Coverage system reference
