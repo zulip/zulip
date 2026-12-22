@@ -21,8 +21,13 @@ Since `git rebase -i` requires an interactive editor, use
    GIT_SEQUENCE_EDITOR=/path/to/todo-script.sh git rebase -i <base>
    ```
 
-   Note: `--autosquash` alone without `-i` does **not** reorder or
-   squash anything.
+   If the todo only needs to move each fixup next to its target, skip
+   the script and use `--autosquash`. Before Git 2.44, it does nothing
+   without `-i`:
+
+   ```bash
+   GIT_SEQUENCE_EDITOR=true git rebase -i --autosquash <base>
+   ```
 
 3. **Rewording commit messages:** Use `git format-patch` to export
    commits as patch files, edit the message headers in the patch
