@@ -59,6 +59,13 @@ export function is_active(modal_id: string): boolean {
     return $micromodal.attr("id") === modal_id;
 }
 
+function hide_popovers_on_escape(e: JQuery.KeyDownEvent): void {
+    if (e.key === "Escape" && popovers.any_active()) {
+        popovers.hide_all();
+        e.stopPropagation();
+    }
+}
+
 // If conf.autoremove is true, the modal element will be removed from the DOM
 // once the modal is hidden.
 // conf also accepts the following optional properties:
@@ -150,12 +157,7 @@ export function open(
     // Micromodal closes the modal on Escape using a keydown handler on the
     // modal element. We handle the key on the overlay, which is inside that
     // element, so that Escape can close just an open popover.
-    $overlay.on("keydown", (e) => {
-        if (e.key === "Escape" && popovers.any_active()) {
-            popovers.hide_all();
-            e.stopPropagation();
-        }
-    });
+    $overlay.on("keydown", hide_popovers_on_escape);
 
     $overlay.on("click", (e) => {
         if (!$(e.target).is(".modal__overlay") || $(e.target).hasClass("ignore-overlay-click")) {
@@ -281,4 +283,17 @@ export function close_active_if_any(): void {
     if (any_active()) {
         close_active();
     }
+}
+
+export function initialize(): void {
+    // Most popovers are attached to the body, not to the modal that they
+    // are open over. When focus is in one of them, Micromodal closes the
+    // modal on Escape using a keydown handler on the document. We handle
+    // the key before it gets there, so that Escape can close just the
+    // popover.
+    $("body").on("keydown", (e) => {
+        if (any_active()) {
+            hide_popovers_on_escape(e);
+        }
+    });
 }
