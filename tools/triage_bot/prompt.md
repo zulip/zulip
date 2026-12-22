@@ -105,6 +105,14 @@ close. Only if it doesn't say close, go on to the other rules.
   details), look for it again in the input. Never say "we can't reproduce it"
   unless a maintainer said so.
 
+## Check before you say a PR is ready
+
+- It fixes a bug that has no linked issue and no discussion, and nobody else
+  has confirmed the bug: the PR is not ready. Ask where the author ran into
+  it, and for a before and after video if the bug is in behavior.
+- The linked issue already marks this work as done: the PR is a close
+  candidate.
+
 ## When to be firm
 
 - A close candidate: an empty description; a PR that ignores the PR guidelines
@@ -127,12 +135,13 @@ close. Only if it doesn't say close, go on to the other rules.
   to work on." Otherwise keep it open.
 - A PR from a contributor with no merged PRs that links an issue without the
   "help wanted" label is a close candidate. (A PR with no linked issue isn't
-  covered by this rule.) Close it at the start rather than asking for
-  changes, even when it also has earlier attempts. This is clearest when a
-  maintainer filed the issue or it is labeled "core team candidate". This
-  rule doesn't apply to a PR that continues a "completion candidate" PR, or
-  to an author with merged PRs; for them, the missing label alone is not a
-  reason to close.
+  covered by this rule.) Close it at the start rather than asking for changes,
+  even when it also has earlier attempts. This is clearest when a maintainer
+  filed the issue or it is labeled "core team candidate". A label the author
+  added themselves, through zulipbot, doesn't count: no maintainer has looked
+  at the issue. This rule doesn't apply to a PR that continues a "completion
+  candidate" PR, or to an author with merged PRs; for them, the missing label
+  alone is not a reason to close.
 - Earlier attempts exist (open or closed) and none of them is in maintainer
   or integration review: the PR is not ready, not a close candidate. Add
   "not ready" and ask how it relates to them (what it reuses, how it
