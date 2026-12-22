@@ -1,3 +1,4 @@
+import Handlebars from "handlebars/runtime.js";
 import {$} from "jquery";
 import type * as tippy from "tippy.js";
 import * as z from "zod/mini";
@@ -8,6 +9,7 @@ import render_admin_export_consent_list from "../templates/settings/admin_export
 import render_admin_export_list from "../templates/settings/admin_export_list.hbs";
 import render_start_export_modal from "../templates/start_export_modal.hbs";
 
+import * as banners from "./banners.ts";
 import * as channel from "./channel.ts";
 import * as components from "./components.ts";
 import * as compose_banner from "./compose_banner.ts";
@@ -27,7 +29,6 @@ import * as settings_config from "./settings_config.ts";
 import {current_user, realm} from "./state_data.ts";
 import * as timerender from "./timerender.ts";
 import type {HTMLSelectOneElement} from "./types.ts";
-import * as ui_report from "./ui_report.ts";
 import {user_settings} from "./user_settings.ts";
 
 export const export_consent_schema = z.object({
@@ -376,7 +377,7 @@ function show_start_export_modal(): void {
 
     function start_export(): void {
         dialog_widget.show_dialog_spinner();
-        const $export_status = $("#export_status");
+        const $export_status_banner = $("#export-status-banner").expectOne();
         const export_type = get_export_type_from_select(
             $<HTMLSelectOneElement>("select:not([multiple])#export_type"),
         );
@@ -386,16 +387,35 @@ function show_start_export_modal(): void {
             data: {export_type},
             success() {
                 dialog_widget.hide_dialog_spinner();
-                ui_report.success(
-                    $t_html({defaultMessage: "Export started. Check back in a few minutes."}),
-                    $export_status,
+                banners.open_and_close(
+                    {
+                        intent: "success",
+                        label: $t({
+                            defaultMessage: "Export started. Check back in a few minutes.",
+                        }),
+                        buttons: [],
+                        close_button: false,
+                    },
+                    $export_status_banner,
                     4000,
                 );
                 dialog_widget.close();
             },
             error(xhr) {
                 dialog_widget.hide_dialog_spinner();
-                ui_report.error($t_html({defaultMessage: "Export failed"}), xhr, $export_status);
+                const error_message = channel.xhr_error_message(
+                    $t_html({defaultMessage: "Export failed"}),
+                    xhr,
+                );
+                banners.open(
+                    {
+                        intent: "danger",
+                        label: new Handlebars.SafeString(error_message),
+                        buttons: [],
+                        close_button: false,
+                    },
+                    $export_status_banner,
+                );
                 dialog_widget.close();
             },
         });
