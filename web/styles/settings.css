@@ -2572,7 +2572,7 @@ input.settings_text_input:disabled {
 
     .profile-field-checkbox {
         display: flex;
-        align-items: flex-start;
+        align-items: center;
         max-width: 100%;
 
         .rendered-checkbox {
