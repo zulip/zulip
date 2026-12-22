@@ -75,6 +75,8 @@ close. Only if it doesn't say close, go on to the other rules.
    - Ask the author: say exactly what to change or answer, nothing else.
    - Close: the first sentence says we're closing it and why. Then say what
      would change that, if anything. No invitation to keep working on it.
+   - When you cite a comment, link the comment's own URL if the input shows
+     it, not the issue or PR it is on.
    - Needs a design decision: link the discussion and invite the author to
      share their use case there.
    - In the reply, ping people by their GitHub login (@emilysutherlin),

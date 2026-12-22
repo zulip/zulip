@@ -58,7 +58,8 @@ def comment_line(comment: Comment, limit: int = COMMENT_CHARS) -> str:
         return f"- [{author}, {created}] {one_line(comment.body, BOT_COMMENT_CHARS)}"
     role = "maintainer" if comment.is_maintainer else comment.association.lower()
     kind = comment_kind(comment)
-    return f"- [{author}, {role}, {created}, {kind}] {clip(comment.body, limit)}"
+    link = f", {comment.url}" if comment.is_maintainer else ""
+    return f"- [{author}, {role}, {created}, {kind}{link}] {clip(comment.body, limit)}"
 
 
 def ci_status(result: str | None) -> str:
@@ -134,7 +135,8 @@ def attempt_lines(gathered: GatheredItem) -> list[str]:
         if attempt.last_maintainer_comment:
             comment = attempt.last_maintainer_comment
             lines.append(
-                f"  last maintainer comment ({comment.author}, {day(comment.created_at)}): "
+                f"  last maintainer comment ({comment.author}, {day(comment.created_at)}, "
+                f"{comment.url}): "
                 f"{one_line(comment.body, MAINTAINER_COMMENT_CHARS)}"
             )
         if gathered.item.kind == "pr":
