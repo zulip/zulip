@@ -10,7 +10,7 @@ from django.utils.translation import gettext as _
 from django.utils.translation import override as override_language
 
 from zerver.actions.message_send import internal_send_private_message
-from zerver.lib.event_types import Export, RealmExportEvent
+from zerver.lib.event_types import RealmExportEvent, RealmExportFields
 from zerver.lib.export import (
     export_realm_wrapper,
     export_tarball_prefix,
@@ -25,7 +25,7 @@ from zerver.tornado.django_api import send_event_on_commit
 
 def notify_realm_export(realm: Realm) -> None:
     event = RealmExportEvent(
-        exports=[Export(**export) for export in get_realm_exports_serialized(realm)],
+        exports=[RealmExportFields(**export) for export in get_realm_exports_serialized(realm)],
     )
     send_event_on_commit(realm, event, realm.get_human_admin_users().values_list("id", flat=True))
 

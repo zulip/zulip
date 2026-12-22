@@ -10,11 +10,11 @@ from pydantic import MISSING
 
 from zerver.lib.event_types import (
     BaseEvent,
-    Group,
     SubscriptionPeerAddEvent,
     UserGroupAddMembersEvent,
     UserGroupAddSubgroupsEvent,
     UserGroupData,
+    UserGroupFields,
     UserGroupRemoveEvent,
     UserGroupRemoveMembersEvent,
     UserGroupRemoveSubgroupsEvent,
@@ -221,7 +221,7 @@ def do_send_create_user_group_event(
         )
 
     event = InternalUserGroupAddEvent(
-        group=Group(
+        group=UserGroupFields(
             name=user_group.name,
             creator_id=creator_id,
             date_created=date_created,

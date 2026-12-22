@@ -5,7 +5,11 @@ from django.db import transaction
 from django.utils.translation import gettext as _
 
 from zerver.lib.default_streams import get_default_stream_ids_for_realm
-from zerver.lib.event_types import DefaultStreamGroupsEvent, DefaultStreamsEvent, StreamGroup
+from zerver.lib.event_types import (
+    DefaultStreamGroupFields,
+    DefaultStreamGroupsEvent,
+    DefaultStreamsEvent,
+)
 from zerver.lib.exceptions import JsonableError
 from zerver.models import DefaultStream, DefaultStreamGroup, Realm, Stream
 from zerver.models.streams import get_default_stream_groups
@@ -64,7 +68,7 @@ def notify_default_streams(realm: Realm) -> None:
 def notify_default_stream_groups(realm: Realm) -> None:
     event = DefaultStreamGroupsEvent(
         default_stream_groups=[
-            StreamGroup(**group_dict)
+            DefaultStreamGroupFields(**group_dict)
             for group_dict in default_stream_groups_to_dicts_sorted(
                 get_default_stream_groups(realm)
             )
