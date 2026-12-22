@@ -29,8 +29,8 @@ uncovered line:
 - **Testable code**: A branch or path that can be reached with the
   right test input. Fix by adding tests.
 - **Defensive/unreachable assertion**: Code like `assert(false, ...)`
-  that exists only as a safety net. These are automatically excluded
-  by `COVERAGE_EXCLUDE_LINES` in `tools/test-js-with-node`.
+  that exists only as a safety net. Nothing excludes these
+  automatically; see Step 4.
 - **Code that is unreachable or otherwise not worth testing**:
   Mark with `// istanbul ignore next` comments. Use sparingly.
 
@@ -74,9 +74,7 @@ coverage output files to see whether it covered a target line.
 ## Key files
 
 - `tools/test-js-with-node` — Test runner, coverage enforcement,
-  `EXEMPT_FILES` list, `COVERAGE_EXCLUDE_LINES` patterns
-- `tools/coveragerc` — Python equivalent (for reference on pattern
-  style)
+  `EXEMPT_FILES` list
 - `web/tests/*.test.cjs` — All JS test files
 - `var/node-coverage/` — Generated coverage reports (HTML viewable
   at `http://zulipdev.com:9991/node-coverage/index.html`), but
