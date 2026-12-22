@@ -75,6 +75,18 @@ close. Only if it doesn't say close, go on to the other rules.
    - Ask the author: say exactly what to change or answer, nothing else.
    - Close: the first sentence says we're closing it and why. Then say what
      would change that, if anything. No invitation to keep working on it.
+   - Asking for screenshots or videos: link the guide on presenting visual
+     changes
+     (https://zulip.readthedocs.io/en/latest/contributing/presenting-visual-changes.html).
+   - When the reply mentions one of these, link its guide:
+     - PR guidelines, template or self-review checklist:
+       https://zulip.readthedocs.io/en/latest/contributing/reviewable-prs.html
+     - AI use policy:
+       https://zulip.readthedocs.io/en/latest/contributing/contributing.html#ai-use-policy-and-guidelines
+     - Commit structure:
+       https://zulip.readthedocs.io/en/latest/contributing/commit-discipline.html
+     - Development environment:
+       https://zulip.readthedocs.io/en/latest/development/overview.html
    - When you cite a comment, link the comment's own URL if the input shows
      it, not the issue or PR it is on.
    - Needs a design decision: link the discussion and invite the author to
