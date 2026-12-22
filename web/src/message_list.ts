@@ -731,6 +731,12 @@ export class MessageList {
         }
     }
 
+    replace_message(message: Message): void {
+        if (this.data.replace_message(message)) {
+            this.rerender_view();
+        }
+    }
+
     get_last_message_sent_by_me(): Message | undefined {
         return this.data.get_last_message_sent_by_me();
     }

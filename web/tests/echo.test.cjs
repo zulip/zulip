@@ -72,6 +72,7 @@ message_lists.current = {
         },
     },
     change_message_id: noop,
+    replace_message: noop,
     add_messages: noop,
     remove_and_rerender: noop,
 };
@@ -89,6 +90,7 @@ const home_msg_list = {
     },
     preserver_rendered_state: true,
     change_message_id: noop,
+    replace_message: noop,
     add_messages: noop,
     remove_and_rerender: noop,
 };
