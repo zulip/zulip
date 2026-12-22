@@ -656,6 +656,7 @@ export async function initialize_everything(state_data) {
         upload_pasted_file: upload.upload_pasted_file,
     });
     overlays.initialize();
+    modals.initialize();
     invite.initialize();
     message_view_header.initialize();
     server_events_state.initialize({
