@@ -218,12 +218,14 @@ coherent idea."** This is non-negotiable.
 
 ### Open Independently Useful Fixes as Separate PRs
 
-If, while building a feature, you find and fix a pre-existing bug or
-make a refactor that would be worth merging even if the feature never
-lands, split this into its own PR. A small isolated PR gets more
-scrutiny than the same change as part of a large PR. Prep commits
-that mainly make sense in the context of the feature PR should stay
-in the feature's PR.
+If you notice a problem that is unrelated to your task, don't fix it.
+List it when you report on your work, and let the user decide.
+
+If your work needs a bug fix or refactor that would be worth merging
+even if the feature never lands, split this into its own PR. A small
+isolated PR gets more scrutiny than the same change as part of a large
+PR. Prep commits that mainly make sense in the context of the feature
+PR should stay in the feature's PR.
 
 ### Commit Message Format
 
@@ -241,6 +243,7 @@ test files).
 
 Manage your time by running specific backend test collections, not
 the entire suite; the node suite is fast enough to run in full.
+Once they pass, don't run them again unless the code has changed.
 
 ```bash
 # Includes mypy and typescript checkers
