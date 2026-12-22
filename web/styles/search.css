@@ -260,6 +260,14 @@
         }
     }
 
+    .channel-privacy-type-icon .zulip-icon {
+        /* Calculated from visual inspection to look good for
+           12px-20px font sizes. Suggestions can start at fractional
+           pixel positions, where an em value here would round to a
+           different offset from the text in different rows. */
+        top: 1px;
+    }
+
     #searchbox-input-container {
         display: grid;
         /* The next two styles override .input-append style from app_components.js */
