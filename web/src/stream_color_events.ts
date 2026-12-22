@@ -23,9 +23,14 @@ function update_table_message_recipient_stream_color(
 
 function update_stream_privacy_color(id: string, color: string): void {
     $(`.stream-privacy-original-color-${CSS.escape(id)}`).css("color", color);
-    color = stream_color.get_stream_privacy_icon_color(color);
-    // `modified-color` is only used in recipient bars.
-    $(`.stream-privacy-modified-color-${CSS.escape(id)}`).css("color", color);
+    // `modified-color` is used in recipient bars and channel search
+    // pills. Unlike recipient bars in the message feed, search pills
+    // aren't updated when the theme changes, so we set the colors for
+    // both themes.
+    $(`.stream-privacy-modified-color-${CSS.escape(id)}`).css(
+        "color",
+        stream_color.get_stream_privacy_icon_light_dark_color(color),
+    );
 }
 
 function update_message_recipient_color(stream_id: number, color: string): void {
