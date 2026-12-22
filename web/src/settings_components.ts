@@ -1495,12 +1495,16 @@ function should_disable_save_button_for_time_limit_settings(
             $dropdown_elem.closest(".settings-section.show").attr("id") ===
             "realm-user-default-settings";
         const property_name = extract_property_name($dropdown_elem, for_realm_default_settings);
-        // Fractional values are valid for the time-limit settings parsed
-        // by parse_time_limit, but not for integer settings such as
-        // realm_waiting_period_threshold.
+        // Fractional values are only valid for the time-limit settings
+        // with a unit dropdown, which are parsed by parse_time_limit.
+        // Other settings sharing .time-limit-setting (message retention,
+        // realm_waiting_period_threshold, email notification batching
+        // period) are integer-only, so 0.5 must not pass as valid there.
+        const has_unit_dropdown =
+            $(setting_elem).find("select.time-limit-custom-unit").length > 0;
         const custom_input_elem_val = util.check_time_input(
             $custom_input_elem.val()!,
-            property_name !== "realm_waiting_period_threshold",
+            has_unit_dropdown,
         );
 
         disable_save_button =
