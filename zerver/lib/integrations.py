@@ -1032,6 +1032,7 @@ VIDEO_CALL_INTEGRATIONS: list[Integration] = [
     ),
     Integration("google-meet", ["video-calling", "communication"], display_name="Google Meet"),
     Integration("jitsi", ["video-calling", "communication"], display_name="Jitsi Meet"),
+    Integration("livekit", ["video-calling", "communication"], display_name="LiveKit"),
     Integration(
         "nextcloud-talk",
         ["video-calling", "communication"],
@@ -1233,6 +1234,7 @@ INTEGRATIONS_WITHOUT_SCREENSHOTS = (
         "nextcloud-talk",
         "webex",
         "zoom",
+        "livekit",
     }
     | {
         # these integrations do not send messages
