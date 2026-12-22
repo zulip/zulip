@@ -31,6 +31,8 @@ body.
 Common shapes:
 
 - Bug fix: what was wrong, and in what case. What the user saw.
+  If git history shows that a commit introduced the bug, name it:
+  "Since 62093ee37d, ...".
   Add "Fix this by ..." only if the fix isn't obvious from the
   summary. Then anything else that changed.
 - Refactor: why it's better, and why behavior stays the same.
