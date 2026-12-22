@@ -1044,32 +1044,38 @@ class TypingPerson(BaseEventModel):
     user_id: int
 
 
-class TypingStartCoreEvent(BaseEvent):
+class TypingStartDirectMessageEvent(BaseEvent):
     type: Literal["typing"] = "typing"
     op: Literal["start"] = "start"
-    message_type: Literal["direct", "stream"]
+    message_type: Literal["direct"]
     sender: TypingPerson
+    recipients: list[TypingPerson]
 
 
-class TypingStartEvent(TypingStartCoreEvent):
-    # TODO: fix types to avoid optional fields
-    recipients: list[TypingPerson] | MISSING = MISSING
-    stream_id: int | MISSING = MISSING
-    topic: str | MISSING = MISSING
+class TypingStartStreamMessageEvent(BaseEvent):
+    type: Literal["typing"] = "typing"
+    op: Literal["start"] = "start"
+    message_type: Literal["stream"]
+    sender: TypingPerson
+    stream_id: int
+    topic: str
 
 
-class TypingStopCoreEvent(BaseEvent):
+class TypingStopDirectMessageEvent(BaseEvent):
     type: Literal["typing"] = "typing"
     op: Literal["stop"] = "stop"
-    message_type: Literal["direct", "stream"]
+    message_type: Literal["direct"]
     sender: TypingPerson
+    recipients: list[TypingPerson]
 
 
-class TypingStopEvent(TypingStopCoreEvent):
-    # TODO: fix types to avoid optional fields
-    recipients: list[TypingPerson] | MISSING = MISSING
-    stream_id: int | MISSING = MISSING
-    topic: str | MISSING = MISSING
+class TypingStopStreamMessageEvent(BaseEvent):
+    type: Literal["typing"] = "typing"
+    op: Literal["stop"] = "stop"
+    message_type: Literal["stream"]
+    sender: TypingPerson
+    stream_id: int
+    topic: str
 
 
 class RecipientFieldForTypingEditChannelMessage(BaseEventModel):
