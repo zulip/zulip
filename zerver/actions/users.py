@@ -2,6 +2,7 @@ from collections import defaultdict
 from email.headerregistry import Address
 from typing import Any
 
+from django.conf import settings
 from django.contrib.auth.tokens import PasswordResetTokenGenerator, default_token_generator
 from django.db import transaction
 from django.db.models import Q
@@ -533,6 +534,11 @@ def do_deactivate_user(
             )
 
         revoke_invites_generated_by_user(user_profile)
+
+        if settings.ENABLE_ZULIP_OAUTH:
+            from zerver.lib.oauth2 import revoke_user_oauth_tokens
+
+            revoke_user_oauth_tokens(user_profile)
 
         event_time = timezone_now()
         RealmAuditLog.objects.create(

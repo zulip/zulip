@@ -35,6 +35,18 @@ def revoke_oauth_app_tokens(realm: Realm, client_id: str) -> None:
         model.objects.filter(user__realm=realm, application__client_id=client_id).delete()
 
 
+# Deactivating a user or organization deletes their tokens rather than
+# only refusing them, so reactivating doesn't bring old sign-ins back.
+def revoke_user_oauth_tokens(user_profile: UserProfile) -> None:
+    for model in [Grant, AccessToken, RefreshToken]:
+        model.objects.filter(user=user_profile).delete()
+
+
+def revoke_realm_oauth_tokens(realm: Realm) -> None:
+    for model in [Grant, AccessToken, RefreshToken]:
+        model.objects.filter(user__realm=realm).delete()
+
+
 class ZulipCIMDMetadataFetcher(SafeMetadataFetcher):
     # Fetch through OutgoingSession, so that the request goes through
     # Smokescreen like Zulip's other outgoing requests.

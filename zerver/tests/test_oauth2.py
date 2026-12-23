@@ -18,11 +18,12 @@ from oauth2_provider.models import AccessToken, Application, Grant, RefreshToken
 from oauth2_provider.oauth2_backends import get_oauthlib_core
 from typing_extensions import override
 
+from zerver.actions.create_user import do_reactivate_user
 from zerver.actions.oauth_apps import do_approve_oauth_app, do_withdraw_oauth_app_approval
-from zerver.actions.realm_settings import do_deactivate_realm
+from zerver.actions.realm_settings import do_deactivate_realm, do_reactivate_realm
 from zerver.actions.users import do_deactivate_user
 from zerver.lib.test_classes import ZulipTestCase
-from zerver.models import OAuthAppApproval, RealmAuditLog
+from zerver.models import OAuthAppApproval, Realm, RealmAuditLog, UserProfile
 from zerver.models.realm_audit_logs import AuditLogEventType
 from zerver.models.realms import get_realm
 
@@ -659,22 +660,70 @@ class OAuthProviderTest(ZulipTestCase):
         self.assertEqual(orjson.loads(result.content)["error"], "invalid_grant")
         self.assertFalse(AccessToken.objects.exists())
 
-    def test_deactivated_user_cannot_refresh(self) -> None:
+    def test_deactivating_user_disconnects_their_apps(self) -> None:
+        hamlet = self.example_user("hamlet")
         tokens = self.exchange_code()
-        do_deactivate_user(self.example_user("hamlet"), acting_user=None)
+        self.get_authorization_code()
+        unaffected_token = AccessToken.objects.create(
+            user=self.example_user("othello"),
+            application=self.application,
+            token="othello-token",
+            expires=timezone_now() + timedelta(hours=1),
+        )
+
+        do_deactivate_user(hamlet, acting_user=None)
+        self.assertFalse(Grant.objects.exists())
+        self.assertFalse(RefreshToken.objects.exists())
+        self.assertEqual(list(AccessToken.objects.all()), [unaffected_token])
+
+        # Reactivating doesn't bring the old sign-in back.
+        do_reactivate_user(hamlet, acting_user=None)
+        result = self.refresh(tokens["refresh_token"])
+        self.assertEqual(result.status_code, 400)
+        self.assertEqual(orjson.loads(result.content)["error"], "invalid_grant")
+
+    def test_deactivating_org_disconnects_its_members(self) -> None:
+        zulip_realm = get_realm("zulip")
+        tokens = self.exchange_code()
+        self.get_authorization_code()
+        unaffected_token = AccessToken.objects.create(
+            user=self.lear_user("king"),
+            application=self.application,
+            token="king-token",
+            expires=timezone_now() + timedelta(hours=1),
+        )
+
+        do_deactivate_realm(
+            zulip_realm,
+            acting_user=None,
+            deactivation_reason="owner_request",
+            email_owners=False,
+        )
+        self.assertFalse(Grant.objects.exists())
+        self.assertFalse(RefreshToken.objects.exists())
+        self.assertEqual(list(AccessToken.objects.all()), [unaffected_token])
+
+        # Reactivating doesn't bring the old sign-in back.
+        do_reactivate_realm(zulip_realm)
+        result = self.refresh(tokens["refresh_token"])
+        self.assertEqual(result.status_code, 400)
+        self.assertEqual(orjson.loads(result.content)["error"], "invalid_grant")
+
+    # Deactivating deletes the tokens, but the validator also refuses an
+    # inactive user or organization, for a request that races the
+    # deactivation. These tests set the flags directly to reach that
+    # check.
+    def test_inactive_user_cannot_refresh(self) -> None:
+        tokens = self.exchange_code()
+        UserProfile.objects.filter(id=self.example_user("hamlet").id).update(is_active=False)
         result = self.refresh(tokens["refresh_token"])
         self.assertEqual(result.status_code, 400)
         self.assertEqual(orjson.loads(result.content)["error"], "invalid_grant")
         self.assertEqual(AccessToken.objects.count(), 1)
 
-    def test_deactivated_org_cannot_refresh(self) -> None:
+    def test_inactive_org_cannot_refresh(self) -> None:
         tokens = self.exchange_code()
-        do_deactivate_realm(
-            get_realm("zulip"),
-            acting_user=None,
-            deactivation_reason="owner_request",
-            email_owners=False,
-        )
+        Realm.objects.filter(string_id="zulip").update(deactivated=True)
         result = self.refresh(tokens["refresh_token"])
         self.assertEqual(result.status_code, 400)
         self.assertEqual(orjson.loads(result.content)["error"], "invalid_grant")
@@ -707,22 +756,17 @@ class OAuthProviderTest(ZulipTestCase):
         assert error is not None
         self.assertEqual(error["error"], "invalid_token")
 
-    def test_deactivated_user_cannot_use_access_token(self) -> None:
+    def test_inactive_user_cannot_use_access_token(self) -> None:
         tokens = self.exchange_code()
-        do_deactivate_user(self.example_user("hamlet"), acting_user=None)
+        UserProfile.objects.filter(id=self.example_user("hamlet").id).update(is_active=False)
         valid, error = self.verify_access_token(tokens["access_token"])
         self.assertFalse(valid)
         assert error is not None
         self.assertEqual(error["error"], "invalid_token")
 
-    def test_deactivated_org_cannot_use_access_token(self) -> None:
+    def test_inactive_org_cannot_use_access_token(self) -> None:
         tokens = self.exchange_code()
-        do_deactivate_realm(
-            get_realm("zulip"),
-            acting_user=None,
-            deactivation_reason="owner_request",
-            email_owners=False,
-        )
+        Realm.objects.filter(string_id="zulip").update(deactivated=True)
         valid, error = self.verify_access_token(tokens["access_token"])
         self.assertFalse(valid)
         assert error is not None
