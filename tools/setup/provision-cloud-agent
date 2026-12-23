@@ -6,6 +6,8 @@
 #
 # This is safe to rerun, and starts the services that Zulip needs, so
 # run it at the start of every session, and again if they stop.
+#
+# See docs/development/cloud-agents.md.
 set -euo pipefail
 
 if [ "$EUID" -ne 0 ]; then

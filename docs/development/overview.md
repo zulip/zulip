@@ -33,6 +33,8 @@ development environment:
 
 - On Linux platforms, you can **[install directly][install-direct]**.
 - On Windows, you can **[install directly][install-via-wsl]** via WSL 2.
+- With a cloud coding agent, such as Claude Code on the web, you can
+  **[use a provisioning script][cloud-agents]**.
 
 ## Slow internet connections
 
@@ -75,6 +77,7 @@ And if you've set up the Zulip development environment on a remote
 machine, take a look at our tips for
 [developing remotely][dev-remote].
 
+[cloud-agents]: cloud-agents.md
 [dev-remote]: remote.md
 [install-direct]: setup-advanced.md#installing-directly-on-ubuntu-debian-centos-or-fedora
 [install-vagrant]: setup-recommended.md

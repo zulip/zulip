@@ -414,3 +414,10 @@ vagrant ssh -c 'cd ~/zulip && ./tools/lint path/to/changed/files.py'
 
 If `vagrant ssh` fails with a Docker daemon error, Docker Desktop isn't
 running; ask the user to start it.
+
+If you are running as root in a cloud container, such as in Claude Code
+on the web, follow "Running Zulip in a session" in
+`docs/development/cloud-agents.md`. In short, run
+`./tools/setup/provision-cloud-agent` in place of `./tools/provision`, at
+the start of each session and again if Zulip's services have stopped. Run
+other `./tools/` commands as `sudo -iu zulip ./tools/...`.
