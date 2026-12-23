@@ -8,7 +8,8 @@ Usage:
     # Then analyze specific files:
     ./.claude/skills/fix-backend-coverage/analyze-coverage zerver/tests/test_import_export.py
 
-    # Or analyze all enforced files with missing coverage:
+    # Or, with coverage data from the full test suite, analyze all
+    # enforced files with missing coverage:
     ./.claude/skills/fix-backend-coverage/analyze-coverage
 """
 
