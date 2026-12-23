@@ -14,8 +14,8 @@ Since `git rebase -i` requires an interactive editor, use
 
 2. **Squashing fixups into existing commits:** Create fixup commits with
    `git commit --fixup=<target-hash>`, then write a shell script that
-   outputs the desired todo (with `pick` and `fixup` lines in order)
-   and run:
+   writes the desired todo (with `pick` and `fixup` lines in order) to
+   the file named in its first argument, and run:
 
    ```bash
    GIT_SEQUENCE_EDITOR=/path/to/todo-script.sh git rebase -i <base>
