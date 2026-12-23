@@ -49,7 +49,12 @@ from zerver.lib.rate_limiter import is_local_addr
 from zerver.lib.request import RequestNotes, RequestVariableMissingError
 from zerver.lib.response import json_response, json_success
 from zerver.lib.test_classes import ZulipTestCase
-from zerver.lib.test_helpers import HostRequestMock, dummy_handler, queries_captured
+from zerver.lib.test_helpers import (
+    HostRequestMock,
+    dummy_handler,
+    most_recent_message,
+    queries_captured,
+)
 from zerver.lib.user_agent import parse_user_agent
 from zerver.lib.utils import generate_api_key, has_api_key_format
 from zerver.middleware import LogRequests, parse_client
@@ -165,14 +170,14 @@ class DecoratorTestCase(ZulipTestCase):
         request = HostRequestMock()
         request.POST["api_key"] = webhook_bot_api_key
         with (
-            self.assertLogs(level="WARNING") as m,
+            self.assertLogs(level="INFO") as m,
             self.assertRaisesRegex(JsonableError, "Account is not associated with this subdomain"),
         ):
             api_result = my_webhook(request)
         self.assertEqual(
             m.output,
             [
-                "WARNING:root:User {} ({}) attempted to access API on wrong subdomain ({})".format(
+                "INFO:root:User {} ({}) attempted to access API on wrong subdomain ({})".format(
                     webhook_bot_email, "zulip", ""
                 )
             ],
@@ -181,7 +186,7 @@ class DecoratorTestCase(ZulipTestCase):
         request = HostRequestMock()
         request.POST["api_key"] = webhook_bot_api_key
         with (
-            self.assertLogs(level="WARNING") as m,
+            self.assertLogs(level="INFO") as m,
             self.assertRaisesRegex(JsonableError, "Account is not associated with this subdomain"),
         ):
             request.host = "acme." + settings.EXTERNAL_HOST
@@ -189,7 +194,7 @@ class DecoratorTestCase(ZulipTestCase):
         self.assertEqual(
             m.output,
             [
-                "WARNING:root:User {} ({}) attempted to access API on wrong subdomain ({})".format(
+                "INFO:root:User {} ({}) attempted to access API on wrong subdomain ({})".format(
                     webhook_bot_email, "zulip", "acme"
                 )
             ],
@@ -945,13 +950,13 @@ class TestValidateApiKey(ZulipTestCase):
         change_user_is_active(self.default_bot, True)
 
     def test_validate_api_key_if_profile_is_incoming_webhook_and_is_webhook_is_unset(self) -> None:
-        with self.assertRaises(JsonableError), self.assertLogs(level="WARNING") as root_warn_log:
+        with self.assertRaises(JsonableError), self.assertLogs(level="INFO") as root_info_log:
             api_key = self.webhook_bot.api_key
             validate_api_key(HostRequestMock(), self.webhook_bot.email, api_key)
         self.assertEqual(
-            root_warn_log.output,
+            root_info_log.output,
             [
-                "WARNING:root:User webhook-bot@zulip.com (zulip) attempted to access API on wrong subdomain ()"
+                "INFO:root:User webhook-bot@zulip.com (zulip) attempted to access API on wrong subdomain ()"
             ],
         )
 
@@ -976,7 +981,7 @@ class TestValidateApiKey(ZulipTestCase):
         with self.settings(RUNNING_INSIDE_TORNADO=False):
             api_key = self.default_bot.api_key
             with (
-                self.assertLogs(level="WARNING") as m,
+                self.assertLogs(level="INFO") as m,
                 self.assertRaisesRegex(
                     JsonableError, "Account is not associated with this subdomain"
                 ),
@@ -989,14 +994,14 @@ class TestValidateApiKey(ZulipTestCase):
             self.assertEqual(
                 m.output,
                 [
-                    "WARNING:root:User {} ({}) attempted to access API on wrong subdomain ({})".format(
+                    "INFO:root:User {} ({}) attempted to access API on wrong subdomain ({})".format(
                         self.default_bot.email, "zulip", ""
                     )
                 ],
             )
 
             with (
-                self.assertLogs(level="WARNING") as m,
+                self.assertLogs(level="INFO") as m,
                 self.assertRaisesRegex(
                     JsonableError, "Account is not associated with this subdomain"
                 ),
@@ -1009,11 +1014,53 @@ class TestValidateApiKey(ZulipTestCase):
             self.assertEqual(
                 m.output,
                 [
-                    "WARNING:root:User {} ({}) attempted to access API on wrong subdomain ({})".format(
+                    "INFO:root:User {} ({}) attempted to access API on wrong subdomain ({})".format(
                         self.default_bot.email, "zulip", "acme"
                     )
                 ],
             )
+
+    def test_notify_bot_owner_about_wrong_subdomain(self) -> None:
+        bot = self.default_bot
+        owner = bot.bot_owner
+        assert owner is not None
+        request = HostRequestMock(host="acme." + settings.EXTERNAL_HOST)
+
+        def access_api_on_wrong_subdomain() -> None:
+            with (
+                self.assertLogs(level="INFO"),
+                self.assertRaisesRegex(
+                    JsonableError, "Account is not associated with this subdomain"
+                ),
+            ):
+                validate_api_key(request, bot.email, bot.api_key)
+
+        with self.settings(RUNNING_INSIDE_TORNADO=False):
+            access_api_on_wrong_subdomain()
+            message = most_recent_message(owner)
+            self.assertEqual(message.sender.email, "notification-bot@zulip.com")
+            self.assertEqual(
+                message.content,
+                f"Your bot @_**{bot.full_name}|{bot.id}** is using the wrong organization URL, "
+                "so its requests are failing. To fix this, make sure the URL configured for "
+                "the bot uses http://zulip.testserver.",
+            )
+
+            # The bot owner isn't sent another notification right away.
+            access_api_on_wrong_subdomain()
+            self.assertEqual(most_recent_message(owner).id, message.id)
+
+            bot.last_reminder = None
+            bot.bot_owner = None
+            bot.save(update_fields=["last_reminder", "bot_owner"])
+            access_api_on_wrong_subdomain()
+            self.assertEqual(most_recent_message(owner).id, message.id)
+
+        with self.settings(RUNNING_INSIDE_TORNADO=True):
+            bot.bot_owner = owner
+            bot.save(update_fields=["bot_owner"])
+            access_api_on_wrong_subdomain()
+            self.assertEqual(most_recent_message(owner).id, message.id)
 
 
 class TestInternalNotifyView(ZulipTestCase):
@@ -1180,7 +1227,7 @@ class TestAuthenticatedJsonViewDecorator(ZulipTestCase):
         self.login_user(user)
 
         with (
-            self.assertLogs(level="WARNING") as m,
+            self.assertLogs(level="INFO") as m,
             mock.patch("zerver.decorator.get_subdomain", return_value=""),
         ):
             self.assert_json_error_contains(
@@ -1189,14 +1236,14 @@ class TestAuthenticatedJsonViewDecorator(ZulipTestCase):
         self.assertEqual(
             m.output,
             [
-                "WARNING:root:User {} ({}) attempted to access API on wrong subdomain ({})".format(
+                "INFO:root:User {} ({}) attempted to access API on wrong subdomain ({})".format(
                     email, "zulip", ""
                 )
             ],
         )
 
         with (
-            self.assertLogs(level="WARNING") as m,
+            self.assertLogs(level="INFO") as m,
             mock.patch("zerver.decorator.get_subdomain", return_value="acme"),
         ):
             self.assert_json_error_contains(
@@ -1205,7 +1252,7 @@ class TestAuthenticatedJsonViewDecorator(ZulipTestCase):
         self.assertEqual(
             m.output,
             [
-                "WARNING:root:User {} ({}) attempted to access API on wrong subdomain ({})".format(
+                "INFO:root:User {} ({}) attempted to access API on wrong subdomain ({})".format(
                     email, "zulip", "acme"
                 )
             ],
