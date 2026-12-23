@@ -6,10 +6,10 @@ Usage:
     ./tools/test-backend --coverage --no-cov-cleanup --no-html-report <module>
 
     # Then analyze specific files:
-    ./.claude/fix-backend-coverage/analyze-coverage zerver/tests/test_import_export.py
+    ./.claude/skills/fix-backend-coverage/analyze-coverage zerver/tests/test_import_export.py
 
     # Or analyze all enforced files with missing coverage:
-    ./.claude/fix-backend-coverage/analyze-coverage
+    ./.claude/skills/fix-backend-coverage/analyze-coverage
 """
 
 import glob
@@ -17,7 +17,7 @@ import os
 import sys
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-ROOT_DIR = os.path.dirname(os.path.dirname(SCRIPT_DIR))
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.dirname(SCRIPT_DIR)))
 os.chdir(ROOT_DIR)
 sys.path.insert(0, ROOT_DIR)
 
