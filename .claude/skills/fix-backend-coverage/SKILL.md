@@ -1,6 +1,6 @@
 ---
 name: fix-backend-coverage
-description: Fix backend test coverage gaps. Use when CI output or test-backend --coverage reports missing lines, like "ERROR: path/to/file.py no longer has complete backend test coverage".
+description: 'Fix backend test coverage gaps. Use when CI output or test-backend --coverage reports missing lines, like "ERROR: path/to/file.py no longer has complete backend test coverage".'
 argument-hint: "[test_module_or_file]"
 ---
 
