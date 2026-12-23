@@ -102,9 +102,9 @@ Structure changes as clean commits:
   fully using our double-entry changelog system. Instructions for
   documentation can be found in `.claude/rules/api-changelog.md`.
 - Frontend UI changes (with tests and user-facing documentation
-  updates). Remember to plan to use your visual test skill
-  (`.claude/skills/visual-test/SKILL.md`) to check your work whenever
-  you change web app code (HTML, CSS, JS).
+  updates). If the change can affect the UI, plan to use your visual
+  test skill (`.claude/skills/visual-test/SKILL.md`), which can also
+  take the screenshots for the PR.
 
 ### 4. Verify Before Finalizing
 
