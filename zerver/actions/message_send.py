@@ -10,7 +10,7 @@ import orjson
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Exists, F, OuterRef, QuerySet
+from django.db.models import Exists, F, OuterRef, Q, QuerySet
 from django.utils.html import escape
 from django.utils.timezone import now as timezone_now
 from django.utils.translation import gettext as _
@@ -1800,19 +1800,27 @@ def send_rate_limited_pm_notification_to_bot_owner(
     # We warn the user once every 5 minutes to avoid a flood of
     # direct messages on a misconfigured integration, reusing the
     # UserProfile.last_reminder field, which is not used for bots.
-    last_reminder = sender.last_reminder
+    #
+    # A misconfigured bot often sends many requests at once, so we
+    # claim the reminder with a single conditional UPDATE, rather
+    # than checking a possibly stale copy of last_reminder, to
+    # ensure only one of those requests sends the notification.
+    now = timezone_now()
     waitperiod = timedelta(minutes=UserProfile.BOT_OWNER_STREAM_ALERT_WAITPERIOD)
-    if last_reminder and timezone_now() - last_reminder <= waitperiod:
+    claimed_reminder = (
+        UserProfile.objects.filter(id=sender.id)
+        .filter(Q(last_reminder__isnull=True) | Q(last_reminder__lt=now - waitperiod))
+        .update(last_reminder=now)
+    )
+    if not claimed_reminder:
         return
+    sender.last_reminder = now
 
     internal_send_private_message(
         get_system_bot(settings.NOTIFICATION_BOT, sender.bot_owner.realm_id),
         sender.bot_owner,
         content,
     )
-
-    sender.last_reminder = timezone_now()
-    sender.save(update_fields=["last_reminder"])
 
 
 def send_pm_if_empty_stream(
