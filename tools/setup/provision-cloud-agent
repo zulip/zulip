@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+#
+# Runs tools/provision in the container of a cloud coding agent, where
+# the agent runs as root, no services are running, and network access
+# goes through a proxy. Any arguments are passed on to tools/provision.
+#
+# This is safe to rerun, and starts the services that Zulip needs, so
+# run it at the start of every session, and again if they stop.
+set -euo pipefail
+
+if [ "$EUID" -ne 0 ]; then
+    echo "Error: This script is only for cloud coding agents that run as root. Use tools/provision instead." >&2
+    exit 1
+fi
+
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+checkout="$(pwd -P)"
+
+# The zulip user gets passwordless sudo and ownership of the checkout,
+# so refuse to run on a production server or in a checkout that is used
+# with Vagrant.
+if [ -e /etc/zulip/zulip.conf ] || [ -e .vagrant ]; then
+    echo "Error: This script is only for the container of a cloud coding agent." >&2
+    exit 1
+fi
+
+if ! command -v sudo >/dev/null || ! command -v python3 >/dev/null \
+    || ! command -v setfacl >/dev/null || ! command -v memcached >/dev/null; then
+    apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        acl memcached python3 sudo
+fi
+
+# tools/provision and tools/run-dev refuse to run as root, so create a
+# user for them. Let sudo pass on the variables needed to reach the
+# network and to find a preinstalled Chrome.
+if ! id zulip &>/dev/null; then
+    useradd --create-home --shell /bin/bash zulip
+fi
+cat >/etc/sudoers.d/zulip-cloud-agent <<EOF
+zulip ALL=(ALL) NOPASSWD: ALL
+Defaults env_keep += "http_proxy https_proxy no_proxy PUPPETEER_EXECUTABLE_PATH"
+EOF
+chmod 440 /etc/sudoers.d/zulip-cloud-agent
+
+# Set up the user's login shells to find the right version of Node.js,
+# trust the proxy's certificate, activate the virtualenv, and start in
+# the checkout. tools/provision adds a cd here too, but only near the
+# end, so a failed run would leave it out.
+cat >/home/zulip/.bash_profile <<EOF
+. ~/.profile
+export PATH="/usr/local/bin:\$PATH"
+export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+export REQUESTS_CA_BUNDLE=\$SSL_CERT_FILE NODE_EXTRA_CA_CERTS=\$SSL_CERT_FILE
+if [ -e "$checkout/.venv/bin/activate" ]; then . "$checkout/.venv/bin/activate"; fi
+cd "$checkout"
+EOF
+chown zulip: /home/zulip/.bash_profile
+
+# memcached exits if it is configured to listen on IPv6 and the
+# container doesn't have it, in which case this file is missing or empty.
+if ! grep -qs . /proc/net/if_inet6; then
+    sed -i '/^-l ::1$/d' /etc/memcached.conf
+fi
+
+# The agent edits files as root, and the zulip user runs tools on them.
+# The default ACL lets the zulip user write to most files that root
+# creates later. Rerunning this script fixes the rest, such as files that
+# root moves here from another directory.
+chown -R zulip: "$checkout"
+setfacl -R -m d:u:zulip:rwX,u:zulip:rwX "$checkout"
+if ! git config --system --get-all safe.directory | grep -qxF "$checkout"; then
+    git config --system --add safe.directory "$checkout"
+fi
+
+if ! grep -q zulipdev.com /etc/hosts; then
+    echo "127.0.0.1 zulipdev.com zulip.zulipdev.com" >>/etc/hosts
+fi
+
+# CODESPACES makes provision start the services itself. Building the
+# Python dependencies without optimization takes about a quarter of
+# the time. Corepack ignores the proxy without NODE_USE_ENV_PROXY.
+sudo -iu zulip env -C "$checkout" \
+    CODESPACES=true SKIP_VENV_SHELL_WARNING=1 CFLAGS=-O0 CXXFLAGS=-O0 \
+    NODE_USE_ENV_PROXY=1 ./tools/provision "$@"
