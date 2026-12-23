@@ -34,9 +34,7 @@ There is no category of "minor issue" that is acceptable to ship —
 if something is broken in any state, size, theme, or language where
 a user would encounter it, it must be fixed before merging. If a fix
 would require a design decision, raise it as a question rather than
-shipping the broken state. See `.claude/rules/ui-testing.md` for
-what to test for UI changes (the file loads automatically when you
-work on frontend files).
+shipping the broken state.
 
 The right attitude is: "What could go wrong, and how do I verify that
 it doesn't?" not "It looks fine to me." **What isn't tested probably
@@ -96,11 +94,6 @@ Structure changes as clean commits:
   (`.claude/skills/visual-test/SKILL.md`) to check your work whenever
   you change web app code (HTML, CSS, JS).
 
-Each commit should be self-contained, highly readable and reviewable
-using `git show --color-moved`, and pass lint/tests independently. If
-extracting new files or moving code, always do that in a separate
-commit from other changes.
-
 ### 4. Verify Before Finalizing
 
 Run the linter and the relevant tests before making each commit; see
@@ -118,7 +111,6 @@ a PR (`.claude/skills/self-review/SKILL.md`).
   researching a problem, so names should communicate purpose clearly.
 - Keep everything well factored for maintainability. Avoid duplicating
   code, especially where access control or subtle correctness is involved.
-- Run `./tools/lint` to catch style issues before committing, including mypy issues.
 - Prefer writing code that is readable without explanation over heavily
   commented code using clever tricks.
 - Don't reference line numbers (e.g., `filter.ts:493`) in comments, commit
@@ -162,12 +154,13 @@ coherent idea."** This is non-negotiable.
 ### Each Commit Must:
 
 1. **Be coherent**: Implement one logical change completely and atomically.
-2. **Pass tests**: Include test updates in the same commit as code changes.
+2. **Pass tests and lint**: Include test updates in the same commit as code changes.
 3. **Not make Zulip worse**: Work is ordered so no commit has regressions.
 4. **Be safe to deploy individually**: Or explain in detail why not.
-5. **Be minimal** and **reviewable**: Don't combine moving code with changing
-   it in the same commit; make liberal use of small prep commits for
-   no-op refactoring that are easy to verify.
+5. **Be minimal** and **reviewable** using `git show --color-moved`: Don't
+   combine moving code or extracting files with other changes in the same
+   commit; make liberal use of small prep commits for no-op refactoring
+   that are easy to verify.
 
 ### Never:
 
@@ -199,12 +192,9 @@ commit message (`.claude/skills/commit-message/SKILL.md`).
 
 ## Testing Requirements
 
-All server changes must include nice tests that follow our testing
-philosophy.
-
-When writing tests, follow our testing philosophy in
-`.claude/rules/testing.md` (loaded automatically when you work on
-test files).
+All server changes must include tests. When writing tests, follow our
+testing philosophy in `.claude/rules/testing.md` (loaded automatically
+when you work on test files).
 
 Manage your time by running specific backend test collections, not
 the entire suite; the node suite is fast enough to run in full.
@@ -233,10 +223,8 @@ automatically when you work on frontend files).
   constraint forces a tradeoff, present the constraint and options
   to the user rather than picking one. Never remove features, hide
   UI elements, or change interaction patterns without asking.
-- Don't submit code you haven't tested
 - Don't make claims about code behavior without verification, and
   cite your sources.
-- Don't generate PR descriptions that just describe what files changed
 - Always do a pre-mortem: Think about how to avoid a bug recurring,
   how it might break something that already works, or imagine under
   what circumstances your changes might need to be reverted.
@@ -354,14 +342,10 @@ content.
 ```bash
 ./tools/provision           # Set up development environment
 ./tools/run-dev             # Start development server
-./tools/lint                # Run all linters
-./tools/test-backend        # Run Python tests
-./tools/test-js-with-node   # Run JavaScript tests
-./tools/run-mypy            # Run type checker
-git grep "pattern"          # Search codebase (use extensively!)
 ```
 
-Most of these commands take minutes, so run them in the background.
+Provisioning, the linter and the tests can take minutes, and the
+development server keeps running, so run them in the background.
 
 If a tool complains that provision is outdated, run `./tools/provision`
 to fix it. Do not use `--skip-provision-check` to work around the
