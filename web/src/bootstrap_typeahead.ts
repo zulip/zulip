@@ -581,6 +581,7 @@ export class Typeahead<ItemType extends string | object> {
             return this.show();
         }
 
+        void this.instance?.popperInstance?.update();
         return this;
     }
 
