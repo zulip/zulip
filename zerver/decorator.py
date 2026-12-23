@@ -21,11 +21,13 @@ from django.template.response import SimpleTemplateResponse, TemplateResponse
 from django.utils.crypto import constant_time_compare
 from django.utils.timezone import now as timezone_now
 from django.utils.translation import gettext as _
+from django.utils.translation import override as override_language
 from django.views.decorators.csrf import csrf_exempt
 from django_otp import user_has_device
 from two_factor.utils import default_device
 from typing_extensions import ParamSpec
 
+from zerver.actions.message_send import send_rate_limited_pm_notification_to_bot_owner
 from zerver.context_processors import get_valid_realm_from_request
 from zerver.lib.exceptions import (
     AccessDeniedError,
@@ -43,6 +45,7 @@ from zerver.lib.exceptions import (
     UserDeactivatedError,
     WebhookError,
 )
+from zerver.lib.mention import silent_mention_syntax_for_user
 from zerver.lib.queue import queue_json_publish_rollback_unsafe
 from zerver.lib.rate_limiter import is_local_addr, rate_limit_request_by_ip, rate_limit_user
 from zerver.lib.request import RequestNotes
@@ -279,6 +282,18 @@ def validate_api_key(
     return user_profile
 
 
+def notify_bot_owner_about_wrong_subdomain(bot: UserProfile) -> None:
+    if bot.bot_owner is None:
+        return
+    with override_language(bot.bot_owner.default_language):
+        content = _(
+            "Your bot {bot_mention} is using the wrong organization URL, so its "
+            "requests are failing. To fix this, make sure the URL configured for "
+            "the bot uses {realm_url}."
+        ).format(bot_mention=silent_mention_syntax_for_user(bot), realm_url=bot.realm.url)
+    send_rate_limited_pm_notification_to_bot_owner(bot, bot.realm, content)
+
+
 def validate_account_and_subdomain(request: HttpRequest, user_profile: UserProfile) -> None:
     if user_profile.realm.deactivated:
         raise RealmDeactivatedError
@@ -303,12 +318,14 @@ def validate_account_and_subdomain(request: HttpRequest, user_profile: UserProfi
     if user_matches_subdomain(get_subdomain(request), user_profile):
         return
 
-    logging.warning(
+    logging.info(
         "User %s (%s) attempted to access API on wrong subdomain (%s)",
         user_profile.delivery_email,
         user_profile.realm.subdomain,
         get_subdomain(request),
     )
+    if user_profile.is_bot and not settings.RUNNING_INSIDE_TORNADO:
+        notify_bot_owner_about_wrong_subdomain(user_profile)
     raise JsonableError(_("Account is not associated with this subdomain"))
 
 
