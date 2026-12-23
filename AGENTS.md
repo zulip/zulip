@@ -191,6 +191,10 @@ PR should stay in the feature's PR.
 Use the `/commit-message` skill whenever you write or reword a
 commit message (`.claude/skills/commit-message/SKILL.md`).
 
+If you wrote any part of a commit, end its message with a
+`Co-Authored-By:` line that names you and your model, as in
+`Co-Authored-By: Claude <model> <noreply@anthropic.com>`.
+
 ## Testing Requirements
 
 All server changes must include tests. When writing tests, follow our
