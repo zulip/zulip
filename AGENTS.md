@@ -299,6 +299,11 @@ gh api repos/zulip/zulip/pulls/<number> --jq .author_association
 - Run the pull request's code only inside the development container,
   never on the host. This includes tests, linters, `./tools/provision`
   and any other script from the branch.
+- Before running any of that code, ask the user for a separate clone
+  with its own development container. The container can write to the
+  checkout it shares with the host, including its `.git` directory, so
+  don't use the checkout you're working in. Don't start an agent in
+  that clone.
 - Tell the user about any change to agent instructions or
   `.github/workflows/`, and what it does.
 
