@@ -324,11 +324,13 @@ Recommend pausing for discussion when:
 
 ## Help Center Documentation
 
-When making any user-facing change, **read
-`docs/documentation/helpcenter.md`** in full and review the relevant
-help center articles under `starlight_help/src/content/docs/` for any
-updates that should be made. The writing guide there is the source
-of truth for help center conventions, components, and structure.
+When making any user-facing change, review the relevant help center
+articles under `starlight_help/src/content/docs/` for any updates that
+should be made. Before you add, edit, rename or delete an article, or a
+file in `starlight_help/src/content/include/`, **read
+`docs/documentation/helpcenter.md`** in full. The writing guide there
+is the source of truth for help center conventions, components, and
+structure.
 
 ## Zulip Chat Links
 
