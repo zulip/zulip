@@ -25,26 +25,8 @@ file. Skills explain when they're relevant in their `description`.
 
 ## Philosophy
 
-Zulip is a team chat application used by thousands of organizations,
-built to last for many years. It is developed by a vibrant open-source
-community, with maintainers who have consistently emphasized **high
-standards for codebase readability, code review, commit discipline,
-debuggability, automated testing, tooling, documentation, and all the
-other subtle details that together determine whether software is easy
-to understand, operate, and modify**.
-
-Zulip's engineering strategy is to **"move quickly without breaking
-things"**. This is possible because the project has invested years in
-testing, tooling, code structure, documentation, and development
-practices that catch bugs systematically rather than relying on
-individual vigilance. Maintainers spend most of their review time on
-product decisions and code structure/readability, not on chasing
-correctness issues — because the process is designed to prevent them.
-
-This means Zulip's coding philosophy is to **focus relentlessly on
-making the codebase easy to understand and difficult to make dangerous
-mistakes**. This applies equally to AI-generated contributions. Every
-change should make the codebase more maintainable and easier to read.
+Every change should make the codebase easier to understand, and
+dangerous mistakes harder to make.
 
 ### No detail is too small
 
@@ -137,7 +119,7 @@ a PR (`.claude/skills/self-review/SKILL.md`).
 
 ### Read the Relevant Documentation
 
-Zulip has over 185,000 words of developer documentation. Before working on any area:
+Before working on any area:
 
 - Read documentation from docs/, starlight_help/src/content/docs/, and api_docs/.
   `docs/subsystems/directory-structure.md` explains where code lives.
@@ -234,8 +216,8 @@ commit message (`.claude/skills/commit-message/SKILL.md`).
 
 ## Testing Requirements
 
-Zulip server takes pride in its ~98% test coverage. All server changes
-must include nice tests that follow our testing philosophy.
+All server changes must include nice tests that follow our testing
+philosophy.
 
 When writing tests, follow our testing philosophy in
 `.claude/rules/testing.md` (loaded automatically when you work on
