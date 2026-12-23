@@ -268,14 +268,6 @@ full filename or `.test.ts` suffix. This starts a fresh test server
 on port 9981, runs the script, and saves screenshots to
 `var/puppeteer/`. The test database is reset between test files.
 
-On **aarch64 (ARM) hosts**, you must set `PUPPETEER_EXECUTABLE_PATH`
-(see "Environment details" below):
-
-```bash
-PUPPETEER_EXECUTABLE_PATH=$(echo ~/.cache/ms-playwright/chromium-*/chrome-linux-arm64/chrome) \
-    ./tools/test-js-with-puppeteer _claude_<feature>_test
-```
-
 To run all existing Puppeteer tests, omit the test name argument.
 
 **Timeout:** Tests can take 1–3 minutes each. Use a 300000ms timeout
@@ -308,14 +300,6 @@ files. Do not commit them.
 
 ## Environment details
 
-- **Architecture:** On x86_64, Puppeteer's bundled Chrome works. On
-  **aarch64**, it does NOT (fails with rosetta/ld-linux errors). Use
-  `uname -m` to check. For aarch64, install Playwright's Chromium
-  and point `PUPPETEER_EXECUTABLE_PATH` at it (shown in step 2).
-- **If the Playwright Chromium is missing**, install it:
-  ```bash
-  npx --yes playwright install chromium
-  ```
 - **Headless mode:** Tests run headless (`headless: true` in
   `common.ts`). There is no display server.
 
