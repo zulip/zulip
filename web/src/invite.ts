@@ -559,11 +559,6 @@ function open_invite_user_modal(e: JQuery.ClickEvent<Document, undefined>): void
             dialog_widget.close();
         });
 
-        $("#invite-user-modal").on("click", ".main-view-banner-close-button", (e) => {
-            e.preventDefault();
-            $(e.target).parent().remove();
-        });
-
         function toggle_invite_submit_button(
             selected_tab: string | undefined = $(".invite_users_option_tabs")
                 .find(".selected")
