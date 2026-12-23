@@ -1,3 +1,4 @@
+import unicodedata
 from collections.abc import Callable
 from email.errors import HeaderParseError
 from email.headerregistry import Address
@@ -95,14 +96,19 @@ def email_allowed_for_realm(email: str, realm: Realm) -> None:
     get_realm_email_validator(realm)(email)
 
 
-def validate_email_is_valid(
-    email: str,
-    validate_email_allowed_in_realm: Callable[[str], None],
-) -> str | None:
-    try:
-        validators.validate_email(email)
-    except ValidationError:
-        return _("Invalid address.")
+def validate_email_is_deliverable(email: str) -> None:
+    """A stricter version of Django's validate_email, which only
+    accepts addresses that mail servers will deliver to."""
+    validators.validate_email(email)
+    invalid_address_error = ValidationError(
+        validators.EmailValidator.message, code=validators.EmailValidator.code
+    )
+
+    # Django's EmailValidator accepts invisible characters, such as a
+    # zero-width space, which mail servers refuse. IDNA encoding drops
+    # some of them silently, so we check for them first.
+    if any(unicodedata.category(char) in ("Cc", "Cf", "Zl", "Zp", "Zs") for char in email):
+        raise invalid_address_error
 
     # Django's EmailValidator is looser than IDNA 2008 about what it
     # accepts in a domain, and also accepts RFC 5321 address-literal
@@ -113,6 +119,16 @@ def validate_email_is_valid(
         domain = Address(addr_spec=email).domain
         idna.encode(domain, uts46=True)
     except (HeaderParseError, ValueError, idna.IDNAError):
+        raise invalid_address_error
+
+
+def validate_email_is_valid(
+    email: str,
+    validate_email_allowed_in_realm: Callable[[str], None],
+) -> str | None:
+    try:
+        validate_email_is_deliverable(email)
+    except ValidationError:
         return _("Invalid address.")
 
     try:
