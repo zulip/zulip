@@ -191,9 +191,8 @@ def analyze_file(cov: coverage.Coverage, path: str) -> bool:
 
 def main() -> None:
     cov = coverage.Coverage(config_file="tools/coveragerc")
-    try:
-        cov.load()
-    except coverage.misc.NoDataError:
+    cov.load()
+    if not cov.get_data().measured_files():
         print("ERROR: No coverage data found at var/.coverage")
         print("Run tests with --coverage first:")
         print("  ./tools/test-backend --coverage --no-cov-cleanup --no-html-report <module>")
