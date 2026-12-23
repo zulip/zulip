@@ -20,6 +20,7 @@ from zerver.actions.custom_profile_fields import do_update_user_custom_profile_d
 from zerver.actions.invites import do_create_multiuse_invite_link, do_invite_users
 from zerver.actions.message_send import RecipientInfoResult, get_recipient_info
 from zerver.actions.muted_users import do_mute_user
+from zerver.actions.reactions import check_add_reaction
 from zerver.actions.realm_settings import (
     do_change_realm_permission_group_setting,
     do_set_realm_property,
@@ -3002,9 +3003,10 @@ class RecipientInfoTest(ZulipTestCase):
 
         # User who sent a message to the topic, or reacted to a message on the topic
         # is only considered as a possible user to be notified for topic mention.
-        self.send_stream_message(
+        message_id = self.send_stream_message(
             othello, stream_name, content="test message", topic_name=topic_name
         )
+        check_add_reaction(cordelia, message_id, "tada", None, None)
         info = get_recipient_info(
             realm_id=realm.id,
             recipient=recipient,
@@ -3013,7 +3015,9 @@ class RecipientInfoTest(ZulipTestCase):
             possible_topic_wildcard_mention=True,
             possible_stream_wildcard_mention=False,
         )
+        self.assertEqual(info.topic_participant_user_ids, {hamlet.id, cordelia.id, othello.id})
         self.assertEqual(info.stream_wildcard_mention_user_ids, set())
+        # Cordelia is a participant, but has disabled wildcard notifications.
         self.assertEqual(info.topic_wildcard_mention_user_ids, {hamlet.id, othello.id})
 
         info = get_recipient_info(
