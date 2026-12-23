@@ -110,6 +110,11 @@ close. Only if it doesn't say close, go on to the other rules.
 - It fixes a bug that has no linked issue and no discussion, and nobody else
   has confirmed the bug: the PR is not ready. Ask where the author ran into
   it, and for a before and after video if the bug is in behavior.
+- It adds a feature, refactors code or speeds something up, with no linked
+  issue and no discussion: the PR is a close candidate, even when the code
+  looks good. The reply asks the author to discuss the idea on
+  chat.zulip.org first. This doesn't cover bug fixes, tests or small docs
+  fixes.
 - The linked issue already marks this work as done: the PR is a close
   candidate.
 
