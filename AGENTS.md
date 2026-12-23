@@ -136,7 +136,7 @@ a PR (`.claude/skills/self-review/SKILL.md`).
 - Comments should have a line to themself except for CSS px math.
 - Comments should never describe the change being made or a bug
   being fixed. They should read as if they were there all along.
-  Descriptions of the diff belong in the commit message instead.
+  The reason for the change belongs in the commit message instead.
 - Match comment density of nearby code and similar functions.
   If similar code doesn't comment on something, don't comment
   on it in new code.
