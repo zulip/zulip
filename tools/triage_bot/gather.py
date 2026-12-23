@@ -40,6 +40,7 @@ BOT_LOGINS = {"zulipbot"}
 # The org has many alumni, and GitHub hides private members, so
 # maintainers are listed here.
 MAINTAINERS = {
+    "0xthedance",
     "alexmv",
     "alya",
     "amanagr",
@@ -47,6 +48,7 @@ MAINTAINERS = {
     "apoorvapendse",
     "benprew",
     "chrisbobbe",
+    "dnlklmn",
     "emilysutherlin",
     "evykassirer",
     "gnprice",
