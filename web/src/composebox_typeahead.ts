@@ -1,6 +1,7 @@
 import {$} from "jquery";
 import _ from "lodash";
 import assert from "minimalistic-assert";
+import getCaretCoordinates from "textarea-caret";
 
 import render_topic_typeahead_hint from "../templates/topic_typeahead_hint.hbs";
 
@@ -18,8 +19,10 @@ import * as flatpickr from "./flatpickr.ts";
 import {$t} from "./i18n.ts";
 import * as keydown_util from "./keydown_util.ts";
 import * as message_lists from "./message_lists.ts";
+import * as message_scroll_state from "./message_scroll_state.ts";
 import * as message_store from "./message_store.ts";
 import * as message_util from "./message_util.ts";
+import * as message_viewport from "./message_viewport.ts";
 import * as muted_users from "./muted_users.ts";
 import {page_params} from "./page_params.ts";
 import * as people from "./people.ts";
@@ -1773,9 +1776,45 @@ function set_recipient_from_typeahead(item: UserGroupPillData | UserPillData): v
     }
 }
 
+function scroll_edit_caret_into_view(element: HTMLTextAreaElement): void {
+    const caret = getCaretCoordinates(element, element.selectionStart);
+    const element_rect = element.getBoundingClientRect();
+
+    const caret_top = element_rect.top + caret.top - element.scrollTop;
+    const caret_bottom = caret_top + caret.height;
+
+    const {visible_top, visible_bottom} = message_viewport.message_viewport_info();
+
+    const padding = 12;
+    let scroll_adjustment = 0;
+
+    if (caret_top < visible_top + padding) {
+        scroll_adjustment = caret_top - visible_top - padding;
+    } else if (caret_bottom > visible_bottom - padding) {
+        scroll_adjustment = caret_bottom - visible_bottom + padding;
+    }
+
+    if (scroll_adjustment !== 0) {
+        const current_scroll_top = message_viewport.scrollTop();
+        const new_scroll_top = current_scroll_top + scroll_adjustment;
+
+        if (
+            (new_scroll_top <= 0 && window.scrollY === 0) ||
+            (new_scroll_top >= message_viewport.height() &&
+                window.scrollY === message_viewport.height())
+        ) {
+            return;
+        }
+
+        message_scroll_state.set_update_selection_on_next_scroll(false);
+        message_viewport.scrollTop(new_scroll_top);
+    }
+}
+
 export function initialize_compose_typeahead(
     $element: JQuery<HTMLTextAreaElement>,
     get_default_code_block_language: () => string,
+    for_message_edit = false,
 ): void {
     const bootstrap_typeahead_input: TypeaheadInputElement = {
         $element,
@@ -1786,6 +1825,23 @@ export function initialize_compose_typeahead(
         new Typeahead(bootstrap_typeahead_input, {
             items: max_num_items,
             dropup: true,
+            closeOnScroll: for_message_edit,
+            ...(for_message_edit && {scrollCaretIntoView: scroll_edit_caret_into_view}),
+
+            getViewportPadding: for_message_edit
+                ? () => {
+                      const {visible_top, visible_bottom} =
+                          message_viewport.message_viewport_info();
+
+                      return {
+                          top: visible_top,
+                          bottom: Math.max(0, window.innerHeight - visible_bottom),
+                          left: 0,
+                          right: 0,
+                      };
+                  }
+                : undefined,
+
             // Performance note: We have trivial matcher/sorters to do
             // matching and sorting inside the `source` field to avoid
             // O(n) behavior in the number of users in the organization

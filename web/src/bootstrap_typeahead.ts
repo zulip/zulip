@@ -273,6 +273,19 @@ export class Typeahead<ItemType extends string | object> {
     // Used for adding a custom classname to the typeahead link.
     getCustomItemClassname: ((item: ItemType) => string) | undefined;
 
+    closeOnScroll: boolean;
+    getViewportPadding:
+        | (() => {
+              top: number;
+              bottom: number;
+              left: number;
+              right: number;
+          })
+        | undefined;
+    scrollCaretIntoView: ((element: HTMLTextAreaElement) => void) | undefined;
+
+    boundScrollHandler: () => void;
+
     constructor(input_element: TypeaheadInputElement, options: TypeaheadOptions<ItemType>) {
         this.input_element = input_element;
         if (this.input_element.type === "contenteditable") {
@@ -317,6 +330,12 @@ export class Typeahead<ItemType extends string | object> {
         this.hideAfterSelect = options.hideAfterSelect ?? (() => true);
         this.hideOnEmptyAfterBackspace = options.hideOnEmptyAfterBackspace ?? false;
         this.getCustomItemClassname = options.getCustomItemClassname;
+
+        this.closeOnScroll = options.closeOnScroll ?? false;
+        this.getViewportPadding = options.getViewportPadding;
+        this.scrollCaretIntoView = options.scrollCaretIntoView;
+
+        this.boundScrollHandler = this.scrollHandler.bind(this);
         this.listen();
     }
 
@@ -375,17 +394,31 @@ export class Typeahead<ItemType extends string | object> {
         return item;
     }
 
+    scrollCaretIntoVisibleArea(): void {
+        if (this.input_element.type !== "textarea") {
+            return;
+        }
+
+        this.scrollCaretIntoView?.(the(this.input_element.$element));
+    }
+
     show(): this {
         if (this.shown) {
             return this;
         }
+
+        // Bring the caret into view before opening the typeahead.
+        this.scrollCaretIntoVisibleArea();
 
         // Call this early to avoid duplicate calls.
         this.shown = true;
         this.mouse_moved_since_typeahead = false;
 
         const input_element = this.input_element;
+
         if (!this.non_tippy_parent_element) {
+            const safe_padding = this.getViewportPadding?.() ?? 0;
+
             this.instance = tippy.default(the(input_element.$element), {
                 // Lets typeahead take the width needed to fit the content
                 // and wraps it if it overflows the visible container.
@@ -398,10 +431,11 @@ export class Typeahead<ItemType extends string | object> {
                         {
                             // This will only work if there is enough space on the fallback
                             // placement, otherwise `preventOverflow` will be used to position
-                            // it in the visible space.
+                            // the typeahead within the visible space.
                             name: "flip",
                             options: {
                                 fallbackPlacements: ["top-start", "bottom-start"],
+                                padding: safe_padding,
                             },
                         },
                         {
@@ -411,10 +445,12 @@ export class Typeahead<ItemType extends string | object> {
                                 // placements are not the usual top, bottom, left, right.
                                 // https://popper.js.org/docs/v2/modifiers/prevent-overflow/#altaxis
                                 altAxis: true,
+                                padding: safe_padding,
                             },
                         },
                     ],
                 },
+
                 interactive: true,
                 appendTo: () => document.body,
                 showOnCreate: true,
@@ -702,14 +738,32 @@ export class Typeahead<ItemType extends string | object> {
             });
 
         $(window).on("resize", this.resizeHandler.bind(this));
+
+        if (this.closeOnScroll) {
+            this.input_element.$element[0]?.addEventListener("scroll", this.boundScrollHandler);
+            window.addEventListener("scroll", this.boundScrollHandler);
+        }
     }
 
     unlisten(): void {
         this.hide();
         this.$container.remove();
+
         const events = ["blur", "keydown", "keyup", "keypress", "click", "focus"];
+
         for (const event of events) {
             $(this.input_element.$element).off(event);
+        }
+
+        if (this.closeOnScroll) {
+            this.input_element.$element[0]?.removeEventListener("scroll", this.boundScrollHandler);
+            window.removeEventListener("scroll", this.boundScrollHandler);
+        }
+    }
+
+    scrollHandler(): void {
+        if (this.shown) {
+            this.hide();
         }
     }
 
@@ -777,9 +831,11 @@ export class Typeahead<ItemType extends string | object> {
             e.preventDefault();
             this.select(e);
         }
+
         this.suppressKeyPressRepeat = !["ArrowDown", "ArrowUp", "Tab", "Enter", "Escape"].includes(
             e.key,
         );
+
         this.move(e);
     }
 
@@ -978,6 +1034,16 @@ type TypeaheadOptions<ItemType extends string | object> = {
     automated?: () => boolean;
     closeInputFieldOnHide?: () => void;
     dropup?: boolean;
+    closeOnScroll?: boolean;
+    getViewportPadding?:
+        | (() => {
+              top: number;
+              bottom: number;
+              left: number;
+              right: number;
+          })
+        | undefined;
+    scrollCaretIntoView?: (element: HTMLTextAreaElement) => void;
     footer_html?: (matching_items: ItemType[]) => string | false;
     helpOnEmptyStrings?: () => boolean;
     hideOnEmptyAfterBackspace?: boolean;
