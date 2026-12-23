@@ -34,15 +34,34 @@ the changelog.
 
 ### 1. Identify scope
 
-Resolve the base commit (use the user's argument if given; otherwise
-default to the last commit on `upstream/main` that materially touched
-the changelog):
+Resolve the base commit. Use the user's argument if given. Otherwise,
+default to the last commit on `upstream/main` that wrote entries for
+this release from a survey like this one, such as "docs: Update
+changelog for X.0-beta1.". Skip maintenance releases, commits that only
+set a release's heading and date, and commits that only added or
+corrected an entry about a single change:
 
 ```bash
-git log -10 --format=%H upstream/main -- docs/overview/changelog.md
+git log -30 --format='%h %cs %s' --numstat upstream/main -- docs/overview/changelog.md
 ```
 
-If the base is a stable release tag (e.g., `11.4`), this is a
+If nobody has surveyed this release yet, use the commit where the
+previous release branch left `main`:
+
+```bash
+git merge-base upstream/main upstream/<previous major version>.x
+```
+
+For a major release, leave out the commits that were also backported
+to the previous release branch, since they belong to that release
+series. Match them by subject, because the patch can differ. This lists
+the subjects on that branch:
+
+```bash
+git log --format=%s <base>..upstream/<previous major version>.x
+```
+
+If the user gave a stable release tag (e.g., `11.4`), this is a
 maintenance release — switch to "Maintenance release mode" below.
 
 Read the existing in-progress section
@@ -497,7 +516,7 @@ and 10.4 are useful secondary references.
 **Survey range:** the stable branch, not `upstream/main`:
 
 ```bash
-git log <prev-stable-tag>..stable-N --format="%H %s"
+git log <prev-stable-tag>..upstream/N.x --format="%H %s"
 ```
 
 `api_docs/changelog.md` will typically be empty for this range —

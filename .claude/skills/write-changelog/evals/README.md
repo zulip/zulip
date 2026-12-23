@@ -74,8 +74,8 @@ in the current directory, and the previous release is the tag
 Follow the write-changelog skill below with base `{base}`. Notes for
 this checkout:
 
-- There is no `upstream` remote and no `stable-N` ref. `HEAD` is the
-  tip of the release branch, so the commits to survey are
+- There is no `upstream` remote. `HEAD` is the tip of the release
+  branch, so the commits to survey are
   `git log {base}..HEAD`.
 - Add the new section to `docs/overview/changelog.md` as
   `### Zulip Server {release}` with `_Unreleased_`.
