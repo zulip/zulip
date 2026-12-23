@@ -43,7 +43,11 @@ it doesn't?" not "It looks fine to me." **What isn't tested probably
 doesn't work** — this applies to visual changes just as much as to
 backend logic.
 
-### Understand before coding
+## Workflow
+
+Follow this workflow for every task: **understand → propose → implement → verify**.
+
+### 1. Understand Before Coding
 
 Before writing any code, you must understand:
 
@@ -59,26 +63,16 @@ Before writing any code, you must understand:
 
 The answer to "Why is X an improvement?" should never be "I'm not sure."
 
-## Workflow
+To get there:
 
-Follow this workflow for every task: **understand → propose → implement → verify**.
-
-### 1. Understand Before Coding
-
-Before making any changes:
-
-```bash
-# Read relevant documentation
-cat docs/*/<relevant-area>.md
-cat starlight_help/src/content/docs/<topic>.md
-cat api_docs/<topic>.md and read the relevant part of zerver/openapi/zulip.yaml
-
-# Look at existing code patterns
-git grep "similar_function_name"
-git log --oneline -20 -- path/to/file.py
-
-# Check for related issues on GitHub
-```
+- Read the documentation for the area in `docs/`,
+  `starlight_help/src/content/docs/`, and `api_docs/`. For the API, also
+  read the relevant part of `zerver/openapi/zulip.yaml`.
+  `docs/subsystems/directory-structure.md` explains where code lives.
+- Read the existing code in the area you're modifying, and its history
+  with `git log --oneline -20 -- path/to/file.py`.
+- Use `git grep` to find similar patterns in the codebase and read those.
+- Check for related issues on GitHub.
 
 ### 2. Propose an Approach
 
@@ -115,18 +109,7 @@ Run the linter and the relevant tests before making each commit; see
 Run through the `/self-review` skill's checklist before suggesting opening
 a PR (`.claude/skills/self-review/SKILL.md`).
 
-## Before You Start
-
-### Read the Relevant Documentation
-
-Before working on any area:
-
-- Read documentation from docs/, starlight_help/src/content/docs/, and api_docs/.
-  `docs/subsystems/directory-structure.md` explains where code lives.
-- Read existing code in the area you're modifying.
-- Use `git grep` to find similar patterns in the codebase and read those.
-
-### Understand the Code Style
+## Code Style
 
 - **Be consistent with existing code.** Look at surrounding code and follow
   the same patterns, as this is a thoughtfully crafted codebase.
@@ -251,7 +234,6 @@ automatically when you work on frontend files).
   to the user rather than picking one. Never remove features, hide
   UI elements, or change interaction patterns without asking.
 - Don't submit code you haven't tested
-- Don't skip becoming familiar with the code you're modifying
 - Don't make claims about code behavior without verification, and
   cite your sources.
 - Don't generate PR descriptions that just describe what files changed
