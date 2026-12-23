@@ -12,6 +12,7 @@ Usage:
     ./.claude/skills/fix-backend-coverage/analyze-coverage
 """
 
+import ast
 import glob
 import os
 import sys
@@ -27,96 +28,15 @@ sanity_check.check_venv(__file__)
 
 import coverage
 
-# These lists are duplicated from tools/test-backend so that this script
-# can run independently.  Keep them in sync.
-source_files = [
-    "analytics/**/*.py",
-    "confirmation/**/*.py",
-    "corporate/**/*.py",
-    "pgroonga/**/*.py",
-    "zerver/**/*.py",
-    "zilencer/**/*.py",
-    "zproject/**/*.py",
-]
-
-not_yet_fully_covered = [
-    "*/migrations/*.py",
-    "*/management/commands/*.py",
-    "analytics/lib/fixtures.py",
-    "analytics/views/stats.py",
-    "corporate/views/installation_activity.py",
-    "corporate/views/plan_activity.py",
-    "corporate/views/realm_activity.py",
-    "corporate/views/remote_billing_page.py",
-    "corporate/views/audit_logs.py",
-    "corporate/views/support.py",
-    "corporate/lib/activity.py",
-    "corporate/lib/remote_billing_util.py",
-    "zerver/lib/addressee.py",
-    "zerver/lib/markdown/__init__.py",
-    "zerver/lib/cache.py",
-    "zerver/lib/cache_helpers.py",
-    "zerver/lib/i18n.py",
-    "zerver/lib/send_email.py",
-    "zerver/lib/url_preview/preview.py",
-    "zerver/lib/markdown/api_arguments_table_generator.py",
-    "zerver/lib/markdown/fenced_code.py",
-    "zerver/lib/markdown/nested_code_blocks.py",
-    "zerver/worker/deferred_work.py",
-    "zerver/worker/missedmessage_emails.py",
-    "zerver/worker/base.py",
-    "zerver/worker/queue_processors.py",
-    "zerver/worker/test.py",
-    "zerver/middleware.py",
-    "zerver/lib/bot_lib.py",
-    "zerver/lib/camo.py",
-    "zerver/lib/debug.py",
-    "zerver/lib/export.py",
-    "zerver/lib/fix_unreads.py",
-    "zerver/lib/import_realm.py",
-    "zerver/lib/logging_util.py",
-    "zerver/lib/profile.py",
-    "zerver/lib/queue.py",
-    "zerver/lib/sqlalchemy_utils.py",
-    "zerver/lib/storage.py",
-    "zerver/lib/templates.py",
-    "zerver/lib/generate_test_data.py",
-    "zerver/lib/server_initialization.py",
-    "zerver/lib/test_fixtures.py",
-    "zerver/lib/test_runner.py",
-    "zerver/lib/test_console_output.py",
-    "zerver/lib/zstd_level9.py",
-    "zerver/openapi/curl_param_value_generators.py",
-    "zerver/openapi/javascript_examples.py",
-    "zerver/openapi/python_examples.py",
-    "zerver/openapi/test_curl_examples.py",
-    "zerver/openapi/merge_api_changelogs.py",
-    "zerver/tornado/descriptors.py",
-    "zerver/tornado/django_api.py",
-    "zerver/tornado/event_queue.py",
-    "zerver/tornado/exceptions.py",
-    "zerver/tornado/handlers.py",
-    "zerver/tornado/ioloop_logging.py",
-    "zerver/tornado/sharding.py",
-    "zerver/tornado/views.py",
-    "zerver/data_import/slack.py",
-    "zerver/data_import/import_util.py",
-    "zerver/webhooks/greenhouse/view.py",
-    "zerver/webhooks/jira/view.py",
-    "zerver/webhooks/teamcity/view.py",
-    "zerver/webhooks/travis/view.py",
-    "zerver/webhooks/zapier/view.py",
-    "zerver/views/sentry.py",
-    "zerver/lib/safe_session_cached_db.py",
-    "zerver/lib/singleton_bmemcached.py",
-    "zerver/lib/migrate.py",
-    "zproject/computed_settings.py",
-    "zproject/custom_dev_settings.py",
-    "zproject/dev_settings.py",
-    "zproject/test_extra_settings.py",
-    "zproject/sentry.py",
-    "zproject/wsgi.py",
-]
+# Read these lists from tools/test-backend without running it.
+with open("tools/test-backend") as f:
+    assignments = {
+        ast.unparse(statement.targets[0]): statement.value
+        for statement in ast.parse(f.read()).body
+        if isinstance(statement, ast.Assign)
+    }
+source_files: list[str] = ast.literal_eval(assignments["source_files"])
+not_yet_fully_covered: list[str] = ast.literal_eval(assignments["not_yet_fully_covered"])
 
 enforce_fully_covered = sorted(
     {path for target in source_files for path in glob.glob(target, recursive=True)}
