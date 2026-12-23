@@ -4271,6 +4271,20 @@ class CheckMessageTest(ZulipTestCase):
         self.assertEqual(ret.message.sender.email, "othello-bot@zulip.com")
         self.assertIn("does not have any subscribers", most_recent_message(parent).content)
 
+    def test_bot_owner_notified_once_with_stale_last_reminder(self) -> None:
+        cordelia = self.example_user("cordelia")
+        test_bot = self.create_test_bot(short_name="test", user_profile=cordelia)
+        # Simulates two requests from the same bot that each loaded
+        # the bot before either sent a notification.
+        stale_copy = UserProfile.objects.get(id=test_bot.id)
+
+        send_rate_limited_pm_notification_to_bot_owner(test_bot, test_bot.realm, "first")
+        self.assertEqual(most_recent_message(cordelia).content, "first")
+        self.assertIsNone(stale_copy.last_reminder)
+
+        send_rate_limited_pm_notification_to_bot_owner(stale_copy, test_bot.realm, "second")
+        self.assertEqual(most_recent_message(cordelia).content, "first")
+
     def test_bot_pm_error_handling(self) -> None:
         # This just test some defensive code.
         cordelia = self.example_user("cordelia")
