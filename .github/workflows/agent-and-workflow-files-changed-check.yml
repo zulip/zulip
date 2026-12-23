@@ -2,13 +2,34 @@ name: Agent and workflow file changes
 
 on:
   pull_request:
+    # Files that AI coding agents take instructions, hooks or settings
+    # from.  Copilot reads several paths in .github/.
     paths:
+      - "**/AGENT.md"
       - "**/AGENTS.md"
+      - "**/AGENTS.local.md"
+      - "**/AGENTS.override.md"
       - "**/CLAUDE.md"
       - "**/CLAUDE.local.md"
+      - "**/GEMINI.md"
+      - "**/.agents/**"
       - "**/.claude/**"
+      - "**/.cline/**"
+      - "**/.clinerules/**"
+      - "**/.codex/**"
+      - "**/.cursor/**"
+      - "**/.cursorrules"
+      - "**/.devin/**"
+      - "**/.gemini/**"
+      - "**/.kiro/**"
       - "**/.mcp.json"
-      - ".github/workflows/**"
+      - "**/.opencode/**"
+      - "**/.vscode/**"
+      - "**/.windsurf/**"
+      - "**/.windsurfrules"
+      - "**/opencode.json"
+      - "**/opencode.jsonc"
+      - ".github/**"
 
 permissions: {}
 
@@ -19,9 +40,9 @@ jobs:
     steps:
       - name: Show review guidance
         run: |
-          echo "::warning title=Agent or workflow files changed::Read these changes yourself before running an AI agent on this branch or approving its workflows. See the job summary for guidance."
+          echo "::warning title=Agent or workflow files changed::Read these changes yourself before running an AI agent on this branch. See the job summary for guidance."
           cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
-          This pull request changes files that instruct AI agents or define GitHub Actions workflows: `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.mcp.json` or `.github/workflows/`.
+          This pull request changes files that instruct AI agents or define GitHub Actions workflows, such as `AGENTS.md`, `.claude/`, `.cursor/` or `.github/`.
 
           - Read the changes to these files yourself, rather than relying on an agent's summary.
           - If the author is outside the Zulip organization, don't start an AI agent on this branch. See the [guide to reviewing with an AI agent](https://zulip.readthedocs.io/en/latest/contributing/code-reviewing.html#reviewing-with-an-ai-agent).
