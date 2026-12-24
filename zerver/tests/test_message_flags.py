@@ -27,7 +27,7 @@ from zerver.lib.message import (
 )
 from zerver.lib.message_cache import MessageDict
 from zerver.lib.test_classes import ZulipTestCase
-from zerver.lib.test_helpers import get_subscription
+from zerver.lib.test_helpers import get_subscription, queries_captured
 from zerver.lib.user_message import DEFAULT_HISTORICAL_FLAGS, create_historical_user_messages
 from zerver.models import (
     Device,
@@ -1226,6 +1226,22 @@ class GetUnreadMsgsTest(ZulipTestCase):
             direct_message_group_dict[direct_message_group1_message_ids[0]],
             dict(user_ids_string=direct_message_group_string),
         )
+
+    def test_raw_unread_direct_messages_query_count(self) -> None:
+        hamlet = self.example_user("hamlet")
+        cordelia = self.example_user("cordelia")
+        othello = self.example_user("othello")
+        iago = self.example_user("iago")
+
+        self.send_personal_message(cordelia, hamlet)
+        with queries_captured() as one_conversation_queries:
+            get_raw_unread_data(hamlet)
+
+        self.send_personal_message(othello, hamlet)
+        self.send_group_direct_message(cordelia, [hamlet, othello])
+        self.send_group_direct_message(iago, [hamlet, othello])
+        with self.assert_database_query_count(len(one_conversation_queries)):
+            get_raw_unread_data(hamlet)
 
     def test_raw_unread_personal(self) -> None:
         cordelia = self.example_user("cordelia")
