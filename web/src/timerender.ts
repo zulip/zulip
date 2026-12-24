@@ -164,10 +164,7 @@ function get_relative_time_formatter(): Intl.RelativeTimeFormat {
     const locale = user_settings.default_language;
 
     if (!relative_formatter_map.has(locale)) {
-        relative_formatter_map.set(
-            locale,
-            new Intl.RelativeTimeFormat(locale, {numeric: "auto"}),
-        );
+        relative_formatter_map.set(locale, new Intl.RelativeTimeFormat(locale, {numeric: "auto"}));
     }
     return relative_formatter_map.get(locale)!;
 }
