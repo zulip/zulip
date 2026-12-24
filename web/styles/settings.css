@@ -1194,8 +1194,8 @@ input[type="checkbox"] {
     }
 }
 
-#api_key_status {
-    margin: 0 0 10px;
+#api_key_status:has(.banner) {
+    margin-bottom: 10px;
 }
 
 #download_zuliprc {
