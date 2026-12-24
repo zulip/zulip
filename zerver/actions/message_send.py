@@ -1782,7 +1782,7 @@ def send_rate_limited_pm_notification_to_bot_owner(
 ) -> None:
     """
     Sends a direct message error notification to a bot's owner if one
-    hasn't already been sent in the last 5 minutes.
+    hasn't already been sent in the last minute.
     """
     if sender.realm.deactivated:
         return
@@ -1797,7 +1797,7 @@ def send_rate_limited_pm_notification_to_bot_owner(
     if sender.realm != realm:
         return
 
-    # We warn the user once every 5 minutes to avoid a flood of
+    # We warn the user at most once a minute to avoid a flood of
     # direct messages on a misconfigured integration, reusing the
     # UserProfile.last_reminder field, which is not used for bots.
     #
