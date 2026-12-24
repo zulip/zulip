@@ -1262,6 +1262,8 @@ class MessageMoveStreamTest(ZulipTestCase):
             new_stream: Stream,
             propagate_mode: str = "change_all",
             *,
+            old_topic_name: str = "test",
+            new_topic_name: str = "test",
             expect_error_message: str | None = None,
         ) -> None:
             self.login_user(user)
@@ -1269,6 +1271,7 @@ class MessageMoveStreamTest(ZulipTestCase):
                 "/json/messages/" + str(msg_id),
                 {
                     "stream_id": new_stream.id,
+                    "topic": new_topic_name,
                     "propagate_mode": propagate_mode,
                     "send_notification_to_new_thread": orjson.dumps(False).decode(),
                 },
@@ -1276,15 +1279,15 @@ class MessageMoveStreamTest(ZulipTestCase):
 
             if expect_error_message is not None:
                 self.assert_json_error(result, expect_error_message)
-                messages = get_topic_messages(user, old_stream, "test")
+                messages = get_topic_messages(user, old_stream, old_topic_name)
                 self.assert_length(messages, 3)
-                messages = get_topic_messages(user, new_stream, "test")
+                messages = get_topic_messages(user, new_stream, new_topic_name)
                 self.assert_length(messages, 0)
             else:
                 self.assert_json_success(result)
-                messages = get_topic_messages(user, old_stream, "test")
+                messages = get_topic_messages(user, old_stream, old_topic_name)
                 self.assert_length(messages, 0)
-                messages = get_topic_messages(user, new_stream, "test")
+                messages = get_topic_messages(user, new_stream, new_topic_name)
                 self.assert_length(messages, 3)
 
         # non-admin and non-moderator users cannot move messages sent > 1 week ago
@@ -1311,6 +1314,30 @@ class MessageMoveStreamTest(ZulipTestCase):
         check_move_message_to_stream(shiva, test_stream_1, test_stream_2, expect_error_message=None)
         check_move_message_to_stream(iago, test_stream_2, test_stream_1, expect_error_message=None)
 
+        # Resolving or unresolving the topic in the same request does not
+        # exempt the move from the time limit.
+        resolved_topic_name = RESOLVED_TOPIC_PREFIX + "test"
+        check_move_message_to_stream(
+            cordelia,
+            test_stream_1,
+            test_stream_2,
+            new_topic_name=resolved_topic_name,
+            expect_error_message="You only have permission to move the 2/3 most recent messages in this topic.",
+        )
+        check_move_message_to_stream(
+            shiva, test_stream_1, test_stream_2, new_topic_name=resolved_topic_name
+        )
+        check_move_message_to_stream(
+            cordelia,
+            test_stream_2,
+            test_stream_1,
+            old_topic_name=resolved_topic_name,
+            expect_error_message="You only have permission to move the 2/3 most recent messages in this topic.",
+        )
+        check_move_message_to_stream(
+            iago, test_stream_2, test_stream_1, old_topic_name=resolved_topic_name
+        )
+
         # set the topic edit limit to two weeks
         do_set_realm_property(
             cordelia.realm,
@@ -1320,6 +1347,12 @@ class MessageMoveStreamTest(ZulipTestCase):
         )
         check_move_message_to_stream(
             cordelia, test_stream_1, test_stream_2, expect_error_message=None
+        )
+
+        # The message is still past the time limit for moving messages
+        # between topics, which does not apply to resolving a topic.
+        check_move_message_to_stream(
+            cordelia, test_stream_2, test_stream_1, new_topic_name=resolved_topic_name
         )
 
     def test_move_message_to_stream_based_on_can_send_message_group(self) -> None:
