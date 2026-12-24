@@ -229,7 +229,7 @@ class ScheduledMessage(models.Model):
         return self.recipient.type == Recipient.STREAM
 
     def to_dict(self) -> APIScheduledStreamMessageDict | APIScheduledDirectMessageDict:
-        recipient, recipient_type_str = get_recipient_ids(self.recipient, self.sender.id)
+        recipient, recipient_type_str = get_recipient_ids(self.recipient, self.sender_id)
 
         if recipient_type_str == "private":
             # The topic for direct messages should always be "\x07".
@@ -261,7 +261,7 @@ class ScheduledMessage(models.Model):
 
     def to_reminder_dict(self) -> APIReminderDirectMessageDict:
         assert self.reminder_target_message_id is not None
-        recipient, recipient_type_str = get_recipient_ids(self.recipient, self.sender.id)
+        recipient, recipient_type_str = get_recipient_ids(self.recipient, self.sender_id)
         assert recipient_type_str == "private"
         return APIReminderDirectMessageDict(
             reminder_id=self.id,

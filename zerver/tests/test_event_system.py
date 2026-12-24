@@ -1,5 +1,6 @@
 import time
 from collections.abc import Callable
+from datetime import timedelta
 from typing import Any
 from unittest import mock
 from urllib.parse import urlsplit
@@ -18,6 +19,7 @@ from zerver.actions.presence import do_update_user_presence
 from zerver.actions.streams import do_change_stream_folder
 from zerver.actions.user_settings import do_change_avatar_fields, do_change_user_setting
 from zerver.actions.users import do_change_user_role
+from zerver.lib.display_recipient import get_display_recipient
 from zerver.lib.event_schema import check_web_reload_client_event
 from zerver.lib.events import fetch_initial_state_data, post_process_state
 from zerver.lib.exceptions import AccessDeniedError
@@ -30,7 +32,16 @@ from zerver.lib.test_helpers import (
     stub_event_queue_user_events,
 )
 from zerver.lib.users import get_users_for_api
-from zerver.models import CustomProfileField, UserMessage, UserPresence, UserProfile
+from zerver.models import (
+    CustomProfileField,
+    Draft,
+    Message,
+    Recipient,
+    ScheduledMessage,
+    UserMessage,
+    UserPresence,
+    UserProfile,
+)
 from zerver.models.clients import get_client
 from zerver.models.realms import get_realm
 from zerver.models.streams import get_stream
@@ -1628,6 +1639,59 @@ class FetchQueriesTest(ZulipTestCase):
                     event_types = [event_type]
 
                 fetch_initial_state_data(user, realm=user.realm, event_types=event_types)
+
+    def test_queries_for_drafts_and_scheduled_messages(self) -> None:
+        hamlet = self.example_user("hamlet")
+        denmark = get_stream("Denmark", hamlet.realm)
+        verona = get_stream("Verona", hamlet.realm)
+        ScheduledMessage.objects.all().delete()
+        Draft.objects.all().delete()
+
+        def schedule_message(
+            recipient: Recipient, topic_name: str, delivery_type: int, target_id: int | None = None
+        ) -> None:
+            scheduled_message = ScheduledMessage(
+                sender=hamlet,
+                recipient=recipient,
+                content="content",
+                rendered_content="<p>content</p>",
+                sending_client=get_client("website"),
+                realm=hamlet.realm,
+                scheduled_timestamp=timezone_now() + timedelta(days=1),
+                read_by_sender=True,
+                delivery_type=delivery_type,
+                reminder_target_message_id=target_id,
+            )
+            scheduled_message.set_topic_name(topic_name)
+            scheduled_message.save()
+
+        message_id = self.send_personal_message(hamlet, hamlet)
+        direct_message_recipient = Message.objects.get(id=message_id).recipient
+        for stream in [denmark, verona]:
+            assert stream.recipient is not None
+            Draft.objects.create(
+                user_profile=hamlet,
+                recipient=stream.recipient,
+                topic="topic",
+                content="content",
+                last_edit_time=timezone_now(),
+            )
+            schedule_message(stream.recipient, "topic", ScheduledMessage.SEND_LATER)
+            schedule_message(
+                direct_message_recipient, Message.DM_TOPIC, ScheduledMessage.REMIND, message_id
+            )
+
+        # Cache the participants of the reminders' direct message conversation.
+        get_display_recipient(direct_message_recipient)
+
+        for event_type in ["drafts", "scheduled_messages", "reminders"]:
+            user = UserProfile.objects.select_related("realm").get(id=hamlet.id)
+            with (
+                self.subTest(event_type=event_type),
+                self.assert_database_query_count(1, keep_cache_warm=True),
+            ):
+                state = fetch_initial_state_data(user, realm=user.realm, event_types=[event_type])
+            self.assert_length(state[event_type], 2)
 
 
 class TestEventsRegisterAllPublicStreamsDefaults(ZulipTestCase):
