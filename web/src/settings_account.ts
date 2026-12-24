@@ -1,4 +1,5 @@
 import ClipboardJS from "clipboard";
+import Handlebars from "handlebars/runtime.js";
 import {$} from "jquery";
 import assert from "minimalistic-assert";
 import * as z from "zod/mini";
@@ -11,6 +12,7 @@ import render_settings_api_key_modal from "../templates/settings/api_key_modal.h
 import render_settings_dev_env_email_access from "../templates/settings/dev_env_email_access.hbs";
 
 import * as avatar from "./avatar.ts";
+import * as banners from "./banners.ts";
 import * as bot_helper from "./bot_helper.ts";
 import * as channel from "./channel.ts";
 import * as common from "./common.ts";
@@ -364,19 +366,24 @@ export function set_up(): void {
                     $("#get_api_key_password").val("");
                     const api_key = z.object({api_key: z.string()}).parse(data).api_key;
                     $("#api_key_value").text(api_key);
-                    // The display property on the error bar is set to important
-                    // so instead of making display: none !important we just
-                    // remove it.
-                    $("#api_key_status").remove();
+                    $("#api_key_status").empty();
                     $("#password_confirmation").hide();
                     $("#get_api_key_button").hide();
                     $("#show_api_key").show();
                     $("#api_key_buttons").show();
                 },
                 error(xhr) {
-                    ui_report.error(
+                    const error_message = channel.xhr_error_message(
                         $t_html({defaultMessage: "Error"}),
                         xhr,
+                    );
+                    banners.open(
+                        {
+                            intent: "danger",
+                            label: new Handlebars.SafeString(error_message),
+                            buttons: [],
+                            close_button: false,
+                        },
                         $("#api_key_status").expectOne(),
                     );
                     $("#show_api_key").hide();
@@ -394,7 +401,7 @@ export function set_up(): void {
         );
 
         function do_get_api_key(): void {
-            $("#api_key_status").hide();
+            $("#api_key_status").empty();
             const data = {
                 password: $<HTMLInputElement>("input#get_api_key_password").val()!,
             };
@@ -475,7 +482,6 @@ export function set_up(): void {
     $("#api_key_button").on("click", (e) => {
         $("body").append($(render_settings_api_key_modal()));
         setup_api_key_modal();
-        $("#api_key_status").hide();
         modals.open("api_key_modal", {
             autoremove: true,
             on_show() {
