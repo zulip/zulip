@@ -28,6 +28,8 @@ IMPORTANT_FILES = [
     "zerver/actions/create_realm.py",
     "zerver/lib/bulk_create.py",
     "zerver/lib/generate_test_data.py",
+    "zerver/lib/test_data.source.txt",
+    "zerver/tests/fixtures/config.generate_data.json",
     "zerver/lib/server_initialization.py",
     "tools/setup/postgresql-init-test-db",
     "tools/setup/postgresql-init-dev-db",
