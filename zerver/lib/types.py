@@ -182,6 +182,7 @@ class RawStreamDict(TypedDict):
     date_created: datetime
     deactivated: bool
     default_code_block_language: str
+    default_color: str | None
     default_push_notifications: bool
     description: str
     first_message_id: int | None
@@ -206,7 +207,8 @@ class RawSubscriptionDict(TypedDict):
 
     active: bool
     audible_notifications: bool | None
-    color: str
+    auto_color: str | None
+    color: str | None
     desktop_notifications: bool | None
     email_notifications: bool | None
     is_muted: bool
@@ -236,10 +238,13 @@ class SubscriptionStreamDict(TypedDict):
     can_remove_subscribers_group: int | UserGroupMembersDict
     can_resolve_topics_group: int | UserGroupMembersDict
     can_subscribe_group: int | UserGroupMembersDict
+    auto_color: str
     color: str
+    color_is_default: bool
     creator_id: int | None
     date_created: int
     default_code_block_language: str
+    default_color: str | None
     default_push_notifications: bool
     description: str
     desktop_notifications: bool | None
@@ -285,6 +290,7 @@ class NeverSubscribedStreamDict(TypedDict):
     creator_id: int | None
     date_created: int
     default_code_block_language: str
+    default_color: str | None
     default_push_notifications: bool
     description: str
     first_message_id: int | None
@@ -327,6 +333,7 @@ class DefaultStreamDict(TypedDict):
     creator_id: int | None
     date_created: int
     default_code_block_language: str
+    default_color: str | None
     default_push_notifications: bool
     description: str
     first_message_id: int | None

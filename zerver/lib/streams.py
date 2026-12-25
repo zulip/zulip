@@ -1906,6 +1906,7 @@ def stream_to_dict(
         creator_id=stream.creator_id,
         date_created=datetime_to_timestamp(stream.date_created),
         default_code_block_language=stream.default_code_block_language,
+        default_color=stream.default_color,
         default_push_notifications=stream.default_push_notifications,
         description=stream.description,
         first_message_id=stream.first_message_id,
