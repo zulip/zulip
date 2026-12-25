@@ -1,12 +1,133 @@
 from collections import defaultdict
 from datetime import timedelta
 from math import floor
+from unittest.mock import patch
 
 from zerver.lib.stream_subscription import get_active_subscriptions_for_stream_ids
 from zerver.lib.test_classes import ZulipTestCase
-from zerver.models import Stream
+from zerver.models import Message, Stream
 from zerver.models.realms import get_realm
-from zilencer.management.commands.populate_db import choose_date_sent
+from zilencer.management.commands.populate_db import (
+    DEFAULT_EMOJIS,
+    DEVELOPMENT_EMOJI_WEIGHTS,
+    DEVELOPMENT_EMOJIS,
+    bulk_create_reactions,
+    choose_date_sent,
+    choose_reaction_emojis,
+)
+
+
+class TestChooseReactionEmojis(ZulipTestCase):
+    def test_test_suite_uses_default_emojis(self) -> None:
+        with patch(
+            "zilencer.management.commands.populate_db.random.sample",
+            return_value=DEFAULT_EMOJIS[:2],
+        ) as mock_sample:
+            emojis = choose_reaction_emojis(2, test_suite=True)
+
+        self.assertEqual(emojis, DEFAULT_EMOJIS[:2])
+        mock_sample.assert_called_once_with(DEFAULT_EMOJIS, 2)
+
+    def test_development_uses_weighted_selection(self) -> None:
+        recorded_weights: list[list[int]] = []
+
+        def choose_first_emoji(
+            population: list[tuple[str, str]], weights: list[int], k: int
+        ) -> list[tuple[str, str]]:
+            recorded_weights.append(weights.copy())
+            return [population[0]]
+
+        with patch(
+            "zilencer.management.commands.populate_db.random.choices",
+            side_effect=choose_first_emoji,
+        ):
+            emojis = choose_reaction_emojis(2, test_suite=False)
+
+        self.assertEqual(emojis, DEVELOPMENT_EMOJIS[:2])
+        self.assertEqual(
+            recorded_weights,
+            [
+                DEVELOPMENT_EMOJI_WEIGHTS,
+                DEVELOPMENT_EMOJI_WEIGHTS[1:],
+            ],
+        )
+        self.assert_length(set(emojis), len(emojis))
+
+    def test_development_reactions_have_at_most_two_users(self) -> None:
+        messages = [Message(id=i) for i in range(5)]
+        user_ids = [10, 20, 30, 40, 50]
+
+        with (
+            patch(
+                "zilencer.management.commands.populate_db.get_message_to_users",
+                return_value={0: user_ids},
+            ),
+            patch(
+                "zilencer.management.commands.populate_db.random.sample",
+                side_effect=lambda population, k: population[:k],
+            ),
+            patch(
+                "zilencer.management.commands.populate_db.random.randrange",
+                return_value=2,
+            ) as mock_randrange,
+            patch(
+                "zilencer.management.commands.populate_db.random.choice",
+                return_value=1,
+            ),
+            patch(
+                "zilencer.management.commands.populate_db.choose_reaction_emojis",
+                return_value=[DEFAULT_EMOJIS[0]],
+            ),
+            patch(
+                "zilencer.management.commands.populate_db.Reaction.objects.bulk_create"
+            ) as mock_bulk_create,
+        ):
+            bulk_create_reactions(messages, test_suite=False)
+
+        mock_randrange.assert_called_once_with(1, 3)
+
+        created_reactions = mock_bulk_create.call_args[0][0]
+        reacting_user_ids = {reaction.user_profile_id for reaction in created_reactions}
+
+        self.assertEqual(reacting_user_ids, {10, 20})
+
+    def test_test_suite_reactions_keep_existing_user_limit(self) -> None:
+        messages = [Message(id=i) for i in range(5)]
+        user_ids = [10, 20, 30, 40, 50, 60, 70, 80]
+
+        with (
+            patch(
+                "zilencer.management.commands.populate_db.get_message_to_users",
+                return_value={0: user_ids},
+            ),
+            patch(
+                "zilencer.management.commands.populate_db.random.sample",
+                side_effect=[messages[:1], user_ids[:7]],
+            ),
+            patch(
+                "zilencer.management.commands.populate_db.random.randrange",
+                return_value=7,
+            ) as mock_randrange,
+            patch(
+                "zilencer.management.commands.populate_db.random.choice",
+                return_value=1,
+            ),
+            patch(
+                "zilencer.management.commands.populate_db.choose_reaction_emojis",
+                return_value=[DEFAULT_EMOJIS[0]],
+            ),
+            patch(
+                "zilencer.management.commands.populate_db.Reaction.objects.bulk_create"
+            ) as mock_bulk_create,
+        ):
+            bulk_create_reactions(messages, test_suite=True)
+
+        mock_randrange.assert_called_once_with(1, 8)
+
+        created_reactions = mock_bulk_create.call_args[0][0]
+        reacting_user_ids = {reaction.user_profile_id for reaction in created_reactions}
+
+        self.assertEqual(reacting_user_ids, {10, 20, 30, 40, 50, 60, 70})
 
 
 class TestChoosePubDate(ZulipTestCase):

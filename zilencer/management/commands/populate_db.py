@@ -111,6 +111,13 @@ DEFAULT_EMOJIS = [
     ("hundred_points", "1f4af"),
 ]
 
+DEVELOPMENT_EMOJIS = [
+    *DEFAULT_EMOJIS,
+    ("heart", "2764"),
+]
+
+DEVELOPMENT_EMOJI_WEIGHTS = [5, 1, 1, 1, 1, 1, 1, 5]
+
 
 def flush_memcached() -> None:
     # With `zproject.test_settings`, we aren't using real memcached
@@ -1421,17 +1428,16 @@ def generate_and_send_messages(
 
         if (num_messages % message_batch_size) == 0:
             # Send the batch and empty the list:
-            send_messages(messages)
+            send_messages(messages, options["test_suite"])
             messages = []
 
     if len(messages) > 0:
         # If there are unsent messages after exiting the loop, send them:
-        send_messages(messages)
-
+        send_messages(messages, options["test_suite"])
     return tot_messages
 
 
-def send_messages(messages: list[Message]) -> None:
+def send_messages(messages: list[Message], test_suite: bool) -> None:
     # We disable USING_RABBITMQ here, so that deferred work is
     # executed in do_send_message_messages, rather than being
     # queued.  This is important, because otherwise, if run-dev
@@ -1440,7 +1446,7 @@ def send_messages(messages: list[Message]) -> None:
     # life of the database, which naturally throws exceptions.
     settings.USING_RABBITMQ = False
     do_send_messages([build_message_send_dict(message=message) for message in messages])
-    bulk_create_reactions(messages)
+    bulk_create_reactions(messages, test_suite)
     settings.USING_RABBITMQ = True
 
 
@@ -1457,31 +1463,42 @@ def get_message_to_users(message_ids: list[int]) -> dict[int, list[int]]:
     return result
 
 
-def bulk_create_reactions(all_messages: list[Message]) -> None:
+def choose_reaction_emojis(num_emojis: int, test_suite: bool) -> list[tuple[str, str]]:
+    if test_suite:
+        return random.sample(DEFAULT_EMOJIS, num_emojis)
+
+    available_emojis = DEVELOPMENT_EMOJIS.copy()
+    available_weights = DEVELOPMENT_EMOJI_WEIGHTS.copy()
+    emojis = []
+
+    for _ in range(num_emojis):
+        emoji = random.choices(available_emojis, weights=available_weights, k=1)[0]
+        emoji_index = available_emojis.index(emoji)
+        emojis.append(emoji)
+        available_emojis.pop(emoji_index)
+        available_weights.pop(emoji_index)
+
+    return emojis
+
+
+def bulk_create_reactions(all_messages: list[Message], test_suite: bool) -> None:
     reactions: list[Reaction] = []
 
     num_messages = int(0.2 * len(all_messages))
     messages = random.sample(all_messages, num_messages)
     message_ids = [message.id for message in messages]
-
     message_to_users = get_message_to_users(message_ids)
-
     for message_id in message_ids:
         msg_user_ids = message_to_users[message_id]
 
         if msg_user_ids:
-            # Now let between 1 and 7 users react.
-            #
-            # Ideally, we'd make exactly 1 reaction more common than
-            # this algorithm generates.
-            max_num_users = min(7, len(msg_user_ids))
+            max_num_users = min(7 if test_suite else 2, len(msg_user_ids))
             num_users = random.randrange(1, max_num_users + 1)
             user_ids = random.sample(msg_user_ids, num_users)
 
             for user_id in user_ids:
-                # each user does between 1 and 3 emojis
                 num_emojis = random.choice([1, 2, 3])
-                emojis = random.sample(DEFAULT_EMOJIS, num_emojis)
+                emojis = choose_reaction_emojis(num_emojis, test_suite)
 
                 for emoji_name, emoji_code in emojis:
                     reaction = Reaction(
