@@ -17,9 +17,7 @@
     </p>
 
     {{#if is_admin}}
-    <div class="alert" id="export_status" role="alert">
-        <span class="export_status_text"></span>
-    </div>
+    <div id="export-status-banner" class="banner-wrapper"></div>
     <form>
         {{> ../components/action_button
           label=(t "Start export")
