@@ -731,6 +731,12 @@
     --folder-filter-dropdown-widget-button-height: calc(
         1.4 * 0.9 * var(--base-font-size-px) + 8px + 2px
     );
+    /* Columns of the channel and group rows: a 25px check and a 35px
+       channel icon, each followed by a 12px gap, at 16px/1em. These
+       use the base font size, so that the channel filter, set in a
+       smaller font, can line up with them. */
+    --two-pane-row-check-column-width: calc(2.3125 * var(--base-font-size-px));
+    --two-pane-row-icon-column-width: calc(2.9375 * var(--base-font-size-px));
 
     /*
     Maximum height of the compose box when it is not in maximised state. This
