@@ -56,7 +56,7 @@ import * as stream_ui_updates from "./stream_ui_updates.ts";
 import * as sub_store from "./sub_store.ts";
 import type {StreamSubscription} from "./sub_store.ts";
 import * as ui_report from "./ui_report.ts";
-import {place_caret_at_end} from "./ui_util.ts";
+import {place_caret_at_end, truncate_input_to_max_code_points} from "./ui_util.ts";
 import {user_settings} from "./user_settings.ts";
 import * as util from "./util.ts";
 
@@ -113,8 +113,6 @@ export function open_stream_edit_modal(stream_id: number, open_modal_button_id: 
     const template_data = {
         stream_name: stream.name,
         stream_description: stream.description,
-        max_stream_name_length: realm.max_stream_name_length,
-        max_stream_description_length: realm.max_stream_description_length,
     };
     const stream_name_with_privacy_symbol_html = render_decorated_channel_name({
         inline_with_text: true,
@@ -160,6 +158,41 @@ export function open_stream_edit_modal(stream_id: number, open_modal_button_id: 
             }
         },
         update_submit_disabled_state_on_change: true,
+    });
+
+    function handle_stream_name_length_limit(): void {
+        const $name_input = $<HTMLInputElement>("input#change_stream_name");
+        if (
+            truncate_input_to_max_code_points(util.the($name_input), realm.max_stream_name_length)
+        ) {
+            $name_input.addClass("input-validation-shake");
+        }
+    }
+
+    function handle_stream_description_length_limit(): void {
+        const $description_input = $<HTMLTextAreaElement>("textarea#change_stream_description");
+        if (
+            truncate_input_to_max_code_points(
+                util.the($description_input),
+                realm.max_stream_description_length,
+            )
+        ) {
+            $description_input.addClass("input-validation-shake");
+        }
+    }
+
+    $("input#change_stream_name").on("animationend", function () {
+        $(this).removeClass("input-validation-shake");
+    });
+    $("textarea#change_stream_description").on("animationend", function () {
+        $(this).removeClass("input-validation-shake");
+    });
+
+    $("input#change_stream_name").on("input", () => {
+        handle_stream_name_length_limit();
+    });
+    $("textarea#change_stream_description").on("input", () => {
+        handle_stream_description_length_limit();
     });
 }
 
