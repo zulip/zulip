@@ -585,11 +585,20 @@ export function dispatch_normal_event(event) {
             settings_linkifiers.populate_linkifiers(realm.realm_linkifiers);
             break;
 
-        case "realm_playgrounds":
+        case "realm_playgrounds": {
+            const playground_removed =
+                event.realm_playgrounds.length < realm.realm_playgrounds.length;
             realm.realm_playgrounds = event.realm_playgrounds;
             realm_playground.update_playgrounds(realm.realm_playgrounds);
             settings_playgrounds.populate_playgrounds(realm.realm_playgrounds);
+            if (playground_removed) {
+                const sub = overlays.streams_open()
+                    ? sub_store.get(stream_settings_components.get_active_data().id)
+                    : undefined;
+                settings_components.reset_unavailable_code_block_languages(sub);
+            }
             break;
+        }
 
         case "realm_domains": {
             let i;
