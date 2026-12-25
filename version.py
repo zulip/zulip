@@ -48,4 +48,4 @@ API_FEATURE_LEVEL = 533
 #   historical commits sharing the same major version, in which case a
 #   minor version bump suffices.
 
-PROVISION_VERSION = (394, 4)  # bumped 2026-12-16 to add anthropic
+PROVISION_VERSION = (394, 5)  # bumped 2026-12-18 to add django-oauth-toolkit
