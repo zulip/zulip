@@ -36,6 +36,7 @@ function update_folder_order(this: HTMLElement): void {
     }
 
     const opts = {
+        use_banner: true,
         error_continuation() {
             assert(folders_list_widget !== undefined);
             const folders = channel_folders.get_channel_folders();
@@ -46,7 +47,7 @@ function update_folder_order(this: HTMLElement): void {
         channel.patch,
         "/json/channel_folders",
         {order: JSON.stringify(order)},
-        $("#admin-channel-folder-status").expectOne(),
+        $("#admin-channel-folder-banner").expectOne(),
         opts,
     );
 }

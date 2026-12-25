@@ -1949,6 +1949,10 @@ label.preferences-radio-choice-label {
     }
 }
 
+#admin-channel-folder-banner:has(.banner) {
+    margin-bottom: 1.25em;
+}
+
 .admin_exports_table {
     margin-bottom: 20px;
 }

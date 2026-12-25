@@ -1,8 +1,10 @@
+import Handlebars from "handlebars/runtime.js";
 import {$} from "jquery";
 
 import checkbox_image from "../images/checkbox-green.svg";
 
-import type {AjaxRequestHandler} from "./channel.ts";
+import * as banners from "./banners.ts";
+import {type AjaxRequestHandler, xhr_error_message} from "./channel.ts";
 import {$t, $t_html} from "./i18n.ts";
 import * as loading from "./loading.ts";
 import * as ui_report from "./ui_report.ts";
@@ -15,6 +17,7 @@ export type RequestOpts = {
     error_continuation?: (xhr: JQuery.jqXHR) => void;
     sticky?: boolean | undefined;
     $error_msg_element?: JQuery;
+    use_banner?: boolean;
 };
 
 export function display_checkmark($elem: JQuery): void {
@@ -44,11 +47,27 @@ export function do_settings_change(
         error_continuation,
         sticky = false,
         $error_msg_element,
+        use_banner = false,
     }: RequestOpts = {},
 ): void {
-    const $spinner = $status_element.expectOne();
-    $spinner.fadeTo(0, 1);
-    loading.make_indicator($spinner, {text: strings.saving});
+    const $status = $status_element.expectOne();
+    const request_id = Symbol();
+    if (use_banner) {
+        $status.data("settings-save-request", request_id);
+        banners.open(
+            {
+                intent: "success",
+                label: strings.saving,
+                loading: true,
+                buttons: [],
+                close_button: false,
+            },
+            $status,
+        );
+    } else {
+        $status.fadeTo(0, 1);
+        loading.make_indicator($status, {text: strings.saving});
+    }
     const remove_after = sticky ? undefined : 1000;
     const appear_after = 500;
     const request_start_time = Date.now();
@@ -59,19 +78,49 @@ export function do_settings_change(
         success(response_data) {
             const remaining_delay = util.get_remaining_time(request_start_time, appear_after);
             setTimeout(() => {
-                ui_report.success(success_msg_html, $spinner, remove_after);
-                display_checkmark($spinner);
+                if (use_banner) {
+                    if ($status.data("settings-save-request") !== request_id) {
+                        return;
+                    }
+                    const banner: banners.Banner = {
+                        intent: "success",
+                        label: new Handlebars.SafeString(success_msg_html),
+                        buttons: [],
+                        close_button: false,
+                    };
+                    if (remove_after === undefined) {
+                        banners.open(banner, $status);
+                    } else {
+                        banners.open_and_close(banner, $status, remove_after);
+                    }
+                    return;
+                }
+                ui_report.success(success_msg_html, $status, remove_after);
+                display_checkmark($status);
             }, remaining_delay);
             if (success_continuation !== undefined) {
                 success_continuation(response_data);
             }
         },
         error(xhr) {
-            if ($error_msg_element) {
-                loading.destroy_indicator($spinner);
+            if (use_banner) {
+                if ($status.data("settings-save-request") !== request_id) {
+                    return;
+                }
+                banners.open(
+                    {
+                        intent: "danger",
+                        label: new Handlebars.SafeString(xhr_error_message(failure_msg_html, xhr)),
+                        buttons: [],
+                        close_button: false,
+                    },
+                    $status,
+                );
+            } else if ($error_msg_element) {
+                loading.destroy_indicator($status);
                 ui_report.error(failure_msg_html, xhr, $error_msg_element);
             } else {
-                ui_report.error(failure_msg_html, xhr, $spinner);
+                ui_report.error(failure_msg_html, xhr, $status);
             }
             if (error_continuation !== undefined) {
                 error_continuation(xhr);
