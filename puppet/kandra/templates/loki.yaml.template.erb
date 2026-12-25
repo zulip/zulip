@@ -1,0 +1,71 @@
+# Loki keeps the logs from all hosts, so that people can query them
+# in Grafana.  Only Vector and Grafana on this host connect to it.
+# https://grafana.com/docs/loki/latest/configure/
+auth_enabled: false
+
+server:
+  http_listen_address: 127.0.0.1
+  http_listen_port: 3100
+  grpc_listen_address: 127.0.0.1
+  grpc_listen_port: 9096
+  log_level: warn
+  # Must be longer than limits_config.query_timeout
+  http_server_write_timeout: 6m
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: <%= @data_dir %>
+  storage:
+    # Credentials are from the IAM role attached to the EC2 instance
+    s3:
+      region: us-east-1
+      bucketnames: <%= @s3_bucket %>
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+storage_config:
+  object_prefix: loki/
+
+schema_config:
+  configs:
+    - from: 2026-12-01
+      store: tsdb
+      object_store: s3
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+query_range:
+  results_cache:
+    cache:
+      embedded_cache:
+        enabled: true
+        max_size_mb: 100
+
+limits_config:
+  retention_period: <%= @retention_period %>
+  # Queries over many days of logs can take minutes.
+  query_timeout: 5m
+  # A query which groups by a field, such as endpoint or query_id, makes
+  # one series for each value of the field.
+  max_query_series: 20000
+  # Hosts upload their logs to S3 in batches, so the logs from each
+  # host arrive in bursts.
+  ingestion_rate_mb: 16
+  ingestion_burst_size_mb: 64
+  per_stream_rate_limit: 16MB
+  per_stream_rate_limit_burst: 64MB
+  # Some SQL statements in the PostgreSQL log are very long.  Keep the
+  # start of these lines, and do not reject them.
+  max_line_size_truncate: true
+
+compactor:
+  working_directory: <%= @data_dir %>/compactor
+  retention_enabled: true
+  delete_request_store: s3
+
+analytics:
+  reporting_enabled: false
