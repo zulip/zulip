@@ -151,6 +151,7 @@ a.help_link_widget {
             100% - 2 * var(--input-horizontal-padding) - 2 *
                 var(--input-border-width)
         );
+        text-overflow: ellipsis;
     }
 
     #change_email_button {
