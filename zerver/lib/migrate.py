@@ -7,7 +7,7 @@ from django.contrib.postgres.operations import AddIndexConcurrently, RemoveIndex
 from django.db import connection
 from django.db.backends.base.schema import BaseDatabaseSchemaEditor
 from django.db.backends.utils import CursorWrapper
-from django.db.migrations import AddIndex, RemoveIndex
+from django.db.migrations import AddIndex, RemoveIndex, RunPython
 from django.db.migrations.state import StateApps
 from django.db.models import Index
 from psycopg2.sql import SQL, Composable, Identifier
@@ -163,3 +163,52 @@ def remove_index(model_name: str, name: str) -> RemoveIndex:
         return RemoveIndexConcurrently(model_name, name)
     else:
         return RemoveIndex(model_name, name)
+
+
+def remove_field_indexes(app_label: str, model_name: str, field_names: list[str]) -> RunPython:
+    """
+    Drop the indexes that Django creates for these ForeignKey and
+    db_index=True fields, which remove_index can't drop since they
+    aren't in Meta.indexes. Use this in the database_operations of a
+    SeparateDatabaseAndState whose state_operations set
+    db_index=False on those fields; see the "Dropping auto-generated
+    indexes" section of docs/subsystems/schema-migrations.md.
+    Reversing the migration recreates the indexes as Django would,
+    without CONCURRENTLY.
+    """
+
+    # These find and create the indexes the way Django's AlterField
+    # does, using private schema editor methods that django-stubs
+    # doesn't declare, hence schema_editor: Any. They run their SQL
+    # through schema_editor, so that sqlmigrate prints it instead of
+    # running it.
+    def drop_indexes(apps: StateApps, schema_editor: Any) -> None:
+        model = apps.get_model(app_label, model_name)
+        meta_index_names = {index.name for index in model._meta.indexes}
+        for field_name in field_names:
+            column = model._meta.get_field(field_name).column
+            for index_name in schema_editor._constraint_names(
+                model,
+                [column],
+                unique=False,
+                index=True,
+                type_=Index.suffix,
+                exclude=meta_index_names,
+            ):
+                schema_editor.execute(
+                    schema_editor._delete_index_sql(
+                        model,
+                        index_name,
+                        concurrently=settings.MIGRATIONS_ADD_REMOVE_INDEXES_CONCURRENTLY,
+                    )
+                )
+
+    def create_indexes(apps: StateApps, schema_editor: Any) -> None:
+        model = apps.get_model(app_label, model_name)
+        for field_name in field_names:
+            for statement in schema_editor._field_indexes_sql(
+                model, model._meta.get_field(field_name)
+            ):
+                schema_editor.execute(statement)
+
+    return RunPython(drop_indexes, reverse_code=create_indexes)

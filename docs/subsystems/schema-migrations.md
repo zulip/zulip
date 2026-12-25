@@ -254,9 +254,16 @@ index on a foreign key whose `db_index` you're setting to
 `False` — use
 [SeparateDatabaseAndState](#separating-database-and-state)
 instead. Django's `AlterField(db_index=False)` issues a regular
-(locking) `DROP INDEX`; the separate-state pattern lets you keep
-Django's model tracking in sync while doing the actual drop
-concurrently.
+(locking) `DROP INDEX`, and for a foreign key it also drops and
+re-adds the constraint, which checks every row; the separate-state
+pattern lets you keep Django's model tracking in sync while doing
+the actual drop concurrently. Put the `AlterField` in
+`state_operations`, and `remove_field_indexes` (from
+`zerver.lib.migrate`) in `database_operations`; like
+`remove_index`, it drops the indexes `CONCURRENTLY` when
+`MIGRATIONS_ADD_REMOVE_INDEXES_CONCURRENTLY` is set, so the
+migration needs the same `atomic` setting. See
+`0819_userpresence_remove_single_column_indexes.py` for an example.
 
 ### Renaming indexes
 
@@ -634,11 +641,10 @@ migrations.SeparateDatabaseAndState(
 The two sides end up in agreement on the schema — Django's view
 matches the database — but the DB-side change runs as your
 custom SQL or `RunPython` rather than as Django's auto-generated
-DDL. See
-`0791_alter_archivedusermessage_user_profile_and_more.py` for a
-recent example: the state side does `AlterField(db_index=False)`
-on a foreign key, while the database side runs `DROP INDEX
-CONCURRENTLY` on the underlying index.
+DDL. See [Dropping auto-generated
+indexes](#dropping-auto-generated-indexes) for a common example:
+the state side does `AlterField(db_index=False)` on a foreign key,
+while the database side drops the underlying index concurrently.
 
 ### Multi-step rollouts: replacing a column
 
