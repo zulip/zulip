@@ -109,3 +109,25 @@ run_test("install handles missing computed top", ({override}) => {
     sidebar_header_sticky_shadow.initialize(scroll.$wrapper, ".header");
     assert.ok(header.classList.has("sidebar-header-drop-shadow"));
 });
+
+run_test("returned function updates shadows without a scroll", ({override}) => {
+    let sticky_top = "0px";
+    override(globalThis, "getComputedStyle", () => ({top: sticky_top}));
+
+    const header = make_header(50);
+    const scroll = make_scroll_container({
+        scrollTop: 120,
+        container_top: 10,
+        headers: [header],
+    });
+
+    const update_header_shadows = sidebar_header_sticky_shadow.initialize(
+        scroll.$wrapper,
+        ".header",
+    );
+    assert.ok(!header.classList.has("sidebar-header-drop-shadow"));
+
+    sticky_top = "40px";
+    update_header_shadows();
+    assert.ok(header.classList.has("sidebar-header-drop-shadow"));
+});

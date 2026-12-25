@@ -5,8 +5,11 @@ import * as util from "./util.ts";
 // its sticky top. The shadow is suppressed once the header's top has been
 // pushed above the pin line by the next section arriving from below, to
 // avoid a visible border at their junction.
+//
+// Returns a function that updates the shadows, for callers whose
+// headers' sticky tops can change without a scroll event.
 
-export function initialize($scroll_container: JQuery, header_selector: string): void {
+export function initialize($scroll_container: JQuery, header_selector: string): () => void {
     const scroll_container = util.the($scroll_container);
     function update(): void {
         const has_scrolled = scroll_container.scrollTop > 0;
@@ -22,4 +25,5 @@ export function initialize($scroll_container: JQuery, header_selector: string): 
     // eslint-disable-next-line unicorn/prefer-observer-apis
     scroll_container.addEventListener("scroll", update, {passive: true});
     update();
+    return update;
 }

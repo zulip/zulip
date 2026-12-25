@@ -3961,8 +3961,11 @@ class TestFindMyTeam(ZulipTestCase):
         from django.core.mail import outbox
 
         self.assert_length(outbox, 2)
-        iago_message = outbox[1]
-        cordelia_message = outbox[0]
+        # The emails aren't sent in any particular order.
+        [iago_message] = [message for message in outbox if "iago@zulip.com" in message.to[0]]
+        [cordelia_message] = [
+            message for message in outbox if "cordelia@zulip.com" in message.to[0]
+        ]
         self.assertIn("Zulip Dev", iago_message.body)
         self.assertNotIn("Lear & Co", iago_message.body)
         self.assertIn("Zulip Dev", cordelia_message.body)

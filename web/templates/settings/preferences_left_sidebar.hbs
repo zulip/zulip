@@ -32,15 +32,6 @@
       prefix=prefix
       show_reset_button=for_realm_settings}}
 
-    {{> settings_checkbox
-      setting_name="web_left_sidebar_show_channel_folders"
-      is_checked=settings_object.web_left_sidebar_show_channel_folders
-      label=settings_label.web_left_sidebar_show_channel_folders
-      render_only=settings_render_only.web_left_sidebar_show_channel_folders
-      help_link="/help/channel-folders"
-      prefix=prefix
-      show_reset_button=for_realm_settings}}
-
     <div class="input-group">
         <label for="{{prefix}}demote_inactive_streams" class="settings-field-label">{{t "Hide inactive channels" }}
             {{> ../help_link_widget link="/help/manage-inactive-channels" }}
@@ -52,4 +43,22 @@
             {{> dropdown_options_widget option_values=(object_values demote_inactive_streams_values)}}
         </select>
     </div>
+
+    {{> settings_checkbox
+      setting_name="web_left_sidebar_show_channel_folders"
+      is_checked=settings_object.web_left_sidebar_show_channel_folders
+      label=settings_label.web_left_sidebar_show_channel_folders
+      render_only=settings_render_only.web_left_sidebar_show_channel_folders
+      help_link="/help/channel-folders"
+      prefix=prefix
+      show_reset_button=for_realm_settings}}
+
+    {{> settings_checkbox
+      setting_name="web_left_sidebar_collapse_views_on_scroll"
+      is_checked=settings_object.web_left_sidebar_collapse_views_on_scroll
+      label=settings_label.web_left_sidebar_collapse_views_on_scroll
+      render_only=settings_render_only.web_left_sidebar_collapse_views_on_scroll
+      help_link="/help/left-sidebar#configure-whether-the-views-section-collapses-automatically"
+      prefix=prefix
+      show_reset_button=for_realm_settings}}
 </div>
