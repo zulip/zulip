@@ -20,6 +20,7 @@ const compose_state = zrequire("compose_state");
 const compose_recipient = zrequire("compose_recipient");
 const stream_data = zrequire("stream_data");
 const stream_color = zrequire("stream_color");
+const stream_topic_history = zrequire("stream_topic_history");
 const {initialize_user_settings} = zrequire("user_settings");
 const {set_current_user, set_realm} = zrequire("state_data");
 class Clipboard {
@@ -381,6 +382,11 @@ test("snapshot_message", ({override}) => {
     curr_draft = draft_1;
     set_compose_state();
     assert.deepEqual(drafts.snapshot_message(), draft_1);
+
+    // Only a draft for an existing topic can later warn that it became empty.
+    stream_topic_history.add_history(draft_1.stream_id, [{name: draft_1.topic, max_id: 10}]);
+    assert.deepEqual(drafts.snapshot_message(), {...draft_1, topic_had_messages: true});
+    stream_topic_history.remove_history_for_stream(draft_1.stream_id);
 
     curr_draft = draft_2;
     set_compose_state();
