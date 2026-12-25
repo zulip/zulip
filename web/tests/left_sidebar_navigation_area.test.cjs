@@ -279,3 +279,41 @@ run_test("second mention soon after pulse", () => {
     timeouts[0]();
     assert.ok(!$mentions_li.hasClass("new-unread-highlight"));
 });
+
+run_test("expanding views section while filtering", () => {
+    window.localStorage.clear();
+    const $views_label_container = $("#views-label-container");
+    const $views_label_icon = $("#toggle-top-left-navigation-area-icon");
+    $views_label_container.addClass("showing-expanded-navigation");
+    left_sidebar_navigation_area.force_collapse_views();
+
+    // Filtering shows a collapsed views section expanded until the
+    // filter is cleared.
+    left_sidebar_navigation_area.expand_views($views_label_container, $views_label_icon);
+    left_sidebar_navigation_area.restore_views_state();
+    assert.ok($views_label_container.hasClass("showing-condensed-navigation"));
+
+    // Expanding it while filtering, as "Expand all sections" does,
+    // keeps it expanded.
+    left_sidebar_navigation_area.expand_views($views_label_container, $views_label_icon);
+    left_sidebar_navigation_area.force_expand_views();
+    left_sidebar_navigation_area.restore_views_state();
+    assert.ok($views_label_container.hasClass("showing-expanded-navigation"));
+});
+
+run_test("clearing the filter with the views section collapsed", () => {
+    window.localStorage.clear();
+    const $views_label_container = $("#views-label-container");
+    $views_label_container.addClass("showing-expanded-navigation");
+
+    // Collapsing the views section while filtering, as "Collapse all
+    // sections" does, keeps it collapsed once the filter is cleared.
+    left_sidebar_navigation_area.force_collapse_views();
+    left_sidebar_navigation_area.restore_views_state();
+    assert.ok($views_label_container.hasClass("showing-condensed-navigation"));
+
+    // Clearing the filter again, as typing just a space into it does,
+    // also keeps it collapsed.
+    left_sidebar_navigation_area.restore_views_state();
+    assert.ok($views_label_container.hasClass("showing-condensed-navigation"));
+});

@@ -11,6 +11,7 @@ import * as keydown_util from "./keydown_util.ts";
 import * as left_sidebar_navigation_area from "./left_sidebar_navigation_area.ts";
 import * as pm_list from "./pm_list.ts";
 import * as popover_menus from "./popover_menus.ts";
+import * as scroll_util from "./scroll_util.ts";
 import * as settings_config from "./settings_config.ts";
 import * as settings_data from "./settings_data.ts";
 import {current_user} from "./state_data.ts";
@@ -94,6 +95,16 @@ function expand_all_sections(instance: tippy.Instance): void {
 
     // Expand all channel/stream sections
     stream_list.expand_all_stream_sections();
+
+    // A direct messages list that's scrolled out of view under its
+    // header looks collapsed, so scroll back to the top, unless the left
+    // sidebar's filter hides the direct messages section.
+    if (
+        pm_list.is_list_scrolled_out_of_view() &&
+        !$("#left-sidebar").hasClass("direct-messages-hidden-by-filters")
+    ) {
+        scroll_util.get_left_sidebar_scroll_container().scrollTop(0);
+    }
 
     popover_menus.hide_current_popover_if_visible(instance);
 }
