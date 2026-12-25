@@ -260,6 +260,27 @@
         }
     }
 
+    .channel-privacy-type-icon .zulip-icon {
+        /* Calculated from visual inspection to look good for
+           12px-20px font sizes. Suggestions can start at fractional
+           pixel positions, where an em value here would round to a
+           different offset from the text in different rows. */
+        top: 1px;
+    }
+
+    .search-pill-operator-for-screen-readers {
+        /* Hide the operator visually, but keep it in the pill's
+           text for screen readers. */
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        /* Keep the space between the operator and the channel name,
+           which `nowrap` drops at the end of this span. */
+        white-space: pre;
+    }
+
     #searchbox-input-container {
         display: grid;
         /* The next two styles override .input-append style from app_components.js */
