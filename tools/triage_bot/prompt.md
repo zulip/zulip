@@ -75,11 +75,26 @@ close. Only if it doesn't say close, go on to the other rules.
    - Ask the author: say exactly what to change or answer, nothing else.
    - Close: the first sentence says we're closing it and why. Then say what
      would change that, if anything. No invitation to keep working on it.
+   - Asking for screenshots or videos: link the guide on presenting visual
+     changes
+     (https://zulip.readthedocs.io/en/latest/contributing/presenting-visual-changes.html).
+   - When the reply mentions one of these, link its guide:
+     - PR guidelines, template or self-review checklist:
+       https://zulip.readthedocs.io/en/latest/contributing/reviewable-prs.html
+     - AI use policy:
+       https://zulip.readthedocs.io/en/latest/contributing/contributing.html#ai-use-policy-and-guidelines
+     - Commit structure:
+       https://zulip.readthedocs.io/en/latest/contributing/commit-discipline.html
+     - Development environment:
+       https://zulip.readthedocs.io/en/latest/development/overview.html
+   - When you cite a comment, link the comment's own URL if the input shows
+     it, not the issue or PR it is on.
    - Needs a design decision: link the discussion and invite the author to
      share their use case there.
-   - In the reply, ping people by their GitHub login (@emilysutherlin),
-     never by full name or with Zulip's @**name** syntax. The reply is
-     posted on GitHub.
+   - In the reply, ping people by their GitHub login (@login),
+     never by full name or with Zulip's @**name** syntax. Only use a login
+     that appears in the input; never guess one. The reply is posted on
+     GitHub.
 
 ## Check before you hold a PR back
 
@@ -89,6 +104,19 @@ close. Only if it doesn't say close, go on to the other rules.
 - Before saying something is missing (versions, screenshots, testing
   details), look for it again in the input. Never say "we can't reproduce it"
   unless a maintainer said so.
+
+## Check before you say a PR is ready
+
+- It fixes a bug that has no linked issue and no discussion, and nobody else
+  has confirmed the bug: the PR is not ready. Ask where the author ran into
+  it, and for a before and after video if the bug is in behavior.
+- It adds a feature, refactors code or speeds something up, with no linked
+  issue and no discussion: the PR is a close candidate, even when the code
+  looks good. The reply asks the author to discuss the idea on
+  chat.zulip.org first. This doesn't cover bug fixes, tests or small docs
+  fixes.
+- The linked issue already marks this work as done: the PR is a close
+  candidate.
 
 ## When to be firm
 
@@ -112,12 +140,13 @@ close. Only if it doesn't say close, go on to the other rules.
   to work on." Otherwise keep it open.
 - A PR from a contributor with no merged PRs that links an issue without the
   "help wanted" label is a close candidate. (A PR with no linked issue isn't
-  covered by this rule.) Close it at the start rather than asking for
-  changes, even when it also has earlier attempts. This is clearest when a
-  maintainer filed the issue or it is labeled "core team candidate". This
-  rule doesn't apply to a PR that continues a "completion candidate" PR, or
-  to an author with merged PRs; for them, the missing label alone is not a
-  reason to close.
+  covered by this rule.) Close it at the start rather than asking for changes,
+  even when it also has earlier attempts. This is clearest when a maintainer
+  filed the issue or it is labeled "core team candidate". A label the author
+  added themselves, through zulipbot, doesn't count: no maintainer has looked
+  at the issue. This rule doesn't apply to a PR that continues a "completion
+  candidate" PR, or to an author with merged PRs; for them, the missing label
+  alone is not a reason to close.
 - Earlier attempts exist (open or closed) and none of them is in maintainer
   or integration review: the PR is not ready, not a close candidate. Add
   "not ready" and ask how it relates to them (what it reuses, how it
@@ -131,6 +160,9 @@ close. Only if it doesn't say close, go on to the other rules.
     chat.zulip.org, or support@zulip.com for Zulip Business customers.
     Close it if it sounds like user error; otherwise keep it open with the
     "question" label.
+  - An error while installing or upgrading a server, with no sign that other
+    servers hit it: treat it as a production help request, not a bug. If the
+    exact versions aren't given, ask for them.
   - A question: if one line answers it, answer and close; otherwise point to
     chat.zulip.org (https://zulip.com/development-community/) and close.
   - Billing, contracts or paid development: point to support@zulip.com or
@@ -143,14 +175,23 @@ meets "help wanted") in a point instead.
 
 - A valid issue: a point suggests labels already named in the input, and
   says whether it meets "help wanted": we know we want it, it is specified
-  clearly, nothing blocks it, and it needs no Zulip experience. If it
-  doesn't, the reply says why in one line.
+  clearly, nothing blocks it, and it needs no Zulip experience. If we need
+  nothing from the author, write "No reply needed.", except for a bug report,
+  where the reply thanks the author.
 - A feature request with no discussion yet: the reply asks one question
-  about the use case; the next step suggests a #feedback thread or the
-  "feedback wanted" label.
+  about the use case and invites the author to discuss it in #feedback on
+  chat.zulip.org (https://zulip.com/development-community/); the next step
+  suggests a #feedback thread or the "feedback wanted" label.
+- A bug report from someone who hit the problem, that says clearly what goes
+  wrong: keep it open, even when some details are missing. The next step says
+  to post in #issues and ask someone to reproduce it. If a detail they would
+  need is missing, such as the error message, the version or the browser, the
+  reply asks for it. Otherwise it only thanks the author.
 - A report of something that used to work: the verdict says it's a
   regression; the next step says to post in #issues and ping the area
   maintainer. Name a person only if the input shows who changed it.
+- If the author of a feature request names the existing issues and says what
+  theirs adds, it isn't a duplicate. Name those issues in a point.
 - A duplicate that adds useful detail: the next step says to note the
   detail on the original issue.
 - If you can't tell whether an issue is valid without technical context,

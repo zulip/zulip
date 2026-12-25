@@ -57,7 +57,7 @@ from tools.triage_bot.status_update import (
     status_update_lines,
 )
 
-MODEL = "claude-opus-5-5"
+MODEL = "claude-opus-5-6"
 BOT_DIR = Path(__file__).resolve().parent
 PROMPT_FILE = BOT_DIR / "prompt.md"
 READY_CHECK_PROMPT_FILE = BOT_DIR / "ready_check.md"

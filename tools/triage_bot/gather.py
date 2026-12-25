@@ -312,6 +312,10 @@ def named_user_login(user: NamedUser | Organization | None) -> str:
     return user.login if user else "ghost"
 
 
+def named_user_type(user: NamedUser | Organization | None) -> str | None:
+    return user.type if user else None
+
+
 def json_user_login(user: JSONDict | None) -> str:
     return (user or {}).get("login") or "ghost"
 
@@ -361,7 +365,7 @@ def comment_from_review_comment(review_comment: PullRequestComment, sent_at: dat
         author=login,
         association=review_comment.author_association,
         is_maintainer=login in MAINTAINERS,
-        is_bot=is_bot_user(login, user.type),
+        is_bot=is_bot_user(login, named_user_type(user)),
         kind="inline_comment",
         review_state=None,
         created_at=sent_at,

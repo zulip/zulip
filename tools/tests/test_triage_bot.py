@@ -135,6 +135,27 @@ def review_event(state: str, body: str, day: int) -> dict[str, object]:
     }
 
 
+def inline_comment(
+    requester: mock.Mock, user: dict[str, str] | None, author_association: str
+) -> PullRequestComment:
+    # As PyGithub builds it from a page of the list response.
+    return PullRequestComment(
+        requester,
+        {},
+        {
+            "url": "https://api.github.com/repos/zulip/zulip/pulls/comments/1",
+            "user": user,
+            "author_association": author_association,
+            "body": "Typo here.",
+            "path": "web/src/compose.ts",
+            "pull_request_review_id": 7,
+            "created_at": "2026-10-02T00:00:00Z",
+            "html_url": "https://github.com/zulip/zulip/pull/40000#discussion_r1",
+        },
+        completed=False,
+    )
+
+
 class TestFetchComments(unittest.TestCase):
     def test_reviews_and_inline_comments(self) -> None:
         events: list[dict[str, object]] = [
@@ -152,25 +173,10 @@ class TestFetchComments(unittest.TestCase):
             review_event("commented", "", 5),
         ]
         requester = mock.Mock()
-        # As PyGithub builds it from a page of the list response.
-        inline_comment = PullRequestComment(
-            requester,
-            {},
-            {
-                "url": "https://api.github.com/repos/zulip/zulip/pulls/comments/1",
-                "user": {"login": "timabbott", "type": "User"},
-                "author_association": "MEMBER",
-                "body": "Typo here.",
-                "path": "web/src/compose.ts",
-                "pull_request_review_id": 7,
-                # Drafted before the reviews above, but sent after them.
-                "created_at": "2026-10-02T00:00:00Z",
-                "html_url": "https://github.com/zulip/zulip/pull/40000#discussion_r1",
-            },
-            completed=False,
-        )
+        # Drafted before the reviews above, but sent after them.
+        review_comment = inline_comment(requester, {"login": "timabbott", "type": "User"}, "MEMBER")
         with mock.patch("tools.triage_bot.gather.repository") as repository:
-            repository().get_pull().get_review_comments.return_value = [inline_comment]
+            repository().get_pull().get_review_comments.return_value = [review_comment]
             repository().get_pull().get_reviews.return_value = [
                 PullRequestReview(requester, {}, {"id": 7, "submitted_at": "2026-10-05T00:00:00Z"})
             ]
@@ -185,6 +191,18 @@ class TestFetchComments(unittest.TestCase):
                 ("inline_comment", None, "web/src/compose.ts"),
             ],
         )
+
+    def test_inline_comment_without_user(self) -> None:
+        requester = mock.Mock()
+        review_comment = inline_comment(requester, None, "NONE")
+        with mock.patch("tools.triage_bot.gather.repository") as repository:
+            repository().get_pull().get_review_comments.return_value = [review_comment]
+            repository().get_pull().get_reviews.return_value = [
+                PullRequestReview(requester, {}, {"id": 7, "submitted_at": "2026-10-05T00:00:00Z"})
+            ]
+            [comment] = fetch_comments(40000, "pr", [])
+        self.assertEqual(comment.author, "ghost")
+        self.assertFalse(comment.is_bot)
 
     def test_issue_has_no_inline_comments(self) -> None:
         with mock.patch("tools.triage_bot.gather.repository") as repository:
