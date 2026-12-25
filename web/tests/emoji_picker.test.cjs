@@ -145,3 +145,25 @@ run_test("is_emoji_present_in_text", () => {
         true,
     );
 });
+
+run_test("custom emoji always animate", () => {
+    // The picker shows an emoji's animation whatever the user's own
+    // animation setting, and gives the hover handler nothing to swap.
+    const emoji_dict = {
+        name: "dance",
+        display_name: "dance",
+        has_reacted: false,
+        is_realm_emoji: true,
+        url: "/animated.gif",
+    };
+    const render_emoji_popover_emoji = require("../templates/popovers/emoji/emoji_popover_emoji.hbs");
+    const render_emoji_showcase = require("../templates/popovers/emoji/emoji_showcase.hbs");
+
+    for (const html of [
+        render_emoji_popover_emoji({emoji_dict, type: "emoji", section: 0, index: 0}),
+        render_emoji_showcase({emoji_dict}),
+    ]) {
+        assert.ok(html.includes('src="/animated.gif"'));
+        assert.ok(!html.includes("data-animated-url"));
+    }
+});
