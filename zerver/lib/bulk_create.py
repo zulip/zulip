@@ -1,8 +1,8 @@
 from collections.abc import Collection, Iterable
-from typing import Any
 
 from django.db.models import QuerySet
 from django.utils.timezone import now as timezone_now
+from typing_extensions import NotRequired, TypedDict
 
 from zerver.lib.avatar import generate_and_upload_jdenticon_avatar
 from zerver.lib.create_user import create_user_profile, get_display_email_address
@@ -21,7 +21,7 @@ from zerver.models import (
     UserGroupMembership,
     UserProfile,
 )
-from zerver.models.groups import SystemGroups
+from zerver.models.groups import SystemGroups, UserGroup
 from zerver.models.realm_audit_logs import AuditLogEventType
 from zerver.models.streams import StreamTopicsPolicyEnum
 
@@ -164,8 +164,21 @@ def bulk_set_stream_recipient_fields(
     Stream.objects.bulk_update(streams_to_update, ["recipient"])
 
 
+class BulkStreamOptions(TypedDict):
+    description: str
+    creator: NotRequired[UserProfile | None]
+    invite_only: NotRequired[bool]
+    history_public_to_subscribers: NotRequired[bool]
+    is_web_public: NotRequired[bool]
+    folder_id: NotRequired[int | None]
+    topics_policy: NotRequired[int]
+    can_send_message_group: NotRequired[UserGroup]
+
+
 # This is only sed in populate_db, so doesn't really need tests
-def bulk_create_streams(realm: Realm, stream_dict: dict[str, dict[str, Any]]) -> None:  # nocoverage
+def bulk_create_streams(
+    realm: Realm, stream_dict: dict[str, BulkStreamOptions]
+) -> None:  # nocoverage
     existing_streams = {
         name.lower() for name in Stream.objects.filter(realm=realm).values_list("name", flat=True)
     }
