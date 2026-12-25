@@ -270,3 +270,41 @@ class TestChecks(ZulipTestCase):
     @override_settings(JITSI_SERVER_URL="https://example.com/jitsi")
     def test_check_jitsi_server_url_valid(self) -> None:
         self.assert_check_with_error(None)
+
+    @override_settings(RUNNING_IN_DOCKER=False, RATE_LIMITING=True)
+    def test_check_rate_limiting_rules(self) -> None:
+        self.assert_check_with_error(
+            (
+                'settings.RATE_LIMITING_RULES["api_by_ip"]: (zulip.E008) '
+                'RATE_LIMITING_RULES["api_by_ip"] in /etc/zulip/settings.py '
+                "must allow at least 1 request"
+            ),
+            RATE_LIMITING_RULES={"api_by_user": [(60, 1)], "api_by_ip": [(60, 100), (3600, 0)]},
+        )
+
+        self.assert_check_with_error(
+            None, RATE_LIMITING_RULES={"api_by_user": [(60, 1)], "api_by_ip": []}
+        )
+
+    @override_settings(RUNNING_IN_DOCKER=False)
+    def test_check_rate_limiting_rules_disabled(self) -> None:
+        self.assert_check_with_error(
+            None, RATE_LIMITING=False, RATE_LIMITING_RULES={"api_by_ip": [(60, 0)]}
+        )
+
+        # Login attempts have their own setting, and are still limited
+        # when RATE_LIMITING is disabled.
+        login_rules = {"authenticate_by_username": [(1800, 0)]}
+        self.assert_check_with_error(
+            'RATE_LIMITING_RULES["authenticate_by_username"] in /etc/zulip/settings.py '
+            "must allow at least 1 request",
+            RATE_LIMITING=False,
+            RATE_LIMITING_AUTHENTICATE=True,
+            RATE_LIMITING_RULES=login_rules,
+        )
+        self.assert_check_with_error(
+            None,
+            RATE_LIMITING=True,
+            RATE_LIMITING_AUTHENTICATE=False,
+            RATE_LIMITING_RULES=login_rules,
+        )

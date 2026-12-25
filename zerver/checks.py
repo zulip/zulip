@@ -244,3 +244,33 @@ def check_jitsi_server_url(
                 id="zulip.E007",
             )
         ]
+
+
+def check_rate_limiting_rules(
+    app_configs: Sequence[AppConfig] | None,
+    databases: Sequence[str] | None,
+    **kwargs: Any,
+) -> Iterable[checks.CheckMessage]:
+    # The rate limiter computes an infinite wait for a rule that allows
+    # no requests, which can't be represented in the Retry-After and
+    # X-RateLimit-Reset headers.
+    settings_location, setting_display_name = get_settings_error_message_strings(
+        "RATE_LIMITING_RULES"
+    )
+    errors = []
+    for domain, rules in settings.RATE_LIMITING_RULES.items():
+        # RATE_LIMITING does not control the limit on login attempts,
+        # which has its own setting.
+        if domain == "authenticate_by_username":
+            enabled = settings.RATE_LIMITING_AUTHENTICATE
+        else:
+            enabled = settings.RATE_LIMITING
+        if enabled and any(max_requests < 1 for _seconds, max_requests in rules):
+            errors.append(
+                checks.Error(
+                    f'{setting_display_name}["{domain}"] in {settings_location} must allow at least 1 request',
+                    obj=f'settings.RATE_LIMITING_RULES["{domain}"]',
+                    id="zulip.E008",
+                )
+            )
+    return errors
