@@ -4,6 +4,7 @@ from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse
 
 from zerver.decorator import webhook_view
+from zerver.lib.markdown.fenced_code import wrap_in_quote_block, wrap_in_spoiler_block
 from zerver.lib.response import json_success
 from zerver.lib.timestamp import datetime_to_global_time, timestamp_to_datetime
 from zerver.lib.typed_endpoint import JsonBodyPayload, typed_endpoint
@@ -31,17 +32,17 @@ MISSING_FIELDS_NOTIFICATION = """
 NOTIFICATION_TEMPLATE = """
 {priority_symbol} **[{title}]({incident_url})**
 
-```quote
+{quoted_summary}
+
+{details_spoiler}
+"""
+
+NOTIFICATION_SUMMARY = """
 **Priority**: {priority}
 **State**: {state}
 **Updated at**: {time_updated}
 {owner}
-```
-
-```spoiler :file: Incident details
-{details}
-```
-"""
+""".strip("\n")
 
 NOTIFICATION_DETAILS = """
 - **Alert policies**: {alert_policy}
@@ -174,7 +175,15 @@ def api_newrelic_webhook(
     message_context = parse_payload(payload)
     incident_details = NOTIFICATION_DETAILS.format(**message_context)
     incident_details += format_zulip_custom_fields(payload)
-    content = NOTIFICATION_TEMPLATE.format(details=incident_details, **message_context)
+    quoted_summary = wrap_in_quote_block(
+        NOTIFICATION_SUMMARY.format(**message_context),
+        default_language=user_profile.realm.default_code_block_language,
+    )
+    content = NOTIFICATION_TEMPLATE.format(
+        quoted_summary=quoted_summary,
+        details_spoiler=wrap_in_spoiler_block(incident_details, ":file: Incident details"),
+        **message_context,
+    )
     topic = message_context["title"]
     check_send_webhook_message(request, user_profile, topic, content, message_context["state"])
     return json_success(request)

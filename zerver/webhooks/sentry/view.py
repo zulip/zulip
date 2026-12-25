@@ -7,6 +7,7 @@ from django.http import HttpRequest, HttpResponse
 
 from zerver.decorator import webhook_view
 from zerver.lib.exceptions import UnsupportedWebhookEventTypeError
+from zerver.lib.markdown.fenced_code import wrap_in_code_block, wrap_in_quote_block
 from zerver.lib.response import json_success
 from zerver.lib.timestamp import datetime_to_global_time
 from zerver.lib.typed_endpoint import JsonBodyPayload, typed_endpoint
@@ -15,41 +16,43 @@ from zerver.models import UserProfile
 
 LOG_ENTRY_MESSAGE_TEMPLATE = """
 {severity_emoji} **New message event:** [{title}]({web_link})
-```quote
+{quoted_details}
+"""
+
+LOG_ENTRY_DETAILS_TEMPLATE = """
 **level:** {level}
 **timestamp:** {global_time}
-```
-"""
+""".strip()
 
 EXCEPTION_MESSAGE_TEMPLATE = """
 {severity_emoji} **New exception:** [{title}]({web_link})
-```quote
+{quoted_details}
+"""
+
+EXCEPTION_DETAILS_TEMPLATE = """
 **level:** {level}
 **timestamp:** {global_time}
 **filename:** {filename}
-```
-"""
+""".strip()
 
 EXCEPTION_MESSAGE_TEMPLATE_WITH_TRACEBACK = (
     EXCEPTION_MESSAGE_TEMPLATE
     + """
 Traceback:
-```{syntax_highlight_as}
-{pre_context}---> {context_line}{post_context}\
-```
+{traceback_block}
 """
 )
-# Because of the \n added at the end of each context element,
-# this will actually look better in the traceback.
 
 ISSUE_CREATED_MESSAGE_TEMPLATE = """
 {severity_emoji} **New issue created:** {title}
-```quote
+{quoted_details}
+"""
+
+ISSUE_CREATED_DETAILS_TEMPLATE = """
 **level:** {level}
 **timestamp:** {global_time}
 **assignee:** {assignee}
-```
-"""
+""".strip()
 
 ISSUE_ASSIGNED_MESSAGE_TEMPLATE = """
 Issue **{title}** has now been assigned to **{assignee}** by **{actor}**.
@@ -108,7 +111,9 @@ def convert_lines_to_traceback_string(lines: list[str] | None) -> str:
     return traceback
 
 
-def handle_exception_or_log_entry_payloads(event: dict[str, Any]) -> tuple[str, str]:
+def handle_exception_or_log_entry_payloads(
+    event: dict[str, Any], default_language: str
+) -> tuple[str, str]:
     """
     Handles `event_alert` and `error` event types. They can both be
     triggered by either an exception or a log entry.
@@ -167,24 +172,38 @@ def handle_exception_or_log_entry_payloads(event: dict[str, Any]) -> tuple[str, 
                     exception_frame.get("post_context", None)
                 )
 
+                # Each line of the traceback ends with a newline, which
+                # the code block's closing fence doesn't need.
+                traceback = f"{pre_context}---> {context_line}{post_context}".removesuffix("\n")
+                context.update(filename=filename)
                 context.update(
-                    syntax_highlight_as=syntax_highlight_as,
-                    filename=filename,
-                    pre_context=pre_context,
-                    context_line=context_line,
-                    post_context=post_context,
+                    quoted_details=wrap_in_quote_block(
+                        EXCEPTION_DETAILS_TEMPLATE.format(**context),
+                        default_language=default_language,
+                    ),
+                    traceback_block=wrap_in_code_block(traceback, syntax_highlight_as),
                 )
 
                 body = EXCEPTION_MESSAGE_TEMPLATE_WITH_TRACEBACK.format(**context).strip()
                 return (topic_name, body)
 
         context.update(filename=filename)  # nocoverage
+        context.update(  # nocoverage
+            quoted_details=wrap_in_quote_block(
+                EXCEPTION_DETAILS_TEMPLATE.format(**context), default_language=default_language
+            )
+        )
         body = EXCEPTION_MESSAGE_TEMPLATE.format(**context).strip()  # nocoverage
         return (topic_name, body)  # nocoverage
 
     elif "logentry" in event:
         # The event was triggered by a sentry.capture_message() call
         # (in the Python Sentry SDK) or something similar.
+        context.update(
+            quoted_details=wrap_in_quote_block(
+                LOG_ENTRY_DETAILS_TEMPLATE.format(**context), default_language=default_language
+            )
+        )
         body = LOG_ENTRY_MESSAGE_TEMPLATE.format(**context).strip()
 
     else:
@@ -194,7 +213,7 @@ def handle_exception_or_log_entry_payloads(event: dict[str, Any]) -> tuple[str, 
 
 
 def handle_issue_payload(
-    action: str, issue: dict[str, Any], actor: dict[str, Any]
+    action: str, issue: dict[str, Any], actor: dict[str, Any], default_language: str
 ) -> tuple[str, str]:
     topic_name = issue["title"]
     global_time = get_global_time(issue["lastSeen"])
@@ -216,6 +235,11 @@ def handle_issue_payload(
             "global_time": global_time,
             "assignee": assignee,
         }
+        context.update(
+            quoted_details=wrap_in_quote_block(
+                ISSUE_CREATED_DETAILS_TEMPLATE.format(**context), default_language=default_language
+            )
+        )
         body = ISSUE_CREATED_MESSAGE_TEMPLATE.format(**context).strip()
 
     elif action == "resolved":
@@ -279,18 +303,21 @@ def api_sentry_webhook(
     # This webhook integration uses the payload structure instead of the
     # Sentry-Hook-Resource header to determine the type of event.
     # TODO: Investigate switching to use headers for event types.
+    default_language = user_profile.realm.default_code_block_language
     data = payload.get("data", None) or transform_webhook_payload(payload)
     event_type = None
     match data:
         case {"issue": issue_data}:
             event_type = "issue"
-            topic_name, body = handle_issue_payload(payload["action"], issue_data, payload["actor"])
+            topic_name, body = handle_issue_payload(
+                payload["action"], issue_data, payload["actor"], default_language
+            )
         case {"event": event_data}:
             event_type = "event_alert"
-            topic_name, body = handle_exception_or_log_entry_payloads(event_data)
+            topic_name, body = handle_exception_or_log_entry_payloads(event_data, default_language)
         case {"error": event_data}:
             event_type = "error"
-            topic_name, body = handle_exception_or_log_entry_payloads(event_data)
+            topic_name, body = handle_exception_or_log_entry_payloads(event_data, default_language)
         case _:  # nocoverage
             raise UnsupportedWebhookEventTypeError(str(list(data.keys())))
 

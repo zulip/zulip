@@ -4,13 +4,12 @@ from django.http import HttpRequest, HttpResponse
 
 from zerver.decorator import webhook_view
 from zerver.lib.exceptions import UnsupportedWebhookEventTypeError
+from zerver.lib.markdown.fenced_code import wrap_in_quote_block
 from zerver.lib.response import json_success
 from zerver.lib.typed_endpoint import JsonBodyPayload, typed_endpoint
 from zerver.lib.validator import WildValue, check_int, check_string
 from zerver.lib.webhooks.common import OptionalUserSpecifiedTopicStr, check_send_webhook_message
 from zerver.models import UserProfile
-
-CONTENT_MESSAGE_TEMPLATE = "\n~~~ quote\n{message}\n~~~\n"
 
 ISSUE_CREATE_OR_UPDATE_TEMPLATE = "[{type}]({url}) was {action} in team {team_name}"
 
@@ -19,7 +18,9 @@ COMMENT_CREATE_OR_UPDATE_TEMPLATE = "{user} [{action}]({url}) on issue **{issue_
 COMMENT_REMOVE_TEMPLATE = "{user} has removed a comment."
 
 
-def get_issue_created_or_updated_message(event: str, payload: WildValue, action: str) -> str:
+def get_issue_created_or_updated_message(
+    event: str, payload: WildValue, action: str, default_language: str
+) -> str:
     message = ISSUE_CREATE_OR_UPDATE_TEMPLATE.format(
         type="Issue" if event == "issue" else "Sub-Issue",
         number=payload["data"]["number"].tame(check_int),
@@ -31,7 +32,10 @@ def get_issue_created_or_updated_message(event: str, payload: WildValue, action:
 
     has_description = "description" in payload["data"]
     if has_description:
-        message += f":{CONTENT_MESSAGE_TEMPLATE.format(message=payload['data']['description'].tame(check_string))}"
+        quoted_description = wrap_in_quote_block(
+            payload["data"]["description"].tame(check_string), default_language=default_language
+        )
+        message += f":\n{quoted_description}\n"
     else:
         message += "."
 
@@ -62,14 +66,19 @@ def get_issue_remove_body(payload: WildValue, event: str) -> str:
     )
 
 
-def get_comment_create_or_update_body(payload: WildValue, event: str, action: str) -> str:
+def get_comment_create_or_update_body(
+    payload: WildValue, event: str, action: str, default_language: str
+) -> str:
     message = COMMENT_CREATE_OR_UPDATE_TEMPLATE.format(
         user=payload["data"]["user"]["name"].tame(check_string),
         action=action,
         url=payload["url"].tame(check_string),
         issue_title=payload["data"]["issue"]["title"].tame(check_string),
     )
-    message += CONTENT_MESSAGE_TEMPLATE.format(message=payload["data"]["body"].tame(check_string))
+    quoted_comment = wrap_in_quote_block(
+        payload["data"]["body"].tame(check_string), default_language=default_language
+    )
+    message += f"\n{quoted_comment}\n"
     return message
 
 
@@ -77,27 +86,33 @@ def get_comment_remove_body(payload: WildValue, event: str) -> str:
     return COMMENT_REMOVE_TEMPLATE.format(user=payload["data"]["user"]["name"].tame(check_string))
 
 
-def get_issue_or_sub_issue_message(payload: WildValue, event: str) -> str:
+def get_issue_or_sub_issue_message(payload: WildValue, event: str, default_language: str) -> str:
     action = payload["action"].tame(check_string)
     if action == "remove":
         return get_issue_remove_body(payload, event)
 
     return get_issue_created_or_updated_message(
-        event, payload, action="created" if action == "create" else "updated"
+        event,
+        payload,
+        action="created" if action == "create" else "updated",
+        default_language=default_language,
     )
 
 
-def get_comment_message(payload: WildValue, event: str) -> str:
+def get_comment_message(payload: WildValue, event: str, default_language: str) -> str:
     action = payload["action"].tame(check_string)
     if action == "remove":
         return get_comment_remove_body(payload, event)
 
     return get_comment_create_or_update_body(
-        payload, event, "commented" if action == "create" else "updated comment"
+        payload,
+        event,
+        "commented" if action == "create" else "updated comment",
+        default_language,
     )
 
 
-EVENT_FUNCTION_MAPPER: dict[str, Callable[[WildValue, str], str]] = {
+EVENT_FUNCTION_MAPPER: dict[str, Callable[[WildValue, str, str], str]] = {
     "issue": get_issue_or_sub_issue_message,
     "sub_issue": get_issue_or_sub_issue_message,
     "comment": get_comment_message,
@@ -124,7 +139,7 @@ def api_linear_webhook(
     topic_name = get_topic(user_specified_topic, event_type, payload)
 
     body_function = EVENT_FUNCTION_MAPPER[event_type]
-    body = body_function(payload, event_type)
+    body = body_function(payload, event_type, user_profile.realm.default_code_block_language)
 
     check_send_webhook_message(request, user_profile, topic_name, body, event_type)
 

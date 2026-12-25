@@ -18,7 +18,7 @@ from zerver.lib.webhooks.git import (
 from zerver.models import UserProfile
 
 
-def get_code_pull_request_updated_body(payload: WildValue) -> str:
+def get_code_pull_request_updated_body(payload: WildValue, default_language: str) -> str:
     return get_pull_request_event_message(
         user_name=get_code_pull_request_user_name(payload),
         action="updated",
@@ -26,10 +26,11 @@ def get_code_pull_request_updated_body(payload: WildValue) -> str:
         number=get_code_pull_request_id(payload),
         message=payload["detailedMessage"]["markdown"].tame(check_string),
         title=get_code_pull_request_title(payload),
+        default_language=default_language,
     )
 
 
-def get_code_pull_request_merged_body(payload: WildValue) -> str:
+def get_code_pull_request_merged_body(payload: WildValue, default_language: str) -> str:
     return get_pull_request_event_message(
         user_name=get_code_pull_request_user_name(payload),
         action="merged",
@@ -42,10 +43,11 @@ def get_code_pull_request_merged_body(payload: WildValue) -> str:
         .tame(check_string)
         .replace("refs/heads/", ""),
         title=get_code_pull_request_title(payload),
+        default_language=default_language,
     )
 
 
-def get_code_pull_request_opened_body(payload: WildValue) -> str:
+def get_code_pull_request_opened_body(payload: WildValue, default_language: str) -> str:
     if payload["resource"].get("description"):
         description = payload["resource"]["description"].tame(check_string)
     else:
@@ -63,10 +65,11 @@ def get_code_pull_request_opened_body(payload: WildValue) -> str:
         .replace("refs/heads/", ""),
         message=description,
         title=get_code_pull_request_title(payload),
+        default_language=default_language,
     )
 
 
-def get_code_push_commits_body(payload: WildValue) -> str:
+def get_code_push_commits_body(payload: WildValue, default_language: str) -> str:
     compare_url = "{}/branchCompare?baseVersion=GC{}&targetVersion=GC{}&_a=files".format(
         get_code_repository_url(payload),
         payload["resource"]["refUpdates"][0]["oldObjectId"].tame(check_string),
@@ -159,7 +162,7 @@ def get_event_name(payload: WildValue, branches: str | None) -> str | None:
     raise UnsupportedWebhookEventTypeError(event_name)
 
 
-EVENT_FUNCTION_MAPPER: dict[str, Callable[[WildValue], str]] = {
+EVENT_FUNCTION_MAPPER: dict[str, Callable[[WildValue, str], str]] = {
     "git.push": get_code_push_commits_body,
     "git.pullrequest.created": get_code_pull_request_opened_body,
     "git.pullrequest.merged": get_code_pull_request_merged_body,
@@ -185,7 +188,7 @@ def api_azuredevops_webhook(
     topic_name = get_topic_based_on_event(payload, event)
 
     body_function = EVENT_FUNCTION_MAPPER[event]
-    body = body_function(payload)
+    body = body_function(payload, user_profile.realm.default_code_block_language)
 
     check_send_webhook_message(request, user_profile, topic_name, body, event)
     return json_success(request)

@@ -4,6 +4,7 @@ from django.http import HttpRequest, HttpResponse
 
 from zerver.decorator import webhook_view
 from zerver.lib.exceptions import AnomalousWebhookPayloadError, UnsupportedWebhookEventTypeError
+from zerver.lib.markdown.fenced_code import wrap_in_quote_block
 from zerver.lib.partial import partial
 from zerver.lib.response import json_success
 from zerver.lib.typed_endpoint import JsonBodyPayload, typed_endpoint
@@ -21,23 +22,17 @@ from zerver.models import UserProfile
 
 EPIC_NAME_TEMPLATE = "**{name}**"
 STORY_NAME_TEMPLATE = "[{name}]({app_url})"
-COMMENT_ADDED_TEMPLATE = (
-    "New comment added to the {entity} {name_template}:\n``` quote\n{text}\n```"
-)
-NEW_DESC_ADDED_TEMPLATE = (
-    "New description added to the {entity} {name_template}:\n``` quote\n{new}\n```"
-)
+COMMENT_ADDED_TEMPLATE = "New comment added to the {entity} {name_template}:\n{quoted_text}"
+NEW_DESC_ADDED_TEMPLATE = "New description added to the {entity} {name_template}:\n{quoted_new}"
 DESC_CHANGED_TEMPLATE = (
-    "Description for the {entity} {name_template} was changed from:\n"
-    "``` quote\n{old}\n```\nto\n``` quote\n{new}\n```"
+    "Description for the {entity} {name_template} was changed from:\n{quoted_old}\nto\n{quoted_new}"
 )
 DESC_REMOVED_TEMPLATE = "Description for the {entity} {name_template} was removed."
 STATE_CHANGED_TEMPLATE = (
     "State of the {entity} {name_template} was changed from **{old}** to **{new}**."
 )
 NAME_CHANGED_TEMPLATE = (
-    "The name of the {entity} {name_template} was changed from:\n"
-    "``` quote\n{old}\n```\nto\n``` quote\n{new}\n```"
+    "The name of the {entity} {name_template} was changed from:\n{quoted_old}\nto\n{quoted_new}"
 )
 ARCHIVED_TEMPLATE = "The {entity} {name_template} was {operation}."
 STORY_TASK_TEMPLATE = "Task **{task_description}** was {operation} the story {name_template}."
@@ -134,14 +129,14 @@ def get_topic_function_based_on_type(
     return EVENT_TOPIC_FUNCTION_MAPPER.get(entity_type)
 
 
-def get_delete_body(payload: WildValue, action: WildValue) -> str:
+def get_delete_body(payload: WildValue, action: WildValue, default_language: str) -> str:
     return DELETE_TEMPLATE.format(
         entity_type=action["entity_type"].tame(check_string),
         name=action["name"].tame(check_string),
     )
 
 
-def get_story_create_body(payload: WildValue, action: WildValue) -> str:
+def get_story_create_body(payload: WildValue, action: WildValue, default_language: str) -> str:
     if "epic_id" not in action:
         message = "New story [{name}]({app_url}) of type **{story_type}** was created."
         kwargs = {
@@ -164,7 +159,7 @@ def get_story_create_body(payload: WildValue, action: WildValue) -> str:
     return message.format(**kwargs)
 
 
-def get_epic_create_body(payload: WildValue, action: WildValue) -> str:
+def get_epic_create_body(payload: WildValue, action: WildValue, default_language: str) -> str:
     message = "New epic **{name}**({state}) was created."
     return message.format(
         name=action["name"].tame(check_string),
@@ -172,12 +167,16 @@ def get_epic_create_body(payload: WildValue, action: WildValue) -> str:
     )
 
 
-def get_comment_added_body(entity: str, payload: WildValue, ignored_action: WildValue) -> str:
+def get_comment_added_body(
+    entity: str, payload: WildValue, ignored_action: WildValue, default_language: str
+) -> str:
     actions = payload["actions"]
     kwargs = {"entity": entity}
     for action in actions:
         if action["id"].tame(check_int) == payload["primary_id"].tame(check_int):
-            kwargs["text"] = action["text"].tame(check_string)
+            kwargs["quoted_text"] = wrap_in_quote_block(
+                action["text"].tame(check_string), default_language=default_language
+            )
         elif action["entity_type"].tame(check_string) == entity:
             name_template = get_name_template(entity).format(
                 name=action["name"].tame(check_string),
@@ -188,7 +187,9 @@ def get_comment_added_body(entity: str, payload: WildValue, ignored_action: Wild
     return COMMENT_ADDED_TEMPLATE.format(**kwargs)
 
 
-def get_update_description_body(entity: str, payload: WildValue, action: WildValue) -> str:
+def get_update_description_body(
+    entity: str, payload: WildValue, action: WildValue, default_language: str
+) -> str:
     desc = action["changes"]["description"]
 
     kwargs = {
@@ -201,6 +202,11 @@ def get_update_description_body(entity: str, payload: WildValue, action: WildVal
         ),
     }
 
+    if kwargs["new"]:
+        kwargs["quoted_new"] = wrap_in_quote_block(kwargs["new"], default_language=default_language)
+    if kwargs["old"]:
+        kwargs["quoted_old"] = wrap_in_quote_block(kwargs["old"], default_language=default_language)
+
     if kwargs["new"] and kwargs["old"]:
         body = DESC_CHANGED_TEMPLATE.format(**kwargs)
     elif kwargs["new"]:
@@ -211,7 +217,7 @@ def get_update_description_body(entity: str, payload: WildValue, action: WildVal
     return body
 
 
-def get_epic_update_state_body(payload: WildValue, action: WildValue) -> str:
+def get_epic_update_state_body(payload: WildValue, action: WildValue, default_language: str) -> str:
     state = action["changes"]["state"]
     kwargs = {
         "entity": "epic",
@@ -225,7 +231,9 @@ def get_epic_update_state_body(payload: WildValue, action: WildValue) -> str:
     return STATE_CHANGED_TEMPLATE.format(**kwargs)
 
 
-def get_story_update_state_body(payload: WildValue, action: WildValue) -> str:
+def get_story_update_state_body(
+    payload: WildValue, action: WildValue, default_language: str
+) -> str:
     workflow_state_id = action["changes"]["workflow_state_id"]
     references = payload["references"]
 
@@ -249,7 +257,9 @@ def get_story_update_state_body(payload: WildValue, action: WildValue) -> str:
     return STATE_CHANGED_TEMPLATE.format(**kwargs)
 
 
-def get_update_name_body(entity: str, payload: WildValue, action: WildValue) -> str:
+def get_update_name_body(
+    entity: str, payload: WildValue, action: WildValue, default_language: str
+) -> str:
     name = action["changes"]["name"]
     kwargs = {
         "entity": entity,
@@ -261,10 +271,14 @@ def get_update_name_body(entity: str, payload: WildValue, action: WildValue) -> 
         ),
     }
 
+    kwargs["quoted_old"] = wrap_in_quote_block(kwargs["old"], default_language=default_language)
+    kwargs["quoted_new"] = wrap_in_quote_block(kwargs["new"], default_language=default_language)
     return NAME_CHANGED_TEMPLATE.format(**kwargs)
 
 
-def get_update_archived_body(entity: str, payload: WildValue, action: WildValue) -> str:
+def get_update_archived_body(
+    entity: str, payload: WildValue, action: WildValue, default_language: str
+) -> str:
     archived = action["changes"]["archived"]
     if archived["new"]:
         operation = "archived"
@@ -283,7 +297,9 @@ def get_update_archived_body(entity: str, payload: WildValue, action: WildValue)
     return ARCHIVED_TEMPLATE.format(**kwargs)
 
 
-def get_story_task_body(operation: str, payload: WildValue, action: WildValue) -> str:
+def get_story_task_body(
+    operation: str, payload: WildValue, action: WildValue, default_language: str
+) -> str:
     kwargs = {
         "task_description": action["description"].tame(check_string),
         "operation": operation,
@@ -299,7 +315,9 @@ def get_story_task_body(operation: str, payload: WildValue, action: WildValue) -
     return STORY_TASK_TEMPLATE.format(**kwargs)
 
 
-def get_story_task_completed_body(payload: WildValue, action: WildValue) -> str | None:
+def get_story_task_completed_body(
+    payload: WildValue, action: WildValue, default_language: str
+) -> str | None:
     kwargs = {
         "task_description": action["description"].tame(check_string),
     }
@@ -318,7 +336,7 @@ def get_story_task_completed_body(payload: WildValue, action: WildValue) -> str 
         return None
 
 
-def get_story_update_epic_body(payload: WildValue, action: WildValue) -> str:
+def get_story_update_epic_body(payload: WildValue, action: WildValue, default_language: str) -> str:
     kwargs = {
         "story_name_template": STORY_NAME_TEMPLATE.format(
             name=action["name"].tame(check_string),
@@ -353,7 +371,9 @@ def get_story_update_epic_body(payload: WildValue, action: WildValue) -> str:
     return STORY_ADDED_REMOVED_EPIC_TEMPLATE.format(**kwargs)
 
 
-def get_story_update_estimate_body(payload: WildValue, action: WildValue) -> str:
+def get_story_update_estimate_body(
+    payload: WildValue, action: WildValue, default_language: str
+) -> str:
     kwargs = {
         "story_name_template": STORY_NAME_TEMPLATE.format(
             name=action["name"].tame(check_string),
@@ -390,7 +410,9 @@ def get_secondary_actions_with_param(
             yield action
 
 
-def get_story_create_github_entity_body(entity: str, payload: WildValue, action: WildValue) -> str:
+def get_story_create_github_entity_body(
+    entity: str, payload: WildValue, action: WildValue, default_language: str
+) -> str:
     pull_request_action: WildValue = get_action_with_primary_id(payload)
 
     kwargs = {
@@ -431,7 +453,9 @@ def get_story_create_github_entity_body(entity: str, payload: WildValue, action:
     return template.format(**kwargs)
 
 
-def get_story_update_attachment_body(payload: WildValue, action: WildValue) -> str | None:
+def get_story_update_attachment_body(
+    payload: WildValue, action: WildValue, default_language: str
+) -> str | None:
     kwargs = {
         "name_template": STORY_NAME_TEMPLATE.format(
             name=action["name"].tame(check_string),
@@ -475,7 +499,9 @@ def get_story_joined_label_list(payload: WildValue, label_ids_added: list[int]) 
     return ", ".join(labels)
 
 
-def get_story_label_body(payload: WildValue, action: WildValue) -> str | None:
+def get_story_label_body(
+    payload: WildValue, action: WildValue, default_language: str
+) -> str | None:
     kwargs = {
         "name_template": STORY_NAME_TEMPLATE.format(
             name=action["name"].tame(check_string),
@@ -498,7 +524,9 @@ def get_story_label_body(payload: WildValue, action: WildValue) -> str | None:
     )
 
 
-def get_story_update_project_body(payload: WildValue, action: WildValue) -> str:
+def get_story_update_project_body(
+    payload: WildValue, action: WildValue, default_language: str
+) -> str:
     kwargs = {
         "name_template": STORY_NAME_TEMPLATE.format(
             name=action["name"].tame(check_string),
@@ -518,7 +546,7 @@ def get_story_update_project_body(payload: WildValue, action: WildValue) -> str:
     return STORY_UPDATE_PROJECT_TEMPLATE.format(**kwargs)
 
 
-def get_story_update_type_body(payload: WildValue, action: WildValue) -> str:
+def get_story_update_type_body(payload: WildValue, action: WildValue, default_language: str) -> str:
     story_type = action["changes"]["story_type"]
     kwargs = {
         "name_template": STORY_NAME_TEMPLATE.format(
@@ -532,7 +560,9 @@ def get_story_update_type_body(payload: WildValue, action: WildValue) -> str:
     return STORY_UPDATE_TYPE_TEMPLATE.format(**kwargs)
 
 
-def get_story_update_owner_body(payload: WildValue, action: WildValue) -> str:
+def get_story_update_owner_body(
+    payload: WildValue, action: WildValue, default_language: str
+) -> str:
     kwargs = {
         "name_template": STORY_NAME_TEMPLATE.format(
             name=action["name"].tame(check_string),
@@ -543,7 +573,9 @@ def get_story_update_owner_body(payload: WildValue, action: WildValue) -> str:
     return STORY_UPDATE_OWNER_TEMPLATE.format(**kwargs)
 
 
-def get_story_update_batch_body(payload: WildValue, action: WildValue) -> str | None:
+def get_story_update_batch_body(
+    payload: WildValue, action: WildValue, default_language: str
+) -> str | None:
     # When the user selects one or more stories with the checkbox, they can perform
     # a batch update on multiple stories while changing multiple attributes at the
     # same time.
@@ -654,7 +686,7 @@ def get_story_update_batch_body(payload: WildValue, action: WildValue) -> str | 
         # we should ignore the action as there is no way for us to render the changes.
         if alternative_body_func is None:
             return None
-        return alternative_body_func(payload, action)
+        return alternative_body_func(payload, action, default_language)
 
     kwargs.update(templates=", ".join(templates))
     return STORY_UPDATE_BATCH_TEMPLATE.format(**kwargs)
@@ -695,13 +727,13 @@ def send_channel_messages_for_actions(
         raise UnsupportedWebhookEventTypeError(event)
 
     topic_name = topic_func(payload, action)
-    body = body_func(payload, action)
+    body = body_func(payload, action, user_profile.realm.default_code_block_language)
 
     if topic_name and body:
         check_send_webhook_message(request, user_profile, topic_name, body, event)
 
 
-EVENT_BODY_FUNCTION_MAPPER: dict[str, Callable[[WildValue, WildValue], str | None]] = {
+EVENT_BODY_FUNCTION_MAPPER: dict[str, Callable[[WildValue, WildValue, str], str | None]] = {
     "story_update_archived": partial(get_update_archived_body, "story"),
     "epic_update_archived": partial(get_update_archived_body, "epic"),
     "story_create": get_story_create_body,

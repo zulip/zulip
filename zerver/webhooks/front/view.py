@@ -5,6 +5,7 @@ from django.utils.translation import gettext as _
 
 from zerver.decorator import webhook_view
 from zerver.lib.exceptions import JsonableError
+from zerver.lib.markdown.fenced_code import wrap_in_quote_block
 from zerver.lib.response import json_success
 from zerver.lib.typed_endpoint import JsonBodyPayload, typed_endpoint
 from zerver.lib.validator import WildValue, check_string
@@ -38,34 +39,31 @@ def get_target_name(payload: WildValue) -> str:
     return f"{first_name} {last_name}"
 
 
-def get_inbound_message_body(payload: WildValue) -> str:
+def get_inbound_message_body(payload: WildValue, default_language: str) -> str:
     link, outbox, inbox, subject = get_message_data(payload)
-    return (
-        f"[Inbound message]({link}) from **{outbox}** to **{inbox}**:\n"
-        f"```quote\n*Subject*: {subject}\n```"
-    )
+    quoted_subject = wrap_in_quote_block(f"*Subject*: {subject}", default_language=default_language)
+    return f"[Inbound message]({link}) from **{outbox}** to **{inbox}**:\n{quoted_subject}"
 
 
-def get_outbound_message_body(payload: WildValue) -> str:
+def get_outbound_message_body(payload: WildValue, default_language: str) -> str:
     link, outbox, inbox, subject = get_message_data(payload)
-    return (
-        f"[Outbound message]({link}) from **{inbox}** to **{outbox}**:\n"
-        f"```quote\n*Subject*: {subject}\n```"
-    )
+    quoted_subject = wrap_in_quote_block(f"*Subject*: {subject}", default_language=default_language)
+    return f"[Outbound message]({link}) from **{inbox}** to **{outbox}**:\n{quoted_subject}"
 
 
-def get_outbound_reply_body(payload: WildValue) -> str:
+def get_outbound_reply_body(payload: WildValue, default_language: str) -> str:
     link, outbox, inbox, _subject = get_message_data(payload)
     return f"[Outbound reply]({link}) from **{inbox}** to **{outbox}**."
 
 
-def get_comment_body(payload: WildValue) -> str:
+def get_comment_body(payload: WildValue, default_language: str) -> str:
     name = get_source_name(payload)
     comment = payload["target"]["data"]["body"].tame(check_string)
-    return f"**{name}** left a comment:\n```quote\n{comment}\n```"
+    quoted_comment = wrap_in_quote_block(comment, default_language=default_language)
+    return f"**{name}** left a comment:\n{quoted_comment}"
 
 
-def get_conversation_assigned_body(payload: WildValue) -> str:
+def get_conversation_assigned_body(payload: WildValue, default_language: str) -> str:
     source_name = get_source_name(payload)
     target_name = get_target_name(payload)
 
@@ -75,38 +73,38 @@ def get_conversation_assigned_body(payload: WildValue) -> str:
     return f"**{source_name}** assigned **{target_name}**."
 
 
-def get_conversation_unassigned_body(payload: WildValue) -> str:
+def get_conversation_unassigned_body(payload: WildValue, default_language: str) -> str:
     name = get_source_name(payload)
     return f"Unassigned by **{name}**."
 
 
-def get_conversation_archived_body(payload: WildValue) -> str:
+def get_conversation_archived_body(payload: WildValue, default_language: str) -> str:
     name = get_source_name(payload)
     return f"Archived by **{name}**."
 
 
-def get_conversation_reopened_body(payload: WildValue) -> str:
+def get_conversation_reopened_body(payload: WildValue, default_language: str) -> str:
     name = get_source_name(payload)
     return f"Reopened by **{name}**."
 
 
-def get_conversation_deleted_body(payload: WildValue) -> str:
+def get_conversation_deleted_body(payload: WildValue, default_language: str) -> str:
     name = get_source_name(payload)
     return f"Deleted by **{name}**."
 
 
-def get_conversation_restored_body(payload: WildValue) -> str:
+def get_conversation_restored_body(payload: WildValue, default_language: str) -> str:
     name = get_source_name(payload)
     return f"Restored by **{name}**."
 
 
-def get_conversation_tagged_body(payload: WildValue) -> str:
+def get_conversation_tagged_body(payload: WildValue, default_language: str) -> str:
     name = get_source_name(payload)
     tag = payload["target"]["data"]["name"].tame(check_string)
     return f"**{name}** added tag **{tag}**."
 
 
-def get_conversation_untagged_body(payload: WildValue) -> str:
+def get_conversation_untagged_body(payload: WildValue, default_language: str) -> str:
     name = get_source_name(payload)
     tag = payload["target"]["data"]["name"].tame(check_string)
     return f"**{name}** removed tag **{tag}**."
@@ -131,7 +129,7 @@ EVENT_FUNCTION_MAPPER = {
 ALL_EVENT_TYPES = list(EVENT_FUNCTION_MAPPER.keys())
 
 
-def get_body_based_on_event(event: str) -> Callable[[WildValue], str]:
+def get_body_based_on_event(event: str) -> Callable[[WildValue, str], str]:
     return EVENT_FUNCTION_MAPPER[event]
 
 
@@ -148,7 +146,7 @@ def api_front_webhook(
         raise JsonableError(_("Unknown webhook request"))
 
     topic_name = payload["conversation"]["id"].tame(check_string)
-    body = get_body_based_on_event(event)(payload)
+    body = get_body_based_on_event(event)(payload, user_profile.realm.default_code_block_language)
     check_send_webhook_message(request, user_profile, topic_name, body, event)
 
     return json_success(request)

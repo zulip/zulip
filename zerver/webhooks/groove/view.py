@@ -5,6 +5,7 @@ from django.http import HttpRequest, HttpResponse
 
 from zerver.decorator import webhook_view
 from zerver.lib.exceptions import UnsupportedWebhookEventTypeError
+from zerver.lib.markdown.fenced_code import wrap_in_quote_block
 from zerver.lib.partial import partial
 from zerver.lib.response import json_success
 from zerver.lib.typed_endpoint import JsonBodyPayload, typed_endpoint
@@ -19,9 +20,7 @@ from zerver.models import UserProfile
 TICKET_STARTED_TEMPLATE = """
 {customer_name} submitted new ticket [#{number}: {title}]({app_url}):
 
-``` quote
-{summary}
-```
+{quoted_summary}
 """.strip()
 
 TICKET_ASSIGNED_TEMPLATE = "[#{number}: {title}]({app_url}) ({state}) assigned to {assignee_info}."
@@ -29,23 +28,23 @@ TICKET_ASSIGNED_TEMPLATE = "[#{number}: {title}]({app_url}) ({state}) assigned t
 AGENT_REPLIED_TEMPLATE = """
 {actor} {action} [ticket #{number}]({app_ticket_url}):
 
-``` quote
-{plain_text_body}
-```
+{quoted_body}
 """.strip()
 
 
-def ticket_started_body(payload: WildValue) -> str:
+def ticket_started_body(payload: WildValue, default_language: str) -> str:
     return TICKET_STARTED_TEMPLATE.format(
         customer_name=payload["customer_name"].tame(check_string),
         number=payload["number"].tame(check_int),
         title=payload["title"].tame(check_string),
         app_url=payload["app_url"].tame(check_url),
-        summary=payload["summary"].tame(check_string),
+        quoted_summary=wrap_in_quote_block(
+            payload["summary"].tame(check_string), default_language=default_language
+        ),
     )
 
 
-def ticket_assigned_body(payload: WildValue) -> str | None:
+def ticket_assigned_body(payload: WildValue, default_language: str) -> str | None:
     state = payload["state"].tame(check_string)
     kwargs = {
         "state": "open" if state == "opened" else state,
@@ -70,7 +69,7 @@ def ticket_assigned_body(payload: WildValue) -> str | None:
         return None
 
 
-def replied_body(actor: str, action: str, payload: WildValue) -> str:
+def replied_body(actor: str, action: str, payload: WildValue, default_language: str) -> str:
     actor_url = "http://api.groovehq.com/v1/{}/".format(actor + "s")
     actor = payload["links"]["author"]["href"].tame(check_url).split(actor_url)[1]
     number = (
@@ -84,13 +83,15 @@ def replied_body(actor: str, action: str, payload: WildValue) -> str:
         action=action,
         number=number,
         app_ticket_url=payload["app_ticket_url"].tame(check_url),
-        plain_text_body=payload["plain_text_body"].tame(check_string),
+        quoted_body=wrap_in_quote_block(
+            payload["plain_text_body"].tame(check_string), default_language=default_language
+        ),
     )
 
     return body
 
 
-EVENTS_FUNCTION_MAPPER: dict[str, Callable[[WildValue], str | None]] = {
+EVENTS_FUNCTION_MAPPER: dict[str, Callable[[WildValue, str], str | None]] = {
     "ticket_started": ticket_started_body,
     "ticket_assigned": ticket_assigned_body,
     "agent_replied": partial(replied_body, "agent", "replied to"),
@@ -114,7 +115,7 @@ def api_groove_webhook(
     if handler is None:
         raise UnsupportedWebhookEventTypeError(event)
 
-    body = handler(payload)
+    body = handler(payload, user_profile.realm.default_code_block_language)
     topic_name = "notifications"
 
     if body is not None:

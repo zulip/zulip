@@ -3,6 +3,7 @@
 from django.http import HttpRequest, HttpResponse
 
 from zerver.decorator import authenticated_rest_api_view
+from zerver.lib.markdown.fenced_code import wrap_in_quote_block
 from zerver.lib.markdown.from_html import convert_html_to_markdown
 from zerver.lib.response import json_success
 from zerver.lib.typed_endpoint import JsonBodyPayload, typed_endpoint
@@ -19,9 +20,7 @@ PROPERTY_CHANGE_TEMPLATE = """
 TICKET_CREATION_TEMPLATE = """
 {name} <{email}> created [ticket #{ticket_id}]({ticket_url}):
 
-``` quote
-{description}
-```
+{quoted_description}
 
 * **Type**: {type}
 * **Priority**: {priority}
@@ -112,7 +111,7 @@ def format_freshdesk_property_change_message(ticket: WildValue, event_info: list
     return content
 
 
-def format_freshdesk_ticket_creation_message(ticket: WildValue) -> str:
+def format_freshdesk_ticket_creation_message(ticket: WildValue, default_language: str) -> str:
     """They send us the description as HTML."""
     cleaned_description = convert_html_to_markdown(ticket["ticket_description"].tame(check_string))
     content = TICKET_CREATION_TEMPLATE.format(
@@ -120,7 +119,9 @@ def format_freshdesk_ticket_creation_message(ticket: WildValue) -> str:
         email=ticket["requester_email"].tame(check_string),
         ticket_id=ticket["ticket_id"].tame(check_string),
         ticket_url=ticket["ticket_url"].tame(check_string),
-        description=cleaned_description,
+        quoted_description=wrap_in_quote_block(
+            cleaned_description, default_language=default_language
+        ),
         type=ticket["ticket_type"].tame(check_string),
         priority=ticket["ticket_priority"].tame(check_string),
         status=ticket["ticket_status"].tame(check_string),
@@ -145,7 +146,9 @@ def api_freshdesk_webhook(
     event_info = parse_freshdesk_event(ticket["triggered_event"].tame(check_string))
 
     if event_info[1] == "created":
-        content = format_freshdesk_ticket_creation_message(ticket)
+        content = format_freshdesk_ticket_creation_message(
+            ticket, user_profile.realm.default_code_block_language
+        )
     elif event_info[0] == "note_type":
         content = format_freshdesk_note_message(ticket, event_info)
     elif event_info[0] in ("status", "priority"):

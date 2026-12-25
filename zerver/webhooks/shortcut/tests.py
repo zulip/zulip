@@ -1,6 +1,8 @@
 import json
 from unittest.mock import MagicMock, call, patch
 
+import orjson
+
 from zerver.lib.test_classes import WebhookTestCase
 
 
@@ -57,15 +59,15 @@ class ShortcutWebhookTest(WebhookTestCase):
         self.check_webhook("epic_create", "New Epic!", expected_message)
 
     def test_epic_update_add_comment(self) -> None:
-        expected_message = "New comment added to the epic **New Cool Epic!**:\n``` quote\nAdded a comment on this Epic!\n```"
+        expected_message = "New comment added to the epic **New Cool Epic!**:\n```quote\nAdded a comment on this Epic!\n```"
         self.check_webhook("epic_update_add_comment", "New Cool Epic!", expected_message)
 
     def test_story_update_add_comment(self) -> None:
-        expected_message = "New comment added to the story [Add cool feature!](https://app.shortcut.com/zulip/story/11):\n``` quote\nJust leaving a comment here!\n```"
+        expected_message = "New comment added to the story [Add cool feature!](https://app.shortcut.com/zulip/story/11):\n```quote\nJust leaving a comment here!\n```"
         self.check_webhook("story_update_add_comment", "Add cool feature!", expected_message)
 
     def test_epic_update_add_description(self) -> None:
-        expected_message = "New description added to the epic **New Cool Epic!**:\n``` quote\nAdded a description!\n```"
+        expected_message = "New description added to the epic **New Cool Epic!**:\n```quote\nAdded a description!\n```"
         self.check_webhook("epic_update_add_description", "New Cool Epic!", expected_message)
 
     def test_epic_update_remove_description(self) -> None:
@@ -73,11 +75,11 @@ class ShortcutWebhookTest(WebhookTestCase):
         self.check_webhook("epic_update_remove_description", "New Cool Epic!", expected_message)
 
     def test_epic_update_change_description(self) -> None:
-        expected_message = "Description for the epic **New Cool Epic!** was changed from:\n``` quote\nAdded a description!\n```\nto\n``` quote\nChanged a description!\n```"
+        expected_message = "Description for the epic **New Cool Epic!** was changed from:\n```quote\nAdded a description!\n```\nto\n```quote\nChanged a description!\n```"
         self.check_webhook("epic_update_change_description", "New Cool Epic!", expected_message)
 
     def test_story_update_add_description(self) -> None:
-        expected_message = "New description added to the story [Story 2](https://app.shortcut.com/zulip/story/9):\n``` quote\nAdded a description.\n```"
+        expected_message = "New description added to the story [Story 2](https://app.shortcut.com/zulip/story/9):\n```quote\nAdded a description.\n```"
         self.check_webhook("story_update_add_description", "Story 2", expected_message)
 
     def test_story_update_remove_description(self) -> None:
@@ -85,8 +87,21 @@ class ShortcutWebhookTest(WebhookTestCase):
         self.check_webhook("story_update_remove_description", "Add cool feature!", expected_message)
 
     def test_story_update_change_description(self) -> None:
-        expected_message = "Description for the story [Add cool feature!](https://app.shortcut.com/zulip/story/11) was changed from:\n``` quote\nWe should probably add this cool feature!\n```\nto\n``` quote\nWe should probably add this cool feature! Just edited this. :)\n```"
+        expected_message = "Description for the story [Add cool feature!](https://app.shortcut.com/zulip/story/11) was changed from:\n```quote\nWe should probably add this cool feature!\n```\nto\n```quote\nWe should probably add this cool feature! Just edited this. :)\n```"
         self.check_webhook("story_update_description", "Add cool feature!", expected_message)
+
+    def test_story_update_change_description_with_fences(self) -> None:
+        payload = orjson.loads(self.get_body("story_update_description"))
+        payload["actions"][0]["changes"]["description"]["old"] = (
+            "Breaking out:\n```\n**Not quoted**"
+        )
+        expected_message = "Description for the story [Add cool feature!](https://app.shortcut.com/zulip/story/11) was changed from:\n````quote\nBreaking out:\n```\n**Not quoted**\n```\n````\nto\n```quote\nWe should probably add this cool feature! Just edited this. :)\n```"
+        self.check_webhook(
+            "story_update_description",
+            "Add cool feature!",
+            expected_message,
+            custom_payload=payload,
+        )
 
     def test_epic_update_change_state(self) -> None:
         expected_message = (
@@ -99,11 +114,11 @@ class ShortcutWebhookTest(WebhookTestCase):
         self.check_webhook("story_update_change_state", "Add cool feature!", expected_message)
 
     def test_epic_update_change_name(self) -> None:
-        expected_message = "The name of the epic **New Cool Epic!** was changed from:\n``` quote\nNew Epic!\n```\nto\n``` quote\nNew Cool Epic!\n```"
+        expected_message = "The name of the epic **New Cool Epic!** was changed from:\n```quote\nNew Epic!\n```\nto\n```quote\nNew Cool Epic!\n```"
         self.check_webhook("epic_update_change_title", "New Cool Epic!", expected_message)
 
     def test_story_update_change_name(self) -> None:
-        expected_message = "The name of the story [Add super cool feature!](https://app.shortcut.com/zulip/story/11) was changed from:\n``` quote\nAdd cool feature!\n```\nto\n``` quote\nAdd super cool feature!\n```"
+        expected_message = "The name of the story [Add super cool feature!](https://app.shortcut.com/zulip/story/11) was changed from:\n```quote\nAdd cool feature!\n```\nto\n```quote\nAdd super cool feature!\n```"
         self.check_webhook("story_update_change_title", "Add super cool feature!", expected_message)
 
     def test_story_update_add_owner(self) -> None:
