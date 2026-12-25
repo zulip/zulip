@@ -193,6 +193,7 @@ def main() -> None:
     # Remove proxy settings for running backend tests
     os.environ.pop("http_proxy", "")
     os.environ.pop("https_proxy", "")
+    os.environ.pop("no_proxy", "")
 
     from tools.lib.test_script import (
         add_provision_check_override_param,
