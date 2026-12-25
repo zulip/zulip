@@ -51,6 +51,15 @@ class OpenProjectHookTests(WebhookTestCase):
             expected_message,
         )
 
+    def test_work_package_updated_with_actor(self) -> None:
+        expected_topic = "Demo project"
+        expected_message = "**Task1** (work package **Task**) was updated by **Jane Smith**."
+        self.check_webhook(
+            "work_package_updated__with_actor",
+            expected_topic,
+            expected_message,
+        )
+
     def test_time_entry_with_workpackage_created(self) -> None:
         expected_topic = "Project1"
         expected_message = "**Nirved Mishra** logged **1 hour** on **kl**."
