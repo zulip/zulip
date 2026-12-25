@@ -29,6 +29,7 @@ type RealmEmoji = {
     emoji_url: string;
     still_url: string | null;
     deactivated: boolean;
+    search_keywords: string[];
 };
 
 // Data structure which every widget(like Emoji Picker) in the web app is supposed to use for displaying emojis.
@@ -36,6 +37,7 @@ export type EmojiDict = {
     name: string;
     display_name: string;
     aliases: string[];
+    search_keywords: string[];
     has_reacted: boolean;
     url?: string;
 } & (
@@ -72,6 +74,14 @@ export const active_realm_emojis = new Map<
 >();
 
 let default_emoji_aliases = new Map<string, string[]>();
+
+// Temporary resolution for search keywords for built-in emojis.  We should eventually
+// move this into the emoji data that we get from the server, so that we can
+// support custom search keywords for realm emojis as well.
+const builtin_search_keywords = new Map<string, string[]>([
+    ["tada", ["celebration", "party", "happy"]],
+    ["smile", ["happy", "glad"]],
+]);
 
 // For legacy reasons we track server_realm_emoji_data,
 // since our settings code builds off that format.  We
@@ -138,6 +148,7 @@ const zulip_emoji = {
     // message content.
     emoji_url: "/static/generated/emoji/images/emoji/unicode/zulip.png",
     still_url: null,
+    search_keywords: [],
     is_realm_emoji: true,
     deactivated: false,
 };
@@ -201,6 +212,7 @@ function build_emojis_by_name({
                     name: emoji_name,
                     display_name: emoji_name,
                     aliases: default_emoji_aliases.get(codepoint) ?? [],
+                    search_keywords: builtin_search_keywords.get(emoji_name) ?? [],
                     is_realm_emoji: false,
                     emoji_code: codepoint,
                     has_reacted: false,
@@ -216,6 +228,7 @@ function build_emojis_by_name({
             name: realm_emoji_name,
             display_name: realm_emoji_name,
             aliases: [realm_emoji_name],
+            search_keywords: realm_emoji.search_keywords ?? [],
             is_realm_emoji: true,
             url: realm_emoji.emoji_url,
             has_reacted: false,
@@ -259,6 +272,7 @@ function rebuild_emoji_data(): void {
             emoji_url: data.source_url,
             still_url: data.still_url,
             deactivated: data.deactivated,
+            search_keywords: data.search_keywords ?? [],
         });
         if (!data.deactivated) {
             active_realm_emojis.set(data.name, {
@@ -266,6 +280,7 @@ function rebuild_emoji_data(): void {
                 emoji_name: data.name,
                 emoji_url: data.source_url,
                 still_url: data.still_url,
+                search_keywords: data.search_keywords ?? [],
             });
         }
     }

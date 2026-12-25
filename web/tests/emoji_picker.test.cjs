@@ -145,3 +145,36 @@ run_test("is_emoji_present_in_text", () => {
         true,
     );
 });
+
+run_test("emoji_search_keywords_for_default_emoji", () => {
+    const unicode_emoji = {
+        name: "tada",
+        display_name: "tada",
+        aliases: ["tada"],
+        search_keywords: ["celebration", "party", "happy"],
+        has_reacted: false,
+        is_realm_emoji: false,
+        emoji_code: "1f389",
+    };
+    const custom_emoji = {
+        name: "green_tick",
+        display_name: "green_tick",
+        aliases: ["green_tick"],
+        search_keywords: ["success", "approved", "done", "checkmark"],
+        has_reacted: false,
+        is_realm_emoji: true,
+        url: "/some/path/to/emoji",
+    };
+
+    assert.equal(emoji_picker.get_search_result_emoji_name(unicode_emoji, ["party"]), "tada");
+    assert.equal(emoji_picker.get_search_result_emoji_name(custom_emoji, ["done"]), "green_tick");
+    assert.equal(
+        emoji_picker.get_search_result_emoji_name(custom_emoji, ["success", "done"]),
+        "green_tick",
+    );
+    assert.equal(
+        emoji_picker.get_search_result_emoji_name(custom_emoji, ["green", "tick"]),
+        "green_tick",
+    );
+    assert.equal(emoji_picker.get_search_result_emoji_name(custom_emoji, ["missing"]), undefined);
+});

@@ -37,6 +37,9 @@ field to keep track of it. We are in the progress of migrating Zulip
 to refer to these emoji only by ID, which is a requirement for being
 able to support deprecating old realm emoji in a sensible way.
 
+Custom emoji can also have optional search keywords. These keywords help
+users discover emoji in search without changing the emoji's name or aliases.
+
 ## Tooling
 
 We use the [iamcal emoji data package][iamcal] to provide sprite

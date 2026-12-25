@@ -295,6 +295,9 @@ def generate_curl_example(
 
     parameters = get_openapi_parameters(endpoint, method)
     operation_request_body = operation_entry.get("requestBody", None)
+    multipart_form_data = None
+    if operation_request_body is not None:
+        multipart_form_data = operation_request_body["content"].get("multipart/form-data")
     operation_security = operation_entry.get("security", None)
 
     if settings.RUNNING_OPENAPI_CURL_TEST:  # nocoverage
@@ -343,6 +346,8 @@ def generate_curl_example(
     for parameter in parameters:
         if parameter.kind == "path":
             continue
+        if parameter.kind == "formData" and multipart_form_data is not None:
+            continue
 
         if include is not None and parameter.name not in include:
             continue
@@ -355,12 +360,17 @@ def generate_curl_example(
         )
         lines.append(example_value)
 
-    if "requestBody" in operation_entry and "multipart/form-data" in (
-        content := operation_entry["requestBody"]["content"]
-    ):
-        properties = content["multipart/form-data"]["schema"]["properties"]
+    if multipart_form_data is not None:
+        properties = multipart_form_data["schema"]["properties"]
         for key, property in properties.items():
-            lines.append("    -F " + shlex.quote("{}=@{}".format(key, property["example"])))
+            if include is not None and key not in include:
+                continue
+            if exclude is not None and key in exclude:
+                continue
+            value = property["example"]
+            if property.get("format") == "binary":
+                value = "@" + value
+            lines.append("    -F " + shlex.quote(f"{key}={value}"))
 
     for i in range(1, len(lines) - 1):
         lines[i] += " \\"

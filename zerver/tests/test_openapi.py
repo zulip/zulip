@@ -745,6 +745,42 @@ class TestCurlExampleGeneration(ZulipTestCase):
         ]
         self.assertEqual(generated_curl_example, expected_curl_example)
 
+    def test_generate_and_render_curl_example_with_multipart_form_fields(self) -> None:
+        generated_curl_example = self.curl_example("/realm/emoji/{emoji_name}", "POST")
+        expected_curl_example = [
+            "```curl",
+            "curl -sSX POST http://localhost:9991/api/v1/realm/emoji/smile \\",
+            "    -u EMAIL_ADDRESS:API_KEY \\",
+            "    -F filename=@/path/to/img.png \\",
+            "    -F 'search_keywords=happy, celebration, party'",
+            "```",
+        ]
+        self.assertEqual(generated_curl_example, expected_curl_example)
+
+        generated_curl_example = self.curl_example(
+            "/realm/emoji/{emoji_name}", "POST", include=["search_keywords"]
+        )
+        expected_curl_example = [
+            "```curl",
+            "curl -sSX POST http://localhost:9991/api/v1/realm/emoji/smile \\",
+            "    -u EMAIL_ADDRESS:API_KEY \\",
+            "    -F 'search_keywords=happy, celebration, party'",
+            "```",
+        ]
+        self.assertEqual(generated_curl_example, expected_curl_example)
+
+        generated_curl_example = self.curl_example(
+            "/realm/emoji/{emoji_name}", "POST", exclude=["search_keywords"]
+        )
+        expected_curl_example = [
+            "```curl",
+            "curl -sSX POST http://localhost:9991/api/v1/realm/emoji/smile \\",
+            "    -u EMAIL_ADDRESS:API_KEY \\",
+            "    -F filename=@/path/to/img.png",
+            "```",
+        ]
+        self.assertEqual(generated_curl_example, expected_curl_example)
+
     def test_generate_and_render_curl_example_with_nonexistent_endpoints(self) -> None:
         with self.assertRaises(KeyError):
             self.curl_example("/mark_this_stream_as_read", "POST")

@@ -33,11 +33,12 @@ class RealmEmojiTest(ZulipTestCase):
     def test_list(self) -> None:
         emoji_author = self.example_user("iago")
         self.login_user(emoji_author)
-        self.create_test_emoji("my_emoji", emoji_author)
+        realm_emoji = self.create_test_emoji("my_emoji", emoji_author)
 
         result = self.client_get("/json/realm/emoji")
         response_dict = self.assert_json_success(result)
         self.assert_length(response_dict["emoji"], 2)
+        self.assertEqual(response_dict["emoji"][str(realm_emoji.id)]["search_keywords"], [])
 
     def test_list_admins_only(self) -> None:
         # Test that realm emoji list is public
@@ -74,8 +75,32 @@ class RealmEmojiTest(ZulipTestCase):
         self.assert_length(content["emoji"], 2)
         test_emoji = content["emoji"][str(realm_emoji.id)]
         self.assertIn("author_id", test_emoji)
+        self.assertEqual(test_emoji["search_keywords"], [])
         author = UserProfile.objects.get(id=test_emoji["author_id"])
         self.assertEqual(author.email, email)
+
+    def test_upload_search_keywords(self) -> None:
+        user = self.example_user("iago")
+        self.login_user(user)
+        with get_test_image_file("img.png") as fp:
+            result = self.client_post(
+                "/json/realm/emoji/party_celebration",
+                info={
+                    "f1": fp,
+                    "search_keywords": " happy, celebration ,, party ",
+                },
+            )
+        self.assert_json_success(result)
+
+        realm_emoji = RealmEmoji.objects.get(name="party_celebration")
+        self.assertEqual(realm_emoji.search_keywords, ["happy", "celebration", "party"])
+
+        result = self.client_get("/json/realm/emoji")
+        content = self.assert_json_success(result)
+        self.assertEqual(
+            content["emoji"][str(realm_emoji.id)]["search_keywords"],
+            ["happy", "celebration", "party"],
+        )
 
     def test_override_built_in_emoji_by_admin(self) -> None:
         # Test that only administrators can override built-in emoji.
