@@ -1998,6 +1998,10 @@
         hsl(0deg 0% 0% / 30%),
         hsl(0deg 0% 100% / 35%)
     );
+    /* Remove-link-preview button */
+    --color-remove-preview-button: hsl(0deg 0% 100%);
+    --text-shadow-remove-preview-button:
+        0 0 1px hsl(0deg 0% 0% / 90%), 0 0 2px hsl(0deg 0% 0% / 50%);
 
     /* Icon colors */
     --color-icon-bot: light-dark(

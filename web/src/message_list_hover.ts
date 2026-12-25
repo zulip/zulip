@@ -74,7 +74,7 @@ export function reapply_hover_on_row_replace(
     change_edit_content_button($new_row, message);
 }
 
-function change_edit_content_button($message_row: JQuery, message: Message): void {
+export function update_edit_content_classes($message_row: JQuery, message: Message): void {
     // But the message edit hover icon is determined by whether the message is still editable
     const is_content_editable = message_edit.is_content_editable(message);
     const can_move_message = message_edit.can_move_message(message);
@@ -95,7 +95,12 @@ function change_edit_content_button($message_row: JQuery, message: Message): voi
     } else if (!is_content_editable && !can_move_message) {
         $edit_content.removeClass("can-edit-content can-move-message");
     }
+}
 
+function change_edit_content_button($message_row: JQuery, message: Message): void {
+    update_edit_content_classes($message_row, message);
+
+    const $edit_content = $message_row.find(".edit_content");
     if (edit_timeout === undefined) {
         const remaining_edit_time = message_edit.remaining_content_edit_time(message) * 1000;
         if (remaining_edit_time > 0 && remaining_edit_time < Infinity) {
