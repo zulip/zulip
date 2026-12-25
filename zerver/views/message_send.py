@@ -41,6 +41,7 @@ def send_message_backend(
     request: HttpRequest,
     user_profile: UserProfile,
     *,
+    disable_edit_history: Json[bool] = False,
     forged_str: Annotated[
         str | None, ApiParamConfig("forged", documentation_status=DOCUMENTATION_PENDING)
     ] = None,
@@ -147,6 +148,7 @@ def send_message_backend(
         widget_content=widget_content,
         read_by_sender=read_by_sender,
         idempotent_request=idempotent_request,
+        disable_edit_history=disable_edit_history,
     )
     data["id"] = sent_message_result.message_id
     data["message_url"] = sent_message_result.message_url

@@ -1,4 +1,3 @@
-import {$} from "jquery";
 import _ from "lodash";
 import assert from "minimalistic-assert";
 import * as z from "zod/mini";
@@ -467,6 +466,20 @@ export function update_messages(events: UpdateMessageEvent[]): void {
 
             message_store.update_booleans(anchor_message, event.flags);
 
+            if (event.edit_history_disabled) {
+                anchor_message.edit_history_disabled = true;
+                // Match the edit history that the server sends for
+                // such messages, which only includes moves.
+                if (anchor_message.edit_history !== undefined) {
+                    anchor_message.edit_history = anchor_message.edit_history
+                        .filter(
+                            (entry) =>
+                                entry.prev_stream !== undefined || entry.prev_topic !== undefined,
+                        )
+                        .map(({prev_content, prev_rendered_content, ...move_entry}) => move_entry);
+                }
+            }
+
             if (event.rendered_content !== undefined) {
                 message_store.update_message_content(anchor_message, event.rendered_content);
             }
@@ -483,10 +496,7 @@ export function update_messages(events: UpdateMessageEvent[]): void {
             // edits have edit_history logged for both before any
             // potential narrowing as part of the topic edit loop.
             if (event.orig_content !== undefined) {
-                if (
-                    realm.realm_message_edit_history_visibility_policy ===
-                    message_edit_history_visibility_policy_values.always.code
-                ) {
+                if (message_edit_history.shows_content_edit_history(anchor_message)) {
                     // Note that we do this for topic edits separately, below.
                     // If an event changed both content and topic, we'll generate
                     // two client-side events, which is probably good for display.
@@ -952,15 +962,7 @@ export function update_messages(events: UpdateMessageEvent[]): void {
             );
         }
 
-        // Rerender "Message edit history" if it was open to the edited message.
-        if (
-            anchor_message !== undefined &&
-            $("#message-edit-history").parents(".micromodal").hasClass("modal--open") &&
-            anchor_message.id ===
-                Number.parseInt($("#message-history").attr("data-message-id")!, 10)
-        ) {
-            message_edit_history.fetch_and_render_message_history(anchor_message);
-        }
+        message_edit_history.maybe_rerender_overlay(event.message_ids);
 
         if (event.rendered_content !== undefined) {
             // It is fine to call this in a loop since most of the time we are
