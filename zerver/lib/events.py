@@ -334,9 +334,11 @@ def fetch_initial_state_data(
             # their old drafts stored on the server will be deleted and
             # simply retained in local storage. In which case user_drafts
             # would just be an empty queryset.
-            user_draft_objects = Draft.objects.filter(user_profile=user_profile).order_by(
-                "-last_edit_time"
-            )[: settings.MAX_DRAFTS_IN_REGISTER_RESPONSE]
+            user_draft_objects = (
+                Draft.objects.filter(user_profile=user_profile)
+                .select_related("recipient")
+                .order_by("-last_edit_time")[: settings.MAX_DRAFTS_IN_REGISTER_RESPONSE]
+            )
             user_draft_dicts = [draft.to_dict() for draft in user_draft_objects]
             state["drafts"] = user_draft_dicts
 
