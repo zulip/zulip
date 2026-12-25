@@ -3,6 +3,7 @@ import logging
 import os
 import re
 import smtplib
+import time
 from collections.abc import Callable, Mapping
 from contextlib import suppress
 from datetime import timedelta
@@ -192,9 +193,9 @@ def build_email(
     if language:
         with override_language(language):
             # Make sure that we render the email using the target's native language
-            (html_message, message, email_subject) = render_templates()
+            html_message, message, email_subject = render_templates()
     else:
-        (html_message, message, email_subject) = render_templates()
+        html_message, message, email_subject = render_templates()
         logger.warning("Missing language for email template '%s'", template_prefix)
 
     if from_name is None:
@@ -629,6 +630,7 @@ def custom_email_sender(
     from_address: str = FromAddress.SUPPORT,
     from_name: str | None = None,
     reply_to: str | None = None,
+    max_send_rate: float | None = None,
     **kwargs: Any,
 ) -> Callable[..., None]:
     with open(markdown_template_path) as f:
@@ -685,6 +687,7 @@ def custom_email_sender(
         f.write(get_header(subject, parsed_email_template.get("subject"), "subject"))
 
     already_printed_once = False
+    next_send_time = 0.0
 
     def send_one_email(
         context: dict[str, Any], to_user: UserProfile | None = None, to_email: str | None = None
@@ -696,6 +699,14 @@ def custom_email_sender(
                 return
             else:
                 already_printed_once = True
+        elif max_send_rate is not None:
+            nonlocal next_send_time
+            now = time.monotonic()
+            if now < next_send_time:
+                time.sleep(next_send_time - now)
+            # If an email was slow to send, do not send the next
+            # emails more quickly to make up the time.
+            next_send_time = max(now, next_send_time) + 1 / max_send_rate
         with suppress(EmailNotDeliveredError):
             send_immediate_email(
                 email_id,
@@ -732,6 +743,7 @@ def send_custom_email(
     options: dict[str, str],
     add_context: Callable[[dict[str, object], UserProfile], None] | None = None,
     distinct_email: bool = False,
+    max_send_rate: float | None = None,
 ) -> QuerySet[UserProfile]:
     """
     Helper for `manage.py send_custom_email`.
@@ -743,7 +755,7 @@ def send_custom_email(
         from_name="Sender Name")
     )
     """
-    email_sender = custom_email_sender(**options, dry_run=dry_run)
+    email_sender = custom_email_sender(**options, dry_run=dry_run, max_send_rate=max_send_rate)
     campaign_name = options["campaign_name"]
 
     users = users.select_related("realm")
@@ -810,6 +822,7 @@ def send_custom_server_email(
     options: dict[str, str],
     add_context: Callable[[dict[str, object], "RemoteZulipServer"], None] | None = None,
     include_footer: bool = True,
+    max_send_rate: float | None = None,
 ) -> None:
     assert settings.CORPORATE_ENABLED
     from corporate.lib.stripe import BILLING_SUPPORT_EMAIL
@@ -821,7 +834,9 @@ def send_custom_server_email(
     # None if the user does not give --from-address.
     from_address = options.get("from_address") or BILLING_SUPPORT_EMAIL
     email_sender = custom_email_sender(
-        **(options | {"from_address": from_address}), dry_run=dry_run
+        **(options | {"from_address": from_address}),
+        dry_run=dry_run,
+        max_send_rate=max_send_rate,
     )
 
     for server in remote_servers:
