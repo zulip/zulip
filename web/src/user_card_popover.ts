@@ -21,6 +21,7 @@ import * as compose_ui from "./compose_ui.ts";
 import * as confirm_dialog from "./confirm_dialog.ts";
 import {show_copied_confirmation} from "./copied_tooltip.ts";
 import * as dialog_widget from "./dialog_widget.ts";
+import type {EmojiRenderingDetails} from "./emoji.ts";
 import {is_overlay_hash} from "./hash_parser.ts";
 import * as hash_util from "./hash_util.ts";
 import {$t, $t_html} from "./i18n.ts";
@@ -227,8 +228,8 @@ type UserCardPopoverData = {
     user_type: string | undefined;
     status_content_available: boolean;
     status_text: string | undefined;
-    status_emoji_info: user_status.UserStatusEmojiInfo | undefined;
-    show_placeholder_for_status_text: false | user_status.UserStatusEmojiInfo | undefined;
+    status_emoji_info: EmojiRenderingDetails | undefined;
+    show_placeholder_for_status_text: boolean;
     user_mention_syntax: string;
     date_joined: string | undefined;
     spectator_view: boolean;
@@ -324,6 +325,9 @@ function get_user_card_popover_data(
     const is_system_bot = user.is_system_bot;
     const status_text = user_status.get_status_text(user.user_id);
     const status_emoji_info = user_status.get_status_emoji(user.user_id);
+    const has_status_emoji = is_me
+        ? user_status.get_status_emoji_for_editing(user.user_id) !== undefined
+        : status_emoji_info !== undefined;
     const spectator_view = page_params.is_spectator;
     const show_manage_section = !spectator_view && !is_me;
     const is_muted = muted_users.is_user_muted(user.user_id);
@@ -375,10 +379,10 @@ function get_user_card_popover_data(
         user_last_seen_time_status,
         user_time: people.get_user_time(user.user_id),
         user_type: people.get_user_type(user.user_id),
-        status_content_available: Boolean(status_text ?? status_emoji_info),
+        status_content_available: Boolean(status_text) || has_status_emoji,
         status_text,
         status_emoji_info,
-        show_placeholder_for_status_text: !status_text && status_emoji_info,
+        show_placeholder_for_status_text: !status_text && has_status_emoji,
         user_mention_syntax: people.get_mention_syntax(user.full_name, user.user_id, !is_active),
         date_joined,
         spectator_view,
