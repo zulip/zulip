@@ -8,7 +8,6 @@ from typing_extensions import override
 
 from zerver.decorator import log_unsupported_webhook_event, webhook_view
 from zerver.lib.exceptions import UnsupportedWebhookEventTypeError
-from zerver.lib.external_accounts import DEFAULT_EXTERNAL_ACCOUNTS
 from zerver.lib.markdown.fenced_code import get_unused_fence
 from zerver.lib.mention import silent_mention_syntax_for_user
 from zerver.lib.partial import partial
@@ -1000,11 +999,10 @@ def get_organization_name(payload: WildValue) -> str:
 
 
 def get_user_mention(helper: Helper, github_username: str) -> str:
-    external_account_field_name = str(DEFAULT_EXTERNAL_ACCOUNTS["github"].name)
     zulip_user = guess_zulip_user_from_external_account(
         helper.realm,
         github_username,
-        external_account_field_name,
+        "github",
         external_username_case_insensitive=True,
     )
     if zulip_user is not None:

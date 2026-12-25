@@ -9,7 +9,6 @@ from django.http import HttpRequest, HttpResponse
 
 from zerver.decorator import webhook_view
 from zerver.lib.exceptions import AnomalousWebhookPayloadError, UnsupportedWebhookEventTypeError
-from zerver.lib.external_accounts import DEFAULT_EXTERNAL_ACCOUNTS
 from zerver.lib.mention import silent_mention_syntax_for_user
 from zerver.lib.response import json_success
 from zerver.lib.typed_endpoint import JsonBodyPayload, typed_endpoint
@@ -140,11 +139,10 @@ def get_user_mention(realm: Realm, user_payload: WildValue) -> str:
     # Jira Data Center do not include accountId in their webhook payloads
     if "accountId" in user_payload:
         account_id = user_payload["accountId"].tame(check_string)
-        external_account_field_name = str(DEFAULT_EXTERNAL_ACCOUNTS["atlassian"].name)
         zulip_user = guess_zulip_user_from_external_account(
             realm,
             account_id,
-            external_account_field_name,
+            "atlassian",
             external_username_case_insensitive=True,
         )
         if zulip_user is not None:
