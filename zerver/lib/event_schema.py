@@ -9,7 +9,7 @@ import inspect
 from collections.abc import Callable
 from enum import Enum
 from pprint import PrettyPrinter
-from typing import cast
+from typing import Literal, cast
 
 from pydantic import BaseModel
 
@@ -27,7 +27,8 @@ from zerver.lib.event_types import (
     CustomProfileFieldsEvent,
     DefaultStreamGroupsEvent,
     DefaultStreamsEvent,
-    DeleteMessageEvent,
+    DeleteDirectMessageEvent,
+    DeleteStreamMessageEvent,
     DeviceAddEvent,
     DeviceRemoveEvent,
     DeviceUpdateEvent,
@@ -40,6 +41,8 @@ from zerver.lib.event_types import (
     HasZoomTokenEvent,
     HeartbeatEvent,
     InvitesChangedEvent,
+    LegacyDeleteDirectMessageEvent,
+    LegacyDeleteStreamMessageEvent,
     LegacyPresenceEvent,
     MessageEvent,
     ModernPresenceEvent,
@@ -248,10 +251,13 @@ check_web_reload_client_event = make_checker(WebReloadClientEvent)
 #       simplify our types or make them more robust
 
 _check_channel_folder_update = make_checker(ChannelFolderUpdateEvent)
-_check_delete_message = make_checker(DeleteMessageEvent)
+_check_delete_direct_message = make_checker(DeleteDirectMessageEvent)
+_check_delete_stream_message = make_checker(DeleteStreamMessageEvent)
 _check_has_google_meet_token = make_checker(HasGoogleMeetTokenEvent)
 _check_has_webex_token = make_checker(HasWebexTokenEvent)
 _check_has_zoom_token = make_checker(HasZoomTokenEvent)
+_check_legacy_delete_direct_message = make_checker(LegacyDeleteDirectMessageEvent)
+_check_legacy_delete_stream_message = make_checker(LegacyDeleteStreamMessageEvent)
 _check_legacy_presence = make_checker(LegacyPresenceEvent)
 _check_modern_presence = make_checker(ModernPresenceEvent)
 _check_muted_topics = make_checker(MutedTopicsEvent)
@@ -295,32 +301,24 @@ def check_channel_folder_update(var_name: str, event: dict[str, object], fields:
 def check_delete_message(
     var_name: str,
     event: dict[str, object],
-    message_type: str,
+    message_type: Literal["private", "stream"],
     num_message_ids: int,
     is_legacy: bool,
 ) -> None:
-    _check_delete_message(var_name, event)
-
-    keys = {"id", "type", "message_type"}
-
-    assert event["message_type"] == message_type
-
-    if message_type == "stream":
-        keys |= {"stream_id", "topic"}
-    elif message_type == "private":
-        pass
-    else:
-        raise AssertionError("unexpected message_type")
-
     if is_legacy:
         assert num_message_ids == 1
-        keys.add("message_id")
-    else:
-        assert isinstance(event["message_ids"], list)
-        assert num_message_ids == len(event["message_ids"])
-        keys.add("message_ids")
+        if message_type == "stream":
+            _check_legacy_delete_stream_message(var_name, event)
+        else:
+            _check_legacy_delete_direct_message(var_name, event)
+        return
 
-    assert set(event.keys()) == keys
+    if message_type == "stream":
+        _check_delete_stream_message(var_name, event)
+    else:
+        _check_delete_direct_message(var_name, event)
+    assert isinstance(event["message_ids"], list)
+    assert num_message_ids == len(event["message_ids"])
 
 
 def check_has_google_meet_token(

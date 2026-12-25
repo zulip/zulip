@@ -7,7 +7,6 @@ from typing import Literal
 
 from zerver.lib.event_types import (
     BaseEvent,
-    DeleteMessageEvent,
     LegacyPresence,
     ModernPresence,
     RealmEmoji,
@@ -51,13 +50,6 @@ class InternalStreamDeleteEvent(StreamDeleteEvent):
     # Lets process_stream_deletion_event skip clients that keep
     # seeing the channel, because they receive archived channels.
     for_archiving: bool
-
-
-class InternalDeleteMessageEvent(DeleteMessageEvent):
-    # Always the bulk form; process_deletion_event expands it into one
-    # message_id event per message for clients without the
-    # bulk_message_deletion capability.
-    message_ids: list[int]
 
 
 class InternalPresenceEvent(BaseEvent):

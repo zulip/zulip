@@ -68,7 +68,7 @@ from zerver.actions.message_edit import (
     do_update_message,
 )
 from zerver.actions.message_flags import do_update_message_flags
-from zerver.actions.message_send import do_send_url_embed_data_event
+from zerver.actions.message_send import check_send_message, do_send_url_embed_data_event
 from zerver.actions.muted_users import do_mute_user, do_unmute_user
 from zerver.actions.navigation_views import (
     do_add_navigation_view,
@@ -331,6 +331,7 @@ from zerver.tornado.event_queue import (
     allocate_client_descriptor,
     clear_client_event_queues_for_testing,
     create_heartbeat_event,
+    get_client_descriptors_for_user,
     mark_clients_to_reload,
     send_restart_events,
     send_web_reload_client_events,
@@ -750,6 +751,51 @@ class NormalActionsTest(BaseAction):
                 skip_capture_on_commit_callbacks=True,
             )
         self.assertEqual(events[0]["message"][TOPIC_NAME], "")
+
+    def test_send_message_with_local_id_events(self) -> None:
+        def send_message_with_local_id(recipient_type_name: str, message_to: list[str]) -> None:
+            [client] = get_client_descriptors_for_user(self.user_profile.id)
+            check_send_message(
+                self.user_profile,
+                get_client("website"),
+                recipient_type_name,
+                message_to,
+                "test",
+                "hello",
+                local_id="101.01",
+                sender_queue_id=client.event_queue.id,
+            )
+
+        with self.verify_action() as events:
+            send_message_with_local_id("stream", ["Verona"])
+        check_message("events[0]", events[0])
+        self.assertEqual(events[0]["local_message_id"], "101.01")
+
+        with self.verify_action() as events:
+            send_message_with_local_id("private", [self.example_user("cordelia").email])
+        check_direct_message("events[0]", events[0])
+        self.assertEqual(events[0]["local_message_id"], "101.01")
+
+    def test_send_message_with_widget_events(self) -> None:
+        with self.verify_action() as events:
+            self.send_stream_message(
+                self.example_user("cordelia"),
+                "Verona",
+                "/poll Preference?\n\nyes\nno",
+                skip_capture_on_commit_callbacks=True,
+            )
+        check_message("events[0]", events[0])
+        self.assert_length(events[0]["message"]["submessages"], 1)
+
+        with self.verify_action() as events:
+            self.send_personal_message(
+                self.example_user("cordelia"),
+                self.user_profile,
+                "/poll Preference?\n\nyes\nno",
+                skip_capture_on_commit_callbacks=True,
+            )
+        check_direct_message("events[0]", events[0])
+        self.assert_length(events[0]["message"]["submessages"], 1)
 
     def test_user_creation_events_on_sending_messages(self) -> None:
         self.set_up_db_for_testing_user_access()

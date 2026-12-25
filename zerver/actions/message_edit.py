@@ -30,7 +30,7 @@ from zerver.actions.user_topics import bulk_do_set_user_topic_visibility_policy
 from zerver.lib import utils
 from zerver.lib.addressee import Addressee
 from zerver.lib.cache import cache_delete, cache_delete_many, to_dict_cache_key_id
-from zerver.lib.event_types import TopicLink
+from zerver.lib.event_types import DeleteStreamMessageEvent, TopicLink
 from zerver.lib.exceptions import (
     JsonableError,
     MessageMoveError,
@@ -40,7 +40,7 @@ from zerver.lib.exceptions import (
     TopicsNotAllowedError,
     TopicWildcardMentionNotAllowedError,
 )
-from zerver.lib.internal_event_types import InternalDeleteMessageEvent, InternalUpdateMessageEvent
+from zerver.lib.internal_event_types import InternalUpdateMessageEvent
 from zerver.lib.markdown import MessageRenderingResult, topic_links
 from zerver.lib.markdown import version as markdown_version
 from zerver.lib.mention import (
@@ -1369,7 +1369,7 @@ def do_update_message(
             .values_list("id", flat=True),
         ).delete()
 
-        delete_event = InternalDeleteMessageEvent(
+        delete_event = DeleteStreamMessageEvent(
             message_ids=changed_message_ids,
             message_type="stream",
             stream_id=stream_being_edited.id,
