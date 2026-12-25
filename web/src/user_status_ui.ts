@@ -3,6 +3,7 @@ import assert from "minimalistic-assert";
 
 import render_set_status_overlay from "../templates/set_status_overlay.hbs";
 import render_status_emoji_selector from "../templates/status_emoji_selector.hbs";
+import render_user_status_options from "../templates/user_status_options.hbs";
 
 import * as dialog_widget from "./dialog_widget.ts";
 import * as emoji from "./emoji.ts";
@@ -156,6 +157,39 @@ function rebuild_status_emoji_selector_ui(selected_emoji_info: Partial<UserStatu
     $("#set-user-status-modal .status-emoji-wrapper").html(rendered_status_emoji_selector);
 }
 
+function refresh_selected_emoji_info(): void {
+    if (
+        selected_emoji_info.emoji_name === undefined ||
+        selected_emoji_info.emoji_code === undefined ||
+        selected_emoji_info.reaction_type === undefined
+    ) {
+        return;
+    }
+    selected_emoji_info = {
+        emoji_alt_code: user_settings.emojiset === "text",
+        ...emoji.get_emoji_details_for_rendering({
+            emoji_name: selected_emoji_info.emoji_name,
+            emoji_code: selected_emoji_info.emoji_code,
+            reaction_type: selected_emoji_info.reaction_type,
+        }),
+    };
+}
+
+export function rerender_status_emoji_ui(): void {
+    // Status emoji details depend on the emojiset.
+    initialize();
+    if (!user_status_picker_open()) {
+        return;
+    }
+    refresh_selected_emoji_info();
+    rebuild_status_emoji_selector_ui(selected_emoji_info);
+    $("#set-user-status-modal .user-status-options").html(
+        render_user_status_options({
+            default_status_messages_and_emoji_info: get_default_status_messages_and_emoji_info(),
+        }),
+    );
+}
+
 function user_status_post_render(): void {
     const user_id = people.my_current_user_id();
     const old_status_text = user_status.get_status_text(user_id) ?? "";
@@ -168,7 +202,7 @@ function user_status_post_render(): void {
     const $button = submit_button();
     $button.prop("disabled", true);
 
-    $("#set-user-status-modal .user-status-value").on("click", (event) => {
+    $("#set-user-status-modal").on("click", ".user-status-value", (event) => {
         event.stopPropagation();
         const user_status_value = $(event.currentTarget).find(".status-text").text().trim();
         $("input.user-status").val(user_status_value);
@@ -221,35 +255,40 @@ function navigate_status_options($focused_element: JQuery, key: "ArrowUp" | "Arr
     $navigable_elements.eq(next_index).trigger("focus");
 }
 
+function get_default_status_emoji(emoji_name: string): EmojiRenderingDetails {
+    const details = emoji.get_emoji_details_by_name(emoji_name);
+    return {...details, ...emoji.get_native_emoji_info(details)};
+}
+
 export function initialize(): void {
     default_status_messages_and_emoji_details = [
         {
             status_text: $t({defaultMessage: "Busy"}),
-            emoji: emoji.get_emoji_details_by_name("working_on_it"),
+            emoji: get_default_status_emoji("working_on_it"),
         },
         {
             status_text: $t({defaultMessage: "In a meeting"}),
-            emoji: emoji.get_emoji_details_by_name("calendar"),
+            emoji: get_default_status_emoji("calendar"),
         },
         {
             status_text: $t({defaultMessage: "Commuting"}),
-            emoji: emoji.get_emoji_details_by_name("bus"),
+            emoji: get_default_status_emoji("bus"),
         },
         {
             status_text: $t({defaultMessage: "Out sick"}),
-            emoji: emoji.get_emoji_details_by_name("hurt"),
+            emoji: get_default_status_emoji("hurt"),
         },
         {
             status_text: $t({defaultMessage: "Vacationing"}),
-            emoji: emoji.get_emoji_details_by_name("palm_tree"),
+            emoji: get_default_status_emoji("palm_tree"),
         },
         {
             status_text: $t({defaultMessage: "Working remotely"}),
-            emoji: emoji.get_emoji_details_by_name("house"),
+            emoji: get_default_status_emoji("house"),
         },
         {
             status_text: $t({defaultMessage: "At the office"}),
-            emoji: emoji.get_emoji_details_by_name("office"),
+            emoji: get_default_status_emoji("office"),
         },
     ];
 }

@@ -487,6 +487,10 @@
     /* Box shadow for overlays across the web app */
     --box-shadow-overlay: none;
 
+    /* Font stack for the "native" emojiset. */
+    --font-family-native-emoji:
+        "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+
     /* Shared sidebar typography and effects values. */
     --font-weight-sidebar-heading: 600;
     --font-weight-sidebar-action-heading: 370;
