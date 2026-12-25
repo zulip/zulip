@@ -2,6 +2,7 @@
 from typing import Protocol
 
 from django.http import HttpRequest, HttpResponse
+from pydantic import Json
 
 from zerver.decorator import webhook_view
 from zerver.lib.exceptions import UnsupportedWebhookEventTypeError
@@ -39,7 +40,7 @@ def get_pr_url(repo_url: str, pr_nr: int) -> str:
     return f"{repo_url}/pulls/{pr_nr}"
 
 
-def format_push_event(payload: WildValue) -> str:
+def format_push_event(payload: WildValue, include_repository_name: bool = False) -> str:
     user_name = payload["sender"]["username"].tame(check_string)
     compare_url = payload["compare_url"].tame(check_string)
     branch_name = payload["ref"].tame(check_string).replace("refs/heads/", "")
@@ -49,6 +50,12 @@ def format_push_event(payload: WildValue) -> str:
         compare_url=compare_url,
         branch_name=branch_name,
         commits_data=commits_data,
+        repository_name=payload["repository"]["full_name"].tame(check_string)
+        if include_repository_name
+        else None,
+        repository_url=payload["repository"]["html_url"].tame(check_string)
+        if include_repository_name
+        else None,
     )
 
 
@@ -178,6 +185,7 @@ def api_gogs_webhook(
     payload: JsonBodyPayload[WildValue],
     branches: str | None = None,
     user_specified_topic: OptionalUserSpecifiedTopicStr = None,
+    include_repository_name: Json[bool] = False,
 ) -> HttpResponse:
     return gogs_webhook_main(
         "Gogs",
@@ -188,6 +196,7 @@ def api_gogs_webhook(
         payload,
         branches,
         user_specified_topic,
+        include_repository_name,
     )
 
 
@@ -204,6 +213,7 @@ def gogs_webhook_main(
     payload: WildValue,
     branches: str | None,
     user_specified_topic: str | None,
+    include_repository_name: bool,
 ) -> HttpResponse:
     repo = payload["repository"]["name"].tame(check_string)
     event = get_event_header(request, http_header_name, integration_name)
@@ -211,7 +221,7 @@ def gogs_webhook_main(
         branch = payload["ref"].tame(check_string).replace("refs/heads/", "")
         if not is_branch_name_notifiable(branch, branches):
             return json_success(request)
-        body = format_push_event(payload)
+        body = format_push_event(payload, include_repository_name)
         topic_name = TOPIC_WITH_BRANCH_TEMPLATE.format(
             repo=repo,
             branch=branch,
