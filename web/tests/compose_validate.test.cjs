@@ -687,7 +687,11 @@ test_ui("warn_if_mentioning_unsubscribed_user", async ({override, mock_template}
         assert.equal(data.classname, compose_banner.CLASSNAMES.recipient_not_subscribed);
         assert.equal(data.user_id, 34);
         assert.equal(data.stream_id, 111);
-        assert.equal(data.name, "Foo Barson");
+        assert.equal(data.display_value, "Foo Barson");
+        assert.equal(data.img_src, "/avatar/34");
+        assert.equal(data.is_active, true);
+        assert.equal(data.is_current_user, false);
+        assert.equal(data.should_add_guest_user_indicator, false);
         new_banner_rendered = true;
         return "<banner-stub>";
     });
