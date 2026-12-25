@@ -284,6 +284,9 @@ a few downsides in comparison:
 - All bots and integrations will need to be updated with new API keys.
 - Users, channels, and messages are usually renumbered, which will
   break most links from external programs referencing these objects.
+  Links in imported messages are updated to use the new numbers. If
+  the organization's URL changes, full URLs in messages sent before
+  Zulip 1.8 (2018) keep the old numbers.
 
 ### Consider upgrading
 
