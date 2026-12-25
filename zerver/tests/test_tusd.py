@@ -109,7 +109,17 @@ class TusdHooksTest(ZulipTestCase):
 
 
 class TusdPreCreateTest(ZulipTestCase):
-    def request(self, key: str = "") -> TusHook:
+    def request(self, key: str | None = None) -> TusHook:
+        # Only realm-import uploads carry a registration key in their
+        # metadata; ordinary attachment uploads have no such field.
+        meta_data = {
+            "filename": "zulip.txt",
+            "filetype": "text/plain",
+            "name": "zulip.txt",
+            "type": "text/plain",
+        }
+        if key is not None:
+            meta_data["realm_import_registration_key"] = key
         return TusHook(
             type="pre-create",
             event=TusEvent(
@@ -120,13 +130,7 @@ class TusdPreCreateTest(ZulipTestCase):
                     id="",
                     is_final=False,
                     is_partial=False,
-                    meta_data={
-                        "filename": "zulip.txt",
-                        "filetype": "text/plain",
-                        "name": "zulip.txt",
-                        "type": "text/plain",
-                        "key": key,
-                    },
+                    meta_data=meta_data,
                     offset=0,
                     partial_uploads=None,
                     size=1234,
@@ -154,6 +158,23 @@ class TusdPreCreateTest(ZulipTestCase):
         result = self.client_post(
             "/api/internal/tusd",
             self.request().model_dump(),
+            content_type="application/json",
+        )
+        self.assertEqual(result.status_code, 200)
+        result_json = result.json()
+        self.assertEqual(result_json["HttpResponse"]["StatusCode"], 401)
+        self.assertEqual(
+            orjson.loads(result_json["HttpResponse"]["Body"]), {"message": "Unauthenticated upload"}
+        )
+        self.assertEqual(result_json["RejectUpload"], True)
+
+    def test_unauthed_invalid_key_rejected(self) -> None:
+        # An upload claiming to be for a realm import, but carrying an
+        # invalid confirmation key, is rejected rather than being routed
+        # to the realm-import handlers.
+        result = self.client_post(
+            "/api/internal/tusd",
+            self.request(key="a" * 24).model_dump(),
             content_type="application/json",
         )
         self.assertEqual(result.status_code, 200)
@@ -348,7 +369,7 @@ class TusdPreCreateTest(ZulipTestCase):
                 "filetype": "text/plain",
                 "name": "zulip.zip",
                 "type": "text/plain",
-                "key": confirmation_key,
+                "realm_import_registration_key": confirmation_key,
             },
             is_final=False,
             is_partial=False,
@@ -405,6 +426,78 @@ class TusdPreCreateTest(ZulipTestCase):
         mock_delete.assert_called_once_with(filename)
         prereg_realm.refresh_from_db()
         self.assertEqual(prereg_realm.data_import_metadata["uploaded_import_file_path_id"], info.id)
+
+    def test_realm_import_data_upload_while_logged_in(self) -> None:
+        # A user who is signed in to an existing organization while creating a
+        # new one via Slack import must still have the upload routed to the
+        # registration by its key, rather than treated as an ordinary
+        # attachment just because the request happens to be authenticated.
+        email = "ete-slack-import@zulip.com"
+        self.submit_realm_creation_form(
+            email,
+            realm_subdomain="ete-slack-import",
+            realm_name="Slack import end to end",
+            import_from="slack",
+        )
+        prereg_realm = PreregistrationRealm.objects.get(email=email)
+        confirmation_key = find_key_by_email(email)
+        assert confirmation_key is not None
+
+        self.login("hamlet")
+
+        result = self.client_post(
+            "/api/internal/tusd",
+            self.request(key=confirmation_key).model_dump(),
+            content_type="application/json",
+        )
+        self.assertEqual(result.status_code, 200)
+        filename = result.json()["ChangeFileInfo"]["ID"]
+        self.assertTrue(filename.startswith(f"import/{prereg_realm.id}/"))
+        self.assertTrue(filename.endswith("/slack.zip"))
+
+        info = TusUpload(
+            id=filename,
+            size=len("zulip!"),
+            offset=0,
+            size_is_deferred=False,
+            meta_data={
+                "filename": filename,
+                "filetype": "text/plain",
+                "name": "zulip.zip",
+                "type": "text/plain",
+                "realm_import_registration_key": confirmation_key,
+            },
+            is_final=False,
+            is_partial=False,
+            partial_uploads=None,
+            storage=None,
+        )
+        request = TusHook(
+            type="pre-finish",
+            event=TusEvent(
+                upload=info,
+                http_request=TusHTTPRequest(
+                    method="PATCH",
+                    uri=f"/api/v1/tus/{info.id}",
+                    remote_addr="12.34.56.78",
+                    header={},
+                ),
+            ),
+        )
+        result = self.client_post(
+            "/api/internal/tusd",
+            request.model_dump(),
+            content_type="application/json",
+        )
+        self.assertEqual(result.status_code, 200)
+
+        prereg_realm.refresh_from_db()
+        self.assertTrue(
+            prereg_realm.data_import_metadata["uploaded_import_file_name"].endswith(filename)
+        )
+        self.assertEqual(
+            prereg_realm.data_import_metadata["uploaded_import_file_path_id"], filename
+        )
 
     def test_realm_import_data_upload_size_is_deferred(self) -> None:
         # Choose import from slack
@@ -949,8 +1042,12 @@ class TusdPreTerminateTest(ZulipTestCase):
         # Even with a valid realm-creation key, terminations are rejected.
         info = self.upload_info(
             f"import/{prereg_realm.id}/abcdef/slack.zip",
-            {"filename": "slack.zip", "key": confirmation_key},
+            {"filename": "slack.zip", "realm_import_registration_key": confirmation_key},
         )
+        self.check_pre_terminate(info, rejected=True)
+
+        # Being signed in to an existing organization doesn't change that.
+        self.login("hamlet")
         self.check_pre_terminate(info, rejected=True)
 
     def test_tusd_pre_terminate_hook_other_realm(self) -> None:
