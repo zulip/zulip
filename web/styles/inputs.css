@@ -75,7 +75,7 @@
 
             &:empty::before {
                 color: var(--color-text-placeholder);
-                content: attr(data-placeholder);
+                content: attr(data-placeholder) / "";
             }
         }
 
