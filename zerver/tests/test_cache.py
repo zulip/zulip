@@ -15,22 +15,26 @@ from zerver.apps import flush_cache
 from zerver.lib import cache as cache_module
 from zerver.lib.cache import (
     _CACHE_FILL_SENTINEL,
+    _CACHE_TOMBSTONE,
     CACHE_FILL_SENTINEL_TIMEOUT,
+    CACHE_TOMBSTONE_TIMEOUT,
     MEMCACHED_MAX_KEY_LENGTH,
+    SNAPSHOT_FILL_MAX_AGE,
     InvalidCacheKeyError,
     _CacheFillSentinel,
+    _CacheTombstone,
     bulk_cached_fetch,
     cache_add,
     cache_add_many,
     cache_cas,
     cache_cas_many,
     cache_delete,
-    cache_delete_cas,
     cache_delete_many,
     cache_get,
     cache_get_many,
     cache_gets,
     cache_gets_many,
+    cache_release_claim,
     cache_set,
     cache_set_many,
     cache_with_key,
@@ -39,6 +43,7 @@ from zerver.lib.cache import (
     user_profile_by_id_cache_key,
     validate_cache_key,
 )
+from zerver.lib.snapshot_isolation import get_repeatable_read_context, repeatable_read_atomic
 from zerver.lib.test_cache_backends import CASCapableLocMemCache
 from zerver.lib.test_classes import ZulipTestCase
 from zerver.models import UserProfile
@@ -260,6 +265,7 @@ class BmemcachedBridgeTest(ZulipTestCase):
         backend._cache.gets.return_value = ("stored", 7)
         backend._cache.cas.return_value = True
         backend._cache.add.return_value = (True, 8)
+        backend._cache.set_multi.return_value = []
         with patch("zerver.lib.cache.get_cache_backend", return_value=backend):
             self.assertEqual(cache_gets("key"), ("stored", 7))
             backend._cache.gets.assert_called_once_with("raw:" + cache_module.KEY_PREFIX + "key")
@@ -274,27 +280,48 @@ class BmemcachedBridgeTest(ZulipTestCase):
                 "raw:" + cache_module.KEY_PREFIX + "key", _CACHE_FILL_SENTINEL, 321, get_cas=True
             )
 
-            cache_delete_cas("key", 8)
-            backend._cache.delete.assert_called_once_with(
-                "raw:" + cache_module.KEY_PREFIX + "key", 8
+            cache_release_claim("key", 8)
+            backend._cache.set_multi.assert_called_once_with(
+                {("raw:" + cache_module.KEY_PREFIX + "key", 8): _CACHE_TOMBSTONE}, 321
+            )
+
+    def test_add_with_expected_cas_routes_to_set_multi_cas(self) -> None:
+        backend = self._bmemcached_like_backend()
+        raw_key = "raw:" + cache_module.KEY_PREFIX + "key"
+        backend._cache.set_multi_cas.return_value = {raw_key: 9}
+        with patch("zerver.lib.cache.get_cache_backend", return_value=backend):
+            self.assertEqual(cache_add("key", _CACHE_FILL_SENTINEL, 30, expected_cas=4), (True, 9))
+            backend._cache.set_multi_cas.assert_called_once_with(
+                {(raw_key, 4): _CACHE_FILL_SENTINEL}, 321
+            )
+            backend._cache.add.assert_not_called()
+
+            backend._cache.set_multi_cas.return_value = {raw_key: None}
+            self.assertEqual(
+                cache_add("key", _CACHE_FILL_SENTINEL, 30, expected_cas=4), (False, None)
+            )
+
+            backend._cache.set_multi_cas.reset_mock()
+            cache_add_many({"key": "s", "other": "t"}, 30, expected_cas={"key": 4})
+            backend._cache.set_multi_cas.assert_called_once_with(
+                {(raw_key, 4): "s", ("raw:" + cache_module.KEY_PREFIX + "other", 0): "t"}, 321
             )
 
     def test_add_and_cas_log_memcached_exceptions(self) -> None:
         backend = self._bmemcached_like_backend()
         backend._cache.add.side_effect = MemcachedException(b"Out of memory", 130)
         backend._cache.cas.side_effect = MemcachedException(b"Out of memory", 130)
-        backend._cache.delete.side_effect = MemcachedException(b"Out of memory", 130)
+        backend._cache.set_multi.side_effect = MemcachedException(b"Out of memory", 130)
         with (
             patch("zerver.lib.cache.get_cache_backend", return_value=backend),
             self.assertLogs("", level="INFO") as logs,
         ):
             self.assertEqual(cache_add("key", _CACHE_FILL_SENTINEL, 30), (False, None))
             self.assertFalse(cache_cas("key", ("value",), 7))
-            cache_delete_cas("key", 7)
+            cache_release_claim("key", 7)
         self.assert_length(logs.output, 3)
-        self.assertIn("Error while storing to cache", logs.output[0])
-        self.assertIn("Error while storing to cache", logs.output[1])
-        self.assertIn("Error while deleting from cache", logs.output[2])
+        for line in logs.output:
+            self.assertIn("Error while storing to cache", line)
 
     def test_multi_key_helpers_route_to_raw_client(self) -> None:
         backend = self._bmemcached_like_backend()
@@ -369,6 +396,20 @@ def get_user_email(user: UserProfile) -> str:
     return user.email  # nocoverage
 
 
+def clear_slot(key: str) -> None:
+    """Empty the slot outright, leaving no tombstone behind."""
+    caches["default"].delete(cache_module.KEY_PREFIX + key)
+
+
+def claim_slot_with_sentinel(key: str) -> tuple[bool, int | None]:
+    """What another reader's read_through_cache does on a miss: claim the
+    slot with its own sentinel, in place of any tombstone found there."""
+    _val, cas_id = cache_gets(key)
+    return cache_add(
+        key, _CACHE_FILL_SENTINEL, CACHE_FILL_SENTINEL_TIMEOUT, expected_cas=cas_id or 0
+    )
+
+
 class GenericBulkCachedFetchTest(ZulipTestCase):
     def test_query_function_called_only_if_needed(self) -> None:
         hamlet = self.example_user("hamlet")
@@ -403,7 +444,7 @@ class GenericBulkCachedFetchTest(ZulipTestCase):
                 id_fetcher=get_user_id,
             )
         # The claim on the slot is released, not left to expire.
-        self.assertEqual(cache_gets(user_profile_by_id_cache_key(hamlet.id)), (None, None))
+        self.assertIs(cache_gets(user_profile_by_id_cache_key(hamlet.id))[0], _CACHE_TOMBSTONE)
 
     def test_claims_for_ids_not_returned_are_released(self) -> None:
         hamlet = self.example_user("hamlet")
@@ -418,7 +459,7 @@ class GenericBulkCachedFetchTest(ZulipTestCase):
         )
         self.assertEqual(result, {hamlet.id: hamlet})
         self.assertEqual(cache_get(user_profile_by_id_cache_key(hamlet.id)), (hamlet,))
-        self.assertEqual(cache_gets(user_profile_by_id_cache_key(nonexistent_id)), (None, None))
+        self.assertIs(cache_gets(user_profile_by_id_cache_key(nonexistent_id))[0], _CACHE_TOMBSTONE)
 
     def test_invalid_cache_key_fails_the_whole_fetch(self) -> None:
         hamlet = self.example_user("hamlet")
@@ -545,7 +586,7 @@ class GenericBulkCachedFetchTest(ZulipTestCase):
 
         def racing_query(ids: list[int]) -> list[UserProfile]:
             cache_delete(key)
-            added, _cas = cache_add(key, _CACHE_FILL_SENTINEL, CACHE_FILL_SENTINEL_TIMEOUT)
+            added, _cas = claim_slot_with_sentinel(key)
             self.assertTrue(added)
             return list(UserProfile.objects.filter(id__in=ids))
 
@@ -573,7 +614,7 @@ class GenericBulkCachedFetchTest(ZulipTestCase):
         the existing sentinel, which stays in place for its owner."""
         hamlet = self.example_user("hamlet")
         key = user_profile_by_id_cache_key(hamlet.id)
-        cache_delete(key)
+        clear_slot(key)
         added, _cas = cache_add(key, _CACHE_FILL_SENTINEL, CACHE_FILL_SENTINEL_TIMEOUT)
         self.assertTrue(added)
         counts_before = get_cache_fill_counts()
@@ -644,24 +685,23 @@ class CASCapableBackendTest(ZulipTestCase):
         self.assertFalse(self.backend.cas(self.key, "v2", cas_id))
         self.assertIsNone(self.backend.get(self.key))
 
-    def test_delete_cas_requires_matching_token(self) -> None:
-        self.backend.set(self.key, "v1")
-        _, stale_cas_id = self.backend.gets(self.key)
-        assert stale_cas_id is not None
-        self.backend.set(self.key, "intervening")
-        self.assertFalse(self.backend.delete_cas(self.key, stale_cas_id))
-        self.assertEqual(self.backend.get(self.key), "intervening")
-
-        _, cas_id = self.backend.gets(self.key)
-        assert cas_id is not None
-        self.assertTrue(self.backend.delete_cas(self.key, cas_id))
-        self.assertIsNone(self.backend.get(self.key))
-        self.assertFalse(self.backend.delete_cas(self.key, cas_id))
-
     def test_add_is_atomic(self) -> None:
         self.assertTrue(self.backend.add(self.key, "first"))
         self.assertFalse(self.backend.add(self.key, "second"))
         self.assertEqual(self.backend.get(self.key), "first")
+
+    def test_add_cas_with_expected_cas_claims_in_place(self) -> None:
+        self.backend.set(self.key, "tombstone")
+        _, cas_id = self.backend.gets(self.key)
+        assert cas_id is not None
+        self.assertEqual(
+            self.backend.add_cas(self.key, "nope", expected_cas=cas_id + 1), (False, None)
+        )
+        self.assertEqual(self.backend.get(self.key), "tombstone")
+        claimed, new_cas = self.backend.add_cas(self.key, "claimed", expected_cas=cas_id)
+        self.assertTrue(claimed)
+        self.assertEqual(self.backend.gets(self.key), ("claimed", new_cas))
+        self.assertNotEqual(new_cas, cas_id)
 
     def test_gets_multi_absent_keys_omitted(self) -> None:
         self.backend.set(self.key, "v1")
@@ -710,7 +750,7 @@ class ReadThroughCacheTest(ZulipTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.key = "ReadThroughCacheTest:key"
-        cache_delete(self.key)
+        clear_slot(self.key)
         # Snapshot counters so assertions can compare deltas.
         self._counts_before = get_cache_fill_counts()
 
@@ -809,7 +849,7 @@ class ReadThroughCacheTest(ZulipTestCase):
 
         with self.assertRaises(FillerError):
             read_through_cache(self.key, raising_fetcher)
-        self.assertEqual(cache_gets(self.key), (None, None))
+        self.assertIs(cache_gets(self.key)[0], _CACHE_TOMBSTONE)
 
         self.assertEqual(read_through_cache(self.key, lambda: "recovered"), "recovered")
         self.assertEqual(self._delta("won"), 1)
@@ -822,7 +862,7 @@ class ReadThroughCacheTest(ZulipTestCase):
         def raising_fetcher() -> str:
             # A writer invalidates, and another reader then claims the slot.
             cache_delete(self.key)
-            cache_add(self.key, _CACHE_FILL_SENTINEL, CACHE_FILL_SENTINEL_TIMEOUT)
+            claim_slot_with_sentinel(self.key)
             raise FillerError
 
         with self.assertRaises(FillerError):
@@ -904,7 +944,7 @@ class ReadThroughCacheTest(ZulipTestCase):
             # While we "fetch", simulate writer-delete + other-reader-add
             # landing on the same key.
             cache_delete(self.key)
-            added, _cas = cache_add(self.key, _CACHE_FILL_SENTINEL, CACHE_FILL_SENTINEL_TIMEOUT)
+            added, _cas = claim_slot_with_sentinel(self.key)
             self.assertTrue(added)
             return "stale"
 
@@ -955,11 +995,15 @@ class TransactionCacheBufferTest(ZulipTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.key = "TransactionCacheBufferTest:" + self.id().rsplit(".", 1)[-1]
-        cache_delete(self.key)
+        clear_slot(self.key)
 
     def _raw_memcached_get(self) -> object:
         """Read the slot directly from memcached, bypassing the buffer."""
         return caches["default"].get(cache_module.KEY_PREFIX + self.key)
+
+    def _assert_raw_invalidated(self) -> None:
+        """The slot holds the tombstone a flushed cache_delete leaves."""
+        self.assertIs(self._raw_memcached_get(), _CACHE_TOMBSTONE)
 
     def test_set_inside_transaction_is_buffered_until_commit(self) -> None:
         with transaction.atomic(savepoint=True):
@@ -982,7 +1026,7 @@ class TransactionCacheBufferTest(ZulipTestCase):
             self.assertIsNone(cache_get(self.key))
             self.assertEqual(self._raw_memcached_get(), ("value",))
         # Committed: delete now flushed.
-        self.assertIsNone(self._raw_memcached_get())
+        self._assert_raw_invalidated()
 
     def test_rollback_discards_buffered_set(self) -> None:
         with self.assertRaises(RuntimeError), transaction.atomic(savepoint=True):
@@ -1024,7 +1068,7 @@ class TransactionCacheBufferTest(ZulipTestCase):
         with transaction.atomic(savepoint=True):
             cache_set(self.key, "transient")
             cache_delete(self.key)
-        self.assertIsNone(self._raw_memcached_get())
+        self._assert_raw_invalidated()
 
     def test_delete_then_set_collapses_to_set(self) -> None:
         cache_set(self.key, "old")
@@ -1106,7 +1150,7 @@ class TransactionCacheBufferTest(ZulipTestCase):
         tb.join(timeout=10)
 
         # Thread B's delete won; thread A's flush did not overwrite it.
-        self.assertIsNone(self._raw_memcached_get())
+        self._assert_raw_invalidated()
 
     def test_concurrent_fill_in_other_connection_is_preserved(self) -> None:
         """When a transaction's read-through fill is in flight, a fresh
@@ -1173,7 +1217,7 @@ class TransactionCacheBufferTest(ZulipTestCase):
             # Then a writer-side invalidation lands.
             cache_delete(self.key)
         # Memcached should reflect the final invalidation, not the fill.
-        self.assertIsNone(self._raw_memcached_get())
+        self._assert_raw_invalidated()
 
     def test_inner_savepoint_false_rollback_does_not_flush_outer(self) -> None:
         """An inner `atomic(savepoint=False)` whose body raises sets
@@ -1265,7 +1309,7 @@ class TransactionCacheBufferTest(ZulipTestCase):
             fetcher.assert_called_once()
             self.assertIsNone(cache_get(self.key))
             self.assertEqual(self._raw_memcached_get(), ("before",))
-        self.assertIsNone(self._raw_memcached_get())
+        self._assert_raw_invalidated()
         self.assertEqual(get_cache_fill_counts()["claim_lost"] - counts_before["claim_lost"], 1)
 
     def _bulk_fetch_user(self, user_id: int) -> dict[int, UserProfile]:
@@ -1311,7 +1355,7 @@ class TransactionCacheBufferTest(ZulipTestCase):
         with transaction.atomic(savepoint=True):
             cache_delete(key)
             self.assertEqual(self._bulk_fetch_user(hamlet.id), {hamlet.id: hamlet})
-        self.assertIsNone(caches["default"].get(cache_module.KEY_PREFIX + key))
+        self.assertIs(caches["default"].get(cache_module.KEY_PREFIX + key), _CACHE_TOMBSTONE)
 
     def test_flush_does_not_recommit_sentinel_of_unfinished_fill(self) -> None:
         """A claim whose cas never followed is still the sentinel in the
@@ -1330,7 +1374,7 @@ class TransactionCacheBufferTest(ZulipTestCase):
         with transaction.atomic(savepoint=True):
             with self.assertRaises(RuntimeError):
                 read_through_cache(self.key, Mock(side_effect=RuntimeError("boom")))
-            self.assertIsNone(self._raw_memcached_get())
+            self.assertIs(self._raw_memcached_get(), _CACHE_TOMBSTONE)
             # With the claim gone from the buffer too, the key can be
             # filled by a later read in the same transaction.
             self.assertEqual(read_through_cache(self.key, lambda: "value"), "value")
@@ -1440,16 +1484,250 @@ class TransactionCacheBufferTest(ZulipTestCase):
             self.assertEqual(set(owned), {other})
             cache_delete(other)
             self.assertEqual(cache_cas_many({other: (("late",), owned[other])}), set())
-        self.assertIsNone(self._raw_memcached_get())
-        self.assertIsNone(caches["default"].get(cache_module.KEY_PREFIX + other))
+        self._assert_raw_invalidated()
+        self.assertIs(caches["default"].get(cache_module.KEY_PREFIX + other), _CACHE_TOMBSTONE)
 
     def test_flush_logs_memcached_error_on_delete(self) -> None:
         cache_set(self.key, "value")
         patcher = patch.object(
-            caches["default"], "delete_many", side_effect=MemcachedException(b"Out of memory", 130)
+            caches["default"], "set_many", side_effect=MemcachedException(b"Out of memory", 130)
         )
         patcher.start()
         self.addCleanup(patcher.stop)
         with self.assertLogs("", level="INFO") as logs, transaction.atomic(savepoint=True):
             cache_delete(self.key)
         self.assertIn("Error while deleting from cache", logs.output[0])
+
+
+class TombstoneTest(ZulipTestCase):
+    """cache_delete leaves a tombstone.  It is invisible through
+    cache_get, and the read-through helpers claim the slot in its place
+    rather than treating it as occupied."""
+
+    @override
+    def setUp(self) -> None:
+        super().setUp()
+        self.key = "TombstoneTest:" + self.id().rsplit(".", 1)[-1]
+        self._counts_before = get_cache_fill_counts()
+
+    def _delta(self, name: str) -> int:
+        return get_cache_fill_counts()[name] - self._counts_before[name]
+
+    def test_tombstone_reads_as_a_miss(self) -> None:
+        cache_set(self.key, "value")
+        cache_delete(self.key)
+        raw, cas_id = cache_gets(self.key)
+        self.assertIs(raw, _CACHE_TOMBSTONE)
+        self.assertIsInstance(raw, _CacheTombstone)
+        self.assertIsNotNone(cas_id)
+        self.assertIsNone(cache_get(self.key))
+        self.assertEqual(cache_get_many([self.key]), {})
+
+    def test_read_through_claims_tombstoned_slot(self) -> None:
+        cache_delete(self.key)
+        fetcher = Mock(return_value="fresh")
+        self.assertEqual(read_through_cache(self.key, fetcher), "fresh")
+        self.assertEqual(self._delta("won"), 1)
+        self.assertEqual(cache_get(self.key), ("fresh",))
+
+    def test_read_through_loses_claim_on_replaced_tombstone(self) -> None:
+        cache_delete(self.key)
+        _, stale_cas_id = cache_gets(self.key)
+        assert stale_cas_id is not None
+        cache_delete(self.key)
+        self.assertEqual(
+            cache_add(
+                self.key,
+                _CACHE_FILL_SENTINEL,
+                CACHE_FILL_SENTINEL_TIMEOUT,
+                expected_cas=stale_cas_id,
+            ),
+            (False, None),
+        )
+        self.assertIs(cache_gets(self.key)[0], _CACHE_TOMBSTONE)
+
+    def test_bulk_fetch_claims_tombstoned_slot(self) -> None:
+        hamlet = self.example_user("hamlet")
+        key = user_profile_by_id_cache_key(hamlet.id)
+        cache_delete(key)
+        result = bulk_cached_fetch(
+            cache_key_function=user_profile_by_id_cache_key,
+            query_function=lambda ids: list(UserProfile.objects.filter(id__in=ids)),
+            object_ids=[hamlet.id],
+            id_fetcher=get_user_id,
+        )
+        self.assertEqual(result, {hamlet.id: hamlet})
+        self.assertEqual(self._delta("won"), 1)
+        self.assertEqual(cache_get(key), (hamlet,))
+
+    def test_claim_given_up_over_tombstone_leaves_tombstone(self) -> None:
+        cache_delete(self.key)
+        with self.assertRaises(RuntimeError):
+            read_through_cache(self.key, Mock(side_effect=RuntimeError("boom")))
+        self.assertIs(cache_gets(self.key)[0], _CACHE_TOMBSTONE)
+
+    def test_delete_inside_transaction_leaves_tombstone_at_commit(self) -> None:
+        cache_set(self.key, "value")
+        with transaction.atomic(savepoint=True):
+            cache_delete(self.key)
+            self.assertEqual(caches["default"].get(cache_module.KEY_PREFIX + self.key), ("value",))
+        self.assertIs(cache_gets(self.key)[0], _CACHE_TOMBSTONE)
+
+    def test_tombstone_expires(self) -> None:
+        t0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        with time_machine.travel(t0, tick=False) as traveller:
+            cache_delete(self.key)
+            traveller.shift(timedelta(seconds=CACHE_TOMBSTONE_TIMEOUT - 1))
+            self.assertIs(cache_gets(self.key)[0], _CACHE_TOMBSTONE)
+            traveller.shift(timedelta(seconds=2))
+            self.assertEqual(cache_gets(self.key), (None, None))
+
+
+class SnapshotIsolationTest(ZulipTestCase):
+    """Unit tests of repeatable_read_atomic's context; the
+    cross-transaction tests live in zerver/transaction_tests."""
+
+    def test_context_is_set_only_inside_repeatable_read_atomic(self) -> None:
+        self.assertIsNone(get_repeatable_read_context())
+        with repeatable_read_atomic():
+            context = get_repeatable_read_context()
+            assert context is not None
+            self.assertGreaterEqual(context.age(), 0)
+        self.assertIsNone(get_repeatable_read_context())
+
+    def _bulk_fetch_user(self, user_id: int) -> dict[int, UserProfile]:
+        return bulk_cached_fetch(
+            cache_key_function=user_profile_by_id_cache_key,
+            query_function=lambda ids: list(UserProfile.objects.filter(id__in=ids)),
+            object_ids=[user_id],
+            id_fetcher=get_user_id,
+        )
+
+    def test_tombstone_defers_fill_inside_repeatable_read(self) -> None:
+        """A tombstone may postdate the reader's snapshot, so the reader
+        leaves the slot alone until its transaction ends, and then
+        fills it from a fresh read -- on both read paths."""
+        hamlet = self.example_user("hamlet")
+        key = "SnapshotIsolationTest:tombstoned"
+        user_key = user_profile_by_id_cache_key(hamlet.id)
+        cache_delete(key)
+        cache_delete(user_key)
+        counts_before = get_cache_fill_counts()
+        fetcher = Mock(side_effect=["snapshot", "fresh"])
+        with repeatable_read_atomic():
+            self.assertEqual(read_through_cache(key, fetcher), "snapshot")
+            self.assertEqual(self._bulk_fetch_user(hamlet.id), {hamlet.id: hamlet})
+            self.assertIs(cache_gets(key)[0], _CACHE_TOMBSTONE)
+            self.assertIs(cache_gets(user_key)[0], _CACHE_TOMBSTONE)
+        self.assertEqual(fetcher.call_count, 2)
+        self.assertEqual(cache_get(key), ("fresh",))
+        cached_user = cache_get(user_key)
+        assert cached_user is not None
+        self.assertEqual(cached_user[0], hamlet)
+        counts = get_cache_fill_counts()
+        self.assertEqual(counts["snapshot_stale"] - counts_before["snapshot_stale"], 2)
+        self.assertEqual(counts["won"] - counts_before["won"], 2)
+
+    def test_deferred_bulk_fill_skips_keys_being_filled(self) -> None:
+        """A deferred fill only wants the cache filled, so it does not
+        query for a key that another reader is already filling."""
+        hamlet = self.example_user("hamlet")
+        user_key = user_profile_by_id_cache_key(hamlet.id)
+        cache_delete(user_key)
+        query_function = Mock(side_effect=lambda ids: list(UserProfile.objects.filter(id__in=ids)))
+        with repeatable_read_atomic():
+            bulk_cached_fetch(
+                cache_key_function=user_profile_by_id_cache_key,
+                query_function=query_function,
+                object_ids=[hamlet.id],
+                id_fetcher=get_user_id,
+            )
+            query_function.assert_called_once_with([hamlet.id])
+            tombstone_cas = cache_gets(user_key)[1]
+            assert tombstone_cas is not None
+            claimed, _ = cache_add(
+                user_key,
+                _CACHE_FILL_SENTINEL,
+                CACHE_FILL_SENTINEL_TIMEOUT,
+                expected_cas=tombstone_cas,
+            )
+            self.assertTrue(claimed)
+        query_function.assert_called_once()
+        self.assertIs(cache_gets(user_key)[0], _CACHE_FILL_SENTINEL)
+
+    def test_failed_deferred_fill_is_logged(self) -> None:
+        key = "SnapshotIsolationTest:failing"
+        cache_delete(key)
+        fetcher = Mock(side_effect=["snapshot", ValueError("database is down")])
+        with (
+            self.assertLogs("zerver.lib.snapshot_isolation", level="ERROR") as mock_log,
+            repeatable_read_atomic(),
+        ):
+            self.assertEqual(read_through_cache(key, fetcher), "snapshot")
+        self.assertEqual(
+            mock_log.output[0].splitlines()[0],
+            "ERROR:zerver.lib.snapshot_isolation:Error while filling the cache after a snapshot",
+        )
+        self.assertIs(cache_gets(key)[0], _CACHE_TOMBSTONE)
+
+    def test_no_deferred_fill_when_transaction_raises(self) -> None:
+        key = "SnapshotIsolationTest:raises"
+        cache_delete(key)
+        fetcher = Mock(return_value="snapshot")
+        with self.assertRaises(ValueError), repeatable_read_atomic():
+            read_through_cache(key, fetcher)
+            raise ValueError
+        fetcher.assert_called_once()
+        self.assertIs(cache_gets(key)[0], _CACHE_TOMBSTONE)
+
+    def test_no_deferred_fill_when_fetch_raises(self) -> None:
+        """A fetch that fails inside the snapshot is not repeated after
+        it, even if the caller handles the failure and the transaction
+        commits -- on both read paths."""
+        hamlet = self.example_user("hamlet")
+        key = "SnapshotIsolationTest:fetch_raises"
+        cache_delete(key)
+        cache_delete(user_profile_by_id_cache_key(hamlet.id))
+        fetcher = Mock(side_effect=UserProfile.DoesNotExist)
+        query_function = Mock(side_effect=UserProfile.DoesNotExist)
+        with (
+            self.assertNoLogs("zerver.lib.snapshot_isolation", level="ERROR"),
+            repeatable_read_atomic(),
+        ):
+            with self.assertRaises(UserProfile.DoesNotExist):
+                read_through_cache(key, fetcher)
+            with self.assertRaises(UserProfile.DoesNotExist):
+                bulk_cached_fetch(
+                    cache_key_function=user_profile_by_id_cache_key,
+                    query_function=query_function,
+                    object_ids=[hamlet.id],
+                    id_fetcher=get_user_id,
+                )
+        fetcher.assert_called_once()
+        query_function.assert_called_once()
+
+    def test_old_repeatable_read_transaction_stops_filling(self) -> None:
+        """Once the transaction is older than SNAPSHOT_FILL_MAX_AGE, a
+        tombstone written just after its snapshot may already have
+        expired, so even an empty slot can't be trusted."""
+        hamlet = self.example_user("hamlet")
+        young_key = "SnapshotIsolationTest:young"
+        old_key = "SnapshotIsolationTest:old"
+        for key in (young_key, old_key, user_profile_by_id_cache_key(hamlet.id)):
+            clear_slot(key)
+        counts_before = get_cache_fill_counts()
+        with repeatable_read_atomic():
+            self.assertEqual(read_through_cache(young_key, Mock(return_value="young")), "young")
+            context = get_repeatable_read_context()
+            assert context is not None
+            context.started_at -= SNAPSHOT_FILL_MAX_AGE + 1
+            self.assertEqual(read_through_cache(old_key, Mock(return_value="old")), "old")
+            self.assertEqual(self._bulk_fetch_user(hamlet.id), {hamlet.id: hamlet})
+            self.assertEqual(cache_gets(old_key), (None, None))
+            self.assertEqual(cache_gets(user_profile_by_id_cache_key(hamlet.id)), (None, None))
+        self.assertEqual(cache_get(young_key), ("young",))
+        self.assertEqual(cache_gets(old_key), (None, None))
+        self.assertEqual(cache_gets(user_profile_by_id_cache_key(hamlet.id)), (None, None))
+        counts = get_cache_fill_counts()
+        self.assertEqual(counts["won"] - counts_before["won"], 1)
+        self.assertEqual(counts["snapshot_stale"] - counts_before["snapshot_stale"], 2)
