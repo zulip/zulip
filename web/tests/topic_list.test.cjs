@@ -3,6 +3,7 @@
 const assert = require("node:assert/strict");
 
 const {make_realm} = require("./lib/example_realm.cjs");
+const {make_stream} = require("./lib/example_stream.cjs");
 const {mock_esm, zrequire} = require("./lib/namespace.cjs");
 const {run_test, noop} = require("./lib/test.cjs");
 
@@ -27,18 +28,17 @@ function test(label, f) {
 
 test("is_full_topic_history_available", ({override}) => {
     const stream_id = 21;
-    const general = {
+    const sub = make_stream({
         name: "general",
         stream_id,
         first_message_id: null,
-        subscriber_count: 0,
-    };
+    });
+    stream_data.add_sub_for_tests(sub);
     const messages = [
         {id: 1, stream_id},
         {id: 2, stream_id},
         {id: 3, stream_id},
     ];
-    const sub = stream_data.create_sub_from_server_data(general);
 
     // Currently, recent_view_messages_data is empty.
     assert.equal(topic_list.is_full_topic_history_available(stream_id), false);
@@ -73,7 +73,7 @@ test("is_full_topic_history_available", ({override}) => {
     sub.first_message_id = 2;
     let full_topic_history_fetched_and_widget_updated = false;
     stream_topic_history_util.get_server_history = (stream_id) => {
-        assert.equal(stream_id, general.stream_id);
+        assert.equal(stream_id, sub.stream_id);
         full_topic_history_fetched_and_widget_updated = true;
     };
     assert.equal(topic_list.is_full_topic_history_available(stream_id), true);
