@@ -2,6 +2,7 @@ import {$} from "jquery";
 import assert from "minimalistic-assert";
 import type * as tippy from "tippy.js";
 
+import render_extended_narrow_description_overlay from "../templates/extended_narrow_description_overlay.hbs";
 import render_message_view_header from "../templates/message_view_header.hbs";
 import render_user_names_with_loading_state from "../templates/user_names_with_loading_state.hbs";
 
@@ -13,6 +14,7 @@ import * as narrow_state from "./narrow_state.ts";
 import {page_params} from "./page_params.ts";
 import * as people from "./people.ts";
 import * as popover_menus from "./popover_menus.ts";
+import * as popovers from "./popovers.ts";
 import * as recent_view_util from "./recent_view_util.ts";
 import * as rendered_markdown from "./rendered_markdown.ts";
 import * as search from "./search.ts";
@@ -196,10 +198,8 @@ function build_message_view_header(filter: Filter | undefined): void {
 export function initialize(): void {
     render_title_area();
 
-    const hide_channel_button_width_threshold = 620;
     $("body").on("mouseenter mouseleave", ".narrow_description", function (event) {
         const $view_description_elt = $(this);
-        const window_width = $(window).width()!;
         let hover_timeout;
 
         if (event.type === "mouseenter") {
@@ -213,12 +213,6 @@ export function initialize(): void {
                 $(".top-navbar-container").addClass(
                     "top-navbar-container-allow-description-extension",
                 );
-
-                if (window_width <= hide_channel_button_width_threshold) {
-                    $(".message-header-channel-button").hide();
-                    // Let it expand naturally on smaller screens
-                    $view_description_elt.css("width", "");
-                }
             }, 250);
             $view_description_elt.data("hover_timeout", hover_timeout);
         } else if (event.type === "mouseleave") {
@@ -234,19 +228,50 @@ export function initialize(): void {
             setTimeout(() => {
                 $view_description_elt.removeClass("view-description-extended");
                 $view_description_elt.removeClass("leaving-extended-view-description");
-                if (window_width <= hide_channel_button_width_threshold) {
-                    $(".message-header-channel-button").show();
-                    $view_description_elt.css("width", "");
-                } else {
-                    // Reset to flexbox-determined width
-                    $view_description_elt.css("width", "");
-                }
+                // Reset to flexbox-determined width
+                $view_description_elt.css("width", "");
             }, 100);
         }
     });
+
+    $("body").on("click", "#extend-narrow-description", () => {
+        const filter = narrow_state.filter();
+        const context = get_message_view_header_context(filter);
+
+        const $extended_narrow_description_overlay = $(
+            render_extended_narrow_description_overlay(context),
+        );
+        $("#header-container").append($extended_narrow_description_overlay);
+
+        $("#extended-narrow-description-overlay").addClass("expanded");
+        popovers.hide_all();
+    });
+
+    $("body").on("click", "#extended-narrow-description-overlay-exit", () => {
+        close_extended_narrow_description_overlay();
+    });
+}
+
+export function is_extended_narrow_description_overlay_open(): boolean {
+    return $("#header-container #extended-narrow-description-overlay").length > 0;
+}
+
+export function close_extended_narrow_description_overlay(): void {
+    $("#header-container #extended-narrow-description-overlay").remove();
+}
+
+export function maybe_close_extended_narrow_description_overlay(): void {
+    // The popover is only for narrow screens; close it if the window
+    // is widened past the point where its info icon is shown.
+    const icon = document.querySelector("#extend-narrow-description");
+    if (is_extended_narrow_description_overlay_open() && !icon?.getClientRects().length) {
+        close_extended_narrow_description_overlay();
+    }
 }
 
 export function render_title_area(): void {
+    // Close the description popover when the view changes.
+    close_extended_narrow_description_overlay();
     const filter = narrow_state.filter();
     build_message_view_header(filter);
 }
