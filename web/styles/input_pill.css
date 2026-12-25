@@ -288,6 +288,14 @@
     }
 }
 
+.pill-error-text {
+    color: var(--color-text-danger);
+}
+
+.pill-error-text:empty {
+    display: none;
+}
+
 .person_picker {
     .pill:hover {
         background-color: var(--color-background-input-pill-hover);
@@ -339,6 +347,23 @@
 #invitee_emails_container .pill-container.not-editable-by-user {
     height: var(--height-input-pill);
     background-color: var(--color-background-pill-container-input-disabled);
+}
+
+#invitee_emails_container {
+    margin-bottom: 0;
+}
+
+.invite-email-hintline-container {
+    margin-bottom: 10px;
+}
+
+.invite-email-subtitle {
+    opacity: 0.7;
+}
+
+.invite-email-hintline-container:has(> .invite-email-error:not(:empty))
+    > .invite-email-subtitle {
+    display: none;
 }
 
 .add_subscribers_container .pill-container,

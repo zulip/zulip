@@ -112,6 +112,63 @@ function set_up() {
     };
 }
 
+run_test("is_creation_error", () => {
+    assert.ok(
+        input_pill.is_creation_error({
+            kind: "error",
+            message: "Invalid user.",
+        }),
+    );
+
+    assert.ok(
+        !input_pill.is_creation_error({
+            type: "color",
+            color_name: "BLUE",
+        }),
+    );
+
+    assert.ok(!input_pill.is_creation_error(undefined));
+
+    assert.ok(
+        !input_pill.is_creation_error({
+            kind: "error",
+            message: 123,
+        }),
+    );
+});
+
+run_test("shows accessible error for rejected input", () => {
+    const info = set_up();
+    const $error_element = $.create("error_element");
+
+    info.$pill_input.attr("aria-describedby", "input-hint");
+
+    const widget = input_pill.create({
+        ...info.config,
+        $error_element,
+        create_item_from_text: () => undefined,
+    });
+
+    const key_handler = info.$container.get_on_handler("keydown", ".input");
+
+    info.$pill_input.text("Isaac");
+    key_handler.call(info.$pill_input[0], {
+        key: "Enter",
+        preventDefault: noop,
+        stopPropagation: noop,
+    });
+
+    const error_id = $error_element.attr("id");
+
+    assert.ok(error_id.startsWith("pill-error-"));
+    assert.equal($error_element.text(), "translated: Invalid input");
+    assert.equal(info.$pill_input.attr("aria-invalid"), "true");
+    assert.equal(info.$pill_input.attr("aria-describedby"), `input-hint ${error_id}`);
+
+    assert.equal(info.$pill_input.text(), "Isaac");
+    assert.deepEqual(widget.items(), []);
+});
+
 run_test("copy from pill", ({mock_template}) => {
     mock_template("input_pill.hbs", true, (data, html) => {
         assert.ok(["BLUE", "RED"].includes(data.display_value));
