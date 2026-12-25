@@ -140,6 +140,23 @@ a.help_link_widget {
 .change-email {
     display: flex;
     gap: 0.5rem;
+
+    #email_field_container {
+        min-width: 0;
+    }
+
+    .settings_text_input {
+        /* Subtract (2 * horizontal padding) + (2 * border width) */
+        max-width: calc(
+            100% - 2 * var(--input-horizontal-padding) - 2 *
+                var(--input-border-width)
+        );
+        text-overflow: ellipsis;
+    }
+
+    #change_email_button {
+        flex-shrink: 0;
+    }
 }
 
 .admin-realm-description,
