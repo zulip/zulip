@@ -20,6 +20,7 @@ IGNORED_PHRASES = [
     r"DevAuthBackend",
     r"DSN",
     r"Esc",
+    r"European",
     r"GCM",
     r"GitHub",
     r"GitLab",
@@ -39,6 +40,7 @@ IGNORED_PHRASES = [
     r"Markdown",
     r"OAuth",
     r"OTP",
+    r"Opsgenie",
     r"Recent conversations",
     r"DM",
     r"DMs",
@@ -67,6 +69,10 @@ IGNORED_PHRASES = [
     r"BigBlueButton",
     r"Constructor Groups",
     r"Nextcloud Talk",
+    # "dbt Access URL" is dbt's own product terminology, including the
+    # lower-case styling of its name. "URL" is substituted above, so it
+    # cannot be part of this phrase.
+    r"dbt Access",
     # Code things
     r"\.zuliprc",
     # BeautifulSoup will remove <z-user> which is horribly confusing,
