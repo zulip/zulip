@@ -11,7 +11,7 @@ if [ -e /srv/zulip ]; then
 fi
 
 # Set the Ubuntu mirror
-[ ! "$UBUNTU_MIRROR" ] || sudo sed -i 's|http://\(\w*\.\)*archive\.ubuntu\.com/ubuntu/\? |'"$UBUNTU_MIRROR"' |' /etc/apt/sources.list
+[ ! "$UBUNTU_MIRROR" ] || sudo sed -E -i 's#http://((\w*\.)*archive\.ubuntu\.com/ubuntu|ports\.ubuntu\.com/ubuntu-ports)/? #'"$UBUNTU_MIRROR"' #' /etc/apt/sources.list
 
 # Set the MOTD on the system to have Zulip instructions
 sudo ln -nsf "$ZULIP_PATH/tools/setup/dev-motd" /etc/update-motd.d/99-zulip-dev
