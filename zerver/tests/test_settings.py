@@ -767,6 +767,12 @@ class ChangeSettingsTest(ZulipTestCase):
         result = self.client_patch("/json/settings", data)
         self.assert_json_error(result, "Either user_ids or group_ids must be provided.")
 
+    def test_set_current_conversation_unread_count_badge(self) -> None:
+        self.login("hamlet")
+        result = self.client_patch("/json/settings", {"desktop_icon_count_display": 5})
+        self.assert_json_success(result)
+        self.assertEqual(self.example_user("hamlet").desktop_icon_count_display, 5)
+
 
 class UserChangesTest(ZulipTestCase):
     def test_update_api_key(self) -> None:

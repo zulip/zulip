@@ -16238,6 +16238,10 @@ paths:
                     - 2 - DMs, mentions, and followed topics
                     - 3 - DMs and mentions
                     - 4 - None
+                    - 5 - Current conversation
+
+                    **Changes**: In Zulip 14.0 (feature level ZF-435f05), added the
+                    `Current conversation` option.
 
                     **Changes**: In Zulip 8.0 (feature level 227), added `DMs, mentions, and followed
                     topics` option, renumbering the options to insert it in order.
@@ -16247,6 +16251,7 @@ paths:
                     - 2
                     - 3
                     - 4
+                    - 5
                   example: 1
                 realm_name_in_email_notifications_policy:
                   description: |
@@ -20444,6 +20449,10 @@ paths:
                               - 2 - DMs, mentions, and followed topics
                               - 3 - DMs and mentions
                               - 4 - None
+                              - 5 - Current conversation
+
+                              **Changes**: In Zulip 14.0 (feature level ZF-435f05), added the
+                              `Current conversation` option.
 
                               **Changes**: In Zulip 8.0 (feature level 227), added `DMs, mentions,
                               and followed topics` option, renumbering the options to insert it in
@@ -22897,6 +22906,10 @@ paths:
                               - 2 - DMs, mentions, and followed topics
                               - 3 - DMs and mentions
                               - 4 - None
+                              - 5 - Current conversation
+
+                              **Changes**: In Zulip 14.0 (feature level ZF-435f05), added the
+                              `Current conversation` option.
 
                               **Changes**: In Zulip 8.0 (feature level 227), added `DMs, mentions,
                               and followed topics` option, renumbering the options to insert it in
@@ -24389,6 +24402,10 @@ paths:
                     - 2 - DMs, mentions, and followed topics
                     - 3 - DMs and mentions
                     - 4 - None
+                    - 5 - Current conversation
+
+                    **Changes**: In Zulip 14.0 (feature level ZF-435f05), added the
+                    `Current conversation` option.
 
                     **Changes**: In Zulip 8.0 (feature level 227), added `DMs, mentions, and followed
                     topics` option, renumbering the options to insert it in order.
@@ -24401,6 +24418,7 @@ paths:
                     - 2
                     - 3
                     - 4
+                    - 5
                   example: 1
                 realm_name_in_email_notifications_policy:
                   description: |
