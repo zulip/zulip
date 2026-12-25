@@ -14,6 +14,7 @@ from django.utils.timezone import now as timezone_now
 
 from zerver.lib.logging_util import log_to_file
 from zerver.lib.queue import queue_event_on_commit
+from zerver.lib.topic import participants_for_topic
 from zerver.lib.user_message import bulk_insert_all_ums
 from zerver.lib.utils import assert_is_not_none
 from zerver.models import (
@@ -487,15 +488,17 @@ def soft_reactivate_if_personal_notification(
     user_profile: UserProfile,
     unique_triggers: set[str],
     mentioned_user_group_members_count: int | None,
+    message: Message,
 ) -> None:
     """When we're about to send an email/push notification to a
     long_term_idle user, it's very likely that the user will try to
     return to Zulip. As a result, it makes sense to optimistically
     soft-reactivate that user, to give them a good return experience.
 
-    It's important that we do nothing for stream wildcard or large
+    It's important that we do nothing for stream wildcard, large
     group mentions (size > 'settings.MAX_GROUP_SIZE_FOR_MENTION_REACTIVATION'),
-    because soft-reactivating an entire realm or a large group would be
+    or large topic mentions (size > 'settings.MAX_TOPIC_SIZE_FOR_MENTION_REACTIVATION'),
+    because soft-reactivating that many users would be
     very expensive. The caller is responsible for passing a
     mentioned_user_group_members_count that is None for messages that
     contain both a personal mention and a group mention.
@@ -520,11 +523,20 @@ def soft_reactivate_if_personal_notification(
             NotificationTriggers.TOPIC_WILDCARD_MENTION_IN_FOLLOWED_TOPIC,
         ]
     )
+    small_topic_mention = (
+        topic_wildcard_mention
+        and len(
+            participants_for_topic(
+                user_profile.realm_id, message.recipient_id, message.topic_name()
+            )
+        )
+        <= settings.MAX_TOPIC_SIZE_FOR_MENTION_REACTIVATION
+    )
     if (
         not direct_message
         and not personal_mention
         and not small_group_mention
-        and not topic_wildcard_mention
+        and not small_topic_mention
     ):
         return
 
