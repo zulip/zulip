@@ -1,6 +1,7 @@
 ---
 paths:
   - "web/styles/**"
+  - "web/third/bootstrap/css/**"
 ---
 
 # Writing CSS
