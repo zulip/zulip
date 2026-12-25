@@ -1,6 +1,6 @@
 ---
 name: fix-backend-coverage
-description: Fix backend test coverage gaps. Use when CI output or test-backend --coverage reports missing lines, like "ERROR: path/to/file.py no longer has complete backend test coverage".
+description: 'Fix backend test coverage gaps. Use when CI output or test-backend --coverage reports missing lines, like "ERROR: path/to/file.py no longer has complete backend test coverage".'
 argument-hint: "[test_module_or_file]"
 ---
 
@@ -39,8 +39,8 @@ If the CI output names the source file but not the test module, use
 ./.claude/skills/fix-backend-coverage/analyze-coverage <source_file_with_missing_coverage>
 ```
 
-With no arguments, checks all enforced files for missing coverage
-(useful after a targeted test run to see what's still missing).
+Always pass the file. With no arguments, the script checks every
+enforced file, and a targeted test run leaves most of them uncovered.
 
 The script loads `var/.coverage` and reports:
 

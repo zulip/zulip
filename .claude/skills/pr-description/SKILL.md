@@ -20,7 +20,7 @@ Output the PR description in a markdown code block so that formatting
    about, so they can be resolved during review.
 7. Include the self-review checklist from
    `.github/pull_request_template.md` using checkbox format (`- [x]` /
-   `- [ ]`), checking off all applicable items.
+   `- [ ]`), checking off only the items you have completed.
 
 ## A PR description should not:
 
