@@ -1,0 +1,57 @@
+{
+    "schemaId": "azureMonitorCommonAlertSchema",
+    "data": {
+        "essentials": {
+            "alertId": "/subscriptions/aaaa0a0a-bb1b-cc2c-dd3d-eeeeee4e4e4e/providers/Microsoft.AlertsManagement/alerts/eeeeeeee-4444-5555-6666-ffffffffffff",
+            "alertRule": "test-metricAlertRule",
+            "severity": "Sev4",
+            "signalType": "Metric",
+            "monitorCondition": "Fired",
+            "monitoringService": "Platform",
+            "alertTargetIDs": [
+                "/subscriptions/aaaa0a0a-bb1b-cc2c-dd3d-eeeeee4e4e4e/resourcegroups/test-RG/providers/microsoft.storage/storageaccounts/test-storageAccount"
+            ],
+            "configurationItems": [
+                "test-storageAccount"
+            ],
+            "originAlertId": "aaaa0a0a-bb1b-cc2c-dd3d-eeeeee4e4e4e_test-RG_microsoft.insights_metricAlerts_test-metricAlertRule_1234567890",
+            "firedDateTime": "2025-04-15T18:17:12.851Z",
+            "description": "Alertruledescription",
+            "essentialsVersion": "1.0",
+            "alertContextVersion": "1.0"
+        },
+        "alertContext": {
+            "properties": {
+                "customKey1": "value1",
+                "customKey2": "value2"
+            },
+            "conditionType": "SingleResourceMultipleMetricCriteria",
+            "condition": {
+                "windowSize": "PT5M",
+                "allOf": [
+                    {
+                        "metricName": "Transactions",
+                        "metricNamespace": "Microsoft.Storage/storageAccounts",
+                        "operator": "GreaterThan",
+                        "threshold": "0",
+                        "timeAggregation": "Total",
+                        "dimensions": [
+                            {
+                                "name": "ApiName",
+                                "value": "GetBlob"
+                            }
+                        ],
+                        "metricValue": 100,
+                        "webTestName": null
+                    }
+                ],
+                "windowStartTime": "2025-04-15T18:17:12.851Z",
+                "windowEndTime": "2025-04-15T18:17:12.851Z"
+            }
+        },
+        "customProperties": {
+            "customKey1": "value1",
+            "customKey2": "value2"
+        }
+    }
+}
