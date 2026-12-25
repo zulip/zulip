@@ -134,6 +134,24 @@ class zulip::common {
       },
     },
 
+    # https://github.com/grafana/loki/releases
+    'loki' => {
+      'version' => '3.7.11',
+      'sha256'  => {
+        'amd64'   => '85063c20203a7c1f24c2eaab3b057ae088a849118a1ee7828351785ce195af79',
+        'aarch64' => 'd298898ecc1452337db75a5eef71250a541d1d18b8277730ce5987920ec8d1e3',
+      },
+    },
+
+    # https://github.com/grafana/mcp-grafana/releases
+    'mcp-grafana' => {
+      'version' => '2.4.0',
+      'sha256'  => {
+        'amd64'   => '6758ec29de0c300f662a4c74682048e7ab34722515296095928dd0d9c9bfc01f',
+        'aarch64' => '94923a8d83c373f62117a430d372433cd2c92da99587657d7520e4c627e4dba3',
+      },
+    },
+
     # https://prometheus.io/download/#node_exporter
     'node_exporter' => {
       'version' => '1.10.2',
