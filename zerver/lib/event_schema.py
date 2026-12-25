@@ -102,8 +102,10 @@ from zerver.lib.event_types import (
     SubscriptionUpdateEvent,
     TypingEditMessageStartEvent,
     TypingEditMessageStopEvent,
-    TypingStartEvent,
-    TypingStopEvent,
+    TypingStartDirectMessageEvent,
+    TypingStartStreamMessageEvent,
+    TypingStopDirectMessageEvent,
+    TypingStopStreamMessageEvent,
     UpdateMessageEvent,
     UpdateMessageFlagsAddEvent,
     UpdateMessageFlagsRemoveEvent,
@@ -218,8 +220,10 @@ check_subscription_add = make_checker(SubscriptionAddEvent)
 check_subscription_peer_add = make_checker(SubscriptionPeerAddEvent)
 check_subscription_peer_remove = make_checker(SubscriptionPeerRemoveEvent)
 check_subscription_remove = make_checker(SubscriptionRemoveEvent)
-check_typing_start = make_checker(TypingStartEvent)
-check_typing_stop = make_checker(TypingStopEvent)
+check_typing_start_direct_message = make_checker(TypingStartDirectMessageEvent)
+check_typing_start_stream_message = make_checker(TypingStartStreamMessageEvent)
+check_typing_stop_direct_message = make_checker(TypingStopDirectMessageEvent)
+check_typing_stop_stream_message = make_checker(TypingStopStreamMessageEvent)
 check_typing_edit_message_start = make_checker(TypingEditMessageStartEvent)
 check_typing_edit_message_stop = make_checker(TypingEditMessageStopEvent)
 check_update_message_flags_add = make_checker(UpdateMessageFlagsAddEvent)

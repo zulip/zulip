@@ -5,8 +5,7 @@ from typing import Any
 from django.db import transaction
 
 from zerver.lib.attachments import get_old_unclaimed_attachments, validate_attachment_request
-from zerver.lib.event_types import Attachment as AttachmentData
-from zerver.lib.event_types import AttachmentUpdateEvent
+from zerver.lib.event_types import AttachmentFields, AttachmentUpdateEvent
 from zerver.lib.markdown import MessageRenderingResult
 from zerver.lib.upload import claim_attachment, delete_message_attachments
 from zerver.models import (
@@ -78,7 +77,7 @@ def do_claim_attachments(
             # attachment update events don't say anything about scheduled messages,
             # so sending an event is pointless.
             event = AttachmentUpdateEvent(
-                attachment=AttachmentData(**attachment.to_dict()),
+                attachment=AttachmentFields(**attachment.to_dict()),
                 upload_space_used=user_profile.realm.currently_used_upload_space_bytes(),
             )
             send_event_on_commit(user_profile.realm, event, [user_profile.id])

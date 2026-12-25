@@ -37,7 +37,7 @@ class AlertWordsEvent(BaseEvent):
     alert_words: list[str]
 
 
-class Attachment(BaseEventModel):
+class AttachmentFields(BaseEventModel):
     id: int
     name: str
     size: int
@@ -49,7 +49,7 @@ class Attachment(BaseEventModel):
 class AttachmentAddEvent(BaseEvent):
     type: Literal["attachment"] = "attachment"
     op: Literal["add"] = "add"
-    attachment: Attachment
+    attachment: AttachmentFields
     upload_space_used: int
 
 
@@ -67,7 +67,7 @@ class AttachmentRemoveEvent(BaseEvent):
 class AttachmentUpdateEvent(BaseEvent):
     type: Literal["attachment"] = "attachment"
     op: Literal["update"] = "update"
-    attachment: Attachment
+    attachment: AttachmentFields
     upload_space_used: int
 
 
@@ -131,7 +131,7 @@ class CustomProfileFieldsEvent(BaseEvent):
     fields: list[DetailedCustomProfile]
 
 
-class StreamGroup(BaseEventModel):
+class DefaultStreamGroupFields(BaseEventModel):
     name: str
     id: int
     description: str
@@ -140,7 +140,7 @@ class StreamGroup(BaseEventModel):
 
 class DefaultStreamGroupsEvent(BaseEvent):
     type: Literal["default_stream_groups"] = "default_stream_groups"
-    default_stream_groups: list[StreamGroup]
+    default_stream_groups: list[DefaultStreamGroupFields]
 
 
 class DefaultStreamsEvent(BaseEvent):
@@ -287,24 +287,24 @@ class MutedTopicsEvent(BaseEvent):
     muted_topics: list[list[str | int]]
 
 
-class MutedUser(BaseEventModel):
+class MutedUserFields(BaseEventModel):
     id: int
     timestamp: int
 
 
 class MutedUsersEvent(BaseEvent):
     type: Literal["muted_users"] = "muted_users"
-    muted_users: list[MutedUser]
+    muted_users: list[MutedUserFields]
 
 
-class OnboardingSteps(BaseEventModel):
+class OnboardingStepFields(BaseEventModel):
     type: str
     name: str
 
 
 class OnboardingStepsEvent(BaseEvent):
     type: Literal["onboarding_steps"] = "onboarding_steps"
-    onboarding_steps: list[OnboardingSteps]
+    onboarding_steps: list[OnboardingStepFields]
 
 
 class DeviceAddEvent(BaseEvent):
@@ -420,7 +420,7 @@ class BotServicesEmbedded(BaseEventModel):
     config_data: dict[str, str]
 
 
-class Bot(BaseEventModel):
+class BotTypeForAdd(BaseEventModel):
     user_id: int
     default_all_public_streams: bool
     default_events_register_stream: str | None
@@ -431,7 +431,7 @@ class Bot(BaseEventModel):
 class RealmBotAddEvent(BaseEvent):
     type: Literal["realm_bot"] = "realm_bot"
     op: Literal["add"] = "add"
-    bot: Bot
+    bot: BotTypeForAdd
 
 
 class BotTypeForDelete(BaseEventModel):
@@ -468,7 +468,7 @@ class RealmDeactivatedEvent(BaseEvent):
     realm_id: int
 
 
-class RealmDomain(BaseEventModel):
+class RealmDomainFields(BaseEventModel):
     domain: str
     allow_subdomains: bool
 
@@ -476,13 +476,13 @@ class RealmDomain(BaseEventModel):
 class RealmDomainsAddEvent(BaseEvent):
     type: Literal["realm_domains"] = "realm_domains"
     op: Literal["add"] = "add"
-    realm_domain: RealmDomain
+    realm_domain: RealmDomainFields
 
 
 class RealmDomainsChangeEvent(BaseEvent):
     type: Literal["realm_domains"] = "realm_domains"
     op: Literal["change"] = "change"
-    realm_domain: RealmDomain
+    realm_domain: RealmDomainFields
 
 
 class RealmDomainsRemoveEvent(BaseEvent):
@@ -491,7 +491,7 @@ class RealmDomainsRemoveEvent(BaseEvent):
     domain: str
 
 
-class RealmEmoji(BaseEventModel):
+class RealmEmojiFields(BaseEventModel):
     id: str
     name: str
     source_url: str
@@ -503,7 +503,7 @@ class RealmEmoji(BaseEventModel):
 class RealmEmojiAddEvent(BaseEvent):
     type: Literal["realm_emoji"] = "realm_emoji"
     op: Literal["add"] = "add"
-    emoji: RealmEmoji
+    emoji: RealmEmojiFields
 
 
 class RealmEmojiUpdateData(BaseEventModel):
@@ -520,7 +520,7 @@ class RealmEmojiUpdateOneEvent(BaseEvent):
 class RealmEmojiUpdateEvent(BaseEvent):
     type: Literal["realm_emoji"]
     op: Literal["update"]
-    realm_emoji: dict[str, RealmEmoji]
+    realm_emoji: dict[str, RealmEmojiFields]
 
 
 class RealmExportConsentEvent(BaseEvent):
@@ -529,7 +529,7 @@ class RealmExportConsentEvent(BaseEvent):
     consented: bool
 
 
-class Export(BaseEventModel):
+class RealmExportFields(BaseEventModel):
     id: int
     export_time: float | int
     acting_user_id: int
@@ -543,10 +543,10 @@ class Export(BaseEventModel):
 
 class RealmExportEvent(BaseEvent):
     type: Literal["realm_export"] = "realm_export"
-    exports: list[Export]
+    exports: list[RealmExportFields]
 
 
-class RealmLinkifier(BaseEventModel):
+class RealmLinkifierFields(BaseEventModel):
     pattern: str
     url_template: str
     id: int
@@ -557,10 +557,10 @@ class RealmLinkifier(BaseEventModel):
 
 class RealmLinkifiersEvent(BaseEvent):
     type: Literal["realm_linkifiers"] = "realm_linkifiers"
-    realm_linkifiers: list[RealmLinkifier]
+    realm_linkifiers: list[RealmLinkifierFields]
 
 
-class RealmPlayground(BaseEventModel):
+class RealmPlaygroundFields(BaseEventModel):
     id: int
     name: str
     pygments_language: str
@@ -569,7 +569,7 @@ class RealmPlayground(BaseEventModel):
 
 class RealmPlaygroundsEvent(BaseEvent):
     type: Literal["realm_playgrounds"] = "realm_playgrounds"
-    realm_playgrounds: list[RealmPlayground]
+    realm_playgrounds: list[RealmPlaygroundFields]
 
 
 class AuthenticationMethodDictCore(BaseEventModel):
@@ -717,19 +717,19 @@ class PersonBotOwnerId(BaseEventModel):
     bot_owner_id: int
 
 
-class CustomProfileFieldCore(BaseEventModel):
+class CustomProfileFieldValueForUpdateCore(BaseEventModel):
     id: int
     value: str | None
 
 
-class CustomProfileField(CustomProfileFieldCore):
+class CustomProfileFieldValueForUpdate(CustomProfileFieldValueForUpdateCore):
     # TODO: fix types to avoid optional fields
     rendered_value: str | MISSING = MISSING
 
 
 class PersonCustomProfileField(BaseEventModel):
     user_id: int
-    custom_profile_field: CustomProfileField
+    custom_profile_field: CustomProfileFieldValueForUpdate
 
 
 class PersonDeliveryEmail(BaseEventModel):
@@ -824,19 +824,30 @@ class SavedSnippetsRemoveEvent(BaseEvent):
     saved_snippet_id: int
 
 
-class ScheduledMessageFieldsCore(BaseEventModel):
+class ScheduledDirectMessageFields(BaseEventModel):
     scheduled_message_id: int
-    type: Literal["private", "stream"]
-    to: list[int] | int
+    type: Literal["private"]
+    to: list[int]
     content: str
     rendered_content: str
     scheduled_delivery_timestamp: int
     failed: bool
 
 
-class ScheduledMessageFields(ScheduledMessageFieldsCore):
-    # TODO: fix types to avoid optional fields
-    topic: str | MISSING = MISSING
+class ScheduledStreamMessageFields(BaseEventModel):
+    scheduled_message_id: int
+    type: Literal["stream"]
+    to: int
+    topic: str
+    content: str
+    rendered_content: str
+    scheduled_delivery_timestamp: int
+    failed: bool
+
+
+ScheduledMessageFields = Annotated[
+    ScheduledDirectMessageFields | ScheduledStreamMessageFields, Field(discriminator="type")
+]
 
 
 class ScheduledMessagesAddEvent(BaseEvent):
@@ -1045,32 +1056,38 @@ class TypingPerson(BaseEventModel):
     user_id: int
 
 
-class TypingStartCoreEvent(BaseEvent):
+class TypingStartDirectMessageEvent(BaseEvent):
     type: Literal["typing"] = "typing"
     op: Literal["start"] = "start"
-    message_type: Literal["direct", "stream"]
+    message_type: Literal["direct"]
     sender: TypingPerson
+    recipients: list[TypingPerson]
 
 
-class TypingStartEvent(TypingStartCoreEvent):
-    # TODO: fix types to avoid optional fields
-    recipients: list[TypingPerson] | MISSING = MISSING
-    stream_id: int | MISSING = MISSING
-    topic: str | MISSING = MISSING
+class TypingStartStreamMessageEvent(BaseEvent):
+    type: Literal["typing"] = "typing"
+    op: Literal["start"] = "start"
+    message_type: Literal["stream"]
+    sender: TypingPerson
+    stream_id: int
+    topic: str
 
 
-class TypingStopCoreEvent(BaseEvent):
+class TypingStopDirectMessageEvent(BaseEvent):
     type: Literal["typing"] = "typing"
     op: Literal["stop"] = "stop"
-    message_type: Literal["direct", "stream"]
+    message_type: Literal["direct"]
     sender: TypingPerson
+    recipients: list[TypingPerson]
 
 
-class TypingStopEvent(TypingStopCoreEvent):
-    # TODO: fix types to avoid optional fields
-    recipients: list[TypingPerson] | MISSING = MISSING
-    stream_id: int | MISSING = MISSING
-    topic: str | MISSING = MISSING
+class TypingStopStreamMessageEvent(BaseEvent):
+    type: Literal["typing"] = "typing"
+    op: Literal["stop"] = "stop"
+    message_type: Literal["stream"]
+    sender: TypingPerson
+    stream_id: int
+    topic: str
 
 
 class RecipientFieldForTypingEditChannelMessage(BaseEventModel):
@@ -1139,17 +1156,21 @@ class UpdateMessageFlagsAddEvent(BaseEvent):
     all: bool
 
 
-class MessageDetailsCore(BaseEventModel):
-    type: Literal["private", "stream"]
-
-
-class MessageDetails(MessageDetailsCore):
-    # TODO: fix types to avoid optional fields
+class DirectMessageDetails(BaseEventModel):
+    type: Literal["private"]
+    user_ids: list[int]
     mentioned: bool | MISSING = MISSING
-    user_ids: list[int] | MISSING = MISSING
-    stream_id: int | MISSING = MISSING
-    topic: str | MISSING = MISSING
-    unmuted_stream_msg: bool | MISSING = MISSING
+
+
+class StreamMessageDetails(BaseEventModel):
+    type: Literal["stream"]
+    stream_id: int
+    topic: str
+    unmuted_stream_msg: bool
+    mentioned: bool | MISSING = MISSING
+
+
+MessageDetails = Annotated[DirectMessageDetails | StreamMessageDetails, Field(discriminator="type")]
 
 
 class UpdateMessageFlagsRemoveCoreEvent(BaseEvent):
@@ -1166,7 +1187,7 @@ class UpdateMessageFlagsRemoveEvent(UpdateMessageFlagsRemoveCoreEvent):
     message_details: dict[str, MessageDetails] | MISSING = MISSING
 
 
-class Group(BaseEventModel):
+class UserGroupFields(BaseEventModel):
     id: int
     name: str
     creator_id: int | None
@@ -1193,7 +1214,7 @@ class UrlEmbedDataEvent(BaseEvent):
 class UserGroupAddEvent(BaseEvent):
     type: Literal["user_group"] = "user_group"
     op: Literal["add"] = "add"
-    group: Group
+    group: UserGroupFields
 
 
 class UserGroupAddMembersEvent(BaseEvent):

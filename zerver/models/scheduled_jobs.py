@@ -120,7 +120,7 @@ class ScheduledMessageNotificationEmail(models.Model):
 class APIScheduledStreamMessageDict(TypedDict):
     scheduled_message_id: int
     to: int
-    type: str
+    type: Literal["stream"]
     content: str
     rendered_content: str
     topic: str
@@ -131,7 +131,7 @@ class APIScheduledStreamMessageDict(TypedDict):
 class APIScheduledDirectMessageDict(TypedDict):
     scheduled_message_id: int
     to: list[int]
-    type: str
+    type: Literal["private"]
     content: str
     rendered_content: str
     scheduled_delivery_timestamp: int
@@ -238,7 +238,7 @@ class ScheduledMessage(models.Model):
             return APIScheduledDirectMessageDict(
                 scheduled_message_id=self.id,
                 to=recipient,
-                type=recipient_type_str,
+                type="private",
                 content=self.content,
                 rendered_content=self.rendered_content,
                 scheduled_delivery_timestamp=datetime_to_timestamp(self.scheduled_timestamp),
@@ -251,7 +251,7 @@ class ScheduledMessage(models.Model):
         return APIScheduledStreamMessageDict(
             scheduled_message_id=self.id,
             to=recipient[0],
-            type=recipient_type_str,
+            type="stream",
             content=self.content,
             rendered_content=self.rendered_content,
             topic=self.topic_name(),

@@ -32,7 +32,7 @@ from zerver.lib.create_user import create_user
 from zerver.lib.default_streams import get_slim_realm_default_streams
 from zerver.lib.email_notifications import enqueue_welcome_emails, send_account_registered_email
 from zerver.lib.event_types import (
-    Bot,
+    BotTypeForAdd,
     PersonIsActive,
     RealmBotAddEvent,
     RealmExportConsentEvent,
@@ -498,7 +498,7 @@ def created_bot_event(user_profile: UserProfile) -> RealmBotAddEvent:
     default_sending_stream_name = stream_name(user_profile.default_sending_stream)
     default_events_register_stream_name = stream_name(user_profile.default_events_register_stream)
 
-    bot = Bot(
+    bot = BotTypeForAdd(
         user_id=user_profile.id,
         default_sending_stream=default_sending_stream_name,
         default_events_register_stream=default_events_register_stream_name,

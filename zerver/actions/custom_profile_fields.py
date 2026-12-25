@@ -5,9 +5,9 @@ from django.db import transaction
 from django.utils.translation import gettext as _
 
 from zerver.actions.message_send import send_user_profile_update_notification
-from zerver.lib.event_types import CustomProfileField as CustomProfileFieldData
 from zerver.lib.event_types import (
     CustomProfileFieldsEvent,
+    CustomProfileFieldValueForUpdate,
     DetailedCustomProfile,
     PersonCustomProfileField,
     RealmUserUpdateEvent,
@@ -204,7 +204,7 @@ def notify_user_update_custom_profile_data(
     value: str | None,
     rendered_value: str | None,
 ) -> None:
-    custom_profile_field = CustomProfileFieldData(id=field_id, value=value)
+    custom_profile_field = CustomProfileFieldValueForUpdate(id=field_id, value=value)
     if rendered_value:
         custom_profile_field.rendered_value = rendered_value
     event = RealmUserUpdateEvent(

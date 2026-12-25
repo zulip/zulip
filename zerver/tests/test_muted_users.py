@@ -5,7 +5,7 @@ import time_machine
 
 from zerver.actions.users import do_deactivate_user
 from zerver.lib.cache import cache_get, get_muting_users_cache_key
-from zerver.lib.event_types import MutedUser as MutedUserData
+from zerver.lib.event_types import MutedUserFields
 from zerver.lib.muted_users import get_mute_object, get_muting_users, get_user_mutes
 from zerver.lib.test_classes import ZulipTestCase
 from zerver.lib.timestamp import datetime_to_timestamp
@@ -33,7 +33,7 @@ class MutedUsersTests(ZulipTestCase):
 
         self.assertEqual(
             muted_users[0],
-            MutedUserData(
+            MutedUserFields(
                 id=cordelia.id,
                 timestamp=datetime_to_timestamp(mute_time),
             ),
@@ -95,7 +95,7 @@ class MutedUsersTests(ZulipTestCase):
             self.assert_json_success(result)
 
         self.assertIn(
-            MutedUserData(
+            MutedUserFields(
                 id=cordelia.id,
                 timestamp=datetime_to_timestamp(mute_time),
             ),
@@ -155,7 +155,7 @@ class MutedUsersTests(ZulipTestCase):
 
         self.assert_json_success(result)
         self.assertNotIn(
-            MutedUserData(
+            MutedUserFields(
                 id=cordelia.id,
                 timestamp=datetime_to_timestamp(mute_time),
             ),
