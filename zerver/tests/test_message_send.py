@@ -784,6 +784,26 @@ class MessagePOSTTest(ZulipTestCase):
         sent_message = self.get_last_message()
         self.assertEqual(sent_message.content, "Test message no to")
 
+    def test_api_message_missing_channel_without_default_to(self) -> None:
+        """
+        Sending a channel message without a `to` field and without a default
+        sending stream fails.
+        """
+        user = self.example_user("hamlet")
+        self.assertIsNone(user.default_sending_stream_id)
+        # The `to` field is required according to OpenAPI specification
+        result = self.api_post(
+            user,
+            "/api/v1/messages",
+            {
+                "type": "channel",
+                "content": "Test message no to",
+                "topic": "Test topic",
+            },
+            intentionally_undocumented=True,
+        )
+        self.assert_json_error(result, "Missing channel")
+
     def test_message_to_nonexistent_stream(self) -> None:
         """
         Sending a message to a nonexistent stream fails.
