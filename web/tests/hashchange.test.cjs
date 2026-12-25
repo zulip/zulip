@@ -3,6 +3,7 @@
 const assert = require("node:assert/strict");
 
 const {make_stream} = require("./lib/example_stream.cjs");
+const {make_user} = require("./lib/example_user.cjs");
 const {mock_esm, set_global, zrequire} = require("./lib/namespace.cjs");
 const {run_test, noop} = require("./lib/test.cjs");
 const blueslip = require("./lib/zblueslip.cjs");
@@ -119,11 +120,11 @@ run_test("people_slugs", () => {
     let hash;
     let narrow;
 
-    const alice = {
+    const alice = make_user({
         email: "alice@example.com",
         user_id: 42,
         full_name: "Alice Smith",
-    };
+    });
 
     people.add_active_user(alice, "server_events");
     terms = [{operator: "sender", operand: alice.user_id}];
