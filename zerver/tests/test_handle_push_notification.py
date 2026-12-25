@@ -3,6 +3,7 @@ from unittest import mock
 
 import responses
 from django.conf import settings
+from django.db.models import F
 from django.http.response import ResponseHeaders
 from django.test import override_settings
 from requests.exceptions import ConnectionError
@@ -14,6 +15,7 @@ from corporate.lib.stripe import BillingUserCounts
 from zerver.actions.alert_words import do_remove_alert_words
 from zerver.actions.message_delete import do_delete_messages
 from zerver.actions.message_edit import check_update_message
+from zerver.actions.streams import do_change_subscription_property
 from zerver.actions.user_groups import add_subgroups_to_user_group, check_add_user_group
 from zerver.actions.user_settings import do_change_user_setting
 from zerver.actions.user_topics import do_set_user_topic_visibility_policy
@@ -25,7 +27,8 @@ from zerver.lib.push_notifications import (
 )
 from zerver.lib.remote_server import PushNotificationBouncerRetryLaterError
 from zerver.lib.test_classes import PushNotificationTestCase
-from zerver.lib.test_helpers import activate_push_notification_service
+from zerver.lib.test_helpers import activate_push_notification_service, get_subscription
+from zerver.lib.user_topics import get_topic_visibility_policy
 from zerver.models import PushDeviceToken, Recipient, UserMessage, UserTopic
 from zerver.models.realms import get_realm
 from zerver.models.recipients import get_or_create_direct_message_group
@@ -488,6 +491,7 @@ class HandlePushNotificationTest(PushNotificationTestCase):
         the user doesn't have access to before handling push notifications."""
         user_profile = self.example_user("hamlet")
         realm = user_profile.realm
+        self.set_user_setting(user_profile, "enable_stream_push_notifications", True)
         admin = self.example_user("desdemona")
 
         # Send a message in a public stream where hamlet is subscribed.
@@ -605,6 +609,7 @@ class HandlePushNotificationTest(PushNotificationTestCase):
         iago = self.example_user("iago")
         zoe = self.example_user("ZOE")
         realm = self.user_profile.realm
+        self.set_user_setting(self.user_profile, "enable_stream_push_notifications", True)
 
         self.setup_apns_tokens()
         self.setup_fcm_tokens()
@@ -688,8 +693,9 @@ class HandlePushNotificationTest(PushNotificationTestCase):
         test_end_to_end(missed_message, db_query_count=8)
 
         # Channel message
-        # 2 extra queries than 1:1 DM
+        # 4 extra queries than 1:1 DM
         # 1 : fetch Stream in `access_message_and_usermessage` codepath
+        # 2 : fetch Subscription + UserTopic to recheck the trigger
         # 1 : fetch Stream in `get_message_payload` (TODO: we can avoid this)
         # `check_can_access_user` adds no query here because the sender is the
         # recipient themselves, so it short-circuits before any DB access.
@@ -697,7 +703,7 @@ class HandlePushNotificationTest(PushNotificationTestCase):
         message = self.get_message(Recipient.STREAM, channel.id, realm.id)
         UserMessage.objects.create(user_profile=self.user_profile, message=message)
         missed_message = {"message_id": message.id, "trigger": NotificationTriggers.STREAM_PUSH}
-        test_end_to_end(missed_message, db_query_count=9)
+        test_end_to_end(missed_message, db_query_count=11)
 
         # Channel message: private channel + user-group mention
         # 3 extra queries than prev:
@@ -713,7 +719,7 @@ class HandlePushNotificationTest(PushNotificationTestCase):
             "trigger": NotificationTriggers.MENTION,
             "mentioned_user_group_id": user_group.id,
         }
-        test_end_to_end(missed_message, db_query_count=13)
+        test_end_to_end(missed_message, db_query_count=15)
 
     def test_send_remove_notifications_to_bouncer(self) -> None:
         self.setup_apns_tokens()
@@ -861,6 +867,246 @@ class HandlePushNotificationTest(PushNotificationTestCase):
                 ),
             )
 
+    def send_message_for_each_push_trigger(self) -> dict[int, str]:
+        """
+        Sends Hamlet one message for each push notification trigger,
+        each in its own topic, with his settings and state set up so
+        that each message gets a push notification.
+        """
+        hamlet = self.user_profile
+        othello = self.example_user("othello")
+        denmark = get_stream("Denmark", hamlet.realm)
+        self.set_user_setting(hamlet, "enable_stream_push_notifications", True)
+        for topic_name in [
+            "followed topic",
+            "followed channel wildcard",
+            "followed topic wildcard",
+        ]:
+            do_set_user_topic_visibility_policy(
+                hamlet, denmark, topic_name, visibility_policy=UserTopic.VisibilityPolicy.FOLLOWED
+            )
+        # @**topic** only mentions users who have posted in the topic.
+        for topic_name in ["topic wildcard", "followed topic wildcard"]:
+            self.send_stream_message(othello, "Denmark", "Hello", topic_name=topic_name)
+            self.send_stream_message(hamlet, "Denmark", "Hi", topic_name=topic_name)
+
+        direct_message_id = self.send_personal_message(othello, hamlet)
+        mention_message_id = self.send_stream_message(
+            othello, "Denmark", "@**King Hamlet**", topic_name="mention"
+        )
+        stream_wildcard_message_id = self.send_stream_message(
+            othello, "Denmark", "@**all**", topic_name="channel wildcard"
+        )
+        topic_wildcard_message_id = self.send_stream_message(
+            othello, "Denmark", "@**topic**", topic_name="topic wildcard"
+        )
+        stream_wildcard_in_followed_topic_message_id = self.send_stream_message(
+            othello, "Denmark", "@**all**", topic_name="followed channel wildcard"
+        )
+        topic_wildcard_in_followed_topic_message_id = self.send_stream_message(
+            othello, "Denmark", "@**topic**", topic_name="followed topic wildcard"
+        )
+        followed_topic_message_id = self.send_stream_message(
+            othello, "Denmark", "Hello", topic_name="followed topic"
+        )
+        channel_message_id = self.send_stream_message(
+            othello, "Denmark", "Hello", topic_name="channel"
+        )
+
+        return {
+            direct_message_id: NotificationTriggers.DIRECT_MESSAGE,
+            mention_message_id: NotificationTriggers.MENTION,
+            stream_wildcard_message_id: NotificationTriggers.STREAM_WILDCARD_MENTION,
+            topic_wildcard_message_id: NotificationTriggers.TOPIC_WILDCARD_MENTION,
+            stream_wildcard_in_followed_topic_message_id: (
+                NotificationTriggers.STREAM_WILDCARD_MENTION_IN_FOLLOWED_TOPIC
+            ),
+            topic_wildcard_in_followed_topic_message_id: (
+                NotificationTriggers.TOPIC_WILDCARD_MENTION_IN_FOLLOWED_TOPIC
+            ),
+            followed_topic_message_id: NotificationTriggers.FOLLOWED_TOPIC_PUSH,
+            channel_message_id: NotificationTriggers.STREAM_PUSH,
+        }
+
+    def get_pushed_triggers(self, message_id_to_trigger: dict[int, str]) -> set[str]:
+        pushed_triggers = set()
+        for message_id, trigger in message_id_to_trigger.items():
+            with (
+                mock.patch(
+                    "zerver.lib.push_notifications.push_notifications_configured", return_value=True
+                ),
+                mock.patch(
+                    "zerver.lib.push_notifications.prepare_payload_and_send_push_notifications"
+                ) as mock_send,
+                mock.patch("zerver.lib.push_notifications.logger.info"),
+            ):
+                handle_push_notification(
+                    self.user_profile.id, {"message_id": message_id, "trigger": trigger}
+                )
+            user_message = UserMessage.objects.get(
+                user_profile=self.user_profile, message_id=message_id
+            )
+            if mock_send.called:
+                self.assertTrue(user_message.flags.active_mobile_push_notification)
+                pushed_triggers.add(trigger)
+            else:
+                self.assertFalse(user_message.flags.active_mobile_push_notification)
+
+        UserMessage.objects.filter(
+            user_profile=self.user_profile, message_id__in=message_id_to_trigger
+        ).update(flags=F("flags").bitand(~UserMessage.flags.active_mobile_push_notification))
+        return pushed_triggers
+
+    def test_push_notification_sent_only_if_settings_for_trigger_are_on(self) -> None:
+        hamlet = self.user_profile
+        denmark = get_stream("Denmark", hamlet.realm)
+        subscription = get_subscription("Denmark", hamlet)
+        message_id_to_trigger = self.send_message_for_each_push_trigger()
+        all_triggers = set(message_id_to_trigger.values())
+        self.assertEqual(self.get_pushed_triggers(message_id_to_trigger), all_triggers)
+
+        for setting_name, dropped_triggers in [
+            (
+                "enable_offline_push_notifications",
+                {
+                    NotificationTriggers.DIRECT_MESSAGE,
+                    NotificationTriggers.MENTION,
+                    NotificationTriggers.STREAM_WILDCARD_MENTION,
+                    NotificationTriggers.TOPIC_WILDCARD_MENTION,
+                    NotificationTriggers.STREAM_WILDCARD_MENTION_IN_FOLLOWED_TOPIC,
+                    NotificationTriggers.TOPIC_WILDCARD_MENTION_IN_FOLLOWED_TOPIC,
+                },
+            ),
+            (
+                "wildcard_mentions_notify",
+                {
+                    NotificationTriggers.STREAM_WILDCARD_MENTION,
+                    NotificationTriggers.TOPIC_WILDCARD_MENTION,
+                },
+            ),
+            (
+                "enable_followed_topic_wildcard_mentions_notify",
+                {
+                    NotificationTriggers.STREAM_WILDCARD_MENTION_IN_FOLLOWED_TOPIC,
+                    NotificationTriggers.TOPIC_WILDCARD_MENTION_IN_FOLLOWED_TOPIC,
+                },
+            ),
+            (
+                "enable_followed_topic_push_notifications",
+                {NotificationTriggers.FOLLOWED_TOPIC_PUSH},
+            ),
+            ("enable_stream_push_notifications", {NotificationTriggers.STREAM_PUSH}),
+        ]:
+            self.set_user_setting(hamlet, setting_name, False)
+            self.assertEqual(
+                self.get_pushed_triggers(message_id_to_trigger), all_triggers - dropped_triggers
+            )
+            self.set_user_setting(hamlet, setting_name, True)
+
+        # Hamlet's settings for Denmark override his settings for all channels.
+        for property_name, dropped_triggers in [
+            ("push_notifications", {NotificationTriggers.STREAM_PUSH}),
+            (
+                "wildcard_mentions_notify",
+                {
+                    NotificationTriggers.STREAM_WILDCARD_MENTION,
+                    NotificationTriggers.TOPIC_WILDCARD_MENTION,
+                },
+            ),
+        ]:
+            do_change_subscription_property(
+                hamlet, subscription, denmark, property_name, False, acting_user=None
+            )
+            self.assertEqual(
+                self.get_pushed_triggers(message_id_to_trigger), all_triggers - dropped_triggers
+            )
+            do_change_subscription_property(
+                hamlet, subscription, denmark, property_name, True, acting_user=None
+            )
+
+    def test_push_notification_sent_only_if_state_for_trigger_still_holds(self) -> None:
+        hamlet = self.user_profile
+        othello = self.example_user("othello")
+        denmark = get_stream("Denmark", hamlet.realm)
+        subscription = get_subscription("Denmark", hamlet)
+        message_id_to_trigger = self.send_message_for_each_push_trigger()
+        all_triggers = set(message_id_to_trigger.values())
+
+        # Personal mentions and followed topics notify even in muted channels.
+        do_change_subscription_property(
+            hamlet, subscription, denmark, "is_muted", True, acting_user=None
+        )
+        self.assertEqual(
+            self.get_pushed_triggers(message_id_to_trigger),
+            all_triggers
+            - {
+                NotificationTriggers.STREAM_WILDCARD_MENTION,
+                NotificationTriggers.TOPIC_WILDCARD_MENTION,
+                NotificationTriggers.STREAM_PUSH,
+            },
+        )
+        do_change_subscription_property(
+            hamlet, subscription, denmark, "is_muted", False, acting_user=None
+        )
+
+        for topic_name, visibility_policy, dropped_trigger in [
+            (
+                "channel wildcard",
+                UserTopic.VisibilityPolicy.MUTED,
+                NotificationTriggers.STREAM_WILDCARD_MENTION,
+            ),
+            (
+                "topic wildcard",
+                UserTopic.VisibilityPolicy.MUTED,
+                NotificationTriggers.TOPIC_WILDCARD_MENTION,
+            ),
+            ("channel", UserTopic.VisibilityPolicy.MUTED, NotificationTriggers.STREAM_PUSH),
+            (
+                "followed channel wildcard",
+                UserTopic.VisibilityPolicy.INHERIT,
+                NotificationTriggers.STREAM_WILDCARD_MENTION_IN_FOLLOWED_TOPIC,
+            ),
+            (
+                "followed topic wildcard",
+                UserTopic.VisibilityPolicy.INHERIT,
+                NotificationTriggers.TOPIC_WILDCARD_MENTION_IN_FOLLOWED_TOPIC,
+            ),
+            (
+                "followed topic",
+                UserTopic.VisibilityPolicy.INHERIT,
+                NotificationTriggers.FOLLOWED_TOPIC_PUSH,
+            ),
+        ]:
+            old_visibility_policy = get_topic_visibility_policy(hamlet, denmark.id, topic_name)
+            do_set_user_topic_visibility_policy(
+                hamlet, denmark, topic_name, visibility_policy=visibility_policy
+            )
+            self.assertEqual(
+                self.get_pushed_triggers(message_id_to_trigger), all_triggers - {dropped_trigger}
+            )
+            do_set_user_topic_visibility_policy(
+                hamlet, denmark, topic_name, visibility_policy=old_visibility_policy
+            )
+
+        mention_triggers = {
+            NotificationTriggers.MENTION,
+            NotificationTriggers.STREAM_WILDCARD_MENTION,
+            NotificationTriggers.TOPIC_WILDCARD_MENTION,
+            NotificationTriggers.STREAM_WILDCARD_MENTION_IN_FOLLOWED_TOPIC,
+            NotificationTriggers.TOPIC_WILDCARD_MENTION_IN_FOLLOWED_TOPIC,
+        }
+        for message_id, trigger in message_id_to_trigger.items():
+            if trigger in mention_triggers:
+                check_update_message(othello, message_id, content="No mentions here.")
+        self.assertEqual(
+            self.get_pushed_triggers(message_id_to_trigger), all_triggers - mention_triggers
+        )
+
+        self.unsubscribe(hamlet, "Denmark")
+        self.assertEqual(
+            self.get_pushed_triggers(message_id_to_trigger), {NotificationTriggers.DIRECT_MESSAGE}
+        )
+
     def test_user_message_does_not_exist(self) -> None:
         """This simulates a condition that should be an error; we fake it,
         though, in the sense that the user should not have received the
@@ -869,7 +1115,7 @@ class HandlePushNotificationTest(PushNotificationTestCase):
         sender = self.example_user("iago")
         self.subscribe(sender, "public_stream")
         message_id = self.send_stream_message(sender, "public_stream", "test")
-        missed_message = {"message_id": message_id}
+        missed_message = {"message_id": message_id, "trigger": NotificationTriggers.STREAM_PUSH}
         with (
             self.assertLogs("zerver.lib.push_notifications", level="ERROR") as logger,
             mock.patch(
