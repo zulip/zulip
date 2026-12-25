@@ -648,7 +648,10 @@ export function filter_and_sort_mentions(
     }));
 }
 
-export function get_pm_people(query: string): (UserGroupPillData | UserPillData)[] {
+export function get_pm_people(
+    query: string,
+    include_groups = true,
+): (UserGroupPillData | UserPillData)[] {
     const opts = {
         want_broadcast: false,
         filter_pills: true,
@@ -656,6 +659,7 @@ export function get_pm_people(query: string): (UserGroupPillData | UserPillData)
         topic: compose_state.topic(),
         filter_groups_for_dm: true,
         filter_by_dm_permission: true,
+        include_groups,
     };
     const suggestions = get_person_suggestions(query, opts, true);
     const current_user_ids = compose_pm_pill.get_user_ids();
@@ -689,6 +693,7 @@ type PersonSuggestionOpts = {
     filter_groups_for_mention?: boolean;
     allow_custom_profile_field_matching?: boolean;
     filter_by_dm_permission?: boolean;
+    include_groups?: boolean;
 };
 
 function filter_persons<T>(
@@ -801,7 +806,9 @@ export function get_person_suggestions(
     query = typeahead.clean_query_lowercase(query);
 
     let groups: UserGroup[];
-    if (opts.filter_groups_for_mention) {
+    if (opts.include_groups === false) {
+        groups = [];
+    } else if (opts.filter_groups_for_mention) {
         groups = user_groups.get_user_groups_allowed_to_mention();
     } else if (opts.filter_groups_for_dm) {
         const can_access_all_users = settings_data.user_can_access_all_other_users();
@@ -2009,12 +2016,8 @@ export function initialize({
         },
     });
 
-    const private_message_typeahead_input: TypeaheadInputElement = {
-        $element: $("#private_message_recipient"),
-        type: "contenteditable",
-    };
-    private_message_recipient_typeahead = new Typeahead(private_message_typeahead_input, {
-        source: get_pm_people,
+    const pm_recipient_typeahead_opts = {
+        source: (query: string) => get_pm_people(query),
         items: max_num_items,
         dropup: true,
         item_html(_query: string): (item: UserGroupPillData | UserPillData) => string {
@@ -2032,7 +2035,16 @@ export function initialize({
         },
         loading_text: () => people.has_placeholder_users() && get_users_loading_text(),
         stopAdvance: true, // Do not advance to the next field on a Tab or Enter
-    });
+    };
+
+    const private_message_typeahead_input: TypeaheadInputElement = {
+        $element: $("#private_message_recipient"),
+        type: "contenteditable",
+    };
+    private_message_recipient_typeahead = new Typeahead(
+        private_message_typeahead_input,
+        pm_recipient_typeahead_opts,
+    );
 
     initialize_compose_typeahead($("textarea#compose-textarea"), () =>
         settings_components.get_default_code_block_language(compose_state.stream()),
