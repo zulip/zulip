@@ -1109,6 +1109,12 @@ class LoginTest(ZulipTestCase):
         self.assertEqual(result.status_code, 200)
         self.assertContains(result, "Enter a valid email address")
 
+        # Mail servers refuse addresses with invisible characters.
+        invalid_email = "newuser@zulip.com\u200b"
+        result = self.client_post("/accounts/home/", {"email": invalid_email}, subdomain="zulip")
+        self.assertEqual(result.status_code, 200)
+        self.assertContains(result, "Enter a valid email address")
+
         invalid_email = "a" * 260 + "@example.com"
         result = self.client_post("/accounts/home/", {"email": invalid_email}, subdomain="zulip")
         self.assertEqual(result.status_code, 200)
@@ -3991,6 +3997,16 @@ class TestFindMyTeam(ZulipTestCase):
         # Just for coverage on perhaps-unnecessary validation code.
         result = self.client_get("/accounts/find/", {"emails": "invalid"})
         self.assertEqual(result.status_code, 200)
+
+    def test_find_team_reject_undeliverable_email(self) -> None:
+        # Mail servers refuse addresses with invisible characters,
+        # which Django's validate_email accepts.
+        result = self.client_post("/accounts/find/", dict(emails="iago@zulip.com\u200b"))
+        self.assertEqual(result.status_code, 200)
+        self.assertIn(b"Enter a valid email", result.content)
+        from django.core.mail import outbox
+
+        self.assert_length(outbox, 0)
 
     def test_find_team_long_email_address(self) -> None:
         # Emails over 320 characters are considered invalid.
