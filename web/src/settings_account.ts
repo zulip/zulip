@@ -603,6 +603,9 @@ export function set_up(): void {
         const data = {
             old_password: $("#old_password").val(),
             new_password: $<HTMLInputElement>("input#new_password").val()!,
+            reset_api_key: JSON.stringify(
+                $("#change_password_modal #reset_api_key").is(":checked"),
+            ),
         };
 
         const $new_pw_field = $("#new_password");

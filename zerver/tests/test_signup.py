@@ -7,6 +7,8 @@ from unittest.mock import MagicMock, patch
 from urllib.parse import quote, urlencode, urlsplit
 
 import orjson
+from bs4 import BeautifulSoup
+from bs4.element import Tag
 from django.conf import settings
 from django.contrib.auth.views import PasswordResetConfirmView
 from django.contrib.contenttypes.models import ContentType
@@ -598,6 +600,33 @@ class PasswordResetTest(ZulipTestCase):
         self.reset_password_via_email(user)
 
         self.assert_json_success(self.api_get(user, "/api/v1/users/me"))
+
+    def test_password_reset_form_reset_api_key_checkbox(self) -> None:
+        user = self.example_user("hamlet")
+        self.client_post("/accounts/password/reset/", {"email": user.delivery_email})
+        password_reset_url = self.get_confirmation_url_from_outbox(
+            user.delivery_email, url_pattern=settings.EXTERNAL_HOST + r"(\S\S+)"
+        )
+        final_reset_url = self.client_get(password_reset_url)["Location"]
+
+        def is_checked(response: "TestHttpResponse") -> bool:
+            checkbox = BeautifulSoup(response.content, "html.parser").find(
+                "input", attrs={"name": "reset_api_key"}
+            )
+            assert isinstance(checkbox, Tag)
+            return checkbox.has_attr("checked")
+
+        self.assertTrue(is_checked(self.client_get(final_reset_url)))
+
+        # If the form is shown again because of an error, we preserve
+        # the user's choice.
+        mismatched_passwords = {"new_password1": "f657gdGGk9", "new_password2": "different"}
+        self.assertFalse(is_checked(self.client_post(final_reset_url, mismatched_passwords)))
+        self.assertTrue(
+            is_checked(
+                self.client_post(final_reset_url, {**mismatched_passwords, "reset_api_key": "on"})
+            )
+        )
 
     @patch("django.http.HttpRequest.get_host")
     def test_password_reset_page_redirects_for_root_alias_when_root_domain_landing_page_is_enabled(

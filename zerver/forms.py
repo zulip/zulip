@@ -377,7 +377,7 @@ class LoggingSetPasswordForm(SetPasswordForm[UserProfile]):
         max_length=RegistrationForm.MAX_PASSWORD_LENGTH,
     )
     enable_marketing_emails = forms.BooleanField(required=False)
-    reset_api_key = forms.BooleanField(required=False)
+    reset_api_key = forms.BooleanField(required=False, initial=True)
 
     def clean_new_password1(self) -> str:
         new_password = self.cleaned_data["new_password1"]
