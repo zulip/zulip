@@ -355,6 +355,14 @@ class GitHubWebhookTest(WebhookTestCase):
         expected_message = ":cross_mark: baxterthehacker closed without merge [PR #1 Update the README with new information](https://github.com/baxterthehacker/public-repo/pull/1)."
         self.check_webhook("pull_request__closed", expected_topic_name, expected_message)
 
+    def test_pull_request_closed_with_empty_title_msg_with_custom_topic_in_url(self) -> None:
+        self.url = self.build_webhook_url(topic="notifications")
+        expected_topic_name = "notifications"
+        expected_message = ":cross_mark: baxterthehacker closed without merge [PR #1](https://github.com/baxterthehacker/public-repo/pull/1)."
+        self.check_webhook(
+            "pull_request__closed_with_empty_title", expected_topic_name, expected_message
+        )
+
     def test_pull_request_merged_msg(self) -> None:
         expected_message = ":check: baxterthehacker merged [PR #1](https://github.com/baxterthehacker/public-repo/pull/1)."
         self.check_webhook("pull_request__merged", TOPIC_PR, expected_message)
@@ -513,6 +521,10 @@ class GitHubWebhookTest(WebhookTestCase):
     def test_push_tag_msg(self) -> None:
         expected_message = "baxterthehacker pushed tag abc."
         self.check_webhook("push__tag", TOPIC_REPO, expected_message)
+
+    def test_push_tag_with_empty_name_msg(self) -> None:
+        expected_message = "baxterthehacker pushed tag ."
+        self.check_webhook("push__tag_with_empty_name", TOPIC_REPO, expected_message)
 
     def test_pull_request_edited_msg(self) -> None:
         expected_message = (
