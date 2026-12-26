@@ -339,11 +339,14 @@ export function triage_raw<T>(
     };
 }
 
+// If `max_results` is passed, only the best `max_results` objects are
+// returned, across `matches` and `rest`.
 export function triage<T>(
     query: string,
     objs: T[],
     get_item: (x: T) => string,
     sorting_comparator?: (a: T, b: T) => number,
+    max_results = Infinity,
 ): {matches: T[]; rest: T[]} {
     const {
         exact_matches,
@@ -354,32 +357,31 @@ export function triage<T>(
         no_matches,
     } = triage_raw(query, objs, (x) => [get_item(x)]);
 
-    if (sorting_comparator) {
-        const beginning_matches_sorted = [
-            ...begins_with_case_sensitive_matches,
-            ...begins_with_case_insensitive_matches,
-        ].toSorted(sorting_comparator);
-        return {
-            matches: [
-                ...exact_matches.toSorted(sorting_comparator),
-                ...begins_with_case_insensitive_diacritic_matches.toSorted(sorting_comparator),
-                ...beginning_matches_sorted,
-                ...word_boundary_matches.toSorted(sorting_comparator),
-            ],
-            rest: no_matches.toSorted(sorting_comparator),
-        };
+    let remaining = max_results;
+    function take_best(group: T[]): T[] {
+        // Sorting is expensive for large groups, so we skip it for
+        // groups that better matches leave no room for.
+        if (remaining === 0) {
+            return [];
+        }
+        const sorted_group = sorting_comparator ? group.toSorted(sorting_comparator) : group;
+        const best = sorted_group.slice(0, remaining);
+        remaining -= best.length;
+        return best;
     }
 
-    return {
-        matches: [
-            ...exact_matches,
-            ...begins_with_case_insensitive_diacritic_matches,
+    // Better groups must come first here, since each one takes its
+    // share of `max_results` before the next.
+    const matches = [
+        ...take_best(exact_matches),
+        ...take_best(begins_with_case_insensitive_diacritic_matches),
+        ...take_best([
             ...begins_with_case_sensitive_matches,
             ...begins_with_case_insensitive_matches,
-            ...word_boundary_matches,
-        ],
-        rest: no_matches,
-    };
+        ]),
+        ...take_best(word_boundary_matches),
+    ];
+    return {matches, rest: take_best(no_matches)};
 }
 
 export function set_frequently_used_emojis(frequently_used: EmojiItem[]): void {
