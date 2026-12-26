@@ -115,6 +115,7 @@ test("process_new_message", () => {
         display_recipient: convert_recipients([me, bob, cindy]),
         flags: ["has_alert_word"],
         is_me_message: false,
+        content: "<p>Hello</p>",
         id: 2067,
         reactions: [],
         avatar_url: `/avatar/${me.user_id}`,
@@ -136,6 +137,7 @@ test("process_new_message", () => {
     assert.equal(message.to_user_ids, "103,104");
     assert.equal(message.display_reply_to, "Bob, Cindy");
     assert.equal(message.alerted, true);
+    assert.equal(message.content, "<p>Hello</p>");
     assert.equal(message.is_me_message, false);
 
     const retrieved_message = message_store.get(2067);
@@ -607,6 +609,7 @@ test("get_message_ids_in_stream", () => {
         display_recipient: convert_recipients([me, bob, cindy]),
         flags: ["has_alert_word"],
         is_me_message: false,
+        content: "",
         id: 101,
         reactions: [],
         avatar_url: `/avatar/${me.user_id}`,
