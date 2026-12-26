@@ -1643,7 +1643,7 @@ div.topic_edit_spinner .loading_indicator_spinner {
         color: var(--color-text-overlay-header-control);
     }
 
-    .overlay-content {
+    .overlay-container {
         width: 440px;
         border-radius: 4px;
     }
