@@ -54,6 +54,16 @@
                     {% endif %}
                 </div>
 
+                <div class="input-group">
+                    <label for="id_reset_api_key" class="inline-block checkbox reset_api_key_checkbox">
+                        <input id="id_reset_api_key" type="checkbox" name="reset_api_key"
+                          {% if form.reset_api_key.value() %}checked="checked"{% endif %} />
+                        <span class="rendered-checkbox"></span>
+                        {{ _("Log out of all devices") }}
+                        <i class="fa fa-question-circle-o" aria-hidden="true" data-tippy-content="{% trans %}Resets your API key, which logs you out of the mobile apps and stops any scripts using it. Changing your password always logs you out of browsers and desktop apps.{% endtrans %}"></i>
+                    </label>
+                </div>
+
                 {% if corporate_enabled and form.user.realm.demo_organization_scheduled_deletion_date %}
                 {% if not form.user.enable_marketing_emails and (form.user.realm.get_first_human_user() == form.user) %}
                 <div class="input-group">

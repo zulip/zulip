@@ -377,6 +377,7 @@ class LoggingSetPasswordForm(SetPasswordForm[UserProfile]):
         max_length=RegistrationForm.MAX_PASSWORD_LENGTH,
     )
     enable_marketing_emails = forms.BooleanField(required=False)
+    reset_api_key = forms.BooleanField(required=False, initial=True)
 
     def clean_new_password1(self) -> str:
         new_password = self.cleaned_data["new_password1"]
@@ -389,7 +390,12 @@ class LoggingSetPasswordForm(SetPasswordForm[UserProfile]):
 
     @override
     def save(self, commit: bool = True) -> UserProfile:
-        do_change_password(self.user, self.cleaned_data["new_password1"], commit=commit)
+        do_change_password(
+            self.user,
+            self.cleaned_data["new_password1"],
+            commit=commit,
+            reset_api_key=self.cleaned_data["reset_api_key"],
+        )
         enable_marketing_emails = self.cleaned_data["enable_marketing_emails"]
         if enable_marketing_emails and not self.user.enable_marketing_emails:
             do_change_user_setting(
