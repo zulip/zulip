@@ -642,7 +642,7 @@
     }
 }
 
-#read_receipts_error,
+#read_receipts_error:has(.banner),
 #dialog_error {
     margin-bottom: 10px;
 }

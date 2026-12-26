@@ -1,3 +1,4 @@
+import Handlebars from "handlebars/runtime.js";
 import {$} from "jquery";
 import assert from "minimalistic-assert";
 import SimpleBar from "simplebar";
@@ -6,6 +7,7 @@ import * as z from "zod/mini";
 import render_read_receipts from "../templates/read_receipts.hbs";
 import render_read_receipts_modal from "../templates/read_receipts_modal.hbs";
 
+import * as banners from "./banners.ts";
 import * as channel from "./channel.ts";
 import {$t, $t_html} from "./i18n.ts";
 import * as loading from "./loading.ts";
@@ -13,7 +15,6 @@ import * as message_store from "./message_store.ts";
 import * as modals from "./modals.ts";
 import * as people from "./people.ts";
 import {realm} from "./state_data.ts";
-import * as ui_report from "./ui_report.ts";
 import * as util from "./util.ts";
 
 const read_receipts_polling_interval_ms = 60 * 1000;
@@ -38,11 +39,15 @@ export function fetch_read_receipts(message_id: number): void {
         return;
     }
     if (!realm.realm_enable_read_receipts) {
-        ui_report.error(
-            $t({
-                defaultMessage: "Read receipts are disabled for this organization.",
-            }),
-            undefined,
+        banners.open(
+            {
+                intent: "danger",
+                label: $t({
+                    defaultMessage: "Read receipts are disabled for this organization.",
+                }),
+                buttons: [],
+                close_button: false,
+            },
             $("#read_receipts_modal #read_receipts_error"),
         );
         return;
@@ -65,7 +70,7 @@ export function fetch_read_receipts(message_id: number): void {
             }
 
             has_initial_data = true;
-            $("#read_receipts_modal .read_receipts_error").removeClass("show");
+            $("#read_receipts_modal #read_receipts_error").empty();
             const data = read_receipts_api_response_schema.parse(raw_data);
             const users = data.user_ids.map((id) => people.get_user_by_id_assert_valid(id));
             users.sort(people.compare_by_name);
@@ -108,9 +113,17 @@ export function fetch_read_receipts(message_id: number): void {
             loading.destroy_indicator($("#read_receipts_modal .loading_indicator"));
         },
         error(xhr) {
-            ui_report.error(
-                $t({defaultMessage: "Failed to load read receipts."}),
+            const error_message = channel.xhr_error_message(
+                $t_html({defaultMessage: "Failed to load read receipts."}),
                 xhr,
+            );
+            banners.open(
+                {
+                    intent: "danger",
+                    label: new Handlebars.SafeString(error_message),
+                    buttons: [],
+                    close_button: false,
+                },
                 $("#read_receipts_modal #read_receipts_error"),
             );
             loading.destroy_indicator($("#read_receipts_modal .loading_indicator"));
