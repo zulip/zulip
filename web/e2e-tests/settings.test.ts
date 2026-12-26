@@ -66,7 +66,11 @@ async function test_change_full_name(page: Page): Promise<void> {
     );
 }
 
-async function test_change_password(page: Page): Promise<void> {
+async function test_change_password(
+    page: Page,
+    new_password: string,
+    reset_api_key: boolean,
+): Promise<void> {
     await page.click("#change_password");
 
     const change_password_button_selector = "#change_password_modal .dialog_submit_button";
@@ -74,7 +78,7 @@ async function test_change_password(page: Page): Promise<void> {
 
     await common.wait_for_micromodal_to_open(page);
     await page.type("#old_password", test_credentials.default_user.password);
-    test_credentials.default_user.password = "new_password";
+    test_credentials.default_user.password = new_password;
     await page.type("#new_password", test_credentials.default_user.password);
 
     // The password strength checker (zxcvbn) is imported asynchronously,
@@ -82,7 +86,20 @@ async function test_change_password(page: Page): Promise<void> {
     // internal error, leaving the modal open. The strength bar is hidden
     // until the module finishes loading, so wait for it to become visible.
     await page.waitForSelector("#pw_strength .bar", {visible: true});
-    await page.click(change_password_button_selector);
+
+    // The checkbox for logging out of all other devices is on by default.
+    if (!reset_api_key) {
+        await page.click("#change_password_modal .rendered-checkbox");
+    }
+
+    const [request] = await Promise.all([
+        page.waitForRequest(
+            (request) => request.method() === "PATCH" && request.url().endsWith("/json/settings"),
+        ),
+        page.click(change_password_button_selector),
+    ]);
+    const params = new URLSearchParams(await request.fetchPostData());
+    assert.equal(params.get("reset_api_key"), JSON.stringify(reset_api_key));
 
     // On success the change password modal gets closed.
     await common.wait_for_micromodal_to_close(page);
@@ -521,7 +538,8 @@ async function settings_tests(page: Page): Promise<void> {
     await test_default_language_setting(page);
     await test_notifications_section(page);
     await test_get_api_key(page);
-    await test_change_password(page);
+    await test_change_password(page, "new_password", false);
+    await test_change_password(page, "newer_password", true);
     // test_change_password should be the very last test, because it
     // replaces your session, which can lead to some nondeterministic
     // failures in test code after it, involving `GET /events`

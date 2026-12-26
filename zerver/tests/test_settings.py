@@ -7,9 +7,9 @@ import orjson
 from django.http import HttpRequest
 from django.test import override_settings
 
-from zerver.actions.user_settings import do_change_user_setting
+from zerver.actions.user_settings import do_change_password, do_change_user_setting
 from zerver.lib.initial_password import initial_password
-from zerver.lib.test_classes import ZulipTestCase
+from zerver.lib.test_classes import ZulipTestCase, ZulipTransactionTestCase
 from zerver.lib.test_helpers import get_test_image_file, ratelimit_rule
 from zerver.models import (
     Device,
@@ -933,3 +933,24 @@ class UserDraftSettingsTests(ZulipTestCase):
         aaron = self.example_user("aaron")
         self.assertFalse(aaron.enable_drafts_synchronization)
         self.assertEqual(Draft.objects.count() - initial_count, 0)
+
+
+class ChangePasswordTransactionTest(ZulipTransactionTestCase):
+    def test_password_unchanged_if_resetting_api_key_fails(self) -> None:
+        hamlet = self.example_user("hamlet")
+        old_password_hash = hamlet.password
+        old_api_key = hamlet.api_key
+
+        with (
+            mock.patch(
+                "zerver.actions.user_settings.queue_event_on_commit",
+                side_effect=RuntimeError("queue failure"),
+            ),
+            self.assertRaisesRegex(RuntimeError, "queue failure"),
+        ):
+            do_change_password(hamlet, "new_password", reset_api_key=True)
+
+        hamlet = self.example_user("hamlet")
+        self.assertEqual(hamlet.password, old_password_hash)
+        self.assertEqual(hamlet.api_key, old_api_key)
+        self.assertEqual(get_user_profile_by_api_key(old_api_key).id, hamlet.id)
