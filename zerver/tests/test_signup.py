@@ -566,6 +566,39 @@ class PasswordResetTest(ZulipTestCase):
             # make sure old password no longer works
             self.assert_login_failure(email, password=old_password)
 
+    def reset_password_via_email(self, user: UserProfile, **form_data: str) -> None:
+        self.client_post("/accounts/password/reset/", {"email": user.delivery_email})
+        password_reset_url = self.get_confirmation_url_from_outbox(
+            user.delivery_email, url_pattern=settings.EXTERNAL_HOST + r"(\S\S+)"
+        )
+        final_reset_url = self.client_get(password_reset_url)["Location"]
+        result = self.client_post(
+            final_reset_url,
+            {"new_password1": "f657gdGGk9", "new_password2": "f657gdGGk9", **form_data},
+        )
+        self.assertEqual(result.status_code, 302)
+        self.assertTrue(result["Location"].endswith("/password/done/"))
+
+    def test_password_reset_with_reset_api_key(self) -> None:
+        user = self.example_user("hamlet")
+        self.assert_json_success(self.api_get(user, "/api/v1/users/me"))
+
+        self.reset_password_via_email(user, reset_api_key="on")
+
+        # user still has the old API key, since we have not refreshed
+        # the object from the database.
+        result = self.api_get(user, "/api/v1/users/me")
+        self.assert_json_error(result, "Invalid API key", status_code=401)
+        self.assert_json_success(self.api_get(self.example_user("hamlet"), "/api/v1/users/me"))
+
+    def test_password_reset_without_reset_api_key(self) -> None:
+        user = self.example_user("hamlet")
+
+        # Browsers omit unchecked checkboxes from form submissions.
+        self.reset_password_via_email(user)
+
+        self.assert_json_success(self.api_get(user, "/api/v1/users/me"))
+
     @patch("django.http.HttpRequest.get_host")
     def test_password_reset_page_redirects_for_root_alias_when_root_domain_landing_page_is_enabled(
         self, mock_get_host: MagicMock
