@@ -510,7 +510,7 @@ class TestStreamEmailMessages(ZulipTestCase):
             [
                 (
                     f"INFO:{logger_name}:Failed to process email to {stream.name} ({stream.realm.string_id}): "
-                    f"Not authorized to send to channel '{stream.name}'"
+                    "Not authorized to send to this channel"
                 )
             ],
         )
@@ -3372,7 +3372,7 @@ class TestEmailMirrorServer(ZulipTestCase):
                 "220 testhost Zulip 1.2.3\r\n",
                 "250 testhost\r\n",
                 "250 OK\r\n",
-                "550 5.7.1 Permission denied: Not authorized to send to channel 'Denmark'\r\n",
+                "550 5.7.1 Permission denied: Not authorized to send to this channel\r\n",
                 "221 Bye\r\n",
             ],
         )
@@ -3547,7 +3547,7 @@ class TestEmailMirrorServer(ZulipTestCase):
                 "220 testhost Zulip 1.2.3\r\n",
                 "250 testhost\r\n",
                 "250 OK\r\n",
-                "550 5.7.1 Permission denied: Not authorized to send to channel 'some str'\r\n",
+                "550 5.7.1 Permission denied: Not authorized to send to this channel\r\n",
                 "221 Bye\r\n",
             ],
         )
