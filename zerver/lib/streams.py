@@ -687,9 +687,7 @@ def access_stream_for_send_message(
     if stream.deactivated:
         if archived_channel_notice:
             return {"is_subscribed": None}
-        raise JsonableError(
-            _("Not authorized to send to channel '{channel_name}'").format(channel_name=stream.name)
-        )
+        raise JsonableError(_("Not authorized to send to this channel"))
 
     if is_cross_realm_bot_email(sender.delivery_email):
         return {"is_subscribed": None}
@@ -733,10 +731,10 @@ def access_stream_for_send_message(
         ):
             return {"is_subscribed": is_subscribed}
 
-    # All other cases are an error.
-    raise JsonableError(
-        _("Not authorized to send to channel '{channel_name}'").format(channel_name=stream.name)
-    )
+    # All other cases are an error. The sender may not have metadata
+    # access to the channel, so the error avoids spelling out the
+    # channel name here.
+    raise JsonableError(_("Not authorized to send to this channel"))
 
 
 def check_for_can_create_topic_group_violation(

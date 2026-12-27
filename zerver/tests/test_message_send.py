@@ -472,7 +472,7 @@ class MessagePOSTTest(ZulipTestCase):
             stream_name, realm, invite_only=True, history_public_to_subscribers=True
         )
         self._send_and_verify_message(
-            othello, stream_name, "Not authorized to send to channel 'private_stream"
+            othello, stream_name, "Not authorized to send to this channel"
         )
 
         othello_group_member_dict = UserGroupMembersData(
@@ -502,7 +502,7 @@ class MessagePOSTTest(ZulipTestCase):
         self._send_and_verify_message(
             othello,
             stream_name,
-            "Not authorized to send to channel 'private_stream",
+            "Not authorized to send to this channel",
             allow_unsubscribed_sender=True,
         )
 
@@ -529,7 +529,7 @@ class MessagePOSTTest(ZulipTestCase):
         self._send_and_verify_message(
             guest_user,
             stream_name,
-            "Not authorized to send to channel 'private_stream",
+            "Not authorized to send to this channel",
             allow_unsubscribed_sender=True,
         )
         # Guest not subscribed to a public stream should be able to
@@ -545,7 +545,7 @@ class MessagePOSTTest(ZulipTestCase):
         self._send_and_verify_message(
             guest_user,
             stream_name,
-            "Not authorized to send to channel 'private_stream",
+            "Not authorized to send to this channel",
             allow_unsubscribed_sender=True,
         )
 
@@ -1637,7 +1637,7 @@ class MessagePOSTTest(ZulipTestCase):
                 "topic": "Test topic",
             },
         )
-        self.assert_json_error(result, f"Not authorized to send to channel '{stream.name}'")
+        self.assert_json_error(result, "Not authorized to send to this channel")
 
     def test_unsubscribed_can_forge_sender(self) -> None:
         reset_email_visibility_to_everyone_in_zulip_realm()
@@ -1756,7 +1756,7 @@ class MessagePOSTTest(ZulipTestCase):
 
         # Guest user can't send message to unsubscribed public streams
         result = self.api_post(sender, "/api/v1/messages", payload)
-        self.assert_json_error(result, "Not authorized to send to channel 'public stream'")
+        self.assert_json_error(result, "Not authorized to send to this channel")
 
         self.subscribe(sender, stream_name)
         # Guest user can send message to subscribed public streams
