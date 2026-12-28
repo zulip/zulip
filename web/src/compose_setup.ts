@@ -750,10 +750,10 @@ export function initialize(): void {
     });
 
     function handle_topic_length_limit(): void {
-        let topic = compose_state.topic();
-        if (topic.length > realm.max_topic_length) {
-            topic = topic.slice(0, realm.max_topic_length);
-            compose_state.topic(topic);
+        const topic = compose_state.topic();
+        const truncated_topic = util.truncate_to_char_limit(topic, realm.max_topic_length);
+        if (truncated_topic !== topic) {
+            compose_state.topic(truncated_topic);
             $("input#stream_message_recipient_topic").addClass("input-validation-shake");
         }
     }

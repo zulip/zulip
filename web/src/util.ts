@@ -686,3 +686,15 @@ export function convert_emoji_code_to_unicode(emoji_code: string): string | unde
     }
     return emoji_unicode_parts.join("");
 }
+
+export function truncate_to_char_limit(str: string, max_length: number): string {
+    // Iterate by Unicode code points, matching Python's len() and Django
+    // CharField max_length. JavaScript's string.length / slice() count
+    // UTF-16 code units, so slicing at the limit can split a surrogate
+    // pair (e.g. an emoji) and produce a string the server rejects.
+    const code_points = [...str];
+    if (code_points.length <= max_length) {
+        return str;
+    }
+    return code_points.slice(0, max_length).join("");
+}

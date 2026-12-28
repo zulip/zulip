@@ -744,3 +744,21 @@ run_test("convert_emoji_code_to_unicode", () => {
     assert.equal(util.convert_emoji_code_to_unicode("1f468-110000-1f373"), undefined);
     assert.equal(util.convert_emoji_code_to_unicode("1f468--1f373"), undefined);
 });
+
+run_test("truncate_to_char_limit", () => {
+    assert.equal(util.truncate_to_char_limit("hello", 10), "hello");
+    assert.equal(util.truncate_to_char_limit("hello", 5), "hello");
+    assert.equal(util.truncate_to_char_limit("hello world", 5), "hello");
+
+    // An emoji is one Unicode code point (matching Python's len()), not two
+    // UTF-16 code units. Naive slice(0, n) would split the surrogate pair.
+    assert.equal(util.truncate_to_char_limit("a😀", 2), "a😀");
+    assert.equal(util.truncate_to_char_limit("a😀", 1), "a");
+    assert.equal(util.truncate_to_char_limit("😀😃😄", 2), "😀😃");
+
+    // 59 ASCII + emoji is 60 code points, which the server accepts.
+    const topic = "a".repeat(59) + "😀";
+    assert.equal(topic.length, 61);
+    assert.equal(util.truncate_to_char_limit(topic, 60), topic);
+    assert.equal(util.truncate_to_char_limit(topic + "😀", 60), topic);
+});
