@@ -1175,7 +1175,7 @@ class RocketChatImporter(ZulipTestCase):
             self.assertIsNotNone(message.rendered_content)
         # After removing user_joined, added_user, discussion_created, etc.
         # messages. (Total messages were 66.)
-        self.assert_length(imported_messages, 58)
+        self.assert_length(imported_messages, 53)
 
         stream_messages = imported_messages.filter(recipient__type=Recipient.STREAM).order_by(
             "date_sent"
@@ -1199,8 +1199,8 @@ class RocketChatImporter(ZulipTestCase):
             recipient__type=Recipient.DIRECT_MESSAGE_GROUP
         ).order_by("date_sent")
         direct_message_group_recipients = group_direct_messages.values_list("recipient", flat=True)
-        self.assert_length(group_direct_messages, 14)
-        self.assert_length(set(direct_message_group_recipients), 8)
+        self.assert_length(group_direct_messages, 9)
+        self.assert_length(set(direct_message_group_recipients), 3)
         self.assertEqual(group_direct_messages[0].sender.email, "harrypotter@email.com")
 
         self.verify_emoji_code_foreign_keys()

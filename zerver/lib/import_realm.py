@@ -41,11 +41,7 @@ from zerver.lib.markdown import version as markdown_version
 from zerver.lib.message import get_last_message_id
 from zerver.lib.migration_status import MigrationStatusJson, parse_migration_status
 from zerver.lib.mime_types import guess_type
-from zerver.lib.onboarding import (
-    OnboardingMessageTypeEnum,
-    send_initial_direct_messages_to_user,
-    send_initial_realm_messages,
-)
+from zerver.lib.onboarding import OnboardingMessageTypeEnum, send_initial_realm_messages
 from zerver.lib.parallel import run_parallel, run_parallel_queue
 from zerver.lib.partial import partial
 from zerver.lib.push_notifications import sends_notifications_directly
@@ -2319,7 +2315,8 @@ def do_import_realm(
         # Set it to the latest level to avoid receiving older update messages.
         send_zulip_update_announcements_to_realm(realm, skip_delay=False)
         # Exports from others tools naturally don't have the initial Welcome Bot
-        # messages for users, so we need to create them.
+        # channel messages, so we need to create them. Users get their initial
+        # direct messages when they first log in.
         #
         # Such exports use the default general-type channel such as "general" for
         # announcements - which happens to be also the channel we want for the initial messages.
@@ -2344,22 +2341,6 @@ def send_zulip_initial_messages_after_import(realm: Realm, target_channel: Strea
                 OnboardingMessageTypeEnum.start_conversation: None,
             },
         )
-
-    BATCH_SIZE = 1000
-    lower_bound_id = 0
-
-    # We use batching to avoid fetching a large number of UserProfile objects
-    # in one go, if the realm is huge.
-    # TODO: Instead, it would be much more efficient to just generate these messages
-    # on the fly for each imported user during their first login.
-    while user_profiles_batch := list(
-        UserProfile.objects.filter(
-            realm=realm, is_active=True, is_bot=False, id__gt=lower_bound_id
-        ).order_by("id")[:BATCH_SIZE]
-    ):
-        for user_profile in user_profiles_batch:
-            send_initial_direct_messages_to_user(user_profile)
-        lower_bound_id = user_profiles_batch[-1].id
 
 
 def update_message_foreign_keys(import_dir: Path, sort_by_date: bool) -> None:

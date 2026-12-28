@@ -4022,12 +4022,14 @@ class NormalActionsTest(BaseAction):
         self.user_profile.is_imported_stub = True
         self.user_profile.save()
 
-        with self.verify_action() as events:
+        with self.verify_action(num_events=2) as events:
             do_change_is_imported_stub(self.user_profile)
 
         check_realm_user_update("events[0]", events[0], "is_imported_stub")
         self.assertEqual(events[0]["person"]["user_id"], self.user_profile.id)
         self.assertFalse(events[0]["person"]["is_imported_stub"])
+        check_direct_message("events[1]", events[1])
+        self.assertEqual(events[1]["message"]["sender_email"], "welcome-bot@zulip.com")
 
     def test_do_deactivate_realm(self) -> None:
         realm = self.user_profile.realm

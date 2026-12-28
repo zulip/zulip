@@ -21,7 +21,7 @@ from zerver.lib.markdown.fenced_code import wrap_in_quote_block
 from zerver.lib.message import SendMessageRequest, remove_single_newlines
 from zerver.models import Message, OnboardingUserMessage, Realm, UserProfile
 from zerver.models.groups import SystemGroups
-from zerver.models.recipients import Recipient
+from zerver.models.recipients import Recipient, get_direct_message_group
 from zerver.models.users import get_system_bot
 
 
@@ -196,6 +196,21 @@ Hello, and welcome to Zulip!👋 {inform_about_tracked_onboarding_messages_text}
         welcome_bot_intro_message_id=welcome_bot_intro_message_id,
         welcome_bot_custom_message_id=welcome_bot_custom_message_id,
     )
+
+
+def has_messages_from_welcome_bot(user: UserProfile) -> bool:
+    welcome_bot = get_system_bot(settings.WELCOME_BOT, user.realm_id)
+    direct_message_group = get_direct_message_group([welcome_bot.id, user.id])
+    if direct_message_group is None:
+        return False
+
+    assert direct_message_group.recipient_id is not None
+    return Message.objects.filter(
+        # Uses index: zerver_message_realm_sender_recipient
+        realm_id=user.realm_id,
+        sender_id=welcome_bot.id,
+        recipient_id=direct_message_group.recipient_id,
+    ).exists()
 
 
 def bot_commands(no_help_command: bool = False) -> str:
