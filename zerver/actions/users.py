@@ -1056,4 +1056,7 @@ def do_change_is_imported_stub(user_profile: UserProfile) -> None:
     # Before Zulip 14.0, these messages were sent during the import, so
     # users who were imported then may already have them.
     if not has_messages_from_welcome_bot(user_profile):
-        send_initial_direct_messages_to_user(user_profile)
+        send_initial_direct_messages_to_user(
+            user_profile,
+            welcome_message_custom_text=user_profile.realm.welcome_message_custom_text,
+        )

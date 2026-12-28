@@ -954,6 +954,26 @@ class HomeTest(ZulipTestCase):
             1,
         )
 
+    def test_accept_terms_of_service_sends_custom_welcome_message(self) -> None:
+        imported_user = self.example_user("imported_user")
+        do_set_realm_property(
+            imported_user.realm,
+            "welcome_message_custom_text",
+            "Read our guidelines!",
+            acting_user=None,
+        )
+
+        self.login_user(imported_user)
+        result = self.client_post("/accounts/accept_terms/", {"terms": True})
+        self.assertEqual(result.status_code, 302)
+        [initial_message, custom_message] = Message.objects.filter(
+            realm=imported_user.realm,
+            sender=get_system_bot(settings.WELCOME_BOT, imported_user.realm_id),
+            usermessage__user_profile=imported_user,
+        ).order_by("id")
+        self.assertTrue(initial_message.content.startswith("Hello, and welcome to Zulip!"))
+        self.assertIn("Read our guidelines!", custom_message.content)
+
     def test_accept_terms_of_service_after_web_activity(self) -> None:
         """
         Viewing the terms of service page records web or desktop app
