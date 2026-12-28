@@ -106,6 +106,10 @@
             color: var(--color-compose-chevron-arrow);
             text-decoration: none;
         }
+
+        .stream-to-topic-separator {
+            margin: 0 0.25em; /* 4px at 16px em */
+        }
     }
 
     .active > a {
@@ -210,6 +214,26 @@
             max-width: 100%;
 
             .decorated-channel-name {
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+        }
+
+        &:has(> .stream-to-topic-separator) {
+            /* The channel and topic names each get their own ellipsis
+               here, so this can be a flex container. */
+            display: flex;
+
+            .decorated-channel-name-wrapper,
+            .stream-to-topic-name {
+                /* Each name gets up to half of the row, and can grow
+                   to fit its content if the other leaves room. */
+                flex: 1 1 50%;
+                min-width: 0;
+                max-width: max-content;
+            }
+
+            .stream-to-topic-name {
                 overflow: hidden;
                 text-overflow: ellipsis;
             }

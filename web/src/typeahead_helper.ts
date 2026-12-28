@@ -9,6 +9,7 @@ import * as compose_state from "./compose_state.ts";
 import type {
     LanguageSuggestion,
     SlashCommandSuggestion,
+    StreamTopicSuggestion,
     TopicSuggestion,
 } from "./composebox_typeahead.ts";
 import type {InputPillContainer} from "./input_pill.ts";
@@ -68,6 +69,8 @@ export let render_typeahead_item = (args: {
     stream?: StreamData;
     emoji_code?: string | undefined;
     topic_object?: TopicSuggestion;
+    topic_in_stream_display_name?: string;
+    is_empty_string_topic_in_stream?: boolean;
     is_stream_topic?: boolean;
     is_empty_string_topic?: boolean;
     is_default_language?: boolean;
@@ -226,6 +229,16 @@ export const render_stream_topic = (topic_object: TopicSuggestion): string =>
     render_typeahead_item({
         topic_object,
         is_stream_topic: true,
+    });
+
+// `render_stream_topic` shows a topic under an already-chosen channel.
+// This shows the channel and topic together, for topic suggestions
+// that can come from any channel.
+export const render_stream_and_topic = (item: StreamTopicSuggestion): string =>
+    render_typeahead_item({
+        stream: item.stream_data,
+        topic_in_stream_display_name: item.topic_display_name,
+        is_empty_string_topic_in_stream: item.is_empty_string_topic,
     });
 
 export function rewire_render_stream(value: typeof render_stream): void {
@@ -1066,7 +1079,7 @@ export function sort_slash_commands(
 
 // Comparator for a boolean property that sorts truthy values before
 // falsy ones.
-function prefer_true(a: boolean, b: boolean): number {
+export function prefer_true(a: boolean, b: boolean): number {
     return (b ? 1 : 0) - (a ? 1 : 0);
 }
 

@@ -143,7 +143,8 @@
  *
  *   This is useful for custom situations where we want to trigger the
  *   typeahead to do a lookup after selecting an option, when the user
- *   is making multiple related selections in a row.
+ *   is making multiple related selections in a row.  The function is
+ *   passed the selected item.
  *
  * 18. Add `hideOnEmptyAfterBackspace` option, default false.
  *
@@ -285,7 +286,7 @@ export class Typeahead<ItemType extends string | object> {
     showOnFocus: () => boolean;
     // Used for custom situations where we want to hide the typeahead
     // after selecting an option, instead of the default call to lookup().
-    hideAfterSelect: () => boolean;
+    hideAfterSelect: (item: ItemType) => boolean;
     hideOnEmptyAfterBackspace: boolean;
     // Used for adding a custom classname to the typeahead link.
     getCustomItemClassname: ((item: ItemType) => string) | undefined;
@@ -388,7 +389,7 @@ export class Typeahead<ItemType extends string | object> {
             this.input_element.$element.trigger("change");
         }
 
-        if (this.hideAfterSelect()) {
+        if (this.hideAfterSelect(val)) {
             return this.hide();
         }
         return this.lookup(false);
@@ -1124,6 +1125,6 @@ type TypeaheadOptions<ItemType extends string | object> = {
     updateElementContent?: boolean;
     showOnClick?: boolean;
     showOnFocus?: () => boolean;
-    hideAfterSelect?: () => boolean;
+    hideAfterSelect?: (item: ItemType) => boolean;
     getCustomItemClassname?: (item: ItemType) => string;
 };

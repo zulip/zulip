@@ -129,6 +129,8 @@ set_global("setTimeout", (f, time) => {
 set_global("document", "document-stub");
 
 const typeahead = zrequire("typeahead");
+const linkifiers = zrequire("linkifiers");
+const message_store = zrequire("message_store");
 const stream_topic_history = zrequire("stream_topic_history");
 const compose_state = zrequire("compose_state");
 const emoji = zrequire("emoji");
@@ -950,6 +952,27 @@ test("topic typeahead source suppresses an exact-match topic", ({override}) => {
     assert.deepEqual(topic_edit_config.source("new"), ["design", "design docs"]);
 });
 
+test("topic edit typeahead matcher ignores the item index", ({override}) => {
+    let topic_edit_config;
+    override(bootstrap_typeahead, "Typeahead", (_input_element, config) => {
+        topic_edit_config = config;
+    });
+    ct.initialize_topic_edit_typeahead($.create("fake-matcher-input"), "Denmark", false);
+
+    // Typeahead filters items using `$.grep`, which calls the matcher
+    // with each item's index as a second argument.
+    function matching_topics(query) {
+        const matcher = topic_edit_config.matcher(query);
+        return ["ice", "design", "", "Café ice"].filter((topic, index) => matcher(topic, index));
+    }
+
+    assert.deepEqual(matching_topics("ic"), ["ice", "Café ice"]);
+    assert.deepEqual(matching_topics("cafe"), ["Café ice"]);
+    assert.deepEqual(matching_topics("general"), [""]);
+    // An empty query, used when topic creation is disabled, lists every topic.
+    assert.deepEqual(matching_topics(""), ["ice", "design", "", "Café ice"]);
+});
+
 test("content_typeahead_selected", ({override}) => {
     const input_element = {
         $element: {},
@@ -1213,6 +1236,30 @@ test("content_typeahead_selected", ({override}) => {
         key: ">",
     });
     expected_value = "#**Announce>";
+    assert.equal(actual_value, expected_value);
+
+    // stream_topic
+    ct.get_or_set_completing_for_tests("stream");
+    const sweden_ice_topic = {
+        topic: "more ice",
+        topic_display_name: "more ice",
+        is_empty_string_topic: false,
+        type: "stream_topic",
+        stream_data: sweden_stream,
+    };
+
+    query = "Hello #more ic";
+    ct.get_or_set_token_for_testing("more ic");
+    actual_value = ct.content_typeahead_selected(sweden_ice_topic, query, input_element);
+    expected_value = "Hello #**Sweden>more ice** ";
+    assert.equal(actual_value, expected_value);
+
+    // The token excludes the `**`, so selecting a topic must also
+    // clean up the leftover `#*`.
+    query = "Hello #**more ic";
+    ct.get_or_set_token_for_testing("more ic");
+    actual_value = ct.content_typeahead_selected(sweden_ice_topic, query, input_element);
+    expected_value = "Hello #**Sweden>more ice** ";
     assert.equal(actual_value, expected_value);
 
     // topic_list
@@ -1918,7 +1965,9 @@ test("initialize", ({override, override_rewire, mock_template}) => {
                 // properly set as the .source(). All its features are tested later on
                 // in test_begins_typeahead().
                 const input_element = {
-                    $element: {},
+                    $element: {
+                        closest: () => [],
+                    },
                     type: "input",
                 };
                 let caret_called = false;
@@ -1927,8 +1976,23 @@ test("initialize", ({override, override_rewire, mock_template}) => {
                     return 7;
                 };
                 let actual_value = options.source("test #s", input_element, {shown: false});
-                assert.deepEqual(sorted_names_from(actual_value), ["Sweden", "The Netherlands"]);
+                const stream_matches = actual_value.filter((item) => item.type === "stream");
+                assert.deepEqual(sorted_names_from(stream_matches), ["Sweden", "The Netherlands"]);
                 assert.ok(caret_called);
+
+                // options.hideAfterSelect()
+                //
+                // Selecting a channel leads on to choosing one of its
+                // topics, but selecting a topic suggestion is final.
+                const sweden_topic_item = {
+                    topic: "more ice",
+                    topic_display_name: "more ice",
+                    is_empty_string_topic: false,
+                    type: "stream_topic",
+                    stream_data: sweden_stream,
+                };
+                assert.ok(!options.hideAfterSelect(sweden_stream));
+                assert.ok(options.hideAfterSelect(sweden_topic_item));
 
                 othello.delivery_email = "othello@zulip.com";
                 // options.item_html()
@@ -3174,6 +3238,19 @@ test("content_item_html", ({override_rewire}) => {
     });
     ct.content_item_html("", "")(emoji);
 
+    ct.get_or_set_completing_for_tests("stream");
+    const stream_topic_item = {
+        topic: "more ice",
+        topic_display_name: "more ice",
+        is_empty_string_topic: false,
+        type: "stream_topic",
+        stream_data: sweden_stream,
+    };
+    assert.equal(
+        ct.content_item_html("")(stream_topic_item),
+        typeahead_helper.render_stream_and_topic(stream_topic_item),
+    );
+
     ct.get_or_set_completing_for_tests("mention");
     let th_render_person_called = false;
     override_rewire(typeahead_helper, "render_person", (person, opts) => {
@@ -3243,6 +3320,40 @@ test("content_item_html", ({override_rewire}) => {
     assert.ok(th_render_stream_called);
     assert.ok(th_render_typeahead_item_called);
     assert.ok(th_render_slash_command_called);
+});
+
+test("render_stream_and_topic", () => {
+    // The topic renders next to the channel, styled like it, so that
+    // it reads as a `channel > topic` link.
+    const html = typeahead_helper.render_stream_and_topic({
+        topic: "more ice",
+        topic_display_name: "more ice",
+        is_empty_string_topic: false,
+        type: "stream_topic",
+        stream_data: sweden_stream,
+    });
+    assert.ok(html.includes("Sweden"));
+    assert.ok(
+        html.includes(
+            '<span class="stream-to-topic-separator">&gt;</span><span class="stream-to-topic-name">more ice</span>',
+        ),
+    );
+    assert.ok(!html.includes("empty-topic-display"));
+
+    // The empty topic gets its usual styling, and only on the topic,
+    // not on the channel name.
+    const empty_topic_html = typeahead_helper.render_stream_and_topic({
+        topic: "",
+        topic_display_name: get_final_topic_display_name(""),
+        is_empty_string_topic: true,
+        type: "stream_topic",
+        stream_data: sweden_stream,
+    });
+    assert.ok(
+        empty_topic_html.includes(
+            `<span class="stream-to-topic-name empty-topic-display">${get_final_topic_display_name("")}</span>`,
+        ),
+    );
 });
 
 function possibly_silent_list(list, is_silent) {
@@ -3795,4 +3906,399 @@ test("get_pm_people respects DM permissions", ({override}) => {
     // permission group should not appear.
     results = ct.get_pm_people("othello");
     assert.deepEqual(results, []);
+});
+
+test("'#' topic suggestions", ({override_rewire}) => {
+    override_rewire(ct, "max_num_items", 50);
+
+    // We compose to Denmark below, so seed it to check how its topics
+    // rank against other channels'.
+    for (const [message_id, topic_name] of [
+        [201, "ice hockey"],
+        [202, "design"],
+    ]) {
+        stream_topic_history.add_message({
+            stream_id: denmark_stream.stream_id,
+            message_id,
+            topic_name,
+        });
+    }
+
+    const input_element = {
+        $element: {
+            closest: () => [],
+        },
+        type: "input",
+    };
+
+    function candidates_for(input) {
+        // Stub out split_at_cursor that uses $(':focus')
+        override_rewire(ct, "split_at_cursor", () => [input, ""]);
+        return ct.get_candidates(input, input_element, {shown: false}, "");
+    }
+
+    function suggestions_for(input) {
+        return candidates_for(input).map((item) =>
+            item.type === "stream_topic"
+                ? `${item.stream_data.name} > ${item.topic_display_name}`
+                : item.name,
+        );
+    }
+
+    // A query that names no channel still suggests matching topics
+    // from every channel.
+    compose_state.set_stream_id(undefined);
+    assert.deepEqual(suggestions_for("#ice").toSorted(), [
+        "Denmark > ice hockey",
+        "Sweden > even more ice",
+        "Sweden > ice",
+        "Sweden > more ice",
+    ]);
+
+    // Better matches come first, and among equally good matches, topics
+    // in the channel being composed to.  So composing to Denmark puts
+    // its "ice hockey" above Sweden's more recent "ice cream", but not
+    // above Sweden's exact match "ice".
+    stream_topic_history.add_message({
+        stream_id: sweden_stream.stream_id,
+        message_id: 230,
+        topic_name: "ice cream",
+    });
+    compose_state.set_stream_id(denmark_stream.stream_id);
+    assert.deepEqual(suggestions_for("#ice").slice(0, 3), [
+        "Sweden > ice",
+        "Denmark > ice hockey",
+        "Sweden > ice cream",
+    ]);
+    compose_state.set_stream_id(sweden_stream.stream_id);
+    assert.deepEqual(suggestions_for("#ice").slice(0, 3), [
+        "Sweden > ice",
+        "Sweden > ice cream",
+        "Denmark > ice hockey",
+    ]);
+
+    // Among equally good matches, recently active topics come first,
+    // across channels too.  The oldest topic is seen first here, so
+    // ranking by first-seen order would put it first.
+    for (const [stream_id, message_id, topic_name] of [
+        [denmark_stream.stream_id, 205, "zebra old"],
+        [denmark_stream.stream_id, 206, "zebra new"],
+        [sweden_stream.stream_id, 207, "zebra newest"],
+    ]) {
+        stream_topic_history.add_message({stream_id, message_id, topic_name});
+    }
+    compose_state.set_stream_id(undefined);
+    assert.deepEqual(suggestions_for("#zebra"), [
+        "Sweden > zebra newest",
+        "Denmark > zebra new",
+        "Denmark > zebra old",
+    ]);
+
+    // Topics in unsubscribed channels come after those, however recent
+    // they are, and topics in archived channels come last, even if the
+    // user is subscribed.
+    const archived_stream = stream_item(
+        make_stream({
+            name: "Retired",
+            stream_id: 9,
+            subscribed: true,
+            is_archived: true,
+        }),
+    );
+    stream_data.add_sub_for_tests(archived_stream);
+    for (const [stream_id, message_id, topic_name] of [
+        [netherland_stream.stream_id, 210, "zebra unfollowed"],
+        [archived_stream.stream_id, 211, "zebra history"],
+    ]) {
+        stream_topic_history.add_message({stream_id, message_id, topic_name});
+    }
+    assert.deepEqual(suggestions_for("#zebra"), [
+        "Sweden > zebra newest",
+        "Denmark > zebra new",
+        "Denmark > zebra old",
+        "The Netherlands > zebra unfollowed",
+        "Retired > zebra history",
+    ]);
+    // The channel being composed to still comes first.
+    compose_state.set_stream_id(netherland_stream.stream_id);
+    assert.deepEqual(suggestions_for("#zebra").slice(0, 2), [
+        "The Netherlands > zebra unfollowed",
+        "Sweden > zebra newest",
+    ]);
+    compose_state.set_stream_id(undefined);
+
+    // A query without diacritics also matches topics that have them,
+    // but a query with diacritics only matches topics with the same ones.
+    for (const [message_id, topic_name] of [
+        [208, "Café menu"],
+        [209, "Cafe hours"],
+    ]) {
+        stream_topic_history.add_message({
+            stream_id: denmark_stream.stream_id,
+            message_id,
+            topic_name,
+        });
+    }
+    assert.deepEqual(suggestions_for("#cafe"), ["Denmark > Cafe hours", "Denmark > Café menu"]);
+    assert.deepEqual(suggestions_for("#café"), ["Denmark > Café menu"]);
+
+    // Channels come before topics, so topics never get in the way of a
+    // plain channel mention.  "stream" sorts before "stream_topic", so
+    // an already-sorted list of types proves the order.
+    const types = candidates_for("#de").map((item) => item.type);
+    assert.ok(types.includes("stream") && types.includes("stream_topic"));
+    assert.deepEqual(types.toSorted(), types);
+
+    // The empty topic matches by its display name, but only for the
+    // channel being composed to, so it does not bury real topics by
+    // appearing for every channel.  Denmark also has an empty topic here.
+    stream_topic_history.add_message({
+        stream_id: denmark_stream.stream_id,
+        message_id: 204,
+        topic_name: "",
+    });
+    compose_state.set_stream_id(sweden_stream.stream_id);
+    assert.deepEqual(suggestions_for("#general ch"), [
+        `Sweden > ${get_final_topic_display_name("")}`,
+    ]);
+    compose_state.set_stream_id(denmark_stream.stream_id);
+    assert.deepEqual(suggestions_for("#general ch"), [
+        `Denmark > ${get_final_topic_display_name("")}`,
+    ]);
+    compose_state.set_stream_id(undefined);
+    assert.deepEqual(suggestions_for("#general ch"), []);
+
+    // Topics are offered for the explicit `#**` syntax too.
+    assert.deepEqual(suggestions_for("#**ice hock"), ["Denmark > ice hockey"]);
+
+    const issues_stream = stream_item(
+        make_stream({
+            name: "12 issues",
+            stream_id: 8,
+            subscribed: true,
+        }),
+    );
+    stream_data.add_sub_for_tests(issues_stream);
+    stream_topic_history.add_message({
+        stream_id: issues_stream.stream_id,
+        message_id: 203,
+        topic_name: "1234 bug",
+    });
+    stream_topic_history.add_message({
+        stream_id: denmark_stream.stream_id,
+        message_id: 212,
+        topic_name: "crash PROJ-987 on login",
+    });
+    linkifiers.update_linkifier_rules([
+        {
+            pattern: "#(?P<id>[0-9]{2,8})",
+            url_template: "https://trac.example.com/ticket/{id}",
+        },
+        {
+            pattern: "PROJ-(?P<id>[0-9]+)",
+            url_template: "https://jira.example.com/browse/PROJ-{id}",
+        },
+    ]);
+
+    // A query that no linkifier matches still shows topics.
+    assert.deepEqual(suggestions_for("#ice hock"), ["Denmark > ice hockey"]);
+    // So does one where a linkifier only matches later in the query, as
+    // part of the topic name.
+    assert.deepEqual(suggestions_for("#crash PROJ-9"), ["Denmark > crash PROJ-987 on login"]);
+
+    // An issue number handled by a linkifier should not open the
+    // typeahead just to show topics...
+    assert.deepEqual(suggestions_for("#1234"), []);
+    assert.deepEqual(suggestions_for("#1234 bug"), []);
+    // ...but the explicit channel-mention syntax is never suppressed...
+    assert.deepEqual(suggestions_for("#**1234"), ["12 issues > 1234 bug"]);
+    // ...and neither is a query naming a channel, since the typeahead
+    // would have opened for the channel anyway.
+    assert.deepEqual(suggestions_for("#12"), ["12 issues", "12 issues > 1234 bug"]);
+
+    linkifiers.update_linkifier_rules([]);
+
+    // Only as many topics as fit in the typeahead are suggested, chosen
+    // after ranking every match, with channels taking their slots first.
+    const all_ice_suggestions = suggestions_for("#ice");
+    override_rewire(ct, "max_num_items", 3);
+    assert.deepEqual(suggestions_for("#ice"), all_ice_suggestions.slice(0, 3));
+    assert.deepEqual(
+        candidates_for("#de").map((item) => item.type),
+        ["stream", "stream", "stream_topic"],
+    );
+
+    // Channels filling the typeahead skip topic gathering.
+    override_rewire(ct, "max_num_items", 1);
+    assert.deepEqual(suggestions_for("#12"), ["12 issues"]);
+});
+
+test("'#' topic suggestions in empty-topic-only channels", ({override_rewire}) => {
+    override_rewire(ct, "max_num_items", 50);
+
+    const input_element = {
+        $element: {
+            closest: () => [],
+        },
+        type: "input",
+    };
+
+    function topic_suggestions_for(input) {
+        // Stub out split_at_cursor that uses $(':focus')
+        override_rewire(ct, "split_at_cursor", () => [input, ""]);
+        return ct
+            .get_candidates(input, input_element, {shown: false}, "")
+            .filter((item) => item.type === "stream_topic")
+            .map((item) => `${item.stream_data.name} > ${item.topic_display_name}`);
+    }
+
+    // A topic from before the channel only allowed the empty topic.
+    for (const [message_id, topic_name] of [
+        [401, "wombat archive"],
+        [402, ""],
+    ]) {
+        stream_topic_history.add_message({
+            stream_id: empty_topic_only_stream.stream_id,
+            message_id,
+            topic_name,
+        });
+    }
+
+    // Like after `#**Announce>`, only the empty topic is offered, and
+    // only when composing to the channel.
+    compose_state.set_stream_id(undefined);
+    assert.deepEqual(topic_suggestions_for("#wombat"), []);
+    compose_state.set_stream_id(empty_topic_only_stream.stream_id);
+    assert.deepEqual(topic_suggestions_for("#wombat a"), []);
+    assert.deepEqual(topic_suggestions_for("#general ch"), [
+        `Announce > ${get_final_topic_display_name("")}`,
+    ]);
+    compose_state.set_stream_id(undefined);
+});
+
+test("'#' topic suggestions when editing a message", ({override_rewire}) => {
+    override_rewire(ct, "max_num_items", 50);
+
+    // Denmark's topics are more recent, so Sweden's only come first
+    // when Sweden is treated as the current channel.
+    for (const [stream_id, message_id, topic_name] of [
+        [sweden_stream.stream_id, 501, "yak shaving"],
+        [sweden_stream.stream_id, 502, ""],
+        [denmark_stream.stream_id, 503, "yak shaving"],
+        [denmark_stream.stream_id, 504, ""],
+    ]) {
+        stream_topic_history.add_message({stream_id, message_id, topic_name});
+    }
+
+    const channel_message = {
+        id: 501,
+        type: "stream",
+        stream_id: sweden_stream.stream_id,
+        topic: "yak shaving",
+    };
+    const direct_message = {id: 505, type: "private"};
+    message_store.set_messages_for_tests([{message: channel_message}, {message: direct_message}]);
+
+    function suggestions_when_editing(message, input) {
+        const $message_row = {
+            length: 1,
+            closest: () => [],
+            attr: () => message.id.toString(),
+        };
+        const input_element = {
+            $element: {
+                closest: () => $message_row,
+            },
+            type: "textarea",
+        };
+        // Stub out split_at_cursor that uses $(':focus')
+        override_rewire(ct, "split_at_cursor", () => [input, ""]);
+        return ct
+            .get_candidates(input, input_element, {shown: false}, "")
+            .map((item) => `${item.stream_data.name} > ${item.topic_display_name}`);
+    }
+
+    // The channel of the message being edited is the current channel,
+    // whether the compose box is closed or open to another channel.
+    for (const compose_stream_id of [undefined, denmark_stream.stream_id]) {
+        compose_state.set_stream_id(compose_stream_id);
+        assert.deepEqual(suggestions_when_editing(channel_message, "#yak"), [
+            "Sweden > yak shaving",
+            "Denmark > yak shaving",
+        ]);
+        assert.deepEqual(suggestions_when_editing(channel_message, "#general ch"), [
+            `Sweden > ${get_final_topic_display_name("")}`,
+        ]);
+    }
+
+    // A direct message has no current channel, even if the compose box
+    // is open to one.
+    assert.deepEqual(suggestions_when_editing(direct_message, "#general ch"), []);
+
+    compose_state.set_stream_id(undefined);
+    message_store.set_messages_for_tests([]);
+});
+
+test("'#' topic suggestions follow the order of channel suggestions", ({
+    override,
+    override_rewire,
+}) => {
+    override_rewire(ct, "max_num_items", 50);
+    override(
+        user_settings,
+        "demote_inactive_streams",
+        settings_config.demote_inactive_streams_values.always.code,
+    );
+    stream_list_sort.set_filter_out_inactives();
+    compose_state.set_stream_id(undefined);
+
+    // Listed from highest to lowest priority.  Each channel's topic is
+    // more recent than the ones before it, so ranking topics only by
+    // recency would reverse this order.
+    const channels = [
+        {name: "quokka pinned", pin_to_top: true, is_muted: true},
+        {name: "quokka active", is_recently_active: true},
+        {name: "quokka active muted", is_recently_active: true, is_muted: true},
+        {name: "quokka inactive"},
+        {name: "quokka inactive muted", is_muted: true},
+        {name: "quokka unsubscribed", subscribed: false},
+        {name: "quokka archived", is_archived: true, pin_to_top: true},
+    ];
+    for (const [index, channel] of channels.entries()) {
+        const stream = stream_item(
+            make_stream({
+                stream_id: 601 + index,
+                can_add_subscribers_group: support.id,
+                can_subscribe_group: support.id,
+                ...channel,
+            }),
+        );
+        stream_data.add_sub_for_tests(stream);
+        stream_topic_history.add_message({
+            stream_id: stream.stream_id,
+            message_id: 701 + index,
+            topic_name: "quokka",
+        });
+    }
+
+    const input_element = {
+        $element: {
+            closest: () => [],
+        },
+        type: "input",
+    };
+    // Stub out split_at_cursor that uses $(':focus')
+    override_rewire(ct, "split_at_cursor", () => ["#quokka", ""]);
+    const suggestions = ct.get_candidates("#quokka", input_element, {shown: false}, "");
+    const expected_order = channels.map((channel) => channel.name);
+    assert.deepEqual(
+        suggestions.filter((item) => item.type === "stream").map((item) => item.name),
+        expected_order,
+    );
+    assert.deepEqual(
+        suggestions
+            .filter((item) => item.type === "stream_topic")
+            .map((item) => item.stream_data.name),
+        expected_order,
+    );
 });
