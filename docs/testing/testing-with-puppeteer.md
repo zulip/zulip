@@ -89,11 +89,8 @@ integration](continuous-integration.md):
   application code explicitly focuses the modal after it
   appears/animates, this could cause the text field that Puppeteer is
   trying to type into to lose focus, resulting in partially typed data.
-  The recommended fix for this is to wait until the modal is focused before
-  starting typing, like this:
-  ```JavaScript
-  await page.waitForFunction(":focus").attr("id") === modal_id);
-  ```
+  See `wait_for_micromodal_to_open` in `web/e2e-tests/lib/common.ts`
+  (and how it's used in various tests) for the recommended fix for this.
 
 These tools/features are often useful when debugging:
 
