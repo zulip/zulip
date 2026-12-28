@@ -1070,6 +1070,46 @@ function prefer_true(a: boolean, b: boolean): number {
     return (b ? 1 : 0) - (a ? 1 : 0);
 }
 
+// Compare streams by checking each property below in priority order,
+// deciding as soon as the two streams differ on one of them.  Returns 0
+// if they don't differ on any, so callers can use their own tiebreaker.
+export function compare_by_stream_priority(
+    stream_a: StreamSubscription,
+    stream_b: StreamSubscription,
+): number {
+    // Archived channels sort below all unarchived channels, and within
+    // each of those groups subscribed channels sort above unsubscribed
+    // ones.
+    let diff = prefer_true(!stream_a.is_archived, !stream_b.is_archived);
+    if (diff !== 0) {
+        return diff;
+    }
+    diff = prefer_true(stream_a.subscribed, stream_b.subscribed);
+    if (diff !== 0) {
+        return diff;
+    }
+
+    if (stream_a.subscribed) {
+        // Among subscribed channels of the same archived status, order
+        // them by the same priorities as the left sidebar: pinned, then
+        // recently active, then unmuted. Unsubscribed channels aren't
+        // ranked by these.
+        diff = prefer_true(stream_a.pin_to_top, stream_b.pin_to_top);
+        if (diff !== 0) {
+            return diff;
+        }
+        diff = prefer_true(
+            stream_list_sort.has_recent_activity(stream_a),
+            stream_list_sort.has_recent_activity(stream_b),
+        );
+        if (diff !== 0) {
+            return diff;
+        }
+        return prefer_true(!stream_a.is_muted, !stream_b.is_muted);
+    }
+    return 0;
+}
+
 // Sort streams by checking each property below in priority order,
 // deciding as soon as the two streams differ on one of them.
 export function compare_by_activity(
@@ -1087,38 +1127,9 @@ export function compare_by_activity(
         return diff;
     }
 
-    // Archived channels sort below all unarchived channels, and within
-    // each of those groups subscribed channels sort above unsubscribed
-    // ones.
-    diff = prefer_true(!stream_a.is_archived, !stream_b.is_archived);
+    diff = compare_by_stream_priority(stream_a, stream_b);
     if (diff !== 0) {
         return diff;
-    }
-    diff = prefer_true(stream_a.subscribed, stream_b.subscribed);
-    if (diff !== 0) {
-        return diff;
-    }
-
-    if (stream_a.subscribed) {
-        // Among subscribed channels of the same archived status, order
-        // them by the same priorities as the left sidebar: pinned, then
-        // recently active, then unmuted. Unsubscribed channels aren't
-        // ranked by these, falling through to the tiebreakers below.
-        diff = prefer_true(stream_a.pin_to_top, stream_b.pin_to_top);
-        if (diff !== 0) {
-            return diff;
-        }
-        diff = prefer_true(
-            stream_list_sort.has_recent_activity(stream_a),
-            stream_list_sort.has_recent_activity(stream_b),
-        );
-        if (diff !== 0) {
-            return diff;
-        }
-        diff = prefer_true(!stream_a.is_muted, !stream_b.is_muted);
-        if (diff !== 0) {
-            return diff;
-        }
     }
 
     // Fall back to recent traffic, and then the channel name.
