@@ -37,7 +37,7 @@
                 <div class="input-box server-login-form-field">
                     <label for="email" class="inline-block label-title">Email</label>
                     <input id="email" name="email" type="email" class="required" {% if email %}value="{{ email }}"{% endif %} />
-                    <div id="server-login-form-email-error" class="alert alert-danger server-login-form-field-error email-error"></div>
+                    <div id="server-login-form-email-error" class="alert alert-danger server-login-form-field-error email-error">{% if error_message %}{{ error_message }}{% endif %}</div>
                 </div>
                 <div class="upgrade-button-container">
                     <button type="submit" id="remote-billing-confirm-email-button" class="stripe-button-el invoice-button">

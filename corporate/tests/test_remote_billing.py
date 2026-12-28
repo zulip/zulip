@@ -5,6 +5,8 @@ from unittest import mock
 import responses
 import time_machine
 from django.conf import settings
+from django.core import mail
+from django.utils.html import escape
 from django.utils.timezone import now as timezone_now
 from typing_extensions import override
 
@@ -638,6 +640,35 @@ class RemoteBillingAuthenticationTest(RemoteRealmBillingTestCase):
         # Access is not allowed. The user doesn't have an IdentityDict in the session, so
         # we can't do a nice redirect back to their original server.
         self.assertEqual(result.status_code, 401)
+
+    @responses.activate
+    def test_remote_billing_authentication_flow_invalid_email(self) -> None:
+        self.login("desdemona")
+        self.add_mock_response()
+
+        result = self.client_get("/self-hosted-billing/")
+        signed_access_token = result["Location"].split("/")[-1]
+        confirm_url = f"/remote-billing-login/{signed_access_token}/confirm/"
+
+        for email in ["<script>alert(1)</script>@example.com", "desdemona@example"]:
+            result = self.client_post(confirm_url, {"email": email}, subdomain="selfhosting")
+            self.assert_in_success_response(
+                [
+                    "Enter email",
+                    "Please enter a valid email address.",
+                    escape(email),
+                    f'action="{confirm_url}"',
+                ],
+                result,
+            )
+
+        result = self.client_post(
+            confirm_url, {"email": "a" * 250 + "@example.com"}, subdomain="selfhosting"
+        )
+        self.assert_json_error(result, "email is too long (limit: 254 characters)")
+
+        self.assertFalse(PreregistrationRemoteRealmBillingUser.objects.exists())
+        self.assert_length(mail.outbox, 0)
 
     @responses.activate
     def test_remote_billing_authentication_flow_generate_two_confirmation_links_before_confirming(
@@ -1424,6 +1455,37 @@ class LegacyServerLoginTest(RemoteServerTestCase):
         )
         self.assertEqual(result.status_code, 200)
         self.assert_in_success_response(["Your server registration has been deactivated."], result)
+
+    def test_server_login_invalid_email(self) -> None:
+        self.client_post(
+            "/serverlogin/",
+            {"zulip_org_id": self.uuid, "zulip_org_key": self.secret},
+            subdomain="selfhosting",
+        )
+        confirm_url = f"/serverlogin/{self.uuid}/confirm/"
+
+        for email in ["<script>alert(1)</script>@example.com", "hamlet@example"]:
+            result = self.client_post(
+                confirm_url, {"email": email, "next_page": "billing"}, subdomain="selfhosting"
+            )
+            self.assert_in_success_response(
+                [
+                    "Enter log in email",
+                    "Please enter a valid email address.",
+                    escape(email),
+                    f'action="{confirm_url}"',
+                    '<input type="hidden" name="next_page" value="billing" />',
+                ],
+                result,
+            )
+
+        result = self.client_post(
+            confirm_url, {"email": "a" * 250 + "@example.com"}, subdomain="selfhosting"
+        )
+        self.assert_json_error(result, "email is too long (limit: 254 characters)")
+
+        self.assertFalse(PreregistrationRemoteServerBillingUser.objects.exists())
+        self.assert_length(mail.outbox, 0)
 
     def test_server_login_success_with_no_plan(self) -> None:
         hamlet = self.example_user("hamlet")
