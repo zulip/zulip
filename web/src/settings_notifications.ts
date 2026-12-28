@@ -541,9 +541,11 @@ export function set_up(settings_panel: SettingsPanel): void {
         );
     });
 
-    $("#settings_content").on("click", ".banner-close-button", (e) => {
+    $container.on("click", ".desktop-notification-settings-banners .banner-close-button", (e) => {
         e.preventDefault();
-        $(".banner-wrapper").remove();
+        // Remove the container as well as the banner, so that
+        // rerender_ui doesn't bring back a dismissed banner.
+        $container.find(".desktop-notification-settings-banners").remove();
     });
 
     set_enable_marketing_emails_visibility();
