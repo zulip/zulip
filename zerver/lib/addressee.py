@@ -119,8 +119,7 @@ class Addressee:
             realm = sender.realm
 
         if recipient_type_name == "stream":
-            if len(message_to) > 1:
-                raise JsonableError(_("Cannot send to multiple channels"))
+            assert len(message_to) <= 1
 
             if message_to:
                 stream_name_or_id = message_to[0]
