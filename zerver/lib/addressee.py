@@ -151,7 +151,7 @@ class Addressee:
                 user_ids = cast(Sequence[int], message_to)
                 return Addressee.for_user_ids(user_ids=user_ids, realm=realm)
         else:
-            raise JsonableError(_("Invalid message type"))
+            raise AssertionError(f"Invalid message type: {recipient_type_name}")
 
     @staticmethod
     def for_stream(stream: Stream, topic_name: str) -> "Addressee":
