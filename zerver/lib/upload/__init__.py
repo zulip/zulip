@@ -613,16 +613,19 @@ def upload_emoji_image(
         emoji_file_name=emoji_file_name,
     )
 
+    # Finish all processing which may reject the image before storing
+    # anything, so that rejected images do not leave files behind.
     image_data = emoji_file.read()
-    backend.store_single_emoji_image(
-        f"{emoji_path}.original", content_type, user_profile, image_data
-    )
     resized_image_data, still_image_data = resize_emoji(image_data, emoji_file_name)
     if still_image_data is not None:
         if len(still_image_data) > MAX_EMOJI_GIF_FILE_SIZE_BYTES:  # nocoverage
             raise BadImageError(_("Image size exceeds limit"))
     elif len(resized_image_data) > MAX_EMOJI_GIF_FILE_SIZE_BYTES:  # nocoverage
         raise BadImageError(_("Image size exceeds limit"))
+
+    backend.store_single_emoji_image(
+        f"{emoji_path}.original", content_type, user_profile, image_data
+    )
     backend.store_single_emoji_image(emoji_path, content_type, user_profile, resized_image_data)
     if still_image_data is None:
         return False

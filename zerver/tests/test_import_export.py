@@ -2646,6 +2646,45 @@ class RealmImportExportTest(ExportFile):
         self.assert_length(mock_log.output, 1)
         self.assertIn("Could not thumbnail emoji image", mock_log.output[0])
 
+    def test_import_corrupt_emoji_without_original(self) -> None:
+        user = self.example_user("hamlet")
+
+        self.upload_files_for_user(user)
+        self.upload_files_for_realm(user)
+
+        self.export_realm_and_create_auditlog(user.realm)
+
+        # Third-party exports may not have .original files.
+        records = [
+            record
+            for record in read_json("emoji/records.json")
+            if not record["path"].endswith(".original")
+        ]
+        self.assert_length(records, 1)
+        with open(export_fn("emoji/records.json"), "wb") as f:
+            f.write(orjson.dumps(records))
+        corrupt_image_data = read_test_image_file("corrupt.png")
+        with open(export_fn(os.path.join("emoji", records[0]["path"])), "wb") as f:
+            f.write(corrupt_image_data)
+
+        with (
+            self.settings(BILLING_ENABLED=False),
+            self.assertLogs(level="WARNING") as mock_log,
+        ):
+            do_import_realm(get_output_dir(), "test-zulip")
+        self.assert_length(mock_log.output, 1)
+        self.assertIn("Could not thumbnail emoji image", mock_log.output[0])
+
+        # Exporting the imported realm requires the .original file.
+        realm_emoji = RealmEmoji.objects.get(realm=get_realm("test-zulip"))
+        assert settings.LOCAL_AVATARS_DIR is not None
+        emoji_path = RealmEmoji.PATH_ID_TEMPLATE.format(
+            realm_id=realm_emoji.realm_id,
+            emoji_file_name=realm_emoji.file_name,
+        )
+        with open(os.path.join(settings.LOCAL_AVATARS_DIR, emoji_path + ".original"), "rb") as f:
+            self.assertEqual(f.read(), corrupt_image_data)
+
     def test_import_files_from_local(self) -> None:
         user = self.example_user("hamlet")
         realm = user.realm

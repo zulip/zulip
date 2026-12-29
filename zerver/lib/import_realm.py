@@ -67,6 +67,7 @@ from zerver.lib.upload import (
     ensure_avatar_image,
     generate_message_upload_path,
     get_avatar_path,
+    get_upload_backend,
     sanitize_name,
     upload_emoji_image,
 )
@@ -1165,8 +1166,18 @@ def process_emojis(
                 "Could not thumbnail emoji image %s; ignoring",
                 sanitized_record.original_relative_path,
             )
-            # TODO:: should we delete the RealmEmoji object, or keep it with the files
-            # that did get copied; even though they do generate this error?
+            # We keep the RealmEmoji object, since imported reactions and
+            # user statuses may use it.
+            if should_use_as_original:
+                # Exporting a realm requires every emoji to have a .original file.
+                emoji_path = RealmEmoji.PATH_ID_TEMPLATE.format(
+                    realm_id=user_profile.realm_id,
+                    emoji_file_name=emoji_file_name,
+                )
+                f.seek(0)
+                get_upload_backend().store_single_emoji_image(
+                    f"{emoji_path}.original", content_type, user_profile, f.read()
+                )
             return
 
     if is_animated and not sanitized_record.raw_record.get("deactivated", False):
