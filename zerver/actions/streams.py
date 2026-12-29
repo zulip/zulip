@@ -1212,6 +1212,9 @@ def do_change_subscription_property(
         database_value = not value
 
     old_value = getattr(sub, database_property_name)
+    if old_value == database_value:
+        return
+
     setattr(sub, database_property_name, database_value)
     sub.save(update_fields=[database_property_name])
     event_time = timezone_now()

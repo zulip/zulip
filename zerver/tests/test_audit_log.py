@@ -800,6 +800,16 @@ class TestRealmAuditLog(ZulipTestCase):
             )
             self.assertEqual(getattr(sub, property), value)
 
+        # Setting the same values again logs nothing.
+        now = timezone_now()
+        for property, value in properties.items():
+            do_change_subscription_property(user, sub, stream, property, value, acting_user=user)
+        self.assertFalse(
+            RealmAuditLog.objects.filter(
+                event_type=AuditLogEventType.SUBSCRIPTION_PROPERTY_CHANGED, event_time__gte=now
+            ).exists()
+        )
+
     def test_change_default_streams(self) -> None:
         now = timezone_now()
         user = self.example_user("hamlet")
