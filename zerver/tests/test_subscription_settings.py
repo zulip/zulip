@@ -350,6 +350,26 @@ class SubscriptionPropertiesTest(ZulipTestCase):
         )
         self.assertEqual(sub.is_muted, True)
 
+        # Setting the value the subscription already has changes nothing.
+        for property_name, value in [("is_muted", True), (legacy_property_name, False)]:
+            with self.capture_send_event_calls(expected_num_events=0):
+                result = self.api_post(
+                    test_user,
+                    "/api/v1/users/me/subscriptions/properties",
+                    {
+                        "subscription_data": orjson.dumps(
+                            [
+                                {
+                                    "property": property_name,
+                                    "value": value,
+                                    "stream_id": subs[0]["stream_id"],
+                                }
+                            ]
+                        ).decode()
+                    },
+                )
+            self.assert_json_success(result)
+
     def test_set_subscription_property_incorrect(self) -> None:
         """
         Trying to set a property incorrectly returns a JSON error.
