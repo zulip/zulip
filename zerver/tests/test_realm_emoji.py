@@ -1,4 +1,7 @@
+import os
 from unittest import mock
+
+from django.conf import settings
 
 from zerver.actions.create_realm import do_create_realm
 from zerver.actions.create_user import do_create_user
@@ -412,6 +415,23 @@ class RealmEmojiTest(ZulipTestCase):
             emoji_data = {"f1": fp1}
             result = self.client_post("/json/realm/emoji/my_emoji", info=emoji_data)
         self.assert_json_error(result, "Broken")
+
+    def test_corrupt_image_stores_nothing(self) -> None:
+        iago = self.example_user("iago")
+        self.login_user(iago)
+        # Upload a valid emoji, so that the emoji directory exists.
+        self.create_test_emoji("valid_emoji", iago)
+
+        assert settings.LOCAL_AVATARS_DIR is not None
+        emoji_dir = os.path.join(settings.LOCAL_AVATARS_DIR, str(iago.realm_id), "emoji/images")
+        files_before = set(os.listdir(emoji_dir))
+
+        with get_test_image_file("corrupt.png") as fp:
+            result = self.client_post("/json/realm/emoji/my_emoji", {"file": fp})
+        self.assert_json_error(result, "Could not decode image; did you upload an image file?")
+
+        self.assertFalse(RealmEmoji.objects.filter(realm=iago.realm, name="my_emoji").exists())
+        self.assertEqual(set(os.listdir(emoji_dir)), files_before)
 
     def test_check_admin_realm_emoji(self) -> None:
         # Test that a user A is able to remove a realm emoji uploaded by him
