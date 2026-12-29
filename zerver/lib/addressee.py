@@ -60,8 +60,8 @@ class Addressee:
         topic_name: str | None = None,
     ) -> None:
         assert msg_type in ["stream", "private"]
-        if msg_type == "stream" and topic_name is None:
-            raise JsonableError(_("Missing topic"))
+        if msg_type == "stream":
+            assert topic_name is not None
         self._msg_type = msg_type
         self._user_profiles = user_profiles
         self._stream = stream
