@@ -935,7 +935,9 @@ export function show_edit_bot_info_modal(user_id: number, $container: JQuery): v
             $<HTMLInputElement>("#config_edit_inputbox input").each(function () {
                 config_data[$(this).attr("name")!] = $(this).val()!;
             });
-            formData.append("config_data", JSON.stringify(config_data));
+            if (Object.keys(config_data).length > 0) {
+                formData.append("config_data", JSON.stringify(config_data));
+            }
         }
 
         const files = util.the(

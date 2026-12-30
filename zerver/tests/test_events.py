@@ -3592,6 +3592,19 @@ class NormalActionsTest(BaseAction):
             )
         check_realm_bot_add("events[3]", events[3], UserProfile.EMBEDDED_BOT)
 
+        with self.verify_action(num_events=4) as events:
+            self.create_bot(
+                "test_embedded_without_config",
+                full_name="Embedded Bot Without Config",
+                service_name="converter",
+                bot_type=UserProfile.EMBEDDED_BOT,
+            )
+        check_realm_bot_add("events[3]", events[3], UserProfile.EMBEDDED_BOT)
+        self.assertEqual(
+            events[3]["bot"]["services"],
+            [{"config_data": {}, "service_name": "converter"}],
+        )
+
     def test_change_bot_full_name(self) -> None:
         bot = self.create_bot("test")
         with self.verify_action(num_events=1) as events:
