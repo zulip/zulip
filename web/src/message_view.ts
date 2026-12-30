@@ -405,10 +405,10 @@ export function try_rendering_locally_for_same_narrow(
     }
 
     // If the difference between the current filter and the new filter
-    // is just a `near` operator, or just the value of a `near` operator,
+    // is just a `near` or `with` operator, or just the value of one,
     // we can render the new filter without a rerender of the message list
-    // if the target message in the `near` operator is already rendered.
-    const excluded_operators = ["near"];
+    // if the target message is already rendered.
+    const excluded_operators = ["near", "with"];
     if (!filter.equals(current_filter, excluded_operators)) {
         return false;
     }
