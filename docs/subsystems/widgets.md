@@ -34,6 +34,11 @@ launch widgets by sending one of the following messages:
 - /poll
 - /todo
 
+The compose modal translates "Task list" when creating a TODO message and
+stores that translation in the message text. Separately, `todo_data.ts`
+translates the fallback when displaying a TODO widget whose message has no
+title, so the fallback is localized for each reader.
+
 The web app client provides the "widget experience" by
 default. Other clients just show raw messages like
 "/poll", and should be adding support
