@@ -1228,7 +1228,8 @@
         #stream_creation_form {
             margin: 0;
 
-            .user_group_create_info:has(.banner) {
+            .user_group_create_info:has(.banner),
+            .stream_create_info:has(.banner) {
                 margin: 10px 10px 0;
             }
 
