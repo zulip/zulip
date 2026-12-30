@@ -959,7 +959,7 @@ function toggle_emoji_popover(
         },
         {
             show_as_overlay_on_mobile: true,
-            show_as_overlay_always: false,
+            show_as_overlay_always: util.is_mobile(),
             // We want to hide the popover if the reference is
             // hidden but not on first attempt to show it.
             message_feed_overlay_detection: true,
