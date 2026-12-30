@@ -205,8 +205,8 @@ export const draft_model = (function () {
     }
 
     function save(drafts: Record<string, LocalStorageDraft>, update_count = true): void {
-        ls.set(KEY, drafts);
-        if (update_count) {
+        const stored = ls.set(KEY, drafts);
+        if (update_count && stored) {
             set_count(Object.keys(drafts).length);
             update_compose_draft_count();
         }
