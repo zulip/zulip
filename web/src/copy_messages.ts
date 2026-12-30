@@ -10,6 +10,7 @@ import * as blueslip from "./blueslip.ts";
 import {MENTION_SELECTOR} from "./compose_paste.ts";
 import * as message_lists from "./message_lists.ts";
 import * as rows from "./rows.ts";
+import * as timerender from "./timerender.ts";
 import {the} from "./util.ts";
 
 type RangeContainer = "start" | "end";
@@ -347,7 +348,11 @@ function construct_copy_div($div: JQuery, start_id: number, end_id: number): boo
             $div.append($("<p>"));
         }
 
-        $div.append($("<b>").text(message.sender_full_name + ": "));
+        const timestamp = timerender.get_full_datetime(
+            new Date(message.timestamp * 1000),
+            "time",
+        );
+        $div.append($("<b>").text(`[${timestamp}] ${message.sender_full_name}: `));
 
         // A leading paragraph is moved into a div so that the `no extra
         // newline` turndown rule keeps just a single newline (instead of a
