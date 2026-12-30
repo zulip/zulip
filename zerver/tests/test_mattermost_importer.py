@@ -45,6 +45,7 @@ from zerver.lib.emoji import name_to_codepoint
 from zerver.lib.import_realm import do_import_realm
 from zerver.lib.test_classes import ZulipTestCase
 from zerver.lib.thumbnail import THUMBNAIL_ACCEPT_IMAGE_TYPES
+from zerver.lib.topic import EXPORT_TOPIC_NAME
 from zerver.models import Attachment, Message, Reaction, Recipient, UserProfile
 from zerver.models.presence import PresenceSequence
 from zerver.models.realms import Realm, get_realm
@@ -1172,11 +1173,23 @@ class MatterMostImporter(MattermostImportTestBase):
         self.assert_length(exported_subscription_recipients, 3)
 
         messages = self.read_file(harry_team_output_dir, "messages-000001.json")
-
+        zerver_messages = messages["zerver_message"]
+        self.assertEqual(
+            zerver_messages[0][EXPORT_TOPIC_NAME],
+            "imported from mattermost",
+        )
+        self.assertEqual(
+            zerver_messages[1][EXPORT_TOPIC_NAME],
+            "2019-03-21 harry joined the channel.",
+        )
+        self.assertIn(
+            "*1 reply in #**Dumbledores army>2019-03-21 harry joined the channel.***",
+            zerver_messages[0]["content"],
+        )
         exported_messages_id = self.get_set(messages["zerver_message"], "id")
         self.assertIn(messages["zerver_message"][0]["sender"], exported_user_ids)
         self.assertIn(messages["zerver_message"][0]["recipient"], exported_recipient_ids)
-        self.assertIn(messages["zerver_message"][0]["content"], "harry joined the channel.\n\n")
+        self.assertIn("harry joined the channel.\n\n", messages["zerver_message"][0]["content"])
 
         exported_usermessage_userprofiles = self.get_set(
             messages["zerver_usermessage"], "user_profile"
@@ -1343,7 +1356,7 @@ class MatterMostImporter(MattermostImportTestBase):
         harry_team_output_dir = self.team_output_dir(output_dir, "gryffindor")
         messages = self.read_file(harry_team_output_dir, "messages-000001.json")
 
-        self.assertIn(messages["zerver_message"][0]["content"], "xxxxx xxxxxx xxx xxxxxxx.\n\n")
+        self.assertIn("xxxxx xxxxxx xxx xxxxxxx.\n\n", messages["zerver_message"][0]["content"])
 
     def test_import_data_to_existing_database(self) -> None:
         mattermost_data_dir = self.fixture_file_name("", "mattermost_fixtures")

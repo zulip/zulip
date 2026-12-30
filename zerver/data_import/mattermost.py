@@ -7,7 +7,9 @@ import logging
 import os
 import re
 import shutil
+from collections import defaultdict
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any, TypeAlias
 
 import orjson
@@ -36,6 +38,7 @@ from zerver.data_import.import_util import (
     create_converted_data_files,
     get_attachment_path_and_content,
     get_domain_name_for_import,
+    get_zulip_thread_topic_name,
     make_subscriber_map,
     make_user_messages,
 )
@@ -46,6 +49,7 @@ from zerver.lib.export import do_common_export_processes
 from zerver.lib.import_realm import validate_and_resolve_relative_path
 from zerver.lib.markdown import IMAGE_EXTENSIONS
 from zerver.lib.message import truncate_content
+from zerver.lib.topic_link_util import get_stream_topic_link_syntax
 from zerver.lib.upload import sanitize_name
 from zerver.lib.utils import process_list_in_batches
 from zerver.models import Reaction, RealmEmoji, Recipient, UserProfile
@@ -56,6 +60,7 @@ from zerver.models.streams import Stream
 class ChannelMetadata:
     zulip_channel_id: int
     zulip_recipient_id: int
+    zulip_channel_name: str
 
 
 AddedChannelsT: TypeAlias = dict[str, ChannelMetadata]
@@ -310,7 +315,9 @@ def convert_channel_data(
             zerver_realm[0]["zulip_update_announcements_stream"] = stream_id
 
         added_channels[mattermost_channel_id] = ChannelMetadata(
-            zulip_channel_id=stream_id, zulip_recipient_id=recipient_id
+            zulip_channel_id=stream_id,
+            zulip_recipient_id=recipient_id,
+            zulip_channel_name=channel_display_name,
         )
     return added_channels
 
@@ -600,8 +607,9 @@ def process_raw_message_batch(
                 if content:
                     content += "\n\n"
                 content += attachment_markdown
-
-        topic_name = "imported from mattermost"
+        if notification := raw_message.get("thread_reply_notification"):
+            content += notification
+        topic_name = raw_message.get("topic_name", "imported from mattermost")
 
         message = build_message(
             content=content,
@@ -720,24 +728,48 @@ def process_posts(
         return message_dict
 
     raw_messages = []
+    thread_counter: dict[str, int] = defaultdict(int)
     for post_dict in post_data_list:
         message_dict = message_to_dict(post_dict)
         if message_dict is None:  # nocoverage
             continue
-        raw_messages.append(message_dict)
         message_replies = post_dict["replies"]
+        converted_replies = []
         # Replies to a message in Mattermost are stored in the main message object.
         # For now, we just append the replies immediately after the original message.
         if message_replies is not None:
             for reply in message_replies:
+                reply_post = dict(reply)
                 if "channel" in post_dict:
-                    reply["channel"] = post_dict["channel"]
+                    reply_post["channel"] = post_dict["channel"]
                 else:  # nocoverage
-                    reply["channel_members"] = post_dict["channel_members"]
-                reply_dict = message_to_dict(reply)
+                    reply_post["channel_members"] = post_dict["channel_members"]
+                reply_dict = message_to_dict(reply_post)
                 if reply_dict is None:  # nocoverage
                     continue
-                raw_messages.append(reply_dict)
+                converted_replies.append(reply_dict)
+        if "channel_name" in message_dict and converted_replies:
+            thread_datetime = datetime.fromtimestamp(message_dict["date_sent"], tz=timezone.utc)
+            thread_topic_name = get_zulip_thread_topic_name(
+                message_dict["content"],
+                thread_datetime,
+                thread_counter,
+            )
+            channel_metadata = added_channels[message_dict["channel_name"]]
+            topic_link_syntax = get_stream_topic_link_syntax(
+                stream_id=channel_metadata.zulip_channel_id,
+                stream_name=channel_metadata.zulip_channel_name,
+                topic_name=thread_topic_name,
+            )
+            number_of_replies = len(converted_replies)
+            reply_string = "replies" if number_of_replies > 1 else "reply"
+            message_dict["thread_reply_notification"] = (
+                f"\n\n*{number_of_replies} {reply_string} in {topic_link_syntax}*"
+            )
+            for reply_dict in converted_replies:
+                reply_dict["topic_name"] = thread_topic_name
+        raw_messages.append(message_dict)
+        raw_messages.extend(converted_replies)
 
     def process_batch(lst: list[dict[str, Any]]) -> None:
         process_raw_message_batch(

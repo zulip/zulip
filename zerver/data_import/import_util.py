@@ -7,6 +7,7 @@ from collections import defaultdict
 from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
+from datetime import datetime
 from email.errors import HeaderDefect
 from email.headerregistry import Address
 from typing import Any, Generic, Protocol, TypeAlias, TypeVar
@@ -25,7 +26,7 @@ from zerver.lib.email_validation import validate_email_is_valid
 from zerver.lib.emoji import get_emoji_file_name
 from zerver.lib.exceptions import InvalidEmailsInImportError
 from zerver.lib.markdown import get_markdown_link_for_url
-from zerver.lib.message import normalize_body_for_import
+from zerver.lib.message import normalize_body_for_import, truncate_content
 from zerver.lib.mime_types import INLINE_MIME_TYPES, bare_content_type, guess_type
 from zerver.lib.outgoing_http import OutgoingSession
 from zerver.lib.parallel import run_parallel
@@ -44,10 +45,30 @@ from zerver.models import (
     Subscription,
     UserProfile,
 )
+from zerver.models.constants import MAX_TOPIC_NAME_LENGTH
 from zproject.backends import all_default_backend_names
 
 # stubs
 ZerverFieldsT: TypeAlias = dict[str, Any]
+
+
+def get_zulip_thread_topic_name(
+    message_content: str, thread_ts: datetime, thread_counter: dict[str, int]
+) -> str:
+    thread_date = thread_ts.date().isoformat()
+    content_for_topic_name = " ".join(message_content.split())
+    topic_name_without_counter = f"{thread_date} {content_for_topic_name}".strip()
+    truncated_zulip_topic_name = truncate_content(
+        topic_name_without_counter, MAX_TOPIC_NAME_LENGTH, "…"
+    )
+    collision = thread_counter[truncated_zulip_topic_name]
+    thread_counter[truncated_zulip_topic_name] += 1
+    count = (f" ({collision + 1})") if collision > 0 else ""
+    final_topic_name = (
+        truncate_content(topic_name_without_counter, MAX_TOPIC_NAME_LENGTH - len(f"{count}"), "…")
+        + f"{count}"
+    )
+    return final_topic_name
 
 
 @dataclass
