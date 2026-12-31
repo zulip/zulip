@@ -2612,6 +2612,13 @@ class SanitizeNameTests(ZulipTestCase):
             sanitize_name('~/."\\`\\?*"u0`000ssh/test.t**{}ar.gz'), ".u0000sshtest.tar.gz"
         )
 
+        # Strict mode should preserve a safe filename when possible.
+        self.assertEqual(sanitize_name("회의록.txt", strict=True), "uploaded-file.txt")
+        self.assertEqual(sanitize_name("日本語.tar.gz", strict=True), "uploaded-file.tar.gz")
+        self.assertEqual(sanitize_name("report.txt", strict=True), "report.txt")
+        self.assertEqual(sanitize_name(".hidden.txt", strict=True), ".hidden.txt")
+        self.assertEqual(sanitize_name(".회의록.txt", strict=True), "uploaded-file.txt")
+
     def test_long_file_name(self) -> None:
         self.assertEqual(sanitize_name("a" * 300 + ".txt"), "a" * 251 + ".txt")
         self.assertEqual(sanitize_name("test." + "a" * 300), "test." + "a" * 250)
