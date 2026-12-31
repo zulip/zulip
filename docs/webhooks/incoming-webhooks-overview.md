@@ -32,10 +32,10 @@ write, including tests and documentation, if you use the right process.
 
 - Set up the [Zulip development environment](../development/overview.md).
 - Use [Zulip's JSON integration](https://zulip.com/integrations/json),
-  <https://webhook.site/>, or a similar site to capture an example
-  "outgoing webhook" payload from the third-party service. Create a
-  `zerver/webhooks/<mywebhook>/fixtures/` directory, and add the
-  captured payload as a test fixture.
+  <https://webhook.site/>, <https://inspect.hookdeck.com/>, or a similar
+  site to capture an example "outgoing webhook" payload from the
+  third-party service. Create a `zerver/webhooks/<mywebhook>/fixtures/`
+  directory, and add the captured payload as a test fixture.
 - Create an `IncomingWebhookIntegration` object, and add it to the
   `INCOMING_WEBHOOK_INTEGRATIONS` list in `zerver/lib/integrations.py`.
 - Write a webhook handler in `zerver/webhooks/<mywebhook>/view.py`. There
