@@ -56,6 +56,7 @@ from zerver.lib.default_streams import get_default_stream_ids_for_realm
 from zerver.lib.email_mirror_helpers import encode_email_address, get_channel_email_token
 from zerver.lib.exceptions import (
     CannotManageDefaultChannelError,
+    ChannelExistsError,
     JsonableError,
     OrganizationOwnerRequiredError,
 )
@@ -112,7 +113,7 @@ from zerver.lib.user_groups import (
 from zerver.lib.user_topics import get_users_with_user_topic_visibility_policy
 from zerver.lib.users import access_bot_by_id, bulk_access_users_by_email, bulk_access_users_by_id
 from zerver.lib.utils import assert_is_not_none
-from zerver.models import ChannelFolder, Stream, UserGroup, UserMessage, UserProfile, UserTopic
+from zerver.models import ChannelFolder, Stream, UserMessage, UserProfile, UserTopic
 from zerver.models.groups import SystemGroups
 from zerver.models.streams import StreamTopicsPolicyEnum, Subscription
 from zerver.models.users import get_system_bot
@@ -787,14 +788,14 @@ def create_channel(
     )
 
     if not created:
-        # The anonymous groups created above can be deleted since
-        # they are not being used.
-        unused_group_ids = [
-            setting_value.id
-            for setting_value in group_settings_map.values()
-            if setting_value.id in anonymous_group_membership
-        ]
-        UserGroup.objects.filter(id__in=unused_group_ids).delete()
+        # Another request created a channel with this name after the
+        # availability check above. We must not continue, since we
+        # have not checked whether the user has permission to
+        # subscribe users to, or otherwise modify, that channel.
+        #
+        # Raising an exception also rolls back this transaction, and
+        # with it any anonymous groups created above.
+        raise ChannelExistsError(name)
 
     if is_default_stream:
         do_add_default_stream(new_channel)
