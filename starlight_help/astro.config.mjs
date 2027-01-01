@@ -170,6 +170,7 @@ export default defineConfig({
             components: {
                 Footer: "./src/components/Footer.astro",
                 Head: "./src/components/Head.astro",
+                PageTitle: "./src/components/PageTitle.astro",
                 Sidebar: "./src/components/Sidebar.astro",
             },
             pagination: false,

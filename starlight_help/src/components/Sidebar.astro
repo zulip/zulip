@@ -5,6 +5,34 @@ import DefaultSidebar from "@astrojs/starlight/components/Sidebar.astro";
 <DefaultSidebar />
 
 <script is:inline>
+    const italicizeGeneralChat = () => {
+        const sidebar = document.getElementById("starlight__sidebar");
+        if (!sidebar) {
+            return;
+        }
+        const walker = document.createTreeWalker(sidebar, NodeFilter.SHOW_TEXT);
+        const textNodes = [];
+        while (walker.nextNode()) {
+            const node = walker.currentNode;
+            if (node.parentElement?.closest("a") && /general chat/i.test(node.textContent ?? "")) {
+                textNodes.push(node);
+            }
+        }
+        for (const textNode of textNodes) {
+            const fragment = document.createDocumentFragment();
+            for (const part of (textNode.textContent ?? "").split(/(general chat)/i)) {
+                if (/^general chat$/i.test(part)) {
+                    const em = document.createElement("em");
+                    em.textContent = part;
+                    fragment.append(em);
+                } else {
+                    fragment.append(part);
+                }
+            }
+            textNode.replaceWith(fragment);
+        }
+    };
+
     const scrollSelectedItemIntoView = () => {
         const sidebar = document.getElementById("starlight__sidebar");
         const selectedItem = sidebar?.querySelector('[aria-current="page"]');
@@ -21,5 +49,6 @@ import DefaultSidebar from "@astrojs/starlight/components/Sidebar.astro";
         }
     };
 
+    italicizeGeneralChat();
     scrollSelectedItemIntoView();
 </script>
