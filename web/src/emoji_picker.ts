@@ -427,6 +427,26 @@ export function is_emoji_present_in_text(text: string, emoji_dict: EmojiDict): b
     return false;
 }
 
+export function get_search_result_emoji_name(
+    emoji_dict: EmojiDict,
+    search_terms: string[],
+): string | undefined {
+    for (const alias of emoji_dict.aliases) {
+        if (search_terms.every((search_term) => alias.includes(search_term))) {
+            return alias;
+        }
+    }
+
+    const matches_search_keywords = search_terms.every((search_term) =>
+        emoji_dict.search_keywords.some((keyword) => keyword.toLowerCase().includes(search_term)),
+    );
+    if (matches_search_keywords) {
+        return emoji_dict.name;
+    }
+
+    return undefined;
+}
+
 function filter_emojis(): void {
     const $elt = $<HTMLInputElement>("input#emoji-popover-filter").expectOne();
     const query = $elt.val()!.trim().toLowerCase();
@@ -441,12 +461,12 @@ function filter_emojis(): void {
             }
             const emojis = category.emojis;
             for (const emoji_dict of emojis) {
-                for (const alias of emoji_dict.aliases) {
-                    const match = search_terms.every((search_term) => alias.includes(search_term));
-                    if (match) {
-                        search_results.push({...emoji_dict, emoji_name: alias});
-                        break; // We only need the first matching alias per emoji.
-                    }
+                const search_result_emoji_name = get_search_result_emoji_name(
+                    emoji_dict,
+                    search_terms,
+                );
+                if (search_result_emoji_name !== undefined) {
+                    search_results.push({...emoji_dict, emoji_name: search_result_emoji_name});
                 }
 
                 // using query instead of search_terms because it's possible multiple emojis were input
@@ -458,8 +478,17 @@ function filter_emojis(): void {
         }
 
         const sorted_search_results = typeahead.sort_emojis(search_results, query);
+        const frequently_used_emoji_count = typeahead.get_frequently_used_emoji_matches(
+            sorted_search_results,
+            query,
+        ).length;
         const rendered_search_results = render_emoji_popover_search_results({
-            search_results: sorted_search_results,
+            search_results: sorted_search_results.map((emoji_dict, index) => ({
+                emoji_dict,
+                separator_before:
+                    frequently_used_emoji_count > 0 && index === frequently_used_emoji_count,
+                index,
+            })),
         });
         $(".emoji-search-results").html(rendered_search_results);
         scroll_util.reset_scrollbar($(".emoji-search-results-container"));

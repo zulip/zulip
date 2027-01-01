@@ -1,3 +1,6 @@
 {{#each search_results}}
-    {{> emoji_popover_emoji type="emoji_search_result" section="0" index=@index emoji_dict=this }}
+    {{#if separator_before}}
+        <div class="emoji-search-results-divider"></div>
+    {{/if}}
+    {{> emoji_popover_emoji type="emoji_search_result" section="0" index=index emoji_dict=emoji_dict }}
 {{/each}}

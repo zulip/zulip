@@ -983,6 +983,10 @@ input[type="checkbox"] {
         margin-top: 10px;
     }
 
+    .emoji_search_keywords_input{
+        margin-top: 10px;
+    }
+
     #emoji-file-name {
         white-space: nowrap;
         font-style: italic;

@@ -316,6 +316,35 @@ run_test("sort_emojis: th", () => {
     ]);
 });
 
+run_test("sort_emojis: frequently used before exact name matches", () => {
+    const frequently_used_emoji = {
+        emoji_name: "thumbs_up",
+        emoji_code: "recent",
+        is_realm_emoji: false,
+    };
+    const exact_name_match = {
+        emoji_name: "thumb",
+        emoji_code: "exact",
+        is_realm_emoji: false,
+    };
+    const keyword_match = {
+        emoji_name: "good",
+        search_keywords: ["thumb"],
+        is_realm_emoji: true,
+    };
+    typeahead.set_frequently_used_emojis([
+        {emoji_type: "unicode_emoji", emoji_code: frequently_used_emoji.emoji_code},
+    ]);
+
+    const sorted_emojis = typeahead.sort_emojis(
+        [exact_name_match, keyword_match, frequently_used_emoji],
+        "thumb",
+    );
+    typeahead.set_frequently_used_emojis(typeahead.get_popular_emojis());
+
+    assert.deepEqual(sorted_emojis, [frequently_used_emoji, exact_name_match, keyword_match]);
+});
+
 run_test("sort_emojis: sm", () => {
     const emoji_list = [
         {emoji_name: "smile", is_realm_emoji: true},

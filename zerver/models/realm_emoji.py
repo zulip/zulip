@@ -18,6 +18,7 @@ class EmojiInfo(TypedDict):
     deactivated: bool
     author_id: int | None
     still_url: str | None
+    search_keywords: list[str]
 
 
 def get_all_custom_emoji_for_realm_cache_key(realm_id: int) -> str:
@@ -41,6 +42,9 @@ class RealmEmoji(models.Model):
             ),
         ]
     )
+
+    # Nullable to allow the previous release to keep creating emoji during deployment.
+    search_keywords = models.JSONField(default=list, blank=True, null=True)
 
     # The basename of the custom emoji's filename; see PATH_ID_TEMPLATE for the full path.
     file_name = models.TextField(db_index=True, null=True, blank=True)
@@ -81,6 +85,7 @@ def emoji_as_emojiinfo(realm_emoji: RealmEmoji) -> EmojiInfo:
         deactivated=realm_emoji.deactivated,
         author_id=author_id,
         still_url=None,
+        search_keywords=realm_emoji.search_keywords or [],
     )
 
     if realm_emoji.is_animated:
