@@ -17,7 +17,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandParser
 from django.core.validators import validate_email
 from django.db import connection
-from django.db.models import F
+from django.db.models import F, Q
 from django.db.models.signals import post_delete
 from django.utils.timezone import now as timezone_now
 from typing_extensions import override
@@ -1244,7 +1244,12 @@ class Command(ZulipBaseCommand):
                 bot_owner=desdemona,
             )
 
-        mark_all_messages_as_read()
+        if options["test_suite"]:
+            UserMessage.objects.filter(user_profile__is_bot=False).update(
+                flags=F("flags").bitor(UserMessage.flags.read),
+            )
+        else:
+            mark_all_messages_as_read()
         # Not everything above invalidates the cache entries it makes
         # stale, so flush again before the development server reads them.
         flush_memcached()
@@ -1255,16 +1260,16 @@ class Command(ZulipBaseCommand):
 
 def mark_all_messages_as_read() -> None:
     """
-    We want to keep these flags mostly intact after we create
-    messages. The is_private flag, for example, would be bad to overwrite.
+    Mark messages older than eight hours and each user's own messages as read.
 
-    So we're careful to only toggle the read flag.
-
-    We exclude marking messages as read for bots, since bots, by
-    default, never mark messages as read.
+    We only toggle the read flag to preserve other message flags.
+    Bots are excluded because they do not mark messages as read by default.
     """
-    # Mark all messages as read
-    UserMessage.objects.filter(user_profile__is_bot=False).update(
+    cutoff_time = timezone_now() - timedelta(hours=8)
+
+    UserMessage.objects.filter(user_profile__is_bot=False).filter(
+        Q(message__date_sent__lt=cutoff_time) | Q(message__sender=F("user_profile"))
+    ).update(
         flags=F("flags").bitor(UserMessage.flags.read),
     )
 
