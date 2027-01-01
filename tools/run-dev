@@ -81,8 +81,27 @@ parser.add_argument(
     action="store_true",
     help="Run help center dev server on port 9991 without running the Zulip web app and related services",
 )
+parser.add_argument(
+    "--live",
+    action="store_true",
+    help="Generate live conversations while the development server is running.",
+)
+parser.add_argument(
+    "--exclude-user",
+    help="Email address of the user to exclude from generated activity. Requires --live.",
+)
 add_provision_check_override_param(parser)
 options = parser.parse_args()
+
+if options.live and not options.exclude_user:
+    parser.error("--live requires --exclude-user.")
+
+if options.exclude_user and not options.live:
+    parser.error("--exclude-user can only be used with --live.")
+
+if options.live and options.streamlined:
+    parser.error("--live cannot be used with --streamlined.")
+
 help_center_dev_server_enabled = (
     options.help_center_dev_server and not options.help_center_static_build
 )
@@ -190,6 +209,20 @@ def server_processes() -> list[list[str]]:
             f"127.0.0.1:{tornado_port}",
         ],
     ]
+
+    if options.live:
+        assert options.exclude_user is not None
+        main_cmds.append(
+            [
+                "./manage.py",
+                "generate_live_conversations",
+                *manage_args,
+                "--exclude-user",
+                options.exclude_user,
+                "--continuous",
+                "--automated",
+            ]
+        )
 
     if options.streamlined:
         # The streamlined operation allows us to do many
