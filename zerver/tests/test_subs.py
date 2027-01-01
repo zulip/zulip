@@ -3227,7 +3227,8 @@ class StreamAdminTest(ZulipTestCase):
         if expect_can_subscribe:
             self.assert_json_success(result)
         else:
-            self.assert_json_error(result, "Unable to access channel (privstream).")
+            self.assert_json_error(result, "Insufficient permission", status_code=403)
+            self.assertEqual(result.json()["code"], "PERMISSION_DENIED")
 
             # now grant content access
             setting_group_member_dict = UserGroupMembersData(
@@ -4622,7 +4623,7 @@ class SubscriptionAPITest(ZulipTestCase):
             is_web_public=is_web_public,
             allow_fail=True,
         )
-        self.assert_json_error(result, "Insufficient permission")
+        self.assert_json_error(result, "Insufficient permission", status_code=403)
 
         self.subscribe_via_post(iago, ["new_stream1"], invite_only=invite_only)
 
@@ -4640,7 +4641,7 @@ class SubscriptionAPITest(ZulipTestCase):
             is_web_public=is_web_public,
             allow_fail=True,
         )
-        self.assert_json_error(result, "Insufficient permission")
+        self.assert_json_error(result, "Insufficient permission", status_code=403)
 
         do_set_realm_property(realm, "waiting_period_threshold", 0, acting_user=None)
         self.subscribe_via_post(cordelia, ["new_stream2"], invite_only=invite_only)
@@ -4658,7 +4659,7 @@ class SubscriptionAPITest(ZulipTestCase):
             is_web_public=is_web_public,
             allow_fail=True,
         )
-        self.assert_json_error(result, "Insufficient permission")
+        self.assert_json_error(result, "Insufficient permission", status_code=403)
 
         self.subscribe_via_post(desdemona, ["new_stream3"], invite_only=invite_only)
 
@@ -4675,7 +4676,7 @@ class SubscriptionAPITest(ZulipTestCase):
             is_web_public=is_web_public,
             allow_fail=True,
         )
-        self.assert_json_error(result, "Insufficient permission")
+        self.assert_json_error(result, "Insufficient permission", status_code=403)
 
         self.subscribe_via_post(iago, ["new_stream4"], invite_only=invite_only)
         self.subscribe_via_post(cordelia, ["new_stream5"], invite_only=invite_only)
@@ -6278,7 +6279,8 @@ class InviteOnlyStreamTest(ZulipTestCase):
         # Subscribing oneself to an invite-only stream is not allowed
         self.login_user(othello)
         result = self.subscribe_via_post(othello, [stream_name], allow_fail=True)
-        self.assert_json_error(result, "Unable to access channel (Saxony).")
+        self.assert_json_error(result, "Insufficient permission", status_code=403)
+        self.assertEqual(result.json()["code"], "PERMISSION_DENIED")
 
         # authorization_errors_fatal=False works
         self.login_user(othello)

@@ -258,7 +258,7 @@ class TestCreateStreams(ZulipTestCase):
             allow_fail=True,
             subdomain="zulip",
         )
-        self.assert_json_error(result, "Insufficient permission")
+        self.assert_json_error(result, "Insufficient permission", status_code=403)
 
         self.set_user_role(user_profile, UserProfile.ROLE_REALM_ADMINISTRATOR)
         result = self.subscribe_via_post(
@@ -504,7 +504,7 @@ class TestCreateStreams(ZulipTestCase):
                 is_web_public=is_web_public,
             )
             if expect_fail:
-                self.assert_json_error(result, "Insufficient permission")
+                self.assert_json_error(result, "Insufficient permission", status_code=403)
                 return
 
             self.assert_json_success(result)
