@@ -348,7 +348,10 @@ export async function warn_if_mentioning_unsubscribed_user(
                     ? $t({defaultMessage: "Subscribe them"})
                     : null,
                 can_subscribe_other_users,
-                name: mentioned.user.full_name,
+                display_value: mentioned.user.full_name,
+                img_src: people.small_avatar_url_for_person(mentioned.user),
+                is_active: people.is_person_active(user_id),
+                is_current_user: people.is_my_user_id(user_id),
                 classname: compose_banner.CLASSNAMES.recipient_not_subscribed,
                 should_add_guest_user_indicator: people.should_add_guest_user_indicator(user_id),
             };

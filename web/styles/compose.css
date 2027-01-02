@@ -1088,6 +1088,12 @@
     }
 }
 
+.recipient_not_subscribed .banner_content {
+    /* Offset the pill's extra line height to keep the buttons centered. */
+    padding-top: calc(8px - (var(--height-input-pill) - 1.2em) / 2);
+    padding-bottom: calc(8px - (var(--height-input-pill) - 1.2em) / 2);
+}
+
 .composition-area {
     position: relative;
     flex: 1;

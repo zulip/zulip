@@ -73,6 +73,7 @@ IGNORED_PHRASES = [
     # so we need more of the sentence.
     r"<z-user></z-user> will have the same role",
     r"<z-user></z-user> will have the same properties",
+    r"<z-user></z-user> is not subscribed to this channel",
     # Things using "I"
     r"I understand",
     r"I'm",

@@ -411,7 +411,8 @@
    profile cards when clicked. */
 .user-type-custom-field-pill-container > .display_only_pill,
 .panel_user_list > .pill-container,
-.creator_details > .display_only_pill {
+.creator_details > .display_only_pill,
+.recipient_not_subscribed .banner_message > .display_only_pill {
     gap: 2px;
     flex-wrap: nowrap;
 
@@ -475,14 +476,36 @@
 }
 
 .group_entirely_not_subscribed .display_only_group_pill,
-.creator_details > .display_only_pill {
+.creator_details > .display_only_pill,
+.recipient_not_subscribed .banner_message > .display_only_pill {
     /* In places where the pills are not used in tables,
        but instead alongside text, we revert back to the
        baseline vertical alignment. */
     vertical-align: baseline;
 }
 
-.creator_details > .display_only_pill.inline_with_text_pill {
+.recipient_not_subscribed .banner_message > .display_only_pill {
+    background-color: transparent;
+
+    > .pill {
+        /* Match the fill of the banner's action button. */
+        background-color: var(
+            --color-background-warning-main-view-banner-action-button
+        );
+        outline-color: var(--color-border-warning-main-view-banner);
+
+        &:hover {
+            background-color: var(
+                --color-background-warning-main-view-banner-action-button-hover
+            );
+        }
+    }
+}
+
+.creator_details > .display_only_pill.inline_with_text_pill,
+.recipient_not_subscribed
+    .banner_message
+    > .display_only_pill.inline_with_text_pill {
     padding: 0;
 
     > .pill {
