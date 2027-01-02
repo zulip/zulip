@@ -623,6 +623,12 @@ function initiate_topic_search(): void {
 
 class LeftSidebarListCursor extends ListCursor<JQuery> {
     override adjust_scroll($li: JQuery): void {
+        // Focusing the filter moves the cursor to the first row
+        // without highlighting it, which shouldn't scroll the left
+        // sidebar.
+        if (!this.is_highlight_visible) {
+            return;
+        }
         $li[0]!.scrollIntoView({
             block: "center",
         });
@@ -858,8 +864,15 @@ function handle_left_sidebar_arrow_navigation(e: JQuery.KeyDownEvent): void {
     e.stopPropagation();
 }
 
-function focus_left_sidebar_filter(e: JQuery.ClickEvent): void {
+function reset_left_sidebar_cursor_for_filter_focus(): void {
+    // An empty filter shows no highlighted row until the arrow keys
+    // are used, even if they were used before it was focused.
+    left_sidebar_cursor.set_is_highlight_visible(ui_util.get_left_sidebar_search_term() !== "");
     left_sidebar_cursor.reset();
+}
+
+function focus_left_sidebar_filter(e: JQuery.ClickEvent): void {
+    reset_left_sidebar_cursor_for_filter_focus();
     e.stopPropagation();
 }
 
@@ -970,5 +983,5 @@ export function initiate_search(): void {
     show_left_sidebar();
     $filter.trigger("focus");
 
-    left_sidebar_cursor.reset();
+    reset_left_sidebar_cursor_for_filter_focus();
 }
