@@ -188,7 +188,8 @@ Hello, and welcome to Zulip!👋 {inform_about_tracked_onboarding_messages_text}
 
     welcome_bot_custom_message_id = None
     welcome_bot_intro_message_id = sent_messages[0].message_id
-    if welcome_bot_custom_message_string:
+    # The custom message isn't sent if it fails to render.
+    if len(sent_messages) > 1:
         welcome_bot_custom_message_id = sent_messages[1].message_id
 
     return InitialDirectMessageIDs(
