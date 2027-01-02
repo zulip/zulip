@@ -929,15 +929,19 @@ WSL instance) is also usually helpful.
 
 Bringing up a development environment for the first time involves
 downloading many packages from the Ubuntu archive. The Ubuntu cloud
-images use the global mirror `http://archive.ubuntu.com/ubuntu/` by
-default, but you may find that you can speed up the download by using
-a local mirror closer to your location. To do this, create
+images use `http://archive.ubuntu.com/ubuntu/` on x86-64 and
+`http://ports.ubuntu.com/ubuntu-ports/` on ARM64 by default. You may find
+that you can speed up the download by using a local mirror closer to
+your location. To do this, create
 `~/.zulip-vagrant-config` and add a line like this, replacing the URL
 as appropriate:
 
 ```text
 UBUNTU_MIRROR http://us.archive.ubuntu.com/ubuntu/
 ```
+
+On ARM64, choose a mirror that provides the Ubuntu ports archive, for example
+`UBUNTU_MIRROR https://ports.ubuntu.com/ubuntu-ports/`.
 
 ### Specifying a proxy
 
