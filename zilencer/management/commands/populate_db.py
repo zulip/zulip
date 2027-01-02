@@ -42,7 +42,7 @@ from zerver.actions.streams import bulk_add_subscriptions
 from zerver.actions.user_groups import create_user_group_in_database
 from zerver.actions.user_settings import do_change_user_setting
 from zerver.actions.users import do_change_user_role
-from zerver.lib.bulk_create import bulk_create_streams
+from zerver.lib.bulk_create import BulkStreamOptions, bulk_create_streams
 from zerver.lib.digest import DIGEST_CUTOFF
 from zerver.lib.generate_test_data import create_test_data, generate_topics
 from zerver.lib.management import ZulipBaseCommand
@@ -160,7 +160,7 @@ def clear_database() -> None:
     post_delete.connect(flush_alert_word, sender=AlertWord)
 
 
-def subscribe_users_to_streams(realm: Realm, stream_dict: dict[str, dict[str, Any]]) -> None:
+def subscribe_users_to_streams(realm: Realm, stream_dict: dict[str, BulkStreamOptions]) -> None:
     subscriptions_to_add = []
     event_time = timezone_now()
     # Backdate few channel subscriptions to support digest previews in dev.
@@ -698,7 +698,7 @@ class Command(ZulipBaseCommand):
             zulip_discussion_channel_name,
             zulip_sandbox_channel_name,
         ]
-        stream_dict: dict[str, dict[str, Any]] = {
+        stream_dict: dict[str, BulkStreamOptions] = {
             "Denmark": {"description": "A Scandinavian country"},
             "Scotland": {"description": "Located in the United Kingdom", "creator": iago},
             "Venice": {"description": "A northeastern Italian city", "creator": polonius},
@@ -1110,7 +1110,7 @@ class Command(ZulipBaseCommand):
                 "For user-facing information and questions",
                 acting_user=iago,
             )
-            zulip_stream_dict: dict[str, dict[str, Any]] = {
+            zulip_stream_dict: dict[str, BulkStreamOptions] = {
                 "devel": {
                     "description": "For developing",
                     "folder_id": engineering_channel_folder.id,
