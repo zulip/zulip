@@ -287,8 +287,49 @@ class TestSendWebhookFixtureMessage(ZulipTestCase):
         self.assertTrue(orjson_mock.loads.called)
         self.assertTrue(open_mock.called)
         client.post.assert_called_once_with(
-            self.url, b"{}", content_type="application/json", HTTP_HOST="zulip.testserver"
+            self.url,
+            b"{}",
+            content_type="application/json",
+            follow=False,
+            secure=False,
+            headers=None,
+            query_params=None,
+            HTTP_HOST="zulip.testserver",
         )
+
+    def test_command_sends_custom_headers(self) -> None:
+        bot = self.example_user("webhook_bot")
+        url = f"/api/v1/external/github?api_key={bot.api_key}&stream=Denmark"
+
+        call_command(
+            self.COMMAND_NAME,
+            fixture="zerver/webhooks/github/fixtures/member.json",
+            url=url,
+            custom_headers='{"X-GitHub-Event": "member"}',
+        )
+
+        message = self.get_last_message()
+        self.assertEqual(message.sender_id, bot.id)
+        self.assertEqual(message.topic_name(), "public-repo")
+        self.assertEqual(
+            message.content,
+            "baxterthehacker added [octocat](https://github.com/octocat) to [public-repo](https://github.com/baxterthehacker/public-repo).",
+        )
+
+    def test_command_custom_host_header_overrides_realm_host(self) -> None:
+        bot = self.example_user("webhook_bot")
+        url = f"/api/v1/external/github?api_key={bot.api_key}&stream=Denmark"
+
+        with (
+            self.assertLogs(level="WARNING"),
+            self.assertRaisesRegex(CommandError, "Account is not associated with this subdomain"),
+        ):
+            call_command(
+                self.COMMAND_NAME,
+                fixture="zerver/webhooks/github/fixtures/member.json",
+                url=url,
+                custom_headers='{"X-GitHub-Event": "member", "Host": "lear.testserver"}',
+            )
 
 
 class TestGenerateRealmCreationLink(ZulipTestCase):

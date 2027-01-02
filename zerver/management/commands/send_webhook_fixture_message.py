@@ -51,7 +51,7 @@ approach shown above.
             parser, help="Specify which realm/subdomain to connect to; default is zulip"
         )
 
-    def parse_headers(self, custom_headers: str | None) -> dict[str, str] | None:
+    def parse_headers(self, custom_headers: str | None) -> dict[str, str]:
         if not custom_headers:
             return {}
         try:
@@ -81,18 +81,18 @@ approach shown above.
             realm = get_realm("zulip")
 
         client = Client()
-        if headers:
-            result = client.post(
-                options["url"],
-                json,
-                content_type="application/json",
-                HTTP_HOST=realm.host,
-                extra=headers,
-            )
-        else:
-            result = client.post(
-                options["url"], json, content_type="application/json", HTTP_HOST=realm.host
-            )
+        http_host = headers.pop("HTTP_HOST", realm.host)
+        result = client.post(
+            options["url"],
+            json,
+            content_type="application/json",
+            follow=False,
+            secure=False,
+            headers=None,
+            query_params=None,
+            HTTP_HOST=http_host,
+            **headers,
+        )
         if result.status_code != 200:
             raise CommandError(f"Error status {result.status_code}: {result.content!r}")
 
