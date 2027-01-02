@@ -7,7 +7,6 @@ from pydantic import Json
 
 from zerver.decorator import webhook_view
 from zerver.lib.exceptions import UnsupportedWebhookEventTypeError
-from zerver.lib.external_accounts import DEFAULT_EXTERNAL_ACCOUNTS
 from zerver.lib.markdown.fenced_code import get_unused_fence
 from zerver.lib.mention import silent_mention_syntax_for_user
 from zerver.lib.partial import partial
@@ -638,9 +637,8 @@ def get_repo_name(payload: WildValue) -> str:
 
 
 def get_user_mention(realm: Realm, username: str, fallback_name: str) -> str:
-    external_account_field_name = str(DEFAULT_EXTERNAL_ACCOUNTS["gitlab"].name)
     zulip_user = guess_zulip_user_from_external_account(
-        realm, username, external_account_field_name, external_username_case_insensitive=True
+        realm, username, "gitlab", external_username_case_insensitive=True
     )
 
     if zulip_user is not None:

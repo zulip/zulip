@@ -9,6 +9,7 @@ from enum import Enum
 from typing import Annotated, Any, TypeAlias
 from urllib.parse import unquote
 
+import orjson
 import requests
 from django.conf import settings
 from django.http import HttpRequest
@@ -351,21 +352,12 @@ def validate_webhook_signature(
         raise JsonableError(_("Webhook signature verification failed."))
 
 
-def guess_zulip_user_from_external_account(
+def _lookup_user_by_external_account_value(
     realm: Realm,
+    external_account_field: CustomProfileField,
     external_username: str,
-    external_account_field_name: str,
     external_username_case_insensitive: bool,
 ) -> UserProfile | None:
-    try:
-        external_account_field = CustomProfileField.objects.get(
-            realm=realm,
-            field_type=CustomProfileField.EXTERNAL_ACCOUNT,
-            name=external_account_field_name,
-        )
-    except CustomProfileField.DoesNotExist:
-        return None
-
     lookup = "value__iexact" if external_username_case_insensitive else "value__exact"
 
     try:
@@ -383,6 +375,45 @@ def guess_zulip_user_from_external_account(
         return matching_user.user_profile
     except (CustomProfileFieldValue.DoesNotExist, CustomProfileFieldValue.MultipleObjectsReturned):
         return None
+
+
+def guess_zulip_user_from_external_account(
+    realm: Realm,
+    external_username: str,
+    external_account_subtype: str,
+    external_username_case_insensitive: bool,
+    custom_field_name: str | None = None,
+) -> UserProfile | None:
+    if external_account_subtype == "custom":
+        # Custom external account fields have no stable identifier beyond
+        # the admin-chosen name, so the caller must pass it explicitly.
+        assert custom_field_name is not None
+        try:
+            external_account_field = CustomProfileField.objects.get(
+                realm=realm,
+                field_type=CustomProfileField.EXTERNAL_ACCOUNT,
+                name=custom_field_name,
+            )
+        except CustomProfileField.DoesNotExist:
+            return None
+    else:
+        # Default external account fields are stored by subtype in field_data,
+        # a stable English identifier (e.g. "github", "gitlab", "atlassian").
+        try:
+            external_account_field = next(
+                field
+                for field in CustomProfileField.objects.filter(
+                    realm=realm,
+                    field_type=CustomProfileField.EXTERNAL_ACCOUNT,
+                )
+                if orjson.loads(field.field_data or "{}").get("subtype") == external_account_subtype
+            )
+        except StopIteration:
+            return None
+
+    return _lookup_user_by_external_account_value(
+        realm, external_account_field, external_username, external_username_case_insensitive
+    )
 
 
 def get_service_api_data(
