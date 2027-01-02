@@ -25,6 +25,28 @@
 }
 
 .todo-widget {
+    .todo-task-edit-bar {
+        /* Offset the list item's inline-start padding from
+           rendered_markdown.css, so the edit bar lines up with
+           the add-task bar and the list title bar. */
+        margin-inline-start: -0.7em;
+
+        .widget-error {
+            /* Give the error a line of its own under the inputs and
+               buttons, rather than taking space from them. */
+            flex-basis: 100%;
+        }
+    }
+
+    .todo-task-edit-inputs-wrapper {
+        display: flex;
+        /* Mirror the bar's own wrapping and spacing, so the inputs lay
+           out as if they were direct children of it. */
+        flex: 1 1 auto;
+        flex-flow: row wrap;
+        gap: 5px;
+    }
+
     .add-task-bar {
         display: flex;
         /* Ensure controls remain visible on narrower screens. */
@@ -277,6 +299,8 @@ input {
 
 .poll-question-check,
 .poll-question-remove,
+.todo-task-edit-check,
+.todo-task-edit-cancel,
 .todo-task-list-title-check,
 .todo-task-list-title-remove {
     display: flex;
@@ -295,13 +319,48 @@ input {
     background-color: var(--color-background-zulip-button);
     font-size: inherit;
 
-    &:hover {
+    &:hover:not(:disabled) {
         border-color: var(--color-border-zulip-button-interactive);
         background-color: var(--color-background-zulip-button-hover);
     }
+
+    &:disabled {
+        cursor: not-allowed;
+    }
+}
+
+.todo-edit-task-icon {
+    opacity: 0;
+    transition: opacity 0.15s ease-out;
+    /* Prevent the focus outline from being clipped by the
+       `overflow: hidden` message content when a long task
+       pushes this button to the edge of the row. */
+    margin-inline-end: 2px;
+
+    /* Always display edit icon for touch based devices */
+    @media (hover: none) {
+        opacity: 1;
+        transition: none;
+    }
+
+    &:focus-visible {
+        opacity: 1;
+    }
+
+    .zulip-icon {
+        /* Smaller than the list title's pencil, to suit the task
+           text; this also centers it on the task's first line. */
+        font-size: 0.8em; /* 12.8px at 16px/em */
+    }
+}
+
+.todo-task-item:hover .todo-edit-task-icon {
+    opacity: 1;
+    transition: opacity 0.1s ease-in;
 }
 
 .poll-edit-question,
+.todo-edit-task-icon,
 .todo-edit-task-list-title {
     padding: 0;
     border: none;
@@ -325,7 +384,8 @@ input {
 }
 
 .poll-question-bar,
-.todo-task-list-title-bar {
+.todo-task-list-title-bar,
+.todo-task-edit-bar {
     flex: 1 1 auto;
     display: flex;
     /* Ensure controls remain visible on narrower screens. */
@@ -333,13 +393,18 @@ input {
     /* The row gap spaces the rows when the buttons wrapper wraps
        below.  The buttons wrapper reserves 2px of inline margin
        for its focus outline, so the 3px column gap preserves the
-       5px of space between the input and the buttons wrapper. */
+       5px of space between the inputs and the buttons wrapper. */
     gap: 5px 3px;
+}
+
+.poll-question-bar,
+.todo-task-list-title-bar {
     margin-bottom: var(--markdown-interelement-space-px);
 }
 
 .poll-question-buttons-wrapper,
-.todo-task-list-title-buttons-wrapper {
+.todo-task-list-title-buttons-wrapper,
+.todo-task-edit-buttons-wrapper {
     display: flex;
     /* Keep the pair of buttons on one line; the bar wraps them as
        a single unit instead. */
