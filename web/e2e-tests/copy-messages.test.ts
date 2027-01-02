@@ -17,6 +17,7 @@ type CopyMessagesOptions = {
     end_message: string;
     partial_selection_config?: PartialSelectionConfig;
     send_copied_plain_text?: boolean;
+    preserve_timestamps?: boolean;
 };
 
 async function copy_messages({
@@ -25,6 +26,7 @@ async function copy_messages({
     end_message,
     partial_selection_config,
     send_copied_plain_text,
+    preserve_timestamps,
 }: CopyMessagesOptions): Promise<string[]> {
     return await page.evaluate(
         (
@@ -32,6 +34,7 @@ async function copy_messages({
             end_message: string,
             partial_selection_config?: PartialSelectionConfig,
             send_copied_plain_text?: boolean,
+            preserve_timestamps?: boolean,
         ) => {
             function get_message_node(message: string): Element {
                 return [...document.querySelectorAll(".message-list .message_content")].find(
@@ -79,7 +82,10 @@ async function copy_messages({
 
             if (send_copied_plain_text) {
                 const copied_plain_text = clipboard_data.getData("text/plain");
-                return copied_plain_text.split("\n");
+                const lines = copied_plain_text.split("\n");
+                return preserve_timestamps
+                    ? lines
+                    : lines.map((line) => line.replace(/^\[[^\]\n]+\] (?=[^:\n]+:$)/, ""));
             }
 
             const copied_html = clipboard_data.getData("text/html");
@@ -91,13 +97,19 @@ async function copy_messages({
             // Empty paragraphs are inserted only to separate consecutive
             // messages with a blank line; skip them when collecting lines.
             return [...doc.body.children]
-                .map((el) => el.textContent.trim())
+                .map((el) => {
+                    const line = el.textContent.trim();
+                    return !preserve_timestamps && el.tagName === "B" && line.endsWith(":")
+                        ? line.replace(/^\[.*?\] /, "")
+                        : line;
+                })
                 .filter((line) => line !== "");
         },
         start_message,
         end_message,
         partial_selection_config,
         send_copied_plain_text,
+        preserve_timestamps,
     );
 }
 
@@ -252,6 +264,37 @@ async function test_copying_plain_text(page: Page): Promise<void> {
         "copy paste test B",
     ];
     assert.deepStrictEqual(actual_copied_lines, expected_copied_lines);
+}
+
+async function test_copying_multiple_messages_with_timestamps(page: Page): Promise<void> {
+    const timestamped_sender_line = /^\[[^\]]+:\d\d[^\]]*\] Desdemona:$/;
+    const copied_html_lines = await copy_messages({
+        page,
+        start_message: "copy paste test A",
+        end_message: "copy paste test B",
+        preserve_timestamps: true,
+    });
+    assert.equal(copied_html_lines.length, 4);
+    assert.match(copied_html_lines[0]!, timestamped_sender_line);
+    assert.equal(copied_html_lines[1], "copy paste test A");
+    assert.match(copied_html_lines[2]!, timestamped_sender_line);
+    assert.equal(copied_html_lines[3], "copy paste test B");
+
+    const copied_plain_text_lines = await copy_messages({
+        page,
+        start_message: "copy paste test A",
+        end_message: "copy paste test B",
+        send_copied_plain_text: true,
+        preserve_timestamps: true,
+    });
+    assert.equal(copied_plain_text_lines.length, 5);
+    assert.match(copied_plain_text_lines[0]!, timestamped_sender_line);
+    assert.equal(copied_plain_text_lines[1], "copy paste test A");
+    assert.equal(copied_plain_text_lines[2], "");
+    assert.match(copied_plain_text_lines[3]!, timestamped_sender_line);
+    assert.equal(copied_plain_text_lines[4], "copy paste test B");
+    assert.equal(copied_plain_text_lines[0], copied_html_lines[0]);
+    assert.equal(copied_plain_text_lines[3], copied_html_lines[2]);
 }
 
 async function test_copying_plain_text_from_two_topics(page: Page): Promise<void> {
@@ -745,6 +788,7 @@ async function copy_paste_test(page: Page): Promise<void> {
     await test_copying_through_trailing_sender_name(page);
     await test_copying_repeated_text_suffix_through_next_sender(page);
     await test_multiple_message_selection_with_partially_selected_bookend_messages(page);
+    await test_copying_multiple_messages_with_timestamps(page);
     await test_copying_plain_text(page);
     await test_copying_plain_text_from_two_topics(page);
     await test_copying_from_channel_view(page);
