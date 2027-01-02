@@ -25,6 +25,7 @@ from typing_extensions import ParamSpec
 from zulip import Client
 
 from zerver.actions.realm_emoji import check_add_realm_emoji
+from zerver.lib.avatar import avatar_url
 from zerver.lib.storage import static_path
 from zerver.models.realm_emoji import RealmEmoji
 from zerver.models.realms import get_realm
@@ -2152,6 +2153,60 @@ def add_channel(client: Client) -> None:
     validate_against_openapi_schema(result, "/channels/create", "post", "200")
 
 
+@openapi_test_function("/avatar/{user_id}:get")
+def get_user_avatar_by_id(client: Client) -> None:
+    user_id = 10
+    ensure_users([user_id], ["hamlet"])
+    user_profile = UserProfile.objects.get(id=user_id)
+
+    # {code_example|start}
+    # Get a user's avatar URL given their user ID.
+    result = client.get_avatar_url_by_id(user_id)
+    # {code_example|end}
+    assert result == avatar_url(user_profile, medium=False)
+
+
+@openapi_test_function("/avatar/{email}:get")
+def get_user_avatar_by_email(client: Client) -> None:
+    user_id = 10
+    ensure_users([user_id], ["hamlet"])
+    user_profile = UserProfile.objects.get(id=user_id)
+    email = user_profile.email
+
+    # {code_example|start}
+    # Get a user's avatar URL given their Zulip API email address.
+    result = client.get_avatar_url_by_email(email)
+    # {code_example|end}
+    assert result == avatar_url(user_profile, medium=False)
+
+
+@openapi_test_function("/avatar/{user_id}/medium:get")
+def get_medium_user_avatar_by_id(client: Client) -> None:
+    user_id = 10
+    ensure_users([user_id], ["hamlet"])
+    user_profile = UserProfile.objects.get(id=user_id)
+
+    # {code_example|start}
+    # Get a user's medium avatar URL given their user ID.
+    result = client.get_avatar_url_by_id(user_id, medium=True)
+    # {code_example|end}
+    assert result == avatar_url(user_profile, medium=True)
+
+
+@openapi_test_function("/avatar/{email}/medium:get")
+def get_medium_user_avatar_by_email(client: Client) -> None:
+    user_id = 10
+    ensure_users([user_id], ["hamlet"])
+    user_profile = UserProfile.objects.get(id=user_id)
+    email = user_profile.email
+
+    # {code_example|start}
+    # Get a user's medium avatar URL given their Zulip API email address.
+    result = client.get_avatar_url_by_email(email, medium=True)
+    # {code_example|end}
+    assert result == avatar_url(user_profile, medium=True)
+
+
 def test_invalid_api_key(client_with_invalid_key: Client) -> None:
     result = client_with_invalid_key.get_subscriptions()
     assert_error_response(result, code="UNAUTHORIZED")
@@ -2268,6 +2323,10 @@ def test_users(client: Client, owner_client: Client) -> None:
     register_push_device(client)
     register_device(client)
     remove_device(client)
+    get_user_avatar_by_id(client)
+    get_user_avatar_by_email(client)
+    get_medium_user_avatar_by_id(client)
+    get_medium_user_avatar_by_email(client)
 
 
 def test_streams(client: Client, nonadmin_client: Client) -> None:
