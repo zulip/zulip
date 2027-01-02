@@ -10,11 +10,19 @@
 </div>
 <form id="invite-user-form">
     <div class="input-group" id="invitee_emails_container">
-        <label for="invitee_emails" class="modal-field-label">{{t "Emails (one on each line or comma-separated)" }}
+        <label for="invitee_emails" class="modal-field-label">{{t "Emails" }}
             {{> help_link_widget link="/help/invite-new-users#send-email-invitations" }}
         </label>
         <div class="pill-container {{#unless user_has_email_set}}not-editable-by-user{{/unless}}">
             <div class="input" {{#if user_has_email_set}}contenteditable="true"{{/if}}></div>
+        </div>
+        <div class="invite-email-hintline-container">
+            <div class="invite-email-subtitle">
+                {{#tr}}
+                    One on each line or comma-separated
+                {{/tr}}
+            </div>
+            <div class="invite-email-error pill-error-text"></div>
         </div>
     </div>
     <div class="input-group" id="receive-invite-acceptance-notification-container">

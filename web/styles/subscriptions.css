@@ -355,6 +355,21 @@
     opacity: 0.7;
 }
 
+.add-subscribers-hintline-container,
+.add-members-hintline-container {
+    margin-bottom: 10px;
+}
+
+.add-subscribers-hintline-container:has(> .add-subscribers-error:not(:empty))
+    > .add-subscribers-subtitle {
+    display: none;
+}
+
+.add-members-hintline-container:has(> .add-members-error:not(:empty))
+    > .add-members-subtitle {
+    display: none;
+}
+
 .send_notification_to_new_subscribers_container {
     /* Avoid having the clickable area extend to the full width of
     the containing element. */
@@ -364,11 +379,6 @@
     tab content. This shifts the checkbox 2px right, but the effect
     on alignment is negligible. */
     padding-left: 2px;
-}
-
-#stream_settings .add-subscribers-subtitle,
-#user_group_settings .add-members-subtitle {
-    margin-bottom: 10px;
 }
 
 .choose-subscribers-label {

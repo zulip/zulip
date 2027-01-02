@@ -2,6 +2,7 @@ import {parseAddressList, parseOneAddress} from "email-addresses";
 
 import render_input_pill from "../templates/input_pill.hbs";
 
+import {$t} from "./i18n.ts";
 import type {InputPillConfig, InputPillContainer} from "./input_pill.ts";
 import * as input_pill from "./input_pill.ts";
 
@@ -16,18 +17,27 @@ export type EmailPillWidget = InputPillContainer<EmailPill>;
 export function create_item_from_email(
     email: string,
     current_items: EmailPill[],
-): EmailPill | undefined {
+): input_pill.InputPillCreationResult<EmailPill> {
     const original_email = email;
     const parsed_address = parseOneAddress(email);
     if (parsed_address?.type !== "mailbox") {
-        return undefined;
+        return {
+            kind: "error",
+            message: $t({defaultMessage: "One or more entries are not valid email addresses."}),
+        };
     }
 
     const parsed_email = parsed_address.address;
 
     const existing_emails = current_items.map((item) => item.parsed_email);
     if (existing_emails.includes(parsed_email)) {
-        return undefined;
+        return {
+            kind: "error",
+            message: $t(
+                {defaultMessage: '"{email}" has already been added.'},
+                {email: email.trim()},
+            ),
+        };
     }
 
     return {
@@ -87,10 +97,12 @@ export function generate_pill_html(item: EmailPill): string {
 
 export function create_pills(
     $pill_container: JQuery,
+    $error_element: JQuery,
     pill_config?: InputPillConfig,
 ): input_pill.InputPillContainer<EmailPill> {
     const pill_container = input_pill.create({
         $container: $pill_container,
+        $error_element,
         pill_config,
         create_item_from_text: create_item_from_email,
         get_text_from_item: get_email_from_item,

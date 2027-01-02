@@ -4,6 +4,7 @@ import render_input_pill from "../templates/input_pill.hbs";
 
 import * as blueslip from "./blueslip.ts";
 import * as group_permission_settings from "./group_permission_settings.ts";
+import {$t} from "./i18n.ts";
 import type {InputPillConfig, InputPillContainer} from "./input_pill.ts";
 import * as input_pill from "./input_pill.ts";
 import type {User} from "./people.ts";
@@ -39,17 +40,21 @@ export function create_item_from_user_id(
     user_id: string,
     current_items: CombinedPill[],
     pill_config?: InputPillConfig,
-): UserPill | undefined {
+): input_pill.InputPillCreationResult<UserPill> {
+    const existing_users = current_items.filter((item): item is UserPill => item.type === "user");
+    const existing_user_id = people.get_user_id_from_text(user_id, existing_users);
+    const existing_user = existing_users.find((user) => user.user_id === existing_user_id);
+
+    if (existing_user) {
+        return user_already_added_error(existing_user);
+    }
+
     const user = people.maybe_get_user_by_id(Number(user_id), true);
     if (!user) {
         return undefined;
     }
 
     if (pill_config?.exclude_inaccessible_users && user.is_inaccessible_user) {
-        return undefined;
-    }
-
-    if (current_items.some((item) => item.type === "user" && item.user_id === user.user_id)) {
         return undefined;
     }
 
@@ -85,6 +90,41 @@ export function create_item_from_user_id(
 
 export function get_unique_full_name_from_item(item: UserPill): string {
     return people.get_unique_full_name(item.full_name, item.user_id);
+}
+
+function user_already_added_error(user: UserPill): input_pill.InputPillCreationError {
+    return {
+        kind: "error",
+        message: $t(
+            {defaultMessage: "{user} is already added."},
+            {user: get_unique_full_name_from_item(user)},
+        ),
+    };
+}
+
+export function make_user_error(
+    user_id: number,
+    get_message: (user_name: string) => string,
+): input_pill.InputPillCreationError {
+    const user = people.get_by_user_id(user_id);
+    const user_name = people.get_unique_full_name(user.full_name, user.user_id);
+
+    return {
+        kind: "error",
+        message: get_message(user_name),
+    };
+}
+
+export function get_already_member_error(
+    user_id: number,
+    is_member: ((user_id: number) => boolean) | undefined,
+    get_message: (user_name: string) => string,
+): input_pill.InputPillCreationError | undefined {
+    if (is_member?.(user_id)) {
+        return make_user_error(user_id, get_message);
+    }
+
+    return undefined;
 }
 
 export function create_pill_data(person: User): UserPill {

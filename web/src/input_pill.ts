@@ -5,11 +5,14 @@ import assert from "minimalistic-assert";
 
 import render_input_pill from "../templates/input_pill.hbs";
 
+import {$t} from "./i18n.ts";
 import * as keydown_util from "./keydown_util.ts";
 import * as ui_util from "./ui_util.ts";
 import * as util from "./util.ts";
 
 // See https://zulip.readthedocs.io/en/latest/subsystems/input-pills.html
+
+let error_id_counter = 0;
 
 export type InputPillConfig = {
     exclude_inaccessible_users?: boolean;
@@ -18,17 +21,44 @@ export type InputPillConfig = {
     user_id?: number;
 };
 
+export type InputPillCreationError = {
+    kind: "error";
+    message: string;
+};
+
+export type InputPillCreationResult<ItemType> = ItemType | InputPillCreationError | undefined;
+
+export function is_creation_error<ItemType>(
+    result: InputPillCreationResult<ItemType>,
+): result is InputPillCreationError {
+    return (
+        typeof result === "object" &&
+        result !== null &&
+        "kind" in result &&
+        result.kind === "error" &&
+        "message" in result &&
+        typeof result.message === "string"
+    );
+}
+
 type InputPillCreateOptions<ItemType> = {
     $container: JQuery;
+    $error_element?: JQuery;
     pill_config?: InputPillConfig | undefined;
     allow_comma_in_item_text?: boolean;
     create_pill_on_comma?: boolean;
     convert_to_pill_on_enter?: boolean;
+    /*
+     * Creates a pill from the input text.
+     * Returns the created item on success, an InputPillCreationError
+     * for a specific validation failure, or undefined for a generic
+     * validation failure.
+     */
     create_item_from_text: (
         text: string,
         existing_items: ItemType[],
         pill_config?: InputPillConfig,
-    ) => ItemType | undefined;
+    ) => InputPillCreationResult<ItemType>;
     get_text_from_item: (item: ItemType) => string;
     get_display_value_from_item: (item: ItemType) => string;
     generate_pill_html?: (item: ItemType, disabled?: boolean) => string;
@@ -54,6 +84,7 @@ type InputPillStore<ItemType> = {
     pill_config: InputPillCreateOptions<ItemType>["pill_config"];
     $parent: JQuery;
     $input: JQuery;
+    $error_element: JQuery | undefined;
     create_item_from_text: InputPillCreateOptions<ItemType>["create_item_from_text"];
     get_text_from_item: InputPillCreateOptions<ItemType>["get_text_from_item"];
     get_display_value_from_item: InputPillCreateOptions<ItemType>["get_display_value_from_item"];
@@ -110,6 +141,7 @@ export function create<ItemType extends {type: string}>(
         pill_config: opts.pill_config,
         $parent: opts.$container,
         $input: opts.$container.find(".input").expectOne(),
+        $error_element: opts.$error_element,
         create_item_from_text: opts.create_item_from_text,
         get_text_from_item: opts.get_text_from_item,
         get_display_value_from_item: opts.get_display_value_from_item,
@@ -123,6 +155,25 @@ export function create<ItemType extends {type: string}>(
         split_text_to_form_pills: opts.split_text_to_form_pills,
     };
 
+    if (store.$error_element?.length) {
+        let error_id = store.$error_element.attr("id");
+        if (!error_id) {
+            error_id_counter += 1;
+            error_id = `pill-error-${error_id_counter}`;
+            store.$error_element.attr("id", error_id);
+        }
+
+        // Link the input to the inline error element for screen readers.
+        // Preserve any existing aria-describedby IDs rather than replacing them.
+        const described_by = (store.$input.attr("aria-describedby") ?? "")
+            .split(/\s+/)
+            .filter(Boolean);
+
+        if (!described_by.includes(error_id)) {
+            described_by.push(error_id);
+            store.$input.attr("aria-describedby", described_by.join(" "));
+        }
+    }
     // a dictionary of internal functions. Some of these are exposed as well,
     // and nothing in here should be assumed to be private (due to the passing)
     // of the `this` arg in the `Function.prototype.bind` use in the prototype.
@@ -153,10 +204,26 @@ export function create<ItemType extends {type: string}>(
             return store.$input.text().trim() !== "";
         },
 
+        show_error(message: string) {
+            if (!store.$error_element?.length) {
+                return;
+            }
+
+            store.$error_element.text(message);
+            store.$input.attr("aria-invalid", "true");
+        },
+
+        clear_error() {
+            store.$input.removeAttr("aria-invalid");
+            if (store.$error_element?.length) {
+                store.$error_element.text("");
+            }
+        },
+
         create_item(text: string, shake_on_invalid_input = true) {
             const existing_items = funcs.items();
-            const item = store.create_item_from_text(text, existing_items, store.pill_config);
-            if (!item) {
+            const result = store.create_item_from_text(text, existing_items, store.pill_config);
+            if (result === undefined || is_creation_error(result)) {
                 if (shake_on_invalid_input) {
                     store.$input.addClass("input-validation-shake");
 
@@ -164,9 +231,15 @@ export function create<ItemType extends {type: string}>(
                         store.$parent.addClass("invalid");
                     }
                 }
+
+                const message =
+                    result === undefined ? $t({defaultMessage: "Invalid input"}) : result.message;
+
+                funcs.show_error(message);
                 return undefined;
             }
-            return item;
+            funcs.clear_error();
+            return result;
         },
 
         // Helper to generate pill HTML with the appropriate renderer
@@ -196,6 +269,7 @@ export function create<ItemType extends {type: string}>(
             if (store.show_outline_on_invalid_input && store.$parent.hasClass("invalid")) {
                 store.$parent.removeClass("invalid");
             }
+            funcs.clear_error();
 
             // If we check is_pending just after adding a pill, the
             // text is still present until further input, so we
@@ -277,6 +351,7 @@ export function create<ItemType extends {type: string}>(
             while (store.pills.length > 0) {
                 this.removeLastPill(trigger, quiet);
             }
+            funcs.clear_error();
             this.clear(util.the(store.$input));
         },
 
@@ -459,6 +534,9 @@ export function create<ItemType extends {type: string}>(
             ) {
                 store.$parent.removeClass("invalid");
             }
+
+            funcs.clear_error();
+
             store.onTextInputHook?.();
         });
 
