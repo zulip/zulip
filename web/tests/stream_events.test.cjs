@@ -689,18 +689,24 @@ test("process_subscriber_update", ({override}) => {
     const userIds = [104, 2, 3];
     // Sample stream IDs
     const streamIds = [1, 2, 3];
-    stream_data.add_sub_for_tests({
-        stream_id: 1,
-        name: "Rome",
-    });
-    stream_data.add_sub_for_tests({
-        stream_id: 2,
-        name: "Denmark",
-    });
-    stream_data.add_sub_for_tests({
-        stream_id: 3,
-        name: "Paris",
-    });
+    stream_data.add_sub_for_tests(
+        make_stream({
+            stream_id: 1,
+            name: "Rome",
+        }),
+    );
+    stream_data.add_sub_for_tests(
+        make_stream({
+            stream_id: 2,
+            name: "Denmark",
+        }),
+    );
+    stream_data.add_sub_for_tests(
+        make_stream({
+            stream_id: 3,
+            name: "Paris",
+        }),
+    );
     // Call the function being tested
     stream_events.process_subscriber_update(userIds, streamIds);
 

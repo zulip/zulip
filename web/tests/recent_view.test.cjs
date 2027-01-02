@@ -3,6 +3,8 @@
 const assert = require("node:assert/strict");
 
 const {make_realm} = require("./lib/example_realm.cjs");
+const {make_stream} = require("./lib/example_stream.cjs");
+const {make_user} = require("./lib/example_user.cjs");
 const {clock, mock_esm, zrequire} = require("./lib/namespace.cjs");
 const {run_test, noop} = require("./lib/test.cjs");
 const blueslip = require("./lib/zblueslip.cjs");
@@ -246,35 +248,47 @@ const REALM_EMPTY_TOPIC_DISPLAY_NAME = "test general chat";
 set_realm(make_realm({realm_empty_topic_display_name: REALM_EMPTY_TOPIC_DISPLAY_NAME}));
 
 for (const stream_id of [stream1, stream2, stream3, stream4, stream6]) {
-    sub_store.add_hydrated_sub(stream_id, {
-        color: "",
-        invite_only: false,
-        is_web_public: true,
-        is_archived: false,
-        subscribed: true,
-    });
+    sub_store.add_hydrated_sub(
+        stream_id,
+        make_stream({
+            stream_id,
+            color: "",
+            invite_only: false,
+            is_web_public: true,
+            is_archived: false,
+            subscribed: true,
+        }),
+    );
 }
 
-people.add_active_user({
-    email: "alice@zulip.com",
-    user_id: 1,
-    full_name: "Alice Smith",
-});
-people.add_active_user({
-    email: "fred@zulip.com",
-    user_id: 2,
-    full_name: "Fred Flintstone",
-});
-people.add_active_user({
-    email: "spike@zulip.com",
-    user_id: 3,
-    full_name: "Spike Spiegel",
-});
-people.add_active_user({
-    email: "eren@zulip.com",
-    user_id: 4,
-    full_name: "Eren Yeager",
-});
+people.add_active_user(
+    make_user({
+        email: "alice@zulip.com",
+        user_id: 1,
+        full_name: "Alice Smith",
+    }),
+);
+people.add_active_user(
+    make_user({
+        email: "fred@zulip.com",
+        user_id: 2,
+        full_name: "Fred Flintstone",
+    }),
+);
+people.add_active_user(
+    make_user({
+        email: "spike@zulip.com",
+        user_id: 3,
+        full_name: "Spike Spiegel",
+    }),
+);
+people.add_active_user(
+    make_user({
+        email: "eren@zulip.com",
+        user_id: 4,
+        full_name: "Eren Yeager",
+    }),
+);
 
 people.initialize_current_user(1);
 muted_users.add_muted_user(2, 17947949);

@@ -754,7 +754,7 @@ test("save_topic_links", () => {
     assert_maps_empty();
 
     // If the stream does exist and we know about it, we save the data.
-    stream_data.add_sub_for_tests({name: "design", subscribed: true, stream_id: 10});
+    stream_data.add_sub_for_tests(make_stream({name: "design", subscribed: true, stream_id: 10}));
     let message = message_with_content(`<div><a href='${link}'>a link!</a>`);
     message_store.save_topic_links(message);
     assert.deepEqual(
@@ -870,11 +870,11 @@ test("get and update topic links to/from narrow", () => {
         return message;
     }
 
-    const design = {name: "design", subscribed: true, stream_id: 10};
+    const design = make_stream({name: "design", subscribed: true, stream_id: 10});
     stream_data.add_sub_for_tests(design);
-    const development = {name: "development", subscribed: true, stream_id: 11};
+    const development = make_stream({name: "development", subscribed: true, stream_id: 11});
     stream_data.add_sub_for_tests(development);
-    const sales = {name: "sales", subscribed: true, stream_id: 12};
+    const sales = make_stream({name: "sales", subscribed: true, stream_id: 12});
     stream_data.add_sub_for_tests(sales);
 
     // set_message_links([]);
@@ -1470,9 +1470,9 @@ test("get and update topic links to/from narrow", () => {
 
 test("message links survive a case-only topic rename of the linking message", () => {
     message_store.clear_topic_links_for_testing();
-    const design = {name: "design", subscribed: true, stream_id: 10};
+    const design = make_stream({name: "design", subscribed: true, stream_id: 10});
     stream_data.add_sub_for_tests(design);
-    const sales = {name: "sales", subscribed: true, stream_id: 12};
+    const sales = make_stream({name: "sales", subscribed: true, stream_id: 12});
     stream_data.add_sub_for_tests(sales);
 
     function add_message(message) {
@@ -1512,9 +1512,9 @@ test("message links survive a case-only topic rename of the linking message", ()
 
 test("editing a message keeps links to it", () => {
     message_store.clear_topic_links_for_testing();
-    const design = {name: "design", subscribed: true, stream_id: 10};
+    const design = make_stream({name: "design", subscribed: true, stream_id: 10});
     stream_data.add_sub_for_tests(design);
-    const sales = {name: "sales", subscribed: true, stream_id: 12};
+    const sales = make_stream({name: "sales", subscribed: true, stream_id: 12});
     stream_data.add_sub_for_tests(sales);
 
     const linked_message = {
@@ -1549,9 +1549,9 @@ test("editing a message keeps links to it", () => {
 
 test("message links follow the linked message's current location", () => {
     message_store.clear_topic_links_for_testing();
-    const design = {name: "design", subscribed: true, stream_id: 10};
+    const design = make_stream({name: "design", subscribed: true, stream_id: 10});
     stream_data.add_sub_for_tests(design);
-    const sales = {name: "sales", subscribed: true, stream_id: 12};
+    const sales = make_stream({name: "sales", subscribed: true, stream_id: 12});
     stream_data.add_sub_for_tests(sales);
 
     function add_message(message) {
@@ -1621,9 +1621,9 @@ test("message links follow the linked message's current location", () => {
 
 test("links to a channel the user lost access to are hidden", () => {
     message_store.clear_topic_links_for_testing();
-    const design = {name: "design", subscribed: true, stream_id: 10};
+    const design = make_stream({name: "design", subscribed: true, stream_id: 10});
     stream_data.add_sub_for_tests(design);
-    const sales = {name: "sales", subscribed: true, stream_id: 12};
+    const sales = make_stream({name: "sales", subscribed: true, stream_id: 12});
     stream_data.add_sub_for_tests(sales);
 
     const linking_message = {
@@ -1650,9 +1650,9 @@ test("links to a channel the user lost access to are hidden", () => {
 
 test("message links to a message that isn't in the store yet", () => {
     message_store.clear_topic_links_for_testing();
-    const design = {name: "design", subscribed: true, stream_id: 10};
+    const design = make_stream({name: "design", subscribed: true, stream_id: 10});
     stream_data.add_sub_for_tests(design);
-    const sales = {name: "sales", subscribed: true, stream_id: 12};
+    const sales = make_stream({name: "sales", subscribed: true, stream_id: 12});
     stream_data.add_sub_for_tests(sales);
 
     function add_message(message) {
@@ -1823,9 +1823,9 @@ test("message links to a message that isn't in the store yet", () => {
 
 test("links to a message that isn't in the store yet follow its moves", () => {
     message_store.clear_topic_links_for_testing();
-    const design = {name: "design", subscribed: true, stream_id: 10};
+    const design = make_stream({name: "design", subscribed: true, stream_id: 10});
     stream_data.add_sub_for_tests(design);
-    const sales = {name: "sales", subscribed: true, stream_id: 12};
+    const sales = make_stream({name: "sales", subscribed: true, stream_id: 12});
     stream_data.add_sub_for_tests(sales);
 
     const linked_message_id = 660;
@@ -1899,9 +1899,9 @@ test("links to a message that isn't in the store yet follow its moves", () => {
 
 test("links to a message that isn't in the store yet are dropped when it is deleted", () => {
     message_store.clear_topic_links_for_testing();
-    const design = {name: "design", subscribed: true, stream_id: 10};
+    const design = make_stream({name: "design", subscribed: true, stream_id: 10});
     stream_data.add_sub_for_tests(design);
-    const sales = {name: "sales", subscribed: true, stream_id: 12};
+    const sales = make_stream({name: "sales", subscribed: true, stream_id: 12});
     stream_data.add_sub_for_tests(sales);
 
     const linked_message_id = 670;
@@ -1940,9 +1940,9 @@ test("links to a message that isn't in the store yet are dropped when it is dele
 
 test("topic links follow the message their permalink is anchored on", () => {
     message_store.clear_topic_links_for_testing();
-    const design = {name: "design", subscribed: true, stream_id: 10};
+    const design = make_stream({name: "design", subscribed: true, stream_id: 10});
     stream_data.add_sub_for_tests(design);
-    const sales = {name: "sales", subscribed: true, stream_id: 12};
+    const sales = make_stream({name: "sales", subscribed: true, stream_id: 12});
     stream_data.add_sub_for_tests(sales);
     function add_message(message) {
         message_store.update_message_cache({type: "server_message", message});
@@ -2181,7 +2181,7 @@ test("topic links follow the message their permalink is anchored on", () => {
 
 test("reify_message_id handles a message that links to itself", () => {
     message_store.clear_topic_links_for_testing();
-    const design = {name: "design", subscribed: true, stream_id: 10};
+    const design = make_stream({name: "design", subscribed: true, stream_id: 10});
     stream_data.add_sub_for_tests(design);
     const message = {
         id: 631,
