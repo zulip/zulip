@@ -4,6 +4,7 @@ import SortableJS from "sortablejs";
 import render_poll_modal_option from "../templates/poll_modal_option.hbs";
 import render_todo_modal_task from "../templates/todo_modal_task.hbs";
 
+import {$t} from "./i18n.ts";
 import * as util from "./util.ts";
 
 function create_option_row(
@@ -94,7 +95,7 @@ export function frame_todo_message_content(): string {
     let title = $<HTMLInputElement>("input#todo-title-input").val()?.trim();
 
     if (title === "") {
-        title = "Task list";
+        title = $t({defaultMessage: "Task list"});
     }
     const todo_str = `/todo ${title}\n`;
 
