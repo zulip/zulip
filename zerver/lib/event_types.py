@@ -148,22 +148,54 @@ class DefaultStreamsEvent(BaseEvent):
     default_streams: list[int]
 
 
-class DeleteMessageCoreEvent(BaseEvent):
+class DeleteDirectMessageEvent(BaseEvent):
     type: Literal["delete_message"] = "delete_message"
-    message_type: Literal["private", "stream"]
+    message_type: Literal["private"]
+    message_ids: list[int]
 
 
-class DeleteMessageEvent(DeleteMessageCoreEvent):
-    # TODO: fix types to avoid optional fields
-    message_id: int | MISSING = MISSING
-    message_ids: list[int] | MISSING = MISSING
-    stream_id: int | MISSING = MISSING
-    topic: str | MISSING = MISSING
+class DeleteStreamMessageEvent(BaseEvent):
+    type: Literal["delete_message"] = "delete_message"
+    message_type: Literal["stream"]
+    message_ids: list[int]
+    stream_id: int
+    topic: str
+
+
+# process_deletion_event sends the legacy events, one per message, to
+# clients without the bulk_message_deletion capability.
+class LegacyDeleteDirectMessageEvent(BaseEvent):
+    type: Literal["delete_message"] = "delete_message"
+    message_type: Literal["private"]
+    message_id: int
+
+
+class LegacyDeleteStreamMessageEvent(BaseEvent):
+    type: Literal["delete_message"] = "delete_message"
+    message_type: Literal["stream"]
+    message_id: int
+    stream_id: int
+    topic: str
 
 
 class TopicLink(BaseEventModel):
     text: str
     url: str
+
+
+class MessageReactionFields(BaseEventModel):
+    emoji_name: str
+    emoji_code: str
+    reaction_type: ReactionType
+    user_id: int
+
+
+class SubmessageFields(BaseEventModel):
+    id: int
+    message_id: int
+    sender_id: int
+    msg_type: str
+    content: str
 
 
 class DirectMessageDisplayRecipient(BaseEventModel):
@@ -180,7 +212,7 @@ class MessageFieldForDirectMessageEvent(BaseEventModel):
     content_type: Literal["text/html"]
     id: int
     is_me_message: bool
-    reactions: list[dict[str, object]]
+    reactions: list[MessageReactionFields]
     recipient_id: int
     sender_realm_str: str
     sender_email: str
@@ -188,9 +220,9 @@ class MessageFieldForDirectMessageEvent(BaseEventModel):
     sender_id: int
     subject: str
     topic_links: list[TopicLink]
-    submessages: list[dict[str, object]]
+    submessages: list[SubmessageFields]
     timestamp: int
-    type: str
+    type: Literal["private"]
     display_recipient: list[DirectMessageDisplayRecipient]
 
 
@@ -198,6 +230,8 @@ class DirectMessageEvent(BaseEvent):
     type: Literal["message"]
     flags: list[str]
     message: MessageFieldForDirectMessageEvent
+    # Only sent to the client that sent the message.
+    local_message_id: str | MISSING = MISSING
 
 
 class DraftFieldsCore(BaseEventModel):
@@ -261,7 +295,7 @@ class MessageFieldForMessageEvent(BaseEventModel):
     content_type: Literal["text/html"]
     id: int
     is_me_message: bool
-    reactions: list[dict[str, object]]
+    reactions: list[MessageReactionFields]
     recipient_id: int
     sender_realm_str: str
     sender_email: str
@@ -269,9 +303,9 @@ class MessageFieldForMessageEvent(BaseEventModel):
     sender_id: int
     subject: str
     topic_links: list[TopicLink]
-    submessages: list[dict[str, object]]
+    submessages: list[SubmessageFields]
     timestamp: int
-    type: str
+    type: Literal["stream"]
     display_recipient: str
     stream_id: int
 
@@ -280,6 +314,8 @@ class MessageEvent(BaseEvent):
     type: Literal["message"]
     flags: list[str]
     message: MessageFieldForMessageEvent
+    # Only sent to the client that sent the message.
+    local_message_id: str | MISSING = MISSING
 
 
 class MutedTopicsEvent(BaseEvent):

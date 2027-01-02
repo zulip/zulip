@@ -72,6 +72,11 @@ def get_event_checker(event: dict[str, Any]) -> Callable[[str, dict[str, Any]], 
     if name == "Presence":
         name = "Modern" + name
 
+    # Delete message events have separate types for direct and stream
+    # messages.
+    if name == "DeleteMessage":
+        name = "DeleteStreamMessage" if event["message_type"] == "stream" else "DeleteDirectMessage"
+
     # And add the suffix.
     name = name + "Event"
 

@@ -41,7 +41,7 @@ from django.utils.timezone import now as timezone_now
 from psycopg2.sql import SQL, Composable, Identifier, Literal
 
 from zerver.actions.message_flags import do_clear_mobile_push_notifications_for_ids
-from zerver.lib.internal_event_types import InternalDeleteMessageEvent
+from zerver.lib.event_types import DeleteDirectMessageEvent, DeleteStreamMessageEvent
 from zerver.lib.logging_util import log_to_file
 from zerver.lib.message import bulk_access_messages, event_recipient_ids_for_action_on_messages
 from zerver.lib.request import RequestVariableConversionError
@@ -349,12 +349,13 @@ def _process_grouped_messages_deletion(
     if not message_ids:
         return  # nocoverage
 
+    event: DeleteDirectMessageEvent | DeleteStreamMessageEvent
     if stream is None:
         assert topic is None
-        event = InternalDeleteMessageEvent(message_ids=sorted(message_ids), message_type="private")
+        event = DeleteDirectMessageEvent(message_ids=sorted(message_ids), message_type="private")
     else:
         assert topic is not None
-        event = InternalDeleteMessageEvent(
+        event = DeleteStreamMessageEvent(
             message_ids=sorted(message_ids),
             message_type="stream",
             stream_id=stream.id,
@@ -370,7 +371,7 @@ def _process_grouped_messages_deletion(
             channel=stream,
         )
 
-        acting_user_event: InternalDeleteMessageEvent | None = None
+        acting_user_event: DeleteDirectMessageEvent | DeleteStreamMessageEvent | None = None
         if acting_user is not None and stream is not None:
             # Send event to the user who deleted the messages only if the
             # user has access to the messages, and the event should only
