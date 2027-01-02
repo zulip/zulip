@@ -25,6 +25,9 @@ class kandra::profile::prometheus_server inherits kandra::profile::base {
   # Export prometheus stats to status.zulip.com
   include kandra::statuspage
 
+  # Log storage, which Grafana queries
+  include kandra::loki
+
   $version = $zulip::common::versions['prometheus']['version']
   $dir = "/srv/zulip-prometheus-${version}"
   $bin = "${dir}/prometheus"

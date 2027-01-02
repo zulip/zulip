@@ -5,6 +5,7 @@ class kandra::vector {
   $dir = "/srv/zulip-vector-${version}"
   $bin = "${dir}/bin/vector"
   $conf = '/etc/vector.toml'
+  $data_dir = '/var/lib/vector'
 
   $arch = $facts['os']['architecture'] ? {
     'amd64'   => 'x86_64',
@@ -25,6 +26,7 @@ class kandra::vector {
       Package[supervisor],
       Concat[$conf],
       File[$bin],
+      File[$data_dir],
     ],
     before  => Exec['Cleanup vector'],
     owner   => 'root',
@@ -46,6 +48,21 @@ class kandra::vector {
     mode   => '0644',
     notify => Exec['reload vector'],
   }
+
+  # File sources keep their read positions in the data directory.  In
+  # TOML, global options must come before all tables.
+  file { $data_dir:
+    ensure  => directory,
+    owner   => 'zulip',
+    group   => 'zulip',
+    require => User[zulip],
+  }
+  concat::fragment { 'vector_data_dir':
+    target  => $conf,
+    content => "data_dir = \"${data_dir}\"\n",
+    order   => '01',
+  }
+
   # All of the pipelines need to be included in the Prometheus
   # exporter; they insert their strings at order 90, with a leading
   # comma, in the middle of the "inputs" block
