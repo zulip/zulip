@@ -850,9 +850,9 @@
     height: var(--folder-filter-dropdown-widget-button-height);
     /* To align the search input with privacy icon box in the stream row,
     margin is set by subtracting the button width (which is equal to
-    its height) from total width of the checkbox container in stream row. */
+    its height) from the width of the check column in stream row. */
     margin-right: calc(
-        2.3125 * var(--base-font-size-px) -
+        var(--two-pane-row-check-column-width) -
             var(--folder-filter-dropdown-widget-button-height)
     );
 }
@@ -929,13 +929,17 @@
     padding: 0.9375em 0.625em 0.6875em; /* 15px 10px 11px at 16px font size */
     border-bottom: 1px solid var(--color-border-modal-bar);
     cursor: pointer;
-    display: flex;
+    display: grid;
+    grid-template:
+        "check icon info" auto /
+        var(--two-pane-row-check-column-width)
+        var(--two-pane-row-icon-column-width) minmax(0, 1fr);
     align-items: center;
 
     .check {
+        grid-area: check;
         width: 1.5625em; /* 25px at 16px font size */
         height: 1.5625em; /* 25px at 16px font size */
-        margin-right: 0.75em; /* 12px at 16px font size */
         background-size: 60% auto;
         background-repeat: no-repeat;
         background-position: center center;
@@ -1017,9 +1021,9 @@
     }
 
     .icon {
+        grid-area: icon;
         width: 2.1875em; /* 35px at 16px font size */
         height: 2.1875em; /* 35px at 16px font size */
-        margin-right: 0.75em; /* 12px at 16px font size */
         background-color: hsl(300deg 100% 25%);
         border-radius: 4px;
         color: var(--color-text-on-solid);
@@ -1035,29 +1039,22 @@
         }
     }
 
-    .sub-info-box {
-        /* 5.5em = width of checkmark (1.5625em) + right margin for checkmark (0.75em)
-        + width of privacy icon (2.1875em) + right margin for privacy icon (0.75em) +
-        right margin for this element (0.25em) */
-        width: calc(100% - 5.5em);
-    }
-
-    .group-info-box {
-        /* 2.5625em = width of checkmark (1.5625em) + right margin for checkmark (0.75em)
-        + right margin for this element (0.25em) */
-        width: calc(100% - 2.5625em);
-    }
-
     &.system-group .group-info-box {
         /* We want to align this with the search filter placeholder.
            Search filter box and group info box have the same left
            margin in ems. Since filter box has a left padding of 6px,
            we set the same as left margin here. */
         margin-left: var(--input-horizontal-padding);
+        /* System groups have no check, but their text stops where
+           it does in other group rows. 2.5625em = width of checkmark
+           (1.5625em) + right margin for checkmark (0.75em) + right
+           margin for this element (0.25em) */
+        width: calc(100% - 2.5625em);
     }
 
     .sub-info-box,
     .group-info-box {
+        grid-area: info;
         margin-right: 0.25em; /* 4px at 16px font size */
 
         .top-bar,
@@ -1129,6 +1126,15 @@
     &::selection,
     .icon .hashtag::selection {
         background-color: transparent;
+    }
+}
+
+/* Group rows have no icon, and system groups have no check either. */
+.group-row {
+    --two-pane-row-icon-column-width: 0;
+
+    &.system-group {
+        --two-pane-row-check-column-width: 0;
     }
 }
 
