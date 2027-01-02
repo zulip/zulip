@@ -1,8 +1,11 @@
+import {isEmojiSupported} from "is-emoji-supported";
 import _ from "lodash";
 import type * as z from "zod/mini";
 
 import * as blueslip from "./blueslip.ts";
 import type {StateData, realm_emoji_map_schema, server_emoji_schema} from "./state_data.ts";
+import {user_settings} from "./user_settings.ts";
+import * as util from "./util.ts";
 
 // This is the data structure that we get from the server on initialization.
 export type ServerEmoji = z.infer<typeof server_emoji_schema>;
@@ -56,6 +59,8 @@ export type EmojiRenderingDetails = {
     emoji_code: string;
     url?: string;
     still_url?: string | null;
+    // Set only for the "native" emojiset.
+    unicode_emoji?: string;
 };
 
 // We will get actual values when we get initialized.
@@ -289,6 +294,30 @@ function rebuild_emoji_data(): void {
     });
 }
 
+// Undefined unless the "native" emojiset is active and supported.
+export function get_native_unicode_emoji(emoji_code: string): string | undefined {
+    if (user_settings.emojiset !== "native") {
+        return undefined;
+    }
+    const emoji_text = util.convert_emoji_code_to_unicode(emoji_code);
+    if (emoji_text === undefined || !isEmojiSupported(emoji_text)) {
+        return undefined;
+    }
+    return emoji_text;
+}
+
+// Not part of get_emoji_details_by_name, which runs for every emoji
+// in the typeahead catalog.
+export function get_native_emoji_info(emoji_details: EmojiRenderingDetails): {
+    unicode_emoji?: string;
+} {
+    if (emoji_details.reaction_type !== "unicode_emoji") {
+        return {};
+    }
+    const unicode_emoji = get_native_unicode_emoji(emoji_details.emoji_code);
+    return unicode_emoji === undefined ? {} : {unicode_emoji};
+}
+
 // This function will provide required parameters that would
 // need by template to render an emoji.
 export function get_emoji_details_by_name(emoji_name: string): EmojiRenderingDetails {
@@ -339,11 +368,12 @@ export function get_emoji_details_for_rendering(opts: {
         };
     }
     // else
-    return {
+    const details: EmojiRenderingDetails = {
         emoji_name: opts.emoji_name,
         emoji_code: opts.emoji_code,
         reaction_type: opts.reaction_type,
     };
+    return {...details, ...get_native_emoji_info(details)};
 }
 
 function build_default_emoji_aliases({

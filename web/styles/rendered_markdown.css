@@ -1039,6 +1039,25 @@
     }
 }
 
+/* Show native emoji as text glyphs instead of sprites. */
+span.emoji.emoji-native,
+div.emoji.emoji-native {
+    /* Undo the sprite's hidden text. */
+    background: none;
+    text-indent: 0;
+    overflow: visible;
+    white-space: normal;
+    /* Size to the glyph, not the sprite box. */
+    width: auto;
+    height: auto;
+    font-family: var(--font-family-native-emoji);
+}
+
+/* The negative margin on message emoji only suits sprites. */
+.rendered_markdown .emoji.emoji-native {
+    margin: 0;
+}
+
 .group_mention,
 .direct_mention {
     & .rendered_markdown pre {

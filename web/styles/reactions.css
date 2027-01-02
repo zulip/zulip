@@ -331,6 +331,12 @@
             margin-top: 0;
         }
 
+        /* Match the 32px sprite preview. */
+        .emoji-preview.emoji-native {
+            font-size: 2.1333em; /* 32px at 15px/em */
+            line-height: 1;
+        }
+
         .emoji-canonical-name {
             font-size: 1.0667em; /* 16px at 15px/em */
             position: relative;

@@ -15,6 +15,7 @@ import render_topic_link from "../templates/topic_link.hbs";
 import * as alert_words from "./alert_words.ts";
 import * as blueslip from "./blueslip.ts";
 import {show_copied_confirmation} from "./copied_tooltip.ts";
+import * as emoji from "./emoji.ts";
 import * as hash_util from "./hash_util.ts";
 import {$t} from "./i18n.ts";
 import * as message_store from "./message_store.ts";
@@ -25,6 +26,7 @@ import * as rows from "./rows.ts";
 import * as rtl from "./rtl.ts";
 import * as sub_store from "./sub_store.ts";
 import * as timerender from "./timerender.ts";
+import * as ui_util from "./ui_util.ts";
 import * as user_groups from "./user_groups.ts";
 import {user_settings} from "./user_settings.ts";
 import * as util from "./util.ts";
@@ -451,5 +453,21 @@ export const update_elements = ($content: JQuery): void => {
             })
             .contents()
             .unwrap();
+    } else if (user_settings.emojiset === "native") {
+        // Realm emoji are img.emoji, so they stay images.
+        $content.find("span.emoji").each(function () {
+            const emoji_code = ui_util.extract_emoji_code_from_class($(this).attr("class"));
+            if (emoji_code === undefined) {
+                return;
+            }
+            const unicode_emoji = emoji.get_native_unicode_emoji(emoji_code);
+            if (unicode_emoji !== undefined) {
+                // Some sprite rules set background-image with !important.
+                $(this)
+                    .removeClass(`emoji-${emoji_code}`)
+                    .addClass("emoji-native")
+                    .text(unicode_emoji);
+            }
+        });
     }
 };
