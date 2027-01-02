@@ -39,6 +39,7 @@ import * as message_edit_history from "./message_edit_history.ts";
 import * as message_lists from "./message_lists.ts";
 import * as message_scroll_state from "./message_scroll_state.ts";
 import * as message_view from "./message_view.ts";
+import * as message_view_header from "./message_view_header.ts";
 import * as modals from "./modals.ts";
 import * as narrow_state from "./narrow_state.ts";
 import * as navbar_menus from "./navbar_menus.ts";
@@ -467,6 +468,13 @@ function process_escape_key(e: JQuery.KeyDownEvent): boolean {
 
     if (overlays.any_active()) {
         overlays.close_active();
+        return true;
+    }
+
+    // Close the channel description overlay in the navbar before
+    // Esc can navigate away to the home view.
+    if (message_view_header.is_extended_narrow_description_overlay_open()) {
+        message_view_header.close_extended_narrow_description_overlay();
         return true;
     }
 
