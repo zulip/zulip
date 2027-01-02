@@ -81,30 +81,29 @@ class CASCapableLocMemCache(LocMemCache):
             self._set(raw_key, pickled, timeout)
             return True
 
-    def delete_cas(self, key: str, cas_id: int, version: Any = None) -> bool:
-        """Delete the key only if its cas token still matches, mirroring
-        bmemcached.Client.delete(key, cas)."""
-        raw_key = self.make_and_validate_key(key, version=version)
-        with self._lock:  # type: ignore[attr-defined] # not in stubs
-            if self._has_expired(raw_key):  # type: ignore[attr-defined] # not in stubs
-                return False
-            if self._cas_tokens.get(raw_key) != cas_id:
-                return False
-            return self._delete(raw_key)
-
     def add_cas(
-        self, key: str, value: Any, timeout: Any = DEFAULT_TIMEOUT, version: Any = None
+        self,
+        key: str,
+        value: Any,
+        timeout: Any = DEFAULT_TIMEOUT,
+        version: Any = None,
+        expected_cas: int = 0,
     ) -> tuple[bool, int | None]:
         """Add-if-absent that returns the cas id of the just-added value.
 
         Mirrors bmemcached.Client.add(get_cas=True) so callers don't need a
         follow-up gets() to recover the cas id of their own write.  Returns
         (True, cas_id) on success, (False, None) if the slot was already set.
+        A nonzero expected_cas turns this into a cas against that id that
+        likewise returns the new cas id, as bmemcached's set_multi_cas does.
         """
         raw_key = self.make_and_validate_key(key, version=version)
         pickled = pickle.dumps(value, self.pickle_protocol)
         with self._lock:  # type: ignore[attr-defined] # not in stubs
-            if not self._has_expired(raw_key):  # type: ignore[attr-defined] # not in stubs
+            if expected_cas == 0:
+                if not self._has_expired(raw_key):  # type: ignore[attr-defined] # not in stubs
+                    return False, None
+            elif self._has_expired(raw_key) or self._cas_tokens.get(raw_key) != expected_cas:  # type: ignore[attr-defined] # not in stubs
                 return False, None
             self._set(raw_key, pickled, timeout)
             return True, self._cas_tokens[raw_key]
@@ -123,17 +122,27 @@ class CASCapableLocMemCache(LocMemCache):
         return result
 
     def add_multi_cas(
-        self, items: dict[str, Any], timeout: Any = DEFAULT_TIMEOUT, version: Any = None
+        self,
+        items: dict[str, Any],
+        timeout: Any = DEFAULT_TIMEOUT,
+        version: Any = None,
+        expected_cas: dict[str, int] | None = None,
     ) -> dict[str, int]:
         """Pipelined add returning the new cas id for each successful add.
 
-        Mirrors bmemcached.Client.set_multi_cas with (key, 0) tuples (which
-        the protocol turns into pipelined add operations) -- on success the
-        per-key new cas id is returned to the caller.
+        Mirrors bmemcached.Client.set_multi_cas: a (key, 0) mapping is a
+        pipelined add and any other cas id a cas-conditional set, with the
+        per-key new cas id returned to the caller on success.
         """
         result: dict[str, int] = {}
         for key, value in items.items():
-            success, cas_id = self.add_cas(key, value, timeout=timeout, version=version)
+            success, cas_id = self.add_cas(
+                key,
+                value,
+                timeout=timeout,
+                version=version,
+                expected_cas=(expected_cas or {}).get(key, 0),
+            )
             if success:
                 assert cas_id is not None
                 result[key] = cas_id

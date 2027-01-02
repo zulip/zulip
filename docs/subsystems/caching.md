@@ -169,6 +169,12 @@ cache keys that might contain data that was modified by the
 data), and then sends a bulk delete request to `memcached` to remove
 those keys from the cache (if present).
 
+Strictly, the keys are not left empty. Each is replaced with a
+short-lived marker, called a tombstone, which records that the key was
+invalidated recently. `cache_get` treats a tombstone like a missing
+key, and the next read through `cache_with_key` replaces it with a
+fresh value, so most code never notices the difference.
+
 Maintaining these flush functions requires some care (every time we
 add a new cache, we need to look through them), but overall it's a
 pretty simple algorithm: If the changed data appears in any form in a
@@ -220,6 +226,35 @@ changes data:
 
 The details are documented at the top of
 `zerver/lib/cache_invalidation_buffer.py`.
+
+### Reading from a database snapshot
+
+Fetching messages runs in a `REPEATABLE READ` transaction, so that
+every query in the request sees the database as of the same moment.
+That moment can be before another process commits a change and
+invalidates the cache. If the request then found the key missing, it
+would read the old data from its snapshot, and store it in the cache
+after the invalidation.
+
+Tombstones are what prevent this. Code that reads from a snapshot
+must open its transaction with `repeatable_read_atomic` (in
+`zerver/lib/snapshot_isolation.py`), which a linter rule enforces.
+Inside it, the cache still serves hits as usual, but is more careful
+about storing values:
+
+- A key that holds a tombstone was invalidated recently, perhaps after
+  the snapshot was taken. The value is read from the database and
+  returned, but not cached.
+- A missing key is filled only while the transaction is less than 25
+  seconds old. A tombstone lasts 60 seconds, so until then, one left
+  after the snapshot was taken would still be there to see.
+
+Once the transaction ends, the request fills the keys it skipped
+because of a tombstone, from a fresh read of the database. Clients
+refetch messages as soon as they learn that they have been moved.
+Those requests overlap, so each of them reads the moved messages from
+the database. Requests that start after the first of them has
+finished find the cache filled.
 
 ### Production deployments and database migrations
 
