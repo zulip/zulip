@@ -1,5 +1,5 @@
 import logging
-from typing import Any, Literal, TypeAlias, cast
+from typing import Annotated, Any, Literal, TypeAlias, cast
 from urllib.parse import urlsplit, urlunsplit
 
 from django.conf import settings
@@ -14,7 +14,7 @@ from django.utils.timezone import now as timezone_now
 from django.utils.translation import get_language
 from django.utils.translation import gettext as _
 from django.views.decorators.csrf import csrf_exempt
-from pydantic import Json
+from pydantic import Json, StringConstraints
 
 from confirmation.models import (
     Confirmation,
@@ -35,6 +35,8 @@ from corporate.lib.remote_billing_util import (
 from corporate.lib.stripe import BILLING_SUPPORT_EMAIL, RemoteRealmBillingSession
 from corporate.models.customers import get_customer_by_remote_server
 from corporate.models.plans import CustomerPlan, get_current_plan_by_customer
+from zerver.forms import EMAIL_MAX_LENGTH
+from zerver.lib.email_validation import validate_email_is_valid
 from zerver.lib.exceptions import (
     JsonableError,
     MissingRemoteRealmError,
@@ -377,7 +379,7 @@ def remote_realm_billing_confirm_email(
     request: HttpRequest,
     *,
     signed_billing_access_token: PathOnly[str],
-    email: str,
+    email: Annotated[str, StringConstraints(max_length=EMAIL_MAX_LENGTH)],
 ) -> HttpResponse:
     """
     Endpoint for users in the RemoteRealm flow that are logging in for the first time
@@ -398,6 +400,19 @@ def remote_realm_billing_confirm_email(
         )
     except ObjectDoesNotExist:
         raise AssertionError
+
+    if validate_email_is_valid(email, lambda x: None) is not None:
+        return render(
+            request,
+            "corporate/billing/remote_billing_confirm_email_form.html",
+            context={
+                "email": email,
+                "error_message": _("Please enter a valid email address."),
+                "action_url": reverse(
+                    remote_realm_billing_confirm_email, args=(signed_billing_access_token,)
+                ),
+            },
+        )
 
     rate_limit_error_response = check_rate_limits(request, remote_server)
     if rate_limit_error_response is not None:
@@ -602,7 +617,7 @@ def remote_billing_legacy_server_confirm_login(
     request: HttpRequest,
     *,
     server_uuid: PathOnly[str],
-    email: str,
+    email: Annotated[str, StringConstraints(max_length=EMAIL_MAX_LENGTH)],
     next_page: VALID_NEXT_PAGES_TYPE = None,
 ) -> HttpResponse:
     """
@@ -626,6 +641,21 @@ def remote_billing_legacy_server_confirm_login(
     except (RemoteBillingIdentityExpiredError, RemoteBillingAuthenticationError):
         return HttpResponseRedirect(
             reverse("remote_billing_legacy_server_login", query={"next_page": next_page})
+        )
+
+    if validate_email_is_valid(email, lambda x: None) is not None:
+        return render(
+            request,
+            "corporate/billing/remote_billing_confirm_email_form.html",
+            context={
+                "email": email,
+                "error_message": _("Please enter a valid email address."),
+                "remote_server_hostname": remote_server.hostname,
+                "next_page": next_page,
+                "action_url": reverse(
+                    remote_billing_legacy_server_confirm_login, args=(server_uuid,)
+                ),
+            },
         )
 
     rate_limit_error_response = check_rate_limits(request, remote_server)
