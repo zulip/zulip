@@ -177,6 +177,7 @@ ALL_ZULIP_TABLES = {
     "zerver_multiuseinvite_groups",
     "zerver_namedusergroup",
     "zerver_navigationview",
+    "zerver_oauthappapproval",
     "zerver_onboardingstep",
     "zerver_onboardingusermessage",
     "zerver_preregistrationrealm",
@@ -300,6 +301,10 @@ NON_EXPORTED_TABLES = {
     # ChannelEmailAddress entries are low value to export since
     # channel email addresses include the server's hostname.
     "zerver_channelemailaddress",
+    # OAuth app approvals aren't exported yet. Registered apps and
+    # tokens aren't exported either, so members reconnect their apps
+    # after a move anyway, once admins approve them again.
+    "zerver_oauthappapproval",
     # For any tables listed below here, it's a bug that they are not present in the export.
 }
 

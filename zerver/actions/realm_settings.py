@@ -623,6 +623,11 @@ def do_deactivate_realm(
 
         ScheduledEmail.objects.filter(realm=realm).delete()
 
+        if settings.ENABLE_ZULIP_OAUTH:
+            from zerver.lib.oauth2 import revoke_realm_oauth_tokens
+
+            revoke_realm_oauth_tokens(realm)
+
         # This event will only ever be received by clients with an active
         # longpoll connection, because by this point clients will be
         # unable to authenticate again to their event queue (triggering an
