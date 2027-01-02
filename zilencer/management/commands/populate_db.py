@@ -30,10 +30,12 @@ from zerver.actions.custom_profile_fields import (
     try_add_realm_custom_profile_field,
     try_add_realm_default_custom_profile_field,
 )
+from zerver.actions.message_edit import check_update_message
 from zerver.actions.message_send import build_message_send_dict, do_send_messages
 from zerver.actions.realm_emoji import check_add_realm_emoji
 from zerver.actions.realm_linkifiers import do_add_linkifier
 from zerver.actions.realm_settings import (
+    do_change_realm_permission_group_setting,
     do_set_realm_moderation_request_channel,
     do_set_realm_property,
 )
@@ -43,6 +45,7 @@ from zerver.actions.user_groups import create_user_group_in_database
 from zerver.actions.user_settings import do_change_user_setting
 from zerver.actions.users import do_change_user_role
 from zerver.lib.bulk_create import bulk_create_streams
+from zerver.lib.dev_message_data import DEV_MESSAGES, LONG_MESSAGE
 from zerver.lib.digest import DIGEST_CUTOFF
 from zerver.lib.generate_test_data import create_test_data, generate_topics
 from zerver.lib.management import ZulipBaseCommand
@@ -54,6 +57,7 @@ from zerver.lib.server_initialization import create_internal_realm, create_users
 from zerver.lib.storage import static_path
 from zerver.lib.stream_color import STREAM_ASSIGNMENT_COLORS
 from zerver.lib.stream_subscription import bulk_create_stream_subscriptions
+from zerver.lib.topic import RESOLVED_TOPIC_PREFIX
 from zerver.lib.types import AnalyticsDataUploadLevel, ProfileFieldData
 from zerver.lib.upload import upload_message_attachment_from_request
 from zerver.lib.users import add_service
@@ -1098,6 +1102,13 @@ class Command(ZulipBaseCommand):
                 is_system_group=True,
             )
 
+            do_change_realm_permission_group_setting(
+                zulip_realm,
+                "can_resolve_topics_group",
+                admins_system_group,
+                acting_user=None,
+            )
+
             engineering_channel_folder = check_add_channel_folder(
                 zulip_realm,
                 "Engineering",
@@ -1292,10 +1303,15 @@ def generate_and_send_messages(
     (tot_messages, personals_pairs, options, random_seed) = data
     random.seed(random_seed)
 
-    with open(
-        os.path.join(get_or_create_dev_uuid_var_path("test-backend"), "test_messages.json"), "rb"
-    ) as infile:
-        dialog = orjson.loads(infile.read())
+    if options["test_suite"]:
+        with open(
+            os.path.join(get_or_create_dev_uuid_var_path("test-backend"), "test_messages.json"),
+            "rb",
+        ) as infile:
+            dialog = orjson.loads(infile.read())
+    else:
+        dialog = DEV_MESSAGES.copy()
+
     random.shuffle(dialog)
     texts = itertools.cycle(dialog)
 
@@ -1325,13 +1341,28 @@ def generate_and_send_messages(
         # we want some streams to have more topics than others for
         # realistic variety.
         if not options["test_suite"]:
-            num_topics = random.randint(1, options["max_topics"])
+            min_topics = min(7, options["max_topics"])
+            num_topics = random.randint(min_topics, options["max_topics"])
         else:
             num_topics = options["max_topics"]
 
-        possible_topic_names[stream_id] = generate_topics(
-            num_topics, options["percent_topic_links"]
-        )
+        topic_names = generate_topics(num_topics, options["percent_topic_links"])
+
+        if not options["test_suite"]:
+            unique_topic_names = list(dict.fromkeys(topic_names))
+
+            while len(unique_topic_names) < num_topics:
+                additional_topics = generate_topics(
+                    num_topics - len(unique_topic_names),
+                    options["percent_topic_links"],
+                )
+                unique_topic_names.extend(
+                    topic for topic in additional_topics if topic not in unique_topic_names
+                )
+
+            topic_names = unique_topic_names
+
+        possible_topic_names[stream_id] = topic_names
 
     message_batch_size = options["batch_size"]
     num_messages = 0
@@ -1345,6 +1376,9 @@ def generate_and_send_messages(
 
     recipients: dict[int, tuple[str, int, dict[str, Any]]] = {}
     messages: list[Message] = []
+    long_message_added = False
+    stream_messages_for_updates: list[Message] = []
+    content_message: Message | None = None
     while num_messages < tot_messages:
         has_attachment = (
             options["percent_attachments"] > 0
@@ -1406,6 +1440,10 @@ def generate_and_send_messages(
             message.subject = random.choice(possible_topic_names[message.recipient.id])
             saved_data["subject"] = message.subject
 
+            if not options["test_suite"] and not long_message_added:
+                message.content = LONG_MESSAGE
+                long_message_added = True
+
         if has_attachment:
             locator, filename = create_attachment(message.sender)
             message.content += f"\n[{filename}]({locator})"
@@ -1414,6 +1452,15 @@ def generate_and_send_messages(
         message.date_sent = choose_date_sent(
             num_messages, tot_messages, options["oldest_message_days"], options["threads"]
         )
+
+        if msg_type == MSG_TYPE_STREAM:
+            stream_messages_for_updates.append(message)
+
+            # Keep the content-edit message within the editing time limit.
+            if not options["test_suite"] and len(stream_messages_for_updates) == 2:
+                message.date_sent = timezone_now()
+                content_message = message
+
         messages.append(message)
 
         recipients[num_messages] = (msg_type, message.recipient.id, saved_data)
@@ -1421,12 +1468,86 @@ def generate_and_send_messages(
 
         if (num_messages % message_batch_size) == 0:
             # Send the batch and empty the list:
+
             send_messages(messages)
+
+            if not options["test_suite"] and content_message is not None:
+                check_update_message(
+                    user_profile=content_message.sender,
+                    message_id=content_message.id,
+                    content="I have updated this message to demonstrate Zulip's message editing functionality.",
+                )
+                content_message = None
+
             messages = []
 
     if len(messages) > 0:
         # If there are unsent messages after exiting the loop, send them:
+
         send_messages(messages)
+
+        if not options["test_suite"] and content_message is not None:
+            check_update_message(
+                user_profile=content_message.sender,
+                message_id=content_message.id,
+                content="I have updated this message to demonstrate Zulip's message editing functionality.",
+            )
+            content_message = None
+
+    if not options["test_suite"]:
+        # We need three different stream messages for our updates.
+        if len(stream_messages_for_updates) < 3:
+            raise RuntimeError("Not enough stream messages to demonstrate message updates.")
+
+        # Find messages in public channels with unresolved topics.
+        unresolved_messages = [
+            message
+            for message in stream_messages_for_updates
+            if message is not stream_messages_for_updates[1]
+            and not message.topic_name().startswith(RESOLVED_TOPIC_PREFIX)
+            and not message.recipient.stream.invite_only
+        ]
+
+        if len(unresolved_messages) < 2:
+            raise RuntimeError("Not enough unresolved topics to demonstrate topic updates.")
+
+        topic_move_message = unresolved_messages[0]
+
+        topic_resolve_message = next(
+            (
+                message
+                for message in unresolved_messages[1:]
+                if (
+                    message.recipient_id,
+                    message.topic_name(),
+                )
+                != (
+                    topic_move_message.recipient_id,
+                    topic_move_message.topic_name(),
+                )
+            ),
+            None,
+        )
+
+        if topic_resolve_message is None:
+            raise RuntimeError("Not enough distinct topics to demonstrate topic updates.")
+
+        # Get the realm administrator who can resolve topics.
+        iago = get_user_by_delivery_email("iago@zulip.com", realm)
+
+        # Move another message to a different topic.
+        check_update_message(
+            user_profile=iago,
+            message_id=topic_move_message.id,
+            topic_name=f"{topic_move_message.topic_name()} - follow-up",
+        )
+
+        # Resolve a third message's topic.
+        check_update_message(
+            user_profile=iago,
+            message_id=topic_resolve_message.id,
+            topic_name=RESOLVED_TOPIC_PREFIX + topic_resolve_message.topic_name(),
+        )
 
     return tot_messages
 
