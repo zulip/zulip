@@ -5,7 +5,10 @@ from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
 
 from confirmation.models import Confirmation, ConfirmationKeyError, get_object_from_key
-from zerver.actions.user_settings import do_change_user_setting
+from zerver.actions.user_settings import (
+    do_change_user_setting,
+    do_turn_off_message_notification_emails,
+)
 from zerver.context_processors import common_context
 from zerver.lib.send_email import clear_scheduled_emails
 from zerver.models import ScheduledEmail, UserProfile
@@ -36,9 +39,7 @@ def process_unsubscribe(
 
 
 def do_missedmessage_unsubscribe(user_profile: UserProfile) -> None:
-    do_change_user_setting(
-        user_profile, "enable_offline_email_notifications", False, acting_user=user_profile
-    )
+    do_turn_off_message_notification_emails(user_profile, acting_user=user_profile)
 
 
 def do_welcome_unsubscribe(user_profile: UserProfile) -> None:
