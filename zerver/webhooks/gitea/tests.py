@@ -15,6 +15,18 @@ class GiteaHookTests(WebhookTestCase):
 * commit ([0a38cad3fac](https://try.gitea.io/kostekIV/test/commit/0a38cad3fac3a13bb78b738d13f15ce9cc3343fa))"""
         self.check_webhook("push__5_commits", expected_topic_name, expected_message)
 
+    def test_multiple_commits_with_repository_name(self) -> None:
+        self.url = self.build_webhook_url(include_repository_name="true")
+        expected_topic_name = "test / d"
+        expected_message = """kostekIV [pushed](https://try.gitea.io/kostekIV/test/compare/21138d2ca0ce18f8e037696fdbe1b3f0c211f630...2ec0c971d04723523aa20f2b378f8b419b47d4ec) 5 commits to branch d of [kostekIV/test](https://try.gitea.io/kostekIV/test).
+
+* commit ([2ec0c971d04](https://try.gitea.io/kostekIV/test/commit/2ec0c971d04723523aa20f2b378f8b419b47d4ec))
+* commit ([6cb1701c8b0](https://try.gitea.io/kostekIV/test/commit/6cb1701c8b0114ad716f4cd49153076e7109cb85))
+* commit ([6773eabc077](https://try.gitea.io/kostekIV/test/commit/6773eabc0778a3e38997c06a13f5f0c48b67e5dc))
+* commit ([337402cf675](https://try.gitea.io/kostekIV/test/commit/337402cf675ce7082ddcd23d06a116c85241825a))
+* commit ([0a38cad3fac](https://try.gitea.io/kostekIV/test/commit/0a38cad3fac3a13bb78b738d13f15ce9cc3343fa))"""
+        self.check_webhook("push__5_commits", expected_topic_name, expected_message)
+
     def test_new_branch(self) -> None:
         expected_topic_name = "test / test-branch"
         expected_message = "kostekIV created [test-branch](https://try.gitea.io/kostekIV/test/src/test-branch) branch."

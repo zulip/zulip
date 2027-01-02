@@ -1,6 +1,7 @@
 # vim:fenc=utf-8
 
 from django.http import HttpRequest, HttpResponse
+from pydantic import Json
 
 from zerver.decorator import webhook_view
 from zerver.lib.typed_endpoint import JsonBodyPayload, typed_endpoint
@@ -59,6 +60,7 @@ def api_gitea_webhook(
     payload: JsonBodyPayload[WildValue],
     branches: str | None = None,
     user_specified_topic: OptionalUserSpecifiedTopicStr = None,
+    include_repository_name: Json[bool] = False,
 ) -> HttpResponse:
     return gogs_webhook_main(
         "Gitea",
@@ -69,4 +71,5 @@ def api_gitea_webhook(
         payload,
         branches,
         user_specified_topic,
+        include_repository_name,
     )

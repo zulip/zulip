@@ -14,6 +14,14 @@ class GogsHookTests(WebhookTestCase):
 * Webhook Test ([d8fce16c72a](http://localhost:3000/john/try-git/commit/d8fce16c72a2ff56a5afc8a08645a6ce45491794))"""
         self.check_webhook("push", expected_topic_name, expected_message)
 
+    def test_push_with_repository_name(self) -> None:
+        self.url = self.build_webhook_url(include_repository_name="true")
+        expected_topic_name = "try-git / master"
+        expected_message = """john [pushed](http://localhost:3000/john/try-git/compare/479e6b772b7fba19412457483f50b201286d0103...d8fce16c72a2ff56a5afc8a08645a6ce45491794) 1 commit to branch master of [john/try-git](http://localhost:3000/john/try-git). Commits by John (1).
+
+* Webhook Test ([d8fce16c72a](http://localhost:3000/john/try-git/commit/d8fce16c72a2ff56a5afc8a08645a6ce45491794))"""
+        self.check_webhook("push", expected_topic_name, expected_message)
+
     def test_push_multiple_committers(self) -> None:
         commit_info = "* Webhook Test ([d8fce16c72a](http://localhost:3000/john/try-git/commit/d8fce16c72a2ff56a5afc8a08645a6ce45491794))\n"
         expected_topic_name = "try-git / master"
