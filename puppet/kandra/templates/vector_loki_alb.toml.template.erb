@@ -1,0 +1,75 @@
+# Each ALB writes its access logs to an S3 bucket, in a new file every
+# 5 minutes.  The S3 bucket sends a notification of each new file to
+# the SQS queue, which this host reads from.  We parse each line, and
+# send it to Loki with the logs from the hosts.
+# https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-access-logs.html
+[sources.loki_alb_s3]
+  type = "aws_s3"
+  region = "us-east-1"
+  # The log files are gzipped, but the ELBAccessLogTestFile which AWS
+  # writes when access logs are turned on is not.  Vector fails to
+  # read a file which does not match this setting, and then reads it
+  # again and again.
+  compression = "auto"
+  sqs.delete_message = true
+  sqs.poll_secs = 15
+  # Loki rejects a line which is more than 1 hour older than the
+  # newest line in its stream, so keep the files in order.
+  sqs.client_concurrency = 1
+  sqs.queue_url = "<%= @alb_logs_sqs_url %>"
+
+# The loki_endpoint transform in vector_loki.toml.template.erb reads
+# from all components whose names start with "loki_parse".
+[transforms.loki_parse_alb]
+  type = "remap"
+  inputs = ["loki_alb_s3"]
+  source = '''
+  .service = "alb"
+  .level = "info"
+  .host = "unknown"
+  # Loki stores these fields with each line, but does not index them
+  .fields = {}
+  message = string!(.message)
+  # Query strings can contain API keys, such as in the URLs of
+  # incoming webhooks, and search terms.  server.log does not log
+  # them either.  The ALB writes a quote in a URL as \".
+  .message = replace(message, r'\?(?:[^\s"\\]|\\.)*', "?")
+
+  # AWS adds new fields to the end of the line, which strict mode
+  # rejects.
+  alb, err = parse_aws_alb_log(message, strict_mode: false)
+  if err == null {
+    .timestamp = parse_timestamp(alb.timestamp, "%+") ?? .timestamp
+    # The ID is app/<name>/<number>, and the name is enough.
+    elb, err = parse_regex(alb.elb, r'^app/(?P<name>[^/]+)/')
+    if err == null {
+      .host = elb.name
+    }
+    if starts_with(alb.elb_status_code, "5") ?? false {
+      .level = "error"
+    }
+    .fields.status = alb.elb_status_code
+    .fields.target_status = alb.target_status_code
+    .fields.method = alb.request_method
+    .fields.user_agent = alb.user_agent
+    .fields.error_reason = alb.error_reason
+    .fields.received_bytes = alb.received_bytes
+    .fields.sent_bytes = alb.sent_bytes
+    .fields.client_ip = replace(alb.client_host, r':\d+$', "") ?? null
+    .fields.target = replace(alb.target_host, r':\d+$', "") ?? null
+    url, err = parse_url(alb.request_url)
+    if err == null {
+      .fields.domain = url.host
+      .fields.path = url.path
+    }
+    # Each time is -1 if the ALB did not get that far, such as when it
+    # could not connect to the target.
+    request_s = float(alb.request_processing_time) ?? -1.0
+    target_s = float(alb.target_processing_time) ?? -1.0
+    response_s = float(alb.response_processing_time) ?? -1.0
+    if request_s >= 0 && target_s >= 0 && response_s >= 0 {
+      .fields.duration_ms = round((request_s + target_s + response_s) * 1000)
+    }
+  }
+  .fields = compact(.fields)
+  '''

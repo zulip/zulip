@@ -1,0 +1,25 @@
+[sources.files_postgresql]
+  type = "file"
+  include = ["/var/log/postgresql/postgresql-*.log"]
+  # Do not upload old logs when Vector starts for the first time
+  ignore_older_secs = 86400
+  # Loki rejects a line which is more than 1 hour older than the
+  # newest line in its stream, so read older files to their end first.
+  oldest_first = true
+  # Some statements are very long, such as those with lists of IDs
+  max_line_bytes = 4194304
+  # Statements continue on lines which start with a tab
+  multiline.start_pattern = '^\d{4}-\d{2}-\d{2} '
+  multiline.condition_pattern = '^\d{4}-\d{2}-\d{2} '
+  multiline.mode = "halt_before"
+  multiline.timeout_ms = 1000
+
+[transforms.ship_logs_postgresql]
+  type = "remap"
+  inputs = ["files_postgresql"]
+  source = '''
+  .service = "postgresql"
+  # String constants in SQL statements can contain message content
+  # and other private data, so remove them before they leave the host.
+  .message = replace(string!(.message), r'\x27(?:[^\x27]|\x27\x27)*\x27', "'?'")
+  '''

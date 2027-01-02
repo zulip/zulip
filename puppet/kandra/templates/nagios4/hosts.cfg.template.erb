@@ -68,6 +68,15 @@ define host{
        }
 <% end -%>
 
+<% @hosts_prometheus.each do |host| -%>
+define host{
+       use              generic-host
+       host_name        <%= host %>
+       alias            <%= host %>
+       address          <%= host %><% unless host.include?(".") %>.<%= @default_host_domain %><% end %>
+       hostgroups       all,<% if host.include?(".") %>non_<% end %>aws_host,not_pageable_servers,prometheus
+       }
+<% end -%>
 <% @hosts_other.each do |host| -%>
 define host{
        use              generic-host

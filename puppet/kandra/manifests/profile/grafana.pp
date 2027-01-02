@@ -75,4 +75,7 @@ class kandra::profile::grafana inherits kandra::profile::base {
     content => template('kandra/grafana.ini.template.erb'),
     notify  => Service[supervisor],
   }
+
+  # Lets AI agents, such as Claude Code, query Grafana
+  include kandra::grafana_mcp
 }

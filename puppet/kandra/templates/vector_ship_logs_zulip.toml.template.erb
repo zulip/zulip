@@ -1,0 +1,23 @@
+[sources.files_zulip]
+  type = "file"
+  # Also read the file which logrotate renamed, until its end.  Vector
+  # identifies files by their first line, so it reads no line twice.
+  include = ["/var/log/zulip/server.log*", "/var/log/zulip/slow_queries.log*"]
+  exclude = ["/var/log/zulip/*.gz"]
+  # Do not upload old logs when Vector starts for the first time
+  ignore_older_secs = 86400
+  # Loki rejects a line which is more than 1 hour older than the
+  # newest line in its stream, so read older files to their end first.
+  oldest_first = true
+  # Python tracebacks continue on lines which do not start with a date
+  multiline.start_pattern = '^\d{4}-\d{2}-\d{2} '
+  multiline.condition_pattern = '^\d{4}-\d{2}-\d{2} '
+  multiline.mode = "halt_before"
+  multiline.timeout_ms = 1000
+
+[transforms.ship_logs_zulip]
+  type = "remap"
+  inputs = ["files_zulip"]
+  source = '''
+  .service = if starts_with(string!(.file), "/var/log/zulip/slow_queries.log") { "slow_queries" } else { "server" }
+  '''
