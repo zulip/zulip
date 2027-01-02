@@ -8,7 +8,6 @@ from django.contrib.auth import authenticate, password_validation
 from django.contrib.auth.forms import AuthenticationForm, PasswordResetForm, SetPasswordForm
 from django.contrib.auth.tokens import PasswordResetTokenGenerator, default_token_generator
 from django.core.exceptions import ValidationError
-from django.core.validators import validate_email
 from django.http import HttpRequest
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
@@ -23,6 +22,7 @@ from zerver.lib.captcha import CaptchaFormMixin
 from zerver.lib.email_validation import (
     email_allowed_for_realm,
     email_reserved_for_system_bots_error,
+    validate_email_is_deliverable,
     validate_is_not_disposable,
 )
 from zerver.lib.exceptions import JsonableError, RateLimitedError
@@ -72,6 +72,10 @@ PASSWORD_TOO_WEAK_ERROR = gettext_lazy("The password is too weak.")
 # can be removed when https://code.djangoproject.com/ticket/35119 is
 # completed.
 EMAIL_MAX_LENGTH = 254
+
+
+class DeliverableEmailField(forms.EmailField):
+    default_validators = [validate_email_is_deliverable]
 
 
 class OverridableValidationError(ValidationError):
@@ -261,7 +265,7 @@ class ToSForm(forms.Form):
 
 
 class HomepageForm(forms.Form):
-    email = forms.EmailField(max_length=EMAIL_MAX_LENGTH)
+    email = DeliverableEmailField(max_length=EMAIL_MAX_LENGTH)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         self.realm = kwargs.pop("realm", None)
@@ -345,7 +349,7 @@ class ImportRealmOwnerSelectionForm(forms.Form):
 
 class RealmCreationForm(CaptchaFormMixin, RealmDetailsForm):
     # This form determines whether users can create a new realm.
-    email = forms.EmailField(
+    email = DeliverableEmailField(
         validators=[email_not_system_bot, email_is_not_disposable], max_length=EMAIL_MAX_LENGTH
     )
     import_from = forms.ChoiceField(
@@ -602,7 +606,7 @@ class MultiEmailField(forms.Field):
         """Check if value consists only of valid emails."""
         super().validate(emails)
         for email in emails:
-            validate_email(email)
+            validate_email_is_deliverable(email)
 
 
 class FindMyTeamForm(forms.Form):

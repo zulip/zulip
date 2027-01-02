@@ -10245,6 +10245,9 @@ class EmailValidatorTestCase(ZulipTestCase):
         for email in [
             # Trailing Unicode format characters.
             "user@gmail.com\u202c\u200f",
+            # Invisible characters that IDNA encoding drops.
+            "user@gmail.com\u200b",
+            "us\u00adr@gmail.com",
             # Domain label starting with a hyphen.
             "user@gmail.-com",
             # Empty label.
