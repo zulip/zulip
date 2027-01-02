@@ -1,0 +1,20 @@
+---
+const {title} = Astro.locals.starlightRoute.entry.data;
+const parts = title.split(/(general chat)/i);
+
+export {};
+---
+
+<h1 id="_top">{parts.map((part) => (/^general chat$/i.test(part) ? <em>{part}</em> : part))}</h1>
+
+<style>
+    @layer starlight.core {
+        h1 {
+            margin-top: 1rem;
+            font-size: var(--sl-text-h1);
+            line-height: var(--sl-line-height-headings);
+            font-weight: 600;
+            color: var(--sl-color-white);
+        }
+    }
+</style>
