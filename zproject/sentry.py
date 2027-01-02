@@ -119,3 +119,9 @@ def setup_sentry(dsn: str | None, environment: str) -> None:
     ignore_logger("django.security.SuspiciousMultipartForm")
     ignore_logger("django.security.SuspiciousSession")
     ignore_logger("django.security.TooManyFieldsSent")
+
+    # python-social-auth logs failed requests to identity providers at
+    # ERROR before raising an exception. social_auth_exception_guard
+    # handles those exceptions, and any it doesn't still reach Sentry
+    # as exceptions.
+    ignore_logger("social")

@@ -998,6 +998,15 @@ LOGGING: dict[str, Any] = {
         "requests": {
             "level": "WARNING",
         },
+        "social": {
+            # python-social-auth logs failed requests to identity
+            # providers at ERROR before raising an exception, which
+            # social_auth_exception_guard handles and logs. Keep the
+            # provider's response in the log for debugging, but out
+            # of errors.log and error emails.
+            "handlers": ["console", "file"],
+            "propagate": False,
+        },
         # our own loggers, alphabetized
         "zerver.lib.digest": {
             "level": "DEBUG",
