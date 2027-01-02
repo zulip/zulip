@@ -43,3 +43,14 @@ class TestDeviceRegistration(ZulipTestCase):
         result = self.api_post(user, "/api/v1/users/me/api_key/regenerate")
         self.assert_json_success(result)
         self.assertEqual(Device.objects.filter(user=user).count(), 0)
+
+    def test_remove_other_user_device(self) -> None:
+        hamlet = self.example_user("hamlet")
+        cordelia = self.example_user("cordelia")
+
+        result = self.api_post(hamlet, "/api/v1/register_client_device")
+        device_id = self.assert_json_success(result)["device_id"]
+
+        result = self.api_post(cordelia, "/api/v1/remove_client_device", {"device_id": device_id})
+        self.assert_json_error(result, "Invalid `device_id`")
+        self.assertTrue(Device.objects.filter(id=device_id, user=hamlet).exists())
