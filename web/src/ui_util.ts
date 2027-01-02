@@ -1,5 +1,6 @@
 import {$} from "jquery";
 import assert from "minimalistic-assert";
+import {insertTextIntoField} from "text-field-edit";
 import type * as tippy from "tippy.js";
 
 import * as blueslip from "./blueslip.ts";
@@ -21,6 +22,66 @@ export function is_caret_at_end(element: HTMLElement, selection: Selection | nul
     }
     remaining.setEnd(element, element.childNodes.length);
     return remaining.toString().trim() === "";
+}
+
+function clip_insertion_to_max_code_points(
+    elem: HTMLInputElement,
+    inserted_text: string,
+    max_length: number,
+): string {
+    const selection_start = elem.selectionStart ?? elem.value.length;
+    const selection_end = elem.selectionEnd ?? elem.value.length;
+    const unselected_text = elem.value.slice(0, selection_start) + elem.value.slice(selection_end);
+    const available_length = Math.max(max_length - [...unselected_text].length, 0);
+    return util.truncate_to_max_code_points(inserted_text, available_length);
+}
+
+// Like maxlength, but counting code points, as the server does.
+export function enforce_max_code_points_on_input(
+    $input: JQuery<HTMLInputElement>,
+    max_length: number,
+): void {
+    $input.on("beforeinput", function (this: HTMLInputElement, e) {
+        const event = e.originalEvent;
+        if (
+            !(event instanceof InputEvent) ||
+            !event.inputType.startsWith("insert") ||
+            event.inputType.includes("Composition") ||
+            event.isComposing
+        ) {
+            return;
+        }
+        const inserted_text = event.data ?? event.dataTransfer?.getData("text/plain") ?? "";
+        const clipped_text = clip_insertion_to_max_code_points(this, inserted_text, max_length);
+        if (clipped_text === inserted_text) {
+            return;
+        }
+        e.preventDefault();
+        if (clipped_text !== "") {
+            insertTextIntoField(this, clipped_text);
+        }
+        $input.addClass("input-validation-shake");
+    });
+
+    // Composed text can't be clipped before it's inserted.
+    $input.on("compositionend", function (this: HTMLInputElement) {
+        const excess_length = [...this.value].length - max_length;
+        const cursor_position = this.selectionEnd;
+        if (excess_length <= 0 || cursor_position === null) {
+            return;
+        }
+        const code_points_before_cursor = [...this.value.slice(0, cursor_position)];
+        const kept_text_before_cursor = code_points_before_cursor
+            .slice(0, Math.max(code_points_before_cursor.length - excess_length, 0))
+            .join("");
+        this.setSelectionRange(kept_text_before_cursor.length, cursor_position);
+        insertTextIntoField(this, "");
+        $input.addClass("input-validation-shake");
+    });
+
+    $input.on("animationend", () => {
+        $input.removeClass("input-validation-shake");
+    });
 }
 
 // https://stackoverflow.com/questions/4233265/contenteditable-set-caret-at-the-end-of-the-text-cross-browser

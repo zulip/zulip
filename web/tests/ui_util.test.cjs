@@ -2,10 +2,19 @@
 
 const assert = require("node:assert/strict");
 
-const {zrequire} = require("./lib/namespace.cjs");
+const {mock_esm, set_global, zrequire} = require("./lib/namespace.cjs");
 const {run_test} = require("./lib/test.cjs");
 const blueslip = require("./lib/zblueslip.cjs");
 const {$} = require("./lib/zjquery.cjs");
+
+mock_esm("text-field-edit", {
+    insertTextIntoField(elem, text) {
+        const new_cursor_position = elem.selectionStart + text.length;
+        elem.value =
+            elem.value.slice(0, elem.selectionStart) + text + elem.value.slice(elem.selectionEnd);
+        elem.setSelectionRange(new_cursor_position, new_cursor_position);
+    },
+});
 
 const ui_util = zrequire("ui_util");
 
@@ -107,6 +116,105 @@ run_test("topic search term parsing", ({override_rewire}) => {
     set_search_term("mytopic:foo");
     assert.equal(ui_util.get_left_sidebar_topic_search_term(), undefined);
     assert.equal(ui_util.is_topic_search(), false);
+});
+
+run_test("enforce_max_code_points_on_input", () => {
+    class InputEvent {
+        constructor(inputType, {data = null, dataTransfer = null, isComposing = false} = {}) {
+            this.inputType = inputType;
+            this.data = data;
+            this.dataTransfer = dataTransfer;
+            this.isComposing = isComposing;
+        }
+    }
+    set_global("InputEvent", InputEvent);
+
+    const $input = $.create("input.topic");
+    const elem = {
+        value: "",
+        selectionStart: 0,
+        selectionEnd: 0,
+        setSelectionRange(start, end) {
+            this.selectionStart = start;
+            this.selectionEnd = end;
+        },
+    };
+    ui_util.enforce_max_code_points_on_input($input, 4);
+    const beforeinput_handler = $input.get_on_handler("beforeinput");
+    const compositionend_handler = $input.get_on_handler("compositionend");
+
+    function set_input_state(value, selection_start, selection_end = selection_start) {
+        elem.value = value;
+        elem.setSelectionRange(selection_start, selection_end);
+        $input.removeClass("input-validation-shake");
+    }
+
+    function trigger_beforeinput(original_event) {
+        let default_prevented = false;
+        beforeinput_handler.call(elem, {
+            originalEvent: original_event,
+            preventDefault() {
+                default_prevented = true;
+            },
+        });
+        return default_prevented;
+    }
+
+    // Each emoji counts as one code point.
+    set_input_state("🐛🐛a", 5);
+    assert.equal(trigger_beforeinput(new InputEvent("insertText", {data: "b"})), false);
+    assert.equal(elem.value, "🐛🐛a");
+    assert.ok(!$input.hasClass("input-validation-shake"));
+
+    // Typing in a full input inserts nothing.
+    set_input_state("abcd", 1);
+    assert.equal(trigger_beforeinput(new InputEvent("insertText", {data: "x"})), true);
+    assert.equal(elem.value, "abcd");
+    assert.ok($input.hasClass("input-validation-shake"));
+
+    // A paste is clipped to the room the selection leaves.
+    set_input_state("abcd", 1, 3);
+    const data_transfer = {
+        getData(format) {
+            assert.equal(format, "text/plain");
+            return "🐛🐛🐛";
+        },
+    };
+    assert.equal(
+        trigger_beforeinput(new InputEvent("insertFromPaste", {dataTransfer: data_transfer})),
+        true,
+    );
+    assert.equal(elem.value, "a🐛🐛d");
+    assert.ok($input.hasClass("input-validation-shake"));
+
+    // Deletions, undo and composition are left to the browser.
+    set_input_state("abcdef", 6);
+    assert.equal(trigger_beforeinput(new InputEvent("deleteContentBackward")), false);
+    assert.equal(trigger_beforeinput(new InputEvent("historyUndo")), false);
+    assert.equal(
+        trigger_beforeinput(new InputEvent("insertText", {data: "x", isComposing: true})),
+        false,
+    );
+    assert.equal(trigger_beforeinput(new InputEvent("insertCompositionText", {data: "x"})), false);
+    assert.equal(trigger_beforeinput(undefined), false);
+    assert.equal(elem.value, "abcdef");
+    assert.ok(!$input.hasClass("input-validation-shake"));
+
+    // Composed text is clipped from its end.
+    set_input_state("ab日本語c", 5);
+    compositionend_handler.call(elem);
+    assert.equal(elem.value, "ab日c");
+    assert.equal(elem.selectionStart, 3);
+    assert.ok($input.hasClass("input-validation-shake"));
+
+    set_input_state("ab日c", 3);
+    compositionend_handler.call(elem);
+    assert.equal(elem.value, "ab日c");
+    assert.ok(!$input.hasClass("input-validation-shake"));
+
+    $input.addClass("input-validation-shake");
+    $input.get_on_handler("animationend")();
+    assert.ok(!$input.hasClass("input-validation-shake"));
 });
 
 run_test("replace_emoji_name_with_emoji_unicode", () => {
