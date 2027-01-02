@@ -1836,7 +1836,7 @@ def handle_push_notification(user_profile_id: int, missed_message: dict[str, Any
 
     # Soft reactivate if pushing to a long_term_idle user that is personally mentioned
     soft_reactivate_if_personal_notification(
-        user_profile, {trigger}, mentioned_user_group_members_count
+        user_profile, {trigger}, mentioned_user_group_members_count, message
     )
 
     if message.is_channel_message:
