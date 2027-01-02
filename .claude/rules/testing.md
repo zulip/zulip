@@ -1,8 +1,9 @@
 ---
 paths:
-  - "zerver/tests/**"
+  - "**/tests/**"
+  - "web/e2e-tests/**"
+  - "zerver/transaction_tests/**"
   - "zerver/webhooks/**"
-  - "web/tests/**"
 ---
 
 # Testing Philosophy
@@ -30,4 +31,16 @@ tests.
 
 ```bash
 ./tools/test-backend zerver/webhooks/<integration>
+```
+
+## For other test directories
+
+`test-backend` doesn't look in `zerver/transaction_tests` when you give
+it a class or module name, so pass the path. The tests in
+`web/e2e-tests` and `tools/tests` have their own runners:
+
+```bash
+./tools/test-backend zerver/transaction_tests/test_<name>.py
+./tools/test-js-with-puppeteer <name>.test.ts
+./tools/test-tools
 ```

@@ -6,7 +6,6 @@ paths:
 
 # Frontend Code
 
-- JavaScript/TypeScript code must use `const` or `let`, never `var`.
 - Avoid lodash in favor of modern ECMAScript primitives where available,
   keeping in mind our browserlist.
 - Don't use `onclick` attributes in HTML; use event delegation

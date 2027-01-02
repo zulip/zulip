@@ -26,7 +26,10 @@ release version and final feature level. Use the upcoming release's
 version — the next major release after the latest one shipped (e.g.,
 13.0 while 12.0 is the current release), which you can read from the
 first `## Changes in Zulip X.Y` heading in `api_docs/changelog.md`.
-You must keep the literal `New in Zulip X.Y` format, or the merge
-tooling won't recognize the note and CI (`check-feature-level-updated`)
-will fail with the `ZF-` placeholder still in the file. Never update
-`API_FEATURE_LEVEL` manually.
+You must keep that literal shape, or the merge tooling won't recognize
+the note and CI (`check-feature-level-updated`) will fail with the
+`ZF-` placeholder still in the file. Write "New in" only for something
+new. For a change to existing behavior, describe the old behavior, as
+in "Before Zulip 13.0 (feature level ZF-XXXXXX), this parameter was
+ignored for direct messages." Never update `API_FEATURE_LEVEL`
+manually.
