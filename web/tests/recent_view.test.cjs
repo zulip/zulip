@@ -1785,3 +1785,43 @@ test("test_folder_filter", () => {
     delete sub1.folder_id;
     delete sub4.folder_id;
 });
+
+test("test_spectator_filter_accessibility", () => {
+    const {JSDOM} = require("jsdom");
+    const render_recent_view_filters = require("../templates/recent_view_filters.hbs");
+    const base_params = {
+        filter_unread: false,
+        filter_participated: false,
+        filter_pm: false,
+        show_folder_filter: false,
+        folder_filter_tooltip: "",
+    };
+
+    const spectator_html = render_recent_view_filters({
+        ...base_params,
+        is_spectator: true,
+    });
+    const spectator_doc = new JSDOM(spectator_html).window.document;
+    for (const filter of ["include_private", "unread", "participated"]) {
+        const button = spectator_doc.querySelector(`[data-filter="${CSS.escape(filter)}"]`);
+        assert.ok(button !== null);
+        assert.equal(button.getAttribute("role"), "checkbox");
+        assert.equal(button.getAttribute("aria-disabled"), "true");
+        assert.equal(button.hasAttribute("disabled"), false);
+        assert.ok(button.classList.contains("fake_disabled_button"));
+    }
+
+    const logged_in_html = render_recent_view_filters({
+        ...base_params,
+        is_spectator: false,
+    });
+    const logged_in_doc = new JSDOM(logged_in_html).window.document;
+    for (const filter of ["include_private", "unread", "participated"]) {
+        const button = logged_in_doc.querySelector(`[data-filter="${CSS.escape(filter)}"]`);
+        assert.ok(button !== null);
+        assert.equal(button.getAttribute("role"), "checkbox");
+        assert.equal(button.getAttribute("aria-disabled"), null);
+        assert.equal(button.hasAttribute("disabled"), false);
+        assert.equal(button.classList.contains("fake_disabled_button"), false);
+    }
+});
