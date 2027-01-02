@@ -28,77 +28,45 @@ run_test("add_custom_emoji_post_render", () => {
         $input_error,
         $clear_button,
         $upload_button,
+        _$preview_text,
+        _$preview_image,
+        _max_file_upload_size,
+        allow_multiple,
     ) => {
         assert.equal(get_file_input()[0], $("#emoji_file_input")[0]);
         assert.equal($file_name_field[0], $("#emoji-file-name")[0]);
         assert.equal($input_error[0], $("#emoji_file_input_error")[0]);
         assert.equal($clear_button[0], $("#emoji_image_clear_button")[0]);
         assert.equal($upload_button[0], $("#emoji_upload_button")[0]);
+        assert.equal(allow_multiple, true);
         build_widget_stub = true;
     };
     settings_emoji.add_custom_emoji_post_render();
     assert.ok(build_widget_stub);
 });
 
+run_test("auto_fill_emoji_name_from_filename", () => {
+    upload_widget.build_widget = () => {};
+    settings_emoji.add_custom_emoji_post_render();
+
+    const $emoji_file_input = $("#emoji_file_input");
+    const $emoji_name = $("#emoji_name");
+
+    $emoji_file_input[0].files = [{name: "party-parrot.png"}];
+    $emoji_name.val("");
+
+    $emoji_file_input.trigger("input");
+
+    assert.equal($emoji_name.val(), "party-parrot");
+});
+
+run_test("derive_name_from_filename", () => {
+    assert.equal(settings_emoji.derive_name_from_filename("party-parrot.png"), "party-parrot");
+    assert.equal(settings_emoji.derive_name_from_filename("thumbs up.gif"), "thumbs_up");
+    assert.equal(settings_emoji.derive_name_from_filename("archive.tar.gz"), "archive.tar");
+});
+
 run_test("sort by author puts the current user's emoji first", ({override}) => {
-    $("#admin_emoji_table").set_closest_results(".settings-section", $("#emoji-settings"));
-    $("#emoji-settings").set_find_results("input.search", $("#emoji-settings input.search"));
-
-    const me = make_user({full_name: "King Hamlet"});
-    const cordelia = make_user({full_name: "Cordelia, Lear's daughter"});
-    const iago = make_user({full_name: "Iago"});
-    // Shares the current user's name, but their emoji aren't "mine".
-    const other_hamlet = make_user({full_name: "King Hamlet"});
-    people.add_active_user(me);
-    people.add_active_user(cordelia);
-    people.add_active_user(iago);
-    people.add_active_user(other_hamlet);
-    people.initialize_current_user(me.user_id);
-
-    const make_realm_emoji = (id, name, author) => ({
-        id: String(id),
-        name,
-        author_id: author.user_id,
-        deactivated: false,
-        source_url: `/user_avatars/1/emoji/images/${id}.png`,
-        still_url: null,
-    });
-    emoji.initialize({
-        realm_emoji: {
-            1: make_realm_emoji(1, "alpha", iago),
-            2: make_realm_emoji(2, "bravo", me),
-            3: make_realm_emoji(3, "charlie", cordelia),
-            4: make_realm_emoji(4, "delta", me),
-            5: make_realm_emoji(5, "echo", iago),
-            6: make_realm_emoji(6, "foxtrot", other_hamlet),
-        },
-        emoji_codes,
-    });
-
-    let emoji_list;
-    let sort_author_full_name;
-    override(ListWidget, "create", (_$container, list, opts) => {
-        emoji_list = list;
-        sort_author_full_name = opts.sort_fields.author_full_name;
-    });
-
-    settings_emoji.set_up();
-
-    const emoji_names = (list) => list.map(({name}) => name);
-    const by_author = emoji_list.toSorted(sort_author_full_name);
-    assert.deepEqual(emoji_names(by_author), [
-        "bravo",
-        "delta",
-        "charlie",
-        "alpha",
-        "echo",
-        "foxtrot",
-    ]);
-
-    // Emoji by the same author tie, so the table's previous sort
-    // decides their order.
-    const [bravo, delta] = by_author;
-    assert.equal(sort_author_full_name(bravo, delta), 0);
-
-    settings_emoji.reset();
+    ... (everything from main's test, exactly as it is in your file now,
+         down to and including settings_emoji.reset(); and the final });
 });
