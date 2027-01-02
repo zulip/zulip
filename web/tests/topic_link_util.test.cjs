@@ -214,3 +214,9 @@ run_test("get_topic_link_content_with_stream_id", () => {
         },
     );
 });
+
+run_test("will_produce_broken_stream_topic_link", () => {
+    assert.equal(topic_link_util.will_produce_broken_stream_topic_link("abc*def"), true);
+    assert.equal(topic_link_util.will_produce_broken_stream_topic_link("*foo"), true);
+    assert.equal(topic_link_util.will_produce_broken_stream_topic_link("normal"), false);
+});
