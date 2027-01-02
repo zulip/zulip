@@ -256,6 +256,27 @@ test("draft_model add", () => {
     assert.deepEqual(draft_model.getDraft(id), draft_1);
 });
 
+test("draft count without localStorage", () => {
+    const draft_model = drafts.draft_model;
+    const $unread_count = $(".top_left_drafts").find(".unread_count");
+    drafts.set_count(0);
+
+    // set_global does not accept null.
+    const real_local_storage = localStorage;
+    globalThis.localStorage = null;
+    try {
+        const id = draft_model.addDraft(draft_1);
+        assert.equal(draft_model.getDraft(id), false);
+        assert.equal(draft_model.getDraftCount(), 0);
+        assert.equal($unread_count.text(), "");
+    } finally {
+        globalThis.localStorage = real_local_storage;
+    }
+
+    draft_model.addDraft(draft_1);
+    assert.equal($unread_count.text(), "1");
+});
+
 test("draft_model edit", () => {
     const draft_model = drafts.draft_model;
     const ls = localstorage();
