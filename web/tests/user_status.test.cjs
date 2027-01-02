@@ -2,6 +2,11 @@
 
 const assert = require("node:assert/strict");
 
+const render_input_pill = require("../templates/input_pill.hbs");
+const render_pm_list_item = require("../templates/pm_list_item.hbs");
+const render_presence_row = require("../templates/presence_row.hbs");
+const render_users_with_status_icons = require("../templates/users_with_status_icons.hbs");
+
 const {mock_esm, zrequire} = require("./lib/namespace.cjs");
 const {run_test} = require("./lib/test.cjs");
 
@@ -12,7 +17,7 @@ const emoji_codes = zrequire("../../static/generated/emoji/emoji_codes.json");
 const emoji = zrequire("emoji");
 const {initialize_user_settings} = zrequire("user_settings");
 
-const user_settings = {emojiset: "google"};
+const user_settings = {emojiset: "google", web_animate_image_previews: "on_hover"};
 initialize_user_settings({user_settings});
 
 const emoji_params = {
@@ -57,6 +62,7 @@ run_test("basics", () => {
 
     assert.deepEqual(user_status.get_status_emoji(5), {
         emoji_alt_code: false,
+        emoji_animation_setting: "on_hover",
         emoji_code: "992",
         emoji_name: "deactivated_realm_emoji",
         reaction_type: "realm_emoji",
@@ -76,6 +82,7 @@ run_test("basics", () => {
 
     assert.deepEqual(user_status.get_status_emoji(5), {
         emoji_alt_code: false,
+        emoji_animation_setting: "on_hover",
         emoji_code: "991",
         emoji_name: "example_realm_emoji",
         reaction_type: "realm_emoji",
@@ -116,6 +123,7 @@ run_test("basics", () => {
         emoji_code: "1f603",
         reaction_type: "unicode_emoji",
         emoji_alt_code: false,
+        emoji_animation_setting: "on_hover",
     });
 
     user_status.set_status_emoji({
@@ -205,4 +213,70 @@ run_test("emoji_alt_code follows the current emojiset", ({override}) => {
 
     override(user_settings, "emojiset", "google");
     assert.equal(user_status.get_status_emoji(5).emoji_alt_code, false);
+});
+
+run_test("emoji_animation_setting follows the current setting", ({override}) => {
+    // realm_emoji.hbs decides whether to show the animated or still
+    // image from emoji_animation_setting; this has to track the
+    // web_animate_image_previews setting both at page load and after
+    // it changes.
+    initialize();
+    assert.equal(user_status.get_status_emoji(5).emoji_animation_setting, "on_hover");
+
+    override(user_settings, "web_animate_image_previews", "always");
+    assert.equal(user_status.get_status_emoji(5).emoji_animation_setting, "always");
+    assert.equal(user_status.get_status_emoji(4).emoji_animation_setting, "always");
+
+    override(user_settings, "web_animate_image_previews", "never");
+    assert.equal(user_status.get_status_emoji(5).emoji_animation_setting, "never");
+});
+
+run_test("only an animated status emoji makes a hover area", () => {
+    // emoji_hover_animation.ts searches a hover area for animated emoji
+    // on every mouseenter and mouseleave, so only a status emoji that
+    // can animate turns its surroundings into one.
+    initialize();
+    const animated = user_status.get_status_emoji(5);
+    const static_custom = {...animated, url: "/static.png", still_url: null};
+    const unicode = user_status.get_status_emoji(4);
+    const no_status = user_status.get_status_emoji(1);
+    assert.equal(no_status, undefined);
+
+    const renderers = [
+        (status_emoji_info) =>
+            render_presence_row({
+                user_id: 1,
+                name: "Iago",
+                href: "#",
+                user_circle_class: "user-circle-active",
+                status_text: "",
+                num_unread: 0,
+                user_list_style: {WITH_STATUS: true},
+                status_emoji_info,
+            }),
+        (status_emoji_info) =>
+            render_pm_list_item({
+                user_ids_string: "1",
+                url: "#",
+                user_circle_class: "user-circle-active",
+                recipients: "Iago",
+                unread: 0,
+                status_emoji_info,
+            }),
+        (status_emoji_info) =>
+            render_input_pill({
+                display_value: "Iago",
+                user_id: 1,
+                has_status: status_emoji_info !== undefined,
+                status_emoji_info,
+            }),
+        (status_emoji_info) =>
+            render_users_with_status_icons({users: [{name: "Iago", status_emoji_info}]}),
+    ];
+    for (const render of renderers) {
+        assert.ok(render(animated).includes("emoji-animation-hover-area"));
+        assert.ok(!render(static_custom).includes("emoji-animation-hover-area"));
+        assert.ok(!render(unicode).includes("emoji-animation-hover-area"));
+        assert.ok(!render(no_status).includes("emoji-animation-hover-area"));
+    }
 });

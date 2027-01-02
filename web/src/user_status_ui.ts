@@ -13,6 +13,7 @@ import * as people from "./people.ts";
 import {user_settings} from "./user_settings.ts";
 import * as user_status from "./user_status.ts";
 import type {UserStatusEmojiInfo} from "./user_status.ts";
+import * as util from "./util.ts";
 
 let selected_emoji_info: Partial<UserStatusEmojiInfo> = {};
 let default_status_messages_and_emoji_details: {
@@ -25,9 +26,10 @@ function get_default_status_messages_and_emoji_info(): {
     emoji: UserStatusEmojiInfo;
 }[] {
     const emoji_alt_code = user_settings.emojiset === "text";
+    const emoji_animation_setting = util.effective_web_animate_image_previews();
     return default_status_messages_and_emoji_details.map(({status_text, emoji}) => ({
         status_text,
-        emoji: {...emoji, emoji_alt_code},
+        emoji: {...emoji, emoji_alt_code, emoji_animation_setting},
     }));
 }
 
@@ -150,7 +152,10 @@ function emoji_status_fields_changed(
 function rebuild_status_emoji_selector_ui(selected_emoji_info: Partial<UserStatusEmojiInfo>): void {
     let selected_emoji = null;
     if (selected_emoji_info && Object.keys(selected_emoji_info).length > 0) {
-        selected_emoji = selected_emoji_info;
+        selected_emoji = {
+            ...selected_emoji_info,
+            emoji_animation_setting: util.effective_web_animate_image_previews(),
+        };
     }
     const rendered_status_emoji_selector = render_status_emoji_selector({selected_emoji});
     $("#set-user-status-modal .status-emoji-wrapper").html(rendered_status_emoji_selector);

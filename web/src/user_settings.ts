@@ -98,6 +98,11 @@ export type UserSettingsProperty = z.output<typeof user_settings_property_schema
 
 export let user_settings: UserSettings;
 
+// Rendering contexts that carry the `web_animate_image_previews`
+// setting through to a template should use this type rather than
+// `string`, since the templates branch on the exact value.
+export type EmojiAnimationSetting = UserSettings["web_animate_image_previews"];
+
 export function initialize_user_settings(params: StateData["user_settings"]): void {
     user_settings = params.user_settings;
 }
