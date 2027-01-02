@@ -17,6 +17,7 @@ import * as compose_banner from "./compose_banner.ts";
 import * as compose_pm_pill from "./compose_pm_pill.ts";
 import * as compose_state from "./compose_state.ts";
 import * as compose_ui from "./compose_ui.ts";
+import * as drafts from "./drafts.ts";
 import * as hash_util from "./hash_util.ts";
 import {$t} from "./i18n.ts";
 import * as message_store from "./message_store.ts";
@@ -530,6 +531,46 @@ export function warn_if_topic_resolved(topic_changed: boolean): void {
     } else {
         clear_topic_resolved_warning();
     }
+}
+
+export function warn_if_restored_draft_topic_is_empty(draft_id: string): void {
+    const draft = drafts.draft_model.getDraft(draft_id);
+    if (
+        !draft ||
+        draft.type !== "stream" ||
+        !draft.topic_had_messages ||
+        draft.stream_id === undefined
+    ) {
+        return;
+    }
+
+    const {stream_id, topic} = draft;
+    // The server can tell whether the old topic is empty even after a missed rename event.
+    message_util.get_last_message_id_in_narrow(
+        [
+            {operator: "channel", operand: stream_id},
+            {operator: "topic", operand: topic},
+        ],
+        () => undefined,
+        {allow_empty_topic_name: true},
+        () => {
+            if (
+                drafts.compose_draft_id !== draft_id ||
+                compose_state.stream_id() !== stream_id ||
+                compose_state.topic() !== topic
+            ) {
+                return;
+            }
+            compose_banner.show_warning_message(
+                $t({
+                    defaultMessage:
+                        "This draft’s original topic is now empty. Check the destination before sending.",
+                }),
+                compose_banner.CLASSNAMES.draft_topic_empty,
+                $("#compose_banners"),
+            );
+        },
+    );
 }
 
 export function clear_topic_moved_info(): void {

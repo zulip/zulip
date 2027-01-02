@@ -473,6 +473,8 @@ export let start = (raw_opts: ComposeActionsStartOpts): void => {
 
     if (opts.draft_id) {
         drafts.set_compose_draft_id(opts.draft_id);
+        // A saved draft can miss topic changes while the user is signed out.
+        compose_validate.warn_if_restored_draft_topic_is_empty(opts.draft_id);
     }
 
     // Show a warning if topic is resolved

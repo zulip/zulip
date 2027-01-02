@@ -44,6 +44,7 @@ export const CLASSNAMES = {
     // unmute topic notifications are styled like warnings but have distinct behaviour
     unmute_topic_notification: "unmute_topic_notification warning-style",
     // warnings
+    draft_topic_empty: "draft_topic_empty",
     topic_resolved: "topic_resolved",
     recipient_not_subscribed: "recipient_not_subscribed",
     group_entirely_not_subscribed: "group_entirely_not_subscribed",
