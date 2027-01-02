@@ -11,6 +11,7 @@ import type {
     SlashCommandSuggestion,
     TopicSuggestion,
 } from "./composebox_typeahead.ts";
+import type {EmojiRenderingDetails} from "./emoji.ts";
 import type {InputPillContainer} from "./input_pill.ts";
 import * as peer_data from "./peer_data.ts";
 import * as people from "./people.ts";
@@ -31,7 +32,6 @@ import * as user_groups from "./user_groups.ts";
 import type {UserGroup} from "./user_groups.ts";
 import type {UserPill, UserPillData} from "./user_pill.ts";
 import * as user_status from "./user_status.ts";
-import type {UserStatusEmojiInfo} from "./user_status.ts";
 import * as util from "./util.ts";
 
 export type UserOrMention =
@@ -60,7 +60,7 @@ export let render_typeahead_item = (args: {
     primary?: string | undefined;
     is_person?: boolean;
     img_src?: string;
-    status_emoji_info?: UserStatusEmojiInfo | undefined;
+    status_emoji_info?: EmojiRenderingDetails | undefined;
     secondary?: string | null;
     secondary_html?: string | undefined;
     pronouns?: string | undefined;
