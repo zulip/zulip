@@ -150,6 +150,7 @@ run_test("unread_ops", ({override}) => {
         url: "/json/messages/flags",
         data: {messages: "[50]", op: "add", flag: "read"},
         timeout: channel_post_opts.timeout,
+        suppress_rate_limit_banner: true,
         success: channel_post_opts.success,
         error: channel_post_opts.error,
         complete: channel_post_opts.complete,

@@ -86,6 +86,7 @@ function send_read_flag_request(): void {
         url: "/json/messages/flags",
         data: {messages: JSON.stringify(messages.map((message) => message.id)), op, flag: "read"},
         timeout: READ_FLAG_REQUEST_TIMEOUT_MS,
+        suppress_rate_limit_banner: true,
         success() {
             read_flag_request_in_flight = false;
             finish_read_flag_changes(update.changes, messages, op);
