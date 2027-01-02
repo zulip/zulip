@@ -981,6 +981,8 @@ CAMO_URI = "/external_content/"
 ## limits for total API requests by each user to be at most 100
 ## requests per minute, and at most 200 requests per hour, add:
 ##   "api_by_user": [(60, 100), (3600, 200)],
+##
+## Each limit must allow at least 1 request.
 # RATE_LIMITING_RULES = {
 #     "api_by_ip": [
 #         (60, 100),
