@@ -490,9 +490,9 @@ def catch_stripe_errors(func: Callable[ParamT, ReturnT]) -> Callable[ParamT, Ret
     def wrapped(*args: ParamT.args, **kwargs: ParamT.kwargs) -> ReturnT:
         try:
             return func(*args, **kwargs)
-        # See https://stripe.com/docs/api/python#error_handling, though
-        # https://stripe.com/docs/api/ruby#error_handling suggests there are additional fields, and
-        # https://stripe.com/docs/error-codes gives a more detailed set of error codes
+        # See https://docs.stripe.com/api/errors?lang=python, though
+        # https://docs.stripe.com/api/errors?lang=ruby suggests there are additional fields, and
+        # https://docs.stripe.com/error-codes gives a more detailed set of error codes
         except stripe.StripeError as e:
             assert isinstance(e.json_body, dict)
             err = e.json_body.get("error", {})
@@ -922,7 +922,7 @@ class BillingSession(ABC):
 
         # We only need to email customer about open invoice for manual billing.
         # If automatic charge fails, we simply void the invoice.
-        # https://stripe.com/docs/invoicing/integration/automatic-advancement-collection
+        # https://docs.stripe.com/invoicing/integration/automatic-advancement-collection
         auto_advance = not charge_automatically
         invoice_params = stripe.params.InvoiceCreateParams(
             auto_advance=auto_advance,

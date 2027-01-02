@@ -195,7 +195,7 @@ def topic_and_body(payload: WildValue) -> tuple[str, str]:
             body = default_body()
             if event == "trial_will_end":
                 DAY = 60 * 60 * 24  # seconds in a day
-                # Basically always three: https://stripe.com/docs/api/python#event_types
+                # Basically always three: https://docs.stripe.com/api/events/types?lang=python
                 body += " in {days} days".format(
                     days=int((object_["trial_end"].tame(check_int) - time.time() + DAY // 2) // DAY)
                 )

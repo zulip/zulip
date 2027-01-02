@@ -213,7 +213,7 @@ class CustomerPlan(AbstractCustomerPlan):
     def name_from_tier(tier: int) -> str:
         # NOTE: Check `statement_descriptor` values after updating this.
         # Stripe has a 22 character limit on the statement descriptor length.
-        # https://stripe.com/docs/payments/account/statement-descriptors
+        # https://docs.stripe.com/get-started/account/statement-descriptors
         return {
             CustomerPlan.TIER_CLOUD_STANDARD: "Zulip Cloud Standard",
             CustomerPlan.TIER_CLOUD_PLUS: "Zulip Cloud Plus",
