@@ -18,6 +18,7 @@ import {
     search_text_matches_operator,
 } from "./search_suggestion.ts";
 import type {NarrowCanonicalTerm, NarrowTermSuggestion} from "./state_data.ts";
+import * as stream_color from "./stream_color.ts";
 import * as stream_data from "./stream_data.ts";
 import type {StreamSubscription} from "./sub_store.ts";
 import * as user_status from "./user_status.ts";
@@ -55,6 +56,8 @@ type PillRenderData =
               topic_display_name?: string;
               description_html?: string;
               is_combined_channel_topic?: boolean;
+              is_channel_search_pill?: boolean;
+              modified_privacy_icon_color?: string;
               stream?: StreamSubscription;
           })
     | SearchUserPill;
@@ -149,6 +152,29 @@ function on_pill_exit(
     $user_pill.remove();
 }
 
+function channel_pill_render_data(term: Extract<SearchPill, {operator: "channel"}>):
+    | {
+          is_channel_search_pill: true;
+          modified_privacy_icon_color: string;
+          stream: StreamSubscription;
+      }
+    | {display_value: string} {
+    // Negated channel searches show a combined feed, whose recipient
+    // headers name each message's channel, so these pills keep the
+    // operator, as in `-channel: Verona`.
+    if (term.negated) {
+        return {display_value: get_search_string_from_item(term)};
+    }
+    const stream = stream_data.get_valid_sub_by_id_string(term.operand);
+    return {
+        is_channel_search_pill: true,
+        modified_privacy_icon_color: stream_color.get_stream_privacy_icon_light_dark_color(
+            stream.color,
+        ),
+        stream,
+    };
+}
+
 // This looks at the current topic search pill
 // and the pill behind the current pill to form
 // a combined pill with the display value of
@@ -236,6 +262,11 @@ export function generate_pills_html(suggestion: Suggestion, text_query: string):
             case "mentions":
             case "sender":
                 return search_user_pill_data_from_term(narrow_term);
+            case "channel":
+                return {
+                    ...search_pill,
+                    ...channel_pill_render_data(search_pill),
+                };
             case "topic": {
                 // An empty operand represents "general chat", whether
                 // in an already formed pill or in a suggestion matching
@@ -374,6 +405,8 @@ export function create_pills($pill_container: JQuery): SearchPillWidget {
                 case "sender":
                     assert(item.type === "search_user");
                     return render_search_user_pill(item);
+                case "channel":
+                    return render_input_pill(channel_pill_render_data(item));
                 case "topic":
                     if (item.operand === "") {
                         return render_input_pill({
