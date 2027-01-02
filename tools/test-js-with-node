@@ -183,7 +183,6 @@ EXEMPT_FILES = make_set(
         "web/src/mouse_drag.ts",
         "web/src/muted_users_ui.ts",
         "web/src/narrow_history.ts",
-        "web/src/narrow_title.ts",
         "web/src/navbar_alerts.ts",
         "web/src/navbar_help_menu.ts",
         "web/src/navbar_menus.ts",
