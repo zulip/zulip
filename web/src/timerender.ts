@@ -24,6 +24,7 @@ export let display_time_zone = browser_time_zone();
 export let display_tz = tz(display_time_zone);
 
 const formatter_map = new Map<string, Intl.DateTimeFormat>();
+const relative_time_formatter_map = new Map<string, Intl.RelativeTimeFormat>();
 
 export function browser_time_zone(): string {
     return new Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -283,6 +284,16 @@ export function relative_time_string_from_date(date: Date, use_minutes_short_for
     return get_localized_date_or_time_for_format(date, "dayofyear_year");
 }
 
+function get_relative_time_formatter(): Intl.RelativeTimeFormat {
+    const language = user_settings.default_language;
+    let formatter = relative_time_formatter_map.get(language);
+    if (!formatter) {
+        formatter = new Intl.RelativeTimeFormat(language, {numeric: "auto"});
+        relative_time_formatter_map.set(language, formatter);
+    }
+    return formatter;
+}
+
 // Relative time logic variant use in the buddy list, where every
 // string has "Active" init. This is hard to deduplicate with
 // relative_time_string_from_date because of complexities involved in i18n and
@@ -293,7 +304,10 @@ export function last_seen_status_from_date(last_active_date: Date): string {
     const current_date = new Date();
     const minutes = differenceInMinutes(current_date, last_active_date);
     if (minutes < 60) {
-        return $t({defaultMessage: "Active {minutes} minutes ago"}, {minutes});
+        return $t(
+            {defaultMessage: "Active {relative_time}"},
+            {relative_time: get_relative_time_formatter().format(-minutes, "minute")},
+        );
     }
 
     const days_old = differenceInCalendarDays(current_date, last_active_date, {
@@ -302,18 +316,17 @@ export function last_seen_status_from_date(last_active_date: Date): string {
     const hours = Math.floor(minutes / 60);
 
     if (hours < 24) {
-        if (hours === 1) {
-            return $t({defaultMessage: "Active an hour ago"});
-        }
-        return $t({defaultMessage: "Active {hours} hours ago"}, {hours});
-    }
-
-    if (days_old === 1) {
-        return $t({defaultMessage: "Active yesterday"});
+        return $t(
+            {defaultMessage: "Active {relative_time}"},
+            {relative_time: get_relative_time_formatter().format(-hours, "hour")},
+        );
     }
 
     if (days_old < 90) {
-        return $t({defaultMessage: "Active {days_old} days ago"}, {days_old});
+        return $t(
+            {defaultMessage: "Active {relative_time}"},
+            {relative_time: get_relative_time_formatter().format(-days_old, "day")},
+        );
     }
     if (
         days_old > 90 &&
