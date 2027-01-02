@@ -1449,9 +1449,15 @@ div.topic_edit_spinner .loading_indicator_spinner {
     }
 }
 
-.invite-tips-list {
+#invitation_error_message {
+    /* Override default bottom margin of p tags in bootstrap. */
+    margin-bottom: 0;
+}
+
+.invite-banner-list {
     /* Override default bottom margin of ul tags in bootstrap. */
     margin-bottom: 0;
+    overflow-wrap: anywhere;
 }
 
 #invite-user-form .loading_indicator_spinner {
