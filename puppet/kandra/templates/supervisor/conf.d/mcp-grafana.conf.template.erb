@@ -1,0 +1,11 @@
+[program:mcp-grafana]
+# Teleport authenticates each request, and adds a JWT which Grafana
+# verifies, so this does not check the Host header.
+command=<%= @bin %> --transport streamable-http --address 127.0.0.1:<%= @port %> --allowed-hosts * --require-user-credentials --user-identity-headers Teleport-Jwt-Assertion --disable-write --log-tool-calls --usage-stats=disabled
+environment=GRAFANA_URL="http://127.0.0.1:3000",GRAFANA_ORG_ID="1",GRAFANA_FORWARD_HEADERS="Teleport-Jwt-Assertion"
+priority=20
+autostart=true
+autorestart=true
+user=grafana
+redirect_stderr=true
+stdout_logfile=/var/log/grafana/mcp-grafana.log
