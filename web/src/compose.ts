@@ -184,7 +184,7 @@ export let send_message = (): void => {
     // We delete the draft on successful send.
     const draft_id = drafts.update_draft({
         no_notify: true,
-        update_count: false,
+        refresh_ui: false,
         is_sending_saving: true,
         // Even 2-character messages that you actually tried to send
         // should be saved as a draft, since it's confusing if a
@@ -433,7 +433,7 @@ function schedule_message_to_custom_date(): void {
 
     const draft_id = drafts.update_draft({
         no_notify: true,
-        update_count: false,
+        refresh_ui: false,
         is_sending_saving: true,
         force_save: true,
     });

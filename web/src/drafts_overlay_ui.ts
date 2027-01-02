@@ -24,6 +24,7 @@ import * as overlays from "./overlays.ts";
 import * as people from "./people.ts";
 import {postprocess_content} from "./postprocess_content.ts";
 import * as rendered_markdown from "./rendered_markdown.ts";
+import * as scroll_util from "./scroll_util.ts";
 import * as settings_components from "./settings_components.ts";
 import * as stream_data from "./stream_data.ts";
 import type {StreamSubscription} from "./sub_store.ts";
@@ -31,6 +32,11 @@ import * as user_card_popover from "./user_card_popover.ts";
 import * as user_group_popover from "./user_group_popover.ts";
 
 let draft_undo_delete_list: {id: string; draft: LocalStorageDraft}[] = [];
+
+// Server-rendered HTML, keyed by content and default code block language, so
+// that a rerender can reuse it rather than fetch it again, which would make
+// previews flicker. Cleared on overlay close.
+const server_rendered_cache = new Map<string, string>();
 
 function clear_undo_list(): void {
     draft_undo_delete_list = [];
@@ -43,16 +49,14 @@ function undo_draft_deletion(): void {
     }
 
     // Restoring a draft under its original id keeps it in sync with
-    // the compose box if the draft is open there.
-    for (const {id, draft} of draft_undo_delete_list) {
-        drafts.draft_model.undeleteDraft(id, draft);
+    // the compose box if the draft is open there. Only the last restore
+    // refreshes the UI, so that the overlay rerenders once.
+    const last_index = draft_undo_delete_list.length - 1;
+    for (const [index, {id, draft}] of draft_undo_delete_list.entries()) {
+        drafts.draft_model.undeleteDraft(id, draft, index === last_index);
     }
 
     clear_undo_list();
-    rerender_drafts();
-
-    $(".select-drafts-button").show();
-    $(".delete-selected-drafts-button").show();
 }
 
 function show_delete_banner(): void {
@@ -278,42 +282,50 @@ function get_formatted_drafts_data(): {
     return {narrow_drafts, other_drafts, narrow_drafts_header};
 }
 
+function apply_server_rendered_html(draft_id: string, rendered: string): void {
+    const $content_element = $(`[data-draft-id="${CSS.escape(draft_id)}"] .message_content`);
+    if ($content_element.length === 0) {
+        return;
+    }
+    $content_element.html(postprocess_content(rendered));
+    rendered_markdown.update_elements($content_element);
+}
+
 function fetch_server_rendered_drafts(formatted_drafts: FormattedDraft[]): void {
     // compose_ui.ts does thumbnail polling to check for thumbnails for recently
     // uploaded images. We don't want to do that here since there will always
     // be some time delta between writing a message and seeing the draft overlay
     // for it.
     for (const draft of formatted_drafts) {
-        if (markdown.contains_backend_only_syntax(draft.raw_content)) {
-            const sub =
-                draft.is_stream && draft.stream_id !== undefined
-                    ? stream_data.get_sub_by_id(draft.stream_id)
-                    : undefined;
-            void channel.post({
-                url: "/json/messages/render",
-                data: {
-                    content: draft.raw_content,
-                    default_code_block_language:
-                        settings_components.get_default_code_block_language(sub),
-                },
-                success(response_data) {
-                    if (!overlays.drafts_open()) {
-                        return;
-                    }
-                    const data = message_render_response_schema.parse(response_data);
-                    const $content_element = $(
-                        `[data-draft-id="${CSS.escape(draft.draft_id)}"] .message_content`,
-                    );
-                    if ($content_element.length === 0) {
-                        return;
-                    }
-                    $content_element.html(postprocess_content(data.rendered));
-                    rendered_markdown.update_elements($content_element);
-                },
-                // We don't do anything on error and keep displaying the
-                // locally rendered message.
-            });
+        if (!markdown.contains_backend_only_syntax(draft.raw_content)) {
+            continue;
         }
+        const sub =
+            draft.is_stream && draft.stream_id !== undefined
+                ? stream_data.get_sub_by_id(draft.stream_id)
+                : undefined;
+        const default_code_block_language =
+            settings_components.get_default_code_block_language(sub);
+        const cache_key = JSON.stringify([draft.raw_content, default_code_block_language]);
+        const cached = server_rendered_cache.get(cache_key);
+        if (cached !== undefined) {
+            apply_server_rendered_html(draft.draft_id, cached);
+            continue;
+        }
+        void channel.post({
+            url: "/json/messages/render",
+            data: {content: draft.raw_content, default_code_block_language},
+            success(response_data) {
+                if (!overlays.drafts_open()) {
+                    return;
+                }
+                const data = message_render_response_schema.parse(response_data);
+                server_rendered_cache.set(cache_key, data.rendered);
+                apply_server_rendered_html(draft.draft_id, data.rendered);
+            },
+            // We don't do anything on error and keep displaying the
+            // locally rendered message.
+        });
     }
 }
 
@@ -436,10 +448,79 @@ function setup_bulk_actions_handlers(): void {
     });
 }
 
+type OverlayTransientState = {
+    checked_draft_ids: Set<string>;
+    active_draft_id: string | undefined;
+    focused_draft_id: string | undefined;
+    scroll_top: number;
+};
+
+// A rerender replaces the whole list DOM, so capture the state it discards.
+function capture_overlay_state(): OverlayTransientState {
+    const checked_draft_ids = new Set<string>();
+    $("#drafts_table .overlay-message-row").each(function () {
+        const draft_id = $(this).attr("data-draft-id");
+        const $checkbox = $(this).find(".draft-selection-checkbox");
+        if (draft_id !== undefined && is_checkbox_icon_checked($checkbox)) {
+            checked_draft_ids.add(draft_id);
+        }
+    });
+
+    const $list = $(".drafts-list");
+    const scroll_top =
+        $list.length > 0 ? (scroll_util.get_scroll_element($list).scrollTop() ?? 0) : 0;
+
+    return {
+        checked_draft_ids,
+        active_draft_id: messages_overlay_ui.get_active_element_id(keyboard_handling_context),
+        focused_draft_id: messages_overlay_ui.get_focused_element_id(keyboard_handling_context),
+        scroll_top,
+    };
+}
+
+function restore_overlay_state({
+    checked_draft_ids,
+    active_draft_id,
+    focused_draft_id,
+    scroll_top,
+}: OverlayTransientState): void {
+    $("#drafts_table .overlay-message-row").each(function () {
+        const draft_id = $(this).attr("data-draft-id");
+        if (draft_id === undefined) {
+            return;
+        }
+        if (checked_draft_ids.has(draft_id)) {
+            toggle_checkbox_icon_state($(this).find(".draft-selection-checkbox"), true);
+        }
+        if (draft_id === active_draft_id) {
+            $(this).find(".overlay-message-info-box").addClass("active");
+        }
+    });
+    // Re-run now that the checkboxes are restored; render_widgets ran
+    // it against the empty pre-restore selection.
+    update_bulk_delete_ui();
+
+    const $list = $(".drafts-list");
+    if ($list.length === 0) {
+        return;
+    }
+    // This creates the new list's SimpleBar, which moves the rows in the
+    // DOM, so it has to happen before focusing one of them.
+    const $scroll_element = scroll_util.get_scroll_element($list);
+    if (focused_draft_id !== undefined) {
+        messages_overlay_ui.try_set_initial_element(focused_draft_id, keyboard_handling_context);
+    }
+    // Scroll goes after focus, which scrolls its row into view.
+    $scroll_element.scrollTop(scroll_top);
+}
+
 function rerender_drafts(): void {
+    const overlay_state = capture_overlay_state();
+
     const {narrow_drafts, other_drafts, narrow_drafts_header} = get_formatted_drafts_data();
     render_widgets(narrow_drafts, other_drafts, narrow_drafts_header);
     setup_event_handlers();
+    restore_overlay_state(overlay_state);
 }
 
 export function launch(): void {
@@ -461,16 +542,18 @@ export function launch(): void {
         restore_id === undefined ||
         !messages_overlay_ui.try_set_initial_element(restore_id, keyboard_handling_context)
     ) {
-        const first_element_id = [...narrow_drafts, ...other_drafts][0]?.draft_id;
         // Delay focus initialization until the overlay DOM is fully rendered.
         // Otherwise, get_focused_element_id() returns undefined and the focus
-        // may not be applied.
+        // may not be applied. The first draft is looked up after the delay,
+        // since a rerender can remove drafts in the meantime.
         setTimeout(() => {
+            const first_element_id = keyboard_handling_context.get_items_ids()[0];
             messages_overlay_ui.set_initial_element(first_element_id, keyboard_handling_context);
         }, 0);
     }
     setup_event_handlers();
     setup_bulk_actions_handlers();
+    drafts.set_draft_rerender_listener(rerender_drafts);
 }
 
 export function update_bulk_delete_ui(): void {
@@ -484,6 +567,10 @@ export function update_bulk_delete_ui(): void {
     const $select_state_indicator = $(".select-drafts-button .select-state-indicator");
     const $delete_selected_drafts_button = $(".delete-selected-drafts-button");
 
+    const has_drafts = $checked_checkboxes.length + $unchecked_checkboxes.length > 0;
+    $select_drafts_button.toggle(has_drafts);
+    $delete_selected_drafts_button.toggle(has_drafts);
+
     if ($checked_checkboxes.length > 0) {
         $delete_selected_drafts_button.prop("disabled", false);
         if ($unchecked_checkboxes.length === 0) {
@@ -491,14 +578,9 @@ export function update_bulk_delete_ui(): void {
         } else {
             toggle_checkbox_icon_state($select_state_indicator, false);
         }
-    } else {
-        if ($unchecked_checkboxes.length > 0) {
-            toggle_checkbox_icon_state($select_state_indicator, false);
-            $delete_selected_drafts_button.prop("disabled", true);
-        } else {
-            $select_drafts_button.hide();
-            $delete_selected_drafts_button.hide();
-        }
+    } else if (has_drafts) {
+        toggle_checkbox_icon_state($select_state_indicator, false);
+        $delete_selected_drafts_button.prop("disabled", true);
     }
 }
 
@@ -511,6 +593,8 @@ export function open_overlay(): void {
             browser_history.exit_overlay();
             drafts.sync_count();
             draft_undo_delete_list = [];
+            drafts.set_draft_rerender_listener(undefined);
+            server_rendered_cache.clear();
         },
     });
 }
