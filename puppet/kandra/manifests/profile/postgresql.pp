@@ -1,6 +1,7 @@
 class kandra::profile::postgresql inherits kandra::profile::base {
   include kandra::teleport::db
   include kandra::prometheus::postgresql
+  include kandra::ship_logs::postgresql
 
   # We key off of `listen_addresses` being set to know if we should be starting PostgreSQL.
   $listen_addresses = zulipconf('postgresql', 'listen_addresses', undef)

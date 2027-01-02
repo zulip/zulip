@@ -41,6 +41,10 @@ scrape_configs:
     static_configs:
       - targets: ["localhost:9081"]
 
+  - job_name: "loki"
+    static_configs:
+      - targets: ["localhost:3100"]
+
   - job_name: "node"
     proxy_url: "http://127.0.0.1:8080"
     scheme: http

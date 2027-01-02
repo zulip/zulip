@@ -1,0 +1,15 @@
+# Upload logs to S3 as JSON lines.  The Prometheus host loads them
+# into Loki; see vector_loki.toml.template.erb.
+[sinks.ship_logs_s3]
+  type = "aws_s3"
+  # Each kandra::ship_logs subclass adds a transform with this prefix
+  inputs = ["ship_logs_*"]
+  region = "us-east-1"
+  bucket = "<%= @s3_bucket %>"
+  key_prefix = "uploads/%F/{{ host }}/"
+  compression = "gzip"
+  encoding.codec = "json"
+  framing.method = "newline_delimited"
+  acknowledgements.enabled = true
+  batch.max_bytes = 100000000  # 100MB, before compression
+  batch.timeout_secs = 60      # ..or 1 minute, whichever is first
