@@ -1,8 +1,10 @@
+import Handlebars from "handlebars/runtime.js";
 import {$} from "jquery";
 import assert from "minimalistic-assert";
 
 import render_change_user_group_info_modal from "../templates/user_group_settings/change_user_group_info_modal.hbs";
 
+import * as banners from "./banners.ts";
 import * as channel from "./channel.ts";
 import * as dialog_widget from "./dialog_widget.ts";
 import * as group_permission_settings from "./group_permission_settings.ts";
@@ -14,7 +16,6 @@ import * as settings_data from "./settings_data.ts";
 import {realm} from "./state_data.ts";
 import * as stream_pill from "./stream_pill.ts";
 import type {GroupSettingPillContainer} from "./typeahead_helper.ts";
-import * as ui_report from "./ui_report.ts";
 import {place_caret_at_end} from "./ui_util.ts";
 import * as user_group_components from "./user_group_components.ts";
 import * as user_group_create_members from "./user_group_create_members.ts";
@@ -186,7 +187,7 @@ $("body").on("click", ".settings-sticky-footer #user_group_go_to_configure_setti
 
 function clear_error_display(): void {
     user_group_name_error.clear_errors();
-    $(".user_group_create_info").hide();
+    $(".user_group_create_info").empty();
     user_group_membership_error.clear_errors();
 }
 
@@ -225,8 +226,15 @@ function create_user_group(): void {
     // newline characters (by pressing the Enter key) it would still be possible to copy
     // and paste over a description with newline characters in it. Prevent that.
     if (description.includes("\n")) {
-        ui_report.client_error(
-            $t_html({defaultMessage: "The group description cannot contain newline characters."}),
+        banners.open(
+            {
+                intent: "danger",
+                label: $t({
+                    defaultMessage: "The group description cannot contain newline characters.",
+                }),
+                buttons: [],
+                close_button: false,
+            },
             $(".user_group_create_info"),
         );
         set_create_form_disabled(false);
@@ -268,9 +276,17 @@ function create_user_group(): void {
             // TODO: The rest of the work should be done via the create event we will get for user group.
         },
         error(xhr) {
-            ui_report.error(
+            const error_message = channel.xhr_error_message(
                 $t_html({defaultMessage: "Error creating user group."}),
                 xhr,
+            );
+            banners.open(
+                {
+                    intent: "danger",
+                    label: new Handlebars.SafeString(error_message),
+                    buttons: [],
+                    close_button: false,
+                },
                 $(".user_group_create_info"),
             );
             reset_name();

@@ -483,10 +483,6 @@ input.settings_text_input {
         margin: 20px;
     }
 
-    &.stream_create_info {
-        margin: 10px 10px 0;
-    }
-
     .bankruptcy_unread_count {
         font-weight: 600;
     }

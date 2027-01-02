@@ -1,3 +1,4 @@
+import Handlebars from "handlebars/runtime.js";
 import {$} from "jquery";
 import assert from "minimalistic-assert";
 import * as z from "zod/mini";
@@ -5,6 +6,7 @@ import * as z from "zod/mini";
 import render_subscription_invites_warning_modal from "../templates/confirm_dialog/confirm_subscription_invites_warning.hbs";
 import render_channel_name_conflict_error from "../templates/stream_settings/channel_name_conflict_error.hbs";
 
+import * as banners from "./banners.ts";
 import * as channel from "./channel.ts";
 import * as channel_folders_ui from "./channel_folders_ui.ts";
 import * as confirm_dialog from "./confirm_dialog.ts";
@@ -27,7 +29,6 @@ import {stream_permission_group_settings_schema} from "./stream_types.ts";
 import * as stream_ui_updates from "./stream_ui_updates.ts";
 import type {GroupSettingPillContainer} from "./typeahead_helper.ts";
 import type {HTMLSelectOneElement} from "./types.ts";
-import * as ui_report from "./ui_report.ts";
 import * as util from "./util.ts";
 
 let created_stream: string | undefined;
@@ -301,8 +302,15 @@ function create_stream(): void {
     // newline characters (by pressing the Enter key) it would still be possible to copy
     // and paste over a description with newline characters in it. Prevent that.
     if (description.includes("\n")) {
-        ui_report.client_error(
-            $t_html({defaultMessage: "The channel description cannot contain newline characters."}),
+        banners.open(
+            {
+                intent: "danger",
+                label: $t({
+                    defaultMessage: "The channel description cannot contain newline characters.",
+                }),
+                buttons: [],
+                close_button: false,
+            },
             $(".stream_create_info"),
         );
         set_create_form_disabled(false);
@@ -454,9 +462,17 @@ function create_stream(): void {
                     "configure_channel_settings",
                 );
             } else {
-                ui_report.error(
+                const error_message_html = channel.xhr_error_message(
                     $t_html({defaultMessage: "Error creating channel"}),
                     xhr,
+                );
+                banners.open(
+                    {
+                        intent: "danger",
+                        label: new Handlebars.SafeString(error_message_html),
+                        buttons: [],
+                        close_button: false,
+                    },
                     $(".stream_create_info"),
                 );
             }
@@ -487,7 +503,7 @@ export function new_stream_clicked(stream_name: string, folder_id: number | unde
 
 function clear_error_display(): void {
     stream_name_error.clear_errors();
-    $(".stream_create_info").hide();
+    $(".stream_create_info").empty();
     stream_subscription_error.clear_errors();
 }
 
