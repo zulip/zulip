@@ -98,8 +98,9 @@ Reviewers read every sentence closely. These are the most common problems in dra
 ## Workflow
 
 1. Verify the facts above and read `references/examples.md`.
-2. Write the draft to a `.md` file in the repository root (e.g.,
-   `advisory-<short-slug>.md`), so it can be copied into GitHub.
+2. Write the draft to a `.md` file in `var/` (e.g.,
+   `var/advisory-<short-slug>.md`), so it can be copied into GitHub. Git ignores
+   `var/`, so the draft can't be committed by accident.
 3. Before presenting the draft, reread Details and Impact as an attacker would, and
    cut any detail that tells them what to send or where.
 4. After the draft, briefly list anything the user should confirm: the fixed version,

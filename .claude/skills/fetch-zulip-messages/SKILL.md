@@ -12,8 +12,9 @@ use the `.claude/skills/fetch-zulip-messages/fetch-zulip-web-public-messages` sc
 ## Usage
 
 ```bash
-# Limit the range. Note however you usually want the entire conversation.
-.claude/skills/fetch-zulip-messages/fetch-zulip-web-public-messages --num-before 100 --num-after 100 'URL'
+# You usually want the entire conversation. The default is 100 messages
+# on each side of the linked one; the server allows 5000 in total.
+.claude/skills/fetch-zulip-messages/fetch-zulip-web-public-messages --num-before 1000 --num-after 1000 'URL'
 
 # Get raw JSON output
 .claude/skills/fetch-zulip-messages/fetch-zulip-web-public-messages --json 'URL'
@@ -21,6 +22,8 @@ use the `.claude/skills/fetch-zulip-messages/fetch-zulip-web-public-messages` sc
 
 ## Notes
 
+- Run the script inside the development environment, which has the
+  Python packages it needs.
 - Only works for web-public channels (spectator access, no auth needed), which should
   cover most of chat.zulip.org.
 - The URL must be a narrow URL with channel and topic

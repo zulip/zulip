@@ -22,9 +22,10 @@ paths:
 
 A common failure mode is failing to have test coverage for error
 conditions that require coverage (note `tools/coveragerc` excludes
-asserts). Run `test-backend --coverage FooTest` and check the coverage
-data to confirm that the new lines you added are in fact run by the
-tests.
+`raise AssertionError`, but not `assert`). For backend code, use the
+`/fix-backend-coverage` skill
+(`.claude/skills/fix-backend-coverage/SKILL.md`) to confirm that the
+new lines you added are in fact run by the tests.
 
 ## For webhooks
 

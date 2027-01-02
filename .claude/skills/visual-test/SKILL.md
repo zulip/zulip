@@ -125,7 +125,7 @@ preference:
   updates:
 
   ```typescript
-  await page.type('[name="user_list_filter"]', "ot", {delay: 100});
+  await page.type("#people_to_add input.search", "ot", {delay: 100});
   ```
 
 - **`common.clear_and_type(page, selector, text)`** to replace
@@ -192,23 +192,11 @@ const page_language = await page.evaluate(
 
 #### Changing user settings via the API
 
-Use `page.evaluate` with `fetch()` and reload, rather than clicking
-through the settings UI:
+Use `common.call_json_api` and reload, rather than clicking through
+the settings UI:
 
 ```typescript
-await page.evaluate(async () => {
-    const csrfToken = document.querySelector<HTMLInputElement>(
-        'input[name="csrfmiddlewaretoken"]',
-    )?.value ?? "";
-    await fetch("/json/settings", {
-        method: "PATCH",
-        headers: {
-            "Content-Type": "application/x-www-form-urlencoded",
-            "X-CSRFToken": csrfToken,
-        },
-        body: "user_list_style=1",
-    });
-});
+await common.call_json_api(page, "PATCH", "/settings", {user_list_style: "1"});
 await page.reload({waitUntil: "networkidle2"});
 ```
 
@@ -280,14 +268,6 @@ full filename or `.test.ts` suffix. This starts a fresh test server
 on port 9981, runs the script, and saves screenshots to
 `var/puppeteer/`. The test database is reset between test files.
 
-On **aarch64 (ARM) hosts**, you must set `PUPPETEER_EXECUTABLE_PATH`
-(see "Environment details" below):
-
-```bash
-PUPPETEER_EXECUTABLE_PATH=$(echo ~/.cache/ms-playwright/chromium-*/chrome-linux-arm64/chrome) \
-    ./tools/test-js-with-puppeteer _claude_<feature>_test
-```
-
 To run all existing Puppeteer tests, omit the test name argument.
 
 **Timeout:** Tests can take 1–3 minutes each. Use a 300000ms timeout
@@ -320,14 +300,6 @@ files. Do not commit them.
 
 ## Environment details
 
-- **Architecture:** On x86_64, Puppeteer's bundled Chrome works. On
-  **aarch64**, it does NOT (fails with rosetta/ld-linux errors). Use
-  `uname -m` to check. For aarch64, install Playwright's Chromium
-  and point `PUPPETEER_EXECUTABLE_PATH` at it (shown in step 2).
-- **If the Playwright Chromium is missing**, install it:
-  ```bash
-  npx --yes playwright install chromium
-  ```
 - **Headless mode:** Tests run headless (`headless: true` in
   `common.ts`). There is no display server.
 
@@ -371,4 +343,5 @@ files. Do not commit them.
 | `common.manage_organization(page)`            | Navigate to org settings                 |
 | `common.send_message(page, type, params)`     | Send a stream or DM message              |
 | `common.send_multiple_messages(page, msgs)`   | Send several messages in sequence        |
+| `common.call_json_api(page, ...)`             | Call the API, and throw if it fails      |
 | `common.select_item_via_typeahead(page, ...)` | Type into a field and select a typeahead |
