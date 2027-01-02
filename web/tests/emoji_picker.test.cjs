@@ -7,6 +7,17 @@ const _ = require("lodash");
 const {zrequire, set_global, mock_esm} = require("./lib/namespace.cjs");
 const {run_test} = require("./lib/test.cjs");
 
+let is_mobile = false;
+let show_as_overlay_always;
+mock_esm("../src/util", {
+    is_mobile: () => is_mobile,
+});
+mock_esm("../src/popover_menus", {
+    toggle_popover_menu(_target, _popover_props, options) {
+        show_as_overlay_always = options.show_as_overlay_always;
+    },
+});
+
 const emoji = zrequire("emoji");
 const emoji_frequency = zrequire("emoji_frequency");
 
@@ -144,4 +155,14 @@ run_test("is_emoji_present_in_text", () => {
         emoji_picker.is_emoji_present_in_text("emojis with text no space😎🌡🎧", headphones_emoji),
         true,
     );
+});
+
+run_test("emoji picker uses overlay on mobile devices", () => {
+    is_mobile = true;
+    emoji_picker.start_picker_for_message_reaction({}, 1);
+    assert.equal(show_as_overlay_always, true);
+
+    is_mobile = false;
+    emoji_picker.start_picker_for_message_reaction({}, 1);
+    assert.equal(show_as_overlay_always, false);
 });
