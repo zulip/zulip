@@ -75,6 +75,7 @@ def ping_handler(
     payload: WildValue,
     branches: str | None,
     include_title: str | None,
+    default_language: str,
 ) -> list[dict[str, str]]:
     if include_title:
         topic_name = include_title
@@ -89,6 +90,7 @@ def repo_comment_handler(
     payload: WildValue,
     branches: str | None,
     include_title: str | None,
+    default_language: str,
 ) -> list[dict[str, str]]:
     repo_name = payload["repository"]["name"].tame(check_string)
     topic_name = BITBUCKET_TOPIC_TEMPLATE.format(repository_name=repo_name)
@@ -106,6 +108,7 @@ def repo_comment_handler(
         commit_url=commit_url,
         sha=sha,
         message=message,
+        default_language=default_language,
     )
     return [{"topic": topic_name, "body": body}]
 
@@ -114,6 +117,7 @@ def repo_forked_handler(
     payload: WildValue,
     branches: str | None,
     include_title: str | None,
+    default_language: str,
 ) -> list[dict[str, str]]:
     repo_name = payload["repository"]["origin"]["name"].tame(check_string)
     topic_name = BITBUCKET_TOPIC_TEMPLATE.format(repository_name=repo_name)
@@ -130,6 +134,7 @@ def repo_modified_handler(
     payload: WildValue,
     branches: str | None,
     include_title: str | None,
+    default_language: str,
 ) -> list[dict[str, str]]:
     topic_name_new = BITBUCKET_TOPIC_TEMPLATE.format(
         repository_name=payload["new"]["name"].tame(check_string)
@@ -198,6 +203,7 @@ def repo_push_handler(
     payload: WildValue,
     branches: str | None,
     include_title: str | None,
+    default_language: str,
 ) -> list[dict[str, str]]:
     data = []
     for change in payload["changes"]:
@@ -236,7 +242,9 @@ def get_pr_topic(repo: str, type: str, id: int, title: str) -> str:
     return TOPIC_WITH_PR_OR_ISSUE_INFO_TEMPLATE.format(repo=repo, type=type, id=id, title=title)
 
 
-def get_simple_pr_body(payload: WildValue, action: str, include_title: str | None) -> str:
+def get_simple_pr_body(
+    payload: WildValue, action: str, include_title: str | None, default_language: str
+) -> str:
     pr = payload["pullRequest"]
     return get_pull_request_event_message(
         user_name=get_user_name(payload),
@@ -244,11 +252,12 @@ def get_simple_pr_body(payload: WildValue, action: str, include_title: str | Non
         url=pr["links"]["self"][0]["href"].tame(check_string),
         number=pr["id"].tame(check_int),
         title=pr["title"].tame(check_string) if include_title else None,
+        default_language=default_language,
     )
 
 
 def get_pr_opened_or_modified_body(
-    payload: WildValue, action: str, include_title: str | None
+    payload: WildValue, action: str, include_title: str | None, default_language: str
 ) -> str:
     pr = payload["pullRequest"]
     description = pr.get("description").tame(check_none_or(check_string))
@@ -269,10 +278,13 @@ def get_pr_opened_or_modified_body(
         message=description,
         reviewer=reviewers_string or None,
         title=pr["title"].tame(check_string) if include_title else None,
+        default_language=default_language,
     )
 
 
-def get_pr_merged_body(payload: WildValue, action: str, include_title: str | None) -> str:
+def get_pr_merged_body(
+    payload: WildValue, action: str, include_title: str | None, default_language: str
+) -> str:
     pr = payload["pullRequest"]
     return get_pull_request_event_message(
         user_name=get_user_name(payload),
@@ -282,6 +294,7 @@ def get_pr_merged_body(payload: WildValue, action: str, include_title: str | Non
         target_branch=pr["fromRef"]["displayId"].tame(check_string),
         base_branch=pr["toRef"]["displayId"].tame(check_string),
         title=pr["title"].tame(check_string) if include_title else None,
+        default_language=default_language,
     )
 
 
@@ -341,6 +354,7 @@ def pr_handler(
     payload: WildValue,
     branches: str | None,
     include_title: str | None,
+    default_language: str,
 ) -> list[dict[str, str]]:
     pr = payload["pullRequest"]
     topic_name = get_pr_topic(
@@ -350,15 +364,15 @@ def pr_handler(
         title=pr["title"].tame(check_string),
     )
     if action in ["opened", "modified"]:
-        body = get_pr_opened_or_modified_body(payload, action, include_title)
+        body = get_pr_opened_or_modified_body(payload, action, include_title, default_language)
     elif action == "merged":
-        body = get_pr_merged_body(payload, action, include_title)
+        body = get_pr_merged_body(payload, action, include_title, default_language)
     elif action == "needs_work":
         body = get_pr_needs_work_body(payload, include_title)
     elif action == "reviewers_updated":
         body = get_pr_reassigned_body(payload, include_title)
     else:
-        body = get_simple_pr_body(payload, action, include_title)
+        body = get_simple_pr_body(payload, action, include_title, default_language)
 
     return [{"topic": topic_name, "body": body}]
 
@@ -368,6 +382,7 @@ def pr_comment_handler(
     payload: WildValue,
     branches: str | None,
     include_title: str | None,
+    default_language: str,
 ) -> list[dict[str, str]]:
     pr = payload["pullRequest"]
     topic_name = get_pr_topic(
@@ -386,6 +401,7 @@ def pr_comment_handler(
         number=pr["id"].tame(check_int),
         message=message,
         title=pr["title"].tame(check_string) if include_title else None,
+        default_language=default_language,
     )
 
     return [{"topic": topic_name, "body": body}]
@@ -393,7 +409,11 @@ def pr_comment_handler(
 
 class EventHandler(Protocol):
     def __call__(
-        self, payload: WildValue, branches: str | None, include_title: str | None
+        self,
+        payload: WildValue,
+        branches: str | None,
+        include_title: str | None,
+        default_language: str,
     ) -> list[dict[str, str]]: ...
 
 
@@ -441,7 +461,12 @@ def api_bitbucketdatacenter_webhook(
     if handler is None:
         raise UnsupportedWebhookEventTypeError(eventkey)
 
-    data = handler(payload, branches=branches, include_title=user_specified_topic)
+    data = handler(
+        payload,
+        branches=branches,
+        include_title=user_specified_topic,
+        default_language=user_profile.realm.default_code_block_language,
+    )
     for element in data:
         check_send_webhook_message(
             request,

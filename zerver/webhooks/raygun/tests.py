@@ -1,3 +1,5 @@
+import orjson
+
 from zerver.lib.test_classes import WebhookTestCase
 
 
@@ -17,12 +19,37 @@ class RaygunHookTests(WebhookTestCase):
             content_type="application/x-www-form-urlencoded",
         )
 
+    def test_comment_added_to_error_message_with_fences(self) -> None:
+        payload = orjson.loads(self.get_body("comment_added_to_error"))
+        payload["error"]["comment"] = "Breaking out:\n```\n**Not quoted**"
+        expected_topic_name = "test"
+        expected_message = """
+Anita Peacock commented on [Error](https://app.raygun.com/error-url):
+
+````quote
+Breaking out:
+```
+**Not quoted**
+```
+````
+* **Timestamp**: <time:1970-01-28T01:49:36+00:00>
+* **Application details**: [application name](http://app.raygun.io/application-url)
+""".strip()
+
+        self.check_webhook(
+            "comment_added_to_error",
+            expected_topic_name,
+            expected_message,
+            content_type="application/x-www-form-urlencoded",
+            custom_payload=orjson.dumps(payload).decode(),
+        )
+
     def test_comment_added_to_error_message(self) -> None:
         expected_topic_name = "test"
         expected_message = """
 Anita Peacock commented on [Error](https://app.raygun.com/error-url):
 
-``` quote
+```quote
 Ignoring these errors
 ```
 * **Timestamp**: <time:1970-01-28T01:49:36+00:00>

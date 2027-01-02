@@ -2,6 +2,7 @@ from collections.abc import Mapping
 from datetime import datetime
 
 from zerver.lib.exceptions import UnsupportedWebhookEventTypeError
+from zerver.lib.markdown.fenced_code import wrap_in_quote_block
 from zerver.lib.timestamp import datetime_to_global_time
 from zerver.lib.validator import WildValue, check_bool, check_none_or, check_string
 
@@ -51,10 +52,9 @@ ACTIONS_TO_MESSAGE_MAPPER = {
     CREATE: "created {card_url_template}.",
     CHANGE_LIST: "moved {card_url_template} from {old_list} to {new_list}.",
     CHANGE_NAME: 'renamed the card from "{old_name}" to {card_url_template}.',
-    SET_DESC: "set description for {card_url_template} to:\n~~~ quote\n{desc}\n~~~\n",
+    SET_DESC: "set description for {card_url_template} to:\n{quoted_desc}\n",
     CHANGE_DESC: (
-        "changed description for {card_url_template} from\n"
-        "~~~ quote\n{old_desc}\n~~~\nto\n~~~ quote\n{desc}\n~~~\n"
+        "changed description for {card_url_template} from\n{quoted_old_desc}\nto\n{quoted_desc}\n"
     ),
     REMOVE_DESC: "removed description from {card_url_template}.",
     ARCHIVE: "archived {card_url_template}.",
@@ -68,7 +68,7 @@ ACTIONS_TO_MESSAGE_MAPPER = {
     REMOVE_MEMBER: "removed {member_name} from {card_url_template}.",
     ADD_ATTACHMENT: "added [{attachment_name}]({attachment_url}) to {card_url_template}.",
     ADD_CHECKLIST: "added the {checklist_name} checklist to {card_url_template}.",
-    COMMENT: "commented on {card_url_template}:\n~~~ quote\n{text}\n~~~\n",
+    COMMENT: "commented on {card_url_template}:\n{quoted_text}\n",
     UPDATE_CHECK_ITEM_STATE: "{action} **{item_name}** in **{checklist_name}** ({card_url_template}).",
 }
 
@@ -78,10 +78,12 @@ def prettify_date(date_string: str) -> str:
     return datetime_to_global_time(dt)
 
 
-def process_card_action(payload: WildValue, action_type: str) -> tuple[str, str] | None:
+def process_card_action(
+    payload: WildValue, action_type: str, default_language: str
+) -> tuple[str, str] | None:
     proper_action = get_proper_action(payload, action_type)
     if proper_action is not None:
-        return get_topic(payload), get_body(payload, proper_action)
+        return get_topic(payload), get_body(payload, proper_action, default_language)
     return None
 
 
@@ -138,20 +140,20 @@ def get_topic(payload: WildValue) -> str:
     return get_action_data(payload)["board"]["name"].tame(check_string)
 
 
-def get_body(payload: WildValue, action_type: str) -> str:
-    message_body = ACTIONS_TO_FILL_BODY_MAPPER[action_type](payload, action_type)
+def get_body(payload: WildValue, action_type: str, default_language: str) -> str:
+    message_body = ACTIONS_TO_FILL_BODY_MAPPER[action_type](payload, action_type, default_language)
     creator = payload["action"]["memberCreator"].get("fullName").tame(check_none_or(check_string))
     return f"{creator} {message_body}"
 
 
-def get_added_checklist_body(payload: WildValue, action_type: str) -> str:
+def get_added_checklist_body(payload: WildValue, action_type: str, default_language: str) -> str:
     data = {
         "checklist_name": get_action_data(payload)["checklist"]["name"].tame(check_string),
     }
     return fill_appropriate_message_content(payload, action_type, data)
 
 
-def get_update_check_item_body(payload: WildValue, action_type: str) -> str:
+def get_update_check_item_body(payload: WildValue, action_type: str, default_language: str) -> str:
     action = get_action_data(payload)
     state = action["checkItem"]["state"].tame(check_string)
     data = {
@@ -162,7 +164,7 @@ def get_update_check_item_body(payload: WildValue, action_type: str) -> str:
     return fill_appropriate_message_content(payload, action_type, data)
 
 
-def get_added_attachment_body(payload: WildValue, action_type: str) -> str:
+def get_added_attachment_body(payload: WildValue, action_type: str, default_language: str) -> str:
     data = {
         "attachment_url": get_action_data(payload)["attachment"]["url"].tame(check_string),
         "attachment_name": get_action_data(payload)["attachment"]["name"].tame(check_string),
@@ -170,7 +172,7 @@ def get_added_attachment_body(payload: WildValue, action_type: str) -> str:
     return fill_appropriate_message_content(payload, action_type, data)
 
 
-def get_updated_card_body(payload: WildValue, action_type: str) -> str:
+def get_updated_card_body(payload: WildValue, action_type: str, default_language: str) -> str:
     data = {
         "card_name": get_card_name(payload),
         "old_list": get_action_data(payload)["listBefore"]["name"].tame(check_string),
@@ -179,7 +181,7 @@ def get_updated_card_body(payload: WildValue, action_type: str) -> str:
     return fill_appropriate_message_content(payload, action_type, data)
 
 
-def get_renamed_card_body(payload: WildValue, action_type: str) -> str:
+def get_renamed_card_body(payload: WildValue, action_type: str, default_language: str) -> str:
     data = {
         "old_name": get_action_data(payload)["old"]["name"].tame(check_string),
         "new_name": get_action_data(payload)["old"]["name"].tame(check_string),
@@ -187,7 +189,7 @@ def get_renamed_card_body(payload: WildValue, action_type: str) -> str:
     return fill_appropriate_message_content(payload, action_type, data)
 
 
-def get_added_label_body(payload: WildValue, action_type: str) -> str:
+def get_added_label_body(payload: WildValue, action_type: str, default_language: str) -> str:
     data = {
         "color": get_action_data(payload)["value"].tame(check_string),
         "text": get_action_data(payload)["text"].tame(check_string),
@@ -195,28 +197,30 @@ def get_added_label_body(payload: WildValue, action_type: str) -> str:
     return fill_appropriate_message_content(payload, action_type, data)
 
 
-def get_managed_member_body(payload: WildValue, action_type: str) -> str:
+def get_managed_member_body(payload: WildValue, action_type: str, default_language: str) -> str:
     data = {
         "member_name": payload["action"]["member"]["fullName"].tame(check_string),
     }
     return fill_appropriate_message_content(payload, action_type, data)
 
 
-def get_comment_body(payload: WildValue, action_type: str) -> str:
+def get_comment_body(payload: WildValue, action_type: str, default_language: str) -> str:
     data = {
-        "text": get_action_data(payload)["text"].tame(check_string),
+        "quoted_text": wrap_in_quote_block(
+            get_action_data(payload)["text"].tame(check_string), default_language=default_language
+        ),
     }
     return fill_appropriate_message_content(payload, action_type, data)
 
 
-def get_managed_due_date_body(payload: WildValue, action_type: str) -> str:
+def get_managed_due_date_body(payload: WildValue, action_type: str, default_language: str) -> str:
     data = {
         "due_date": prettify_date(get_action_data(payload)["card"]["due"].tame(check_string)),
     }
     return fill_appropriate_message_content(payload, action_type, data)
 
 
-def get_changed_due_date_body(payload: WildValue, action_type: str) -> str:
+def get_changed_due_date_body(payload: WildValue, action_type: str, default_language: str) -> str:
     data = {
         "due_date": prettify_date(get_action_data(payload)["card"]["due"].tame(check_string)),
         "old_due_date": prettify_date(get_action_data(payload)["old"]["due"].tame(check_string)),
@@ -224,22 +228,33 @@ def get_changed_due_date_body(payload: WildValue, action_type: str) -> str:
     return fill_appropriate_message_content(payload, action_type, data)
 
 
-def get_managed_desc_body(payload: WildValue, action_type: str) -> str:
+def get_managed_desc_body(payload: WildValue, action_type: str, default_language: str) -> str:
     data = {
-        "desc": get_action_data(payload)["card"]["desc"].tame(check_string),
+        "quoted_desc": wrap_in_quote_block(
+            get_action_data(payload)["card"]["desc"].tame(check_string),
+            default_language=default_language,
+        ),
     }
     return fill_appropriate_message_content(payload, action_type, data)
 
 
-def get_changed_desc_body(payload: WildValue, action_type: str) -> str:
+def get_changed_desc_body(payload: WildValue, action_type: str, default_language: str) -> str:
     data = {
-        "desc": get_action_data(payload)["card"]["desc"].tame(check_string),
-        "old_desc": get_action_data(payload)["old"]["desc"].tame(check_string),
+        "quoted_desc": wrap_in_quote_block(
+            get_action_data(payload)["card"]["desc"].tame(check_string),
+            default_language=default_language,
+        ),
+        "quoted_old_desc": wrap_in_quote_block(
+            get_action_data(payload)["old"]["desc"].tame(check_string),
+            default_language=default_language,
+        ),
     }
     return fill_appropriate_message_content(payload, action_type, data)
 
 
-def get_body_by_action_type_without_data(payload: WildValue, action_type: str) -> str:
+def get_body_by_action_type_without_data(
+    payload: WildValue, action_type: str, default_language: str
+) -> str:
     return fill_appropriate_message_content(payload, action_type)
 
 

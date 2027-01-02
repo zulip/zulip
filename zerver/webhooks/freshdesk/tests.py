@@ -1,5 +1,7 @@
 from unittest.mock import MagicMock, patch
 
+import orjson
+
 from zerver.lib.test_classes import WebhookTestCase
 
 
@@ -13,7 +15,7 @@ class FreshdeskHookTests(WebhookTestCase):
         expected_message = """
 Requester ☃ Bob <requester-bob@example.com> created [ticket #11](http://test1234zzz.freshdesk.com/helpdesk/tickets/11):
 
-``` quote
+```quote
 Test ticket description ☃.
 ```
 
@@ -28,6 +30,38 @@ Test ticket description ☃.
             expected_topic_name,
             expected_message,
             content_type="application/x-www-form-urlencoded",
+        )
+
+    def test_ticket_creation_with_fences(self) -> None:
+        payload = orjson.loads(self.get_body("ticket_created"))
+        payload["freshdesk_webhook"]["ticket_description"] = (
+            "<p>Breaking out:</p><p>```</p><p>Not quoted</p>"
+        )
+        expected_topic_name = "#11: Test ticket subject ☃"
+        expected_message = """
+Requester ☃ Bob <requester-bob@example.com> created [ticket #11](http://test1234zzz.freshdesk.com/helpdesk/tickets/11):
+
+````quote
+Breaking out:
+
+```
+
+Not quoted
+```
+````
+
+* **Type**: Incident
+* **Priority**: High
+* **Status**: Pending
+""".strip()
+
+        self.check_webhook(
+            "ticket_created",
+            expected_topic_name,
+            expected_message,
+            content_type="application/x-www-form-urlencoded",
+            custom_payload=orjson.dumps(payload).decode(),
+            HTTP_AUTHORIZATION=self.encode_user(self.test_user),
         )
 
     def test_status_change(self) -> None:
@@ -117,7 +151,7 @@ Requester Bob <requester-bob@example.com> added a {} note to \
         """
         expected_topic_name = "#12: Not enough ☃ guinea pigs"
         expected_message = """
-Requester \u2603 Bob <requester-bob@example.com> created [ticket #12](http://test1234zzz.freshdesk.com/helpdesk/tickets/12):\n\n``` quote\nThere are too many cat pictures on the internet \u2603. We need more guinea pigs. Exhibit 1:\n\n[guinea_pig.png](http://cdn.freshdesk.com/data/helpdesk/attachments/production/12744808/original/guinea_pig.png?1383958880)\n```\n\n* **Type**: Problem\n* **Priority**: Urgent\n* **Status**: Open
+Requester \u2603 Bob <requester-bob@example.com> created [ticket #12](http://test1234zzz.freshdesk.com/helpdesk/tickets/12):\n\n```quote\nThere are too many cat pictures on the internet \u2603. We need more guinea pigs. Exhibit 1:\n\n[guinea_pig.png](http://cdn.freshdesk.com/data/helpdesk/attachments/production/12744808/original/guinea_pig.png?1383958880)\n```\n\n* **Type**: Problem\n* **Priority**: Urgent\n* **Status**: Open
 """.strip()
         self.api_channel_message(
             self.test_user,

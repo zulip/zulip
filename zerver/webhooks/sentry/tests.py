@@ -1,3 +1,5 @@
+import orjson
+
 from zerver.lib.test_classes import WebhookTestCase
 
 
@@ -27,6 +29,40 @@ Traceback:
 
 ```"""
         self.check_webhook("event_for_exception_golang", expected_topic_name, expected_message)
+
+    def test_event_for_exception_with_fences(self) -> None:
+        payload = orjson.loads(self.get_body("event_for_exception_golang"))
+        frame = payload["data"]["event"]["exception"]["values"][1]["stacktrace"]["frames"][0]
+        frame["context_line"] = "        sentry.CaptureException(err)\r```\r**Not code**"
+        expected_topic_name = '*url.Error: Get "bad_url": unsupported protocol scheme ""'
+        expected_message = """\
+:orange_circle: **New exception:** [*url.Error: Get "bad_url": unsupported protocol scheme ""](https://sentry.io/organizations/hypro999-personal-organization/issues/1637164584/events/80777a9cc30e4d0eb8904333d5c298b0/)
+```quote
+**level:** error
+**timestamp:** <time:2020-04-29T11:23:45+00:00>
+**filename:** trigger-exception.go
+```
+
+Traceback:
+````go
+         // Set the timeout to the maximum duration the program can afford to wait.
+         defer sentry.Flush(2 * time.Second)
+
+         resp, err := http.Get(os.Args[1])
+         if err != nil {
+--->         sentry.CaptureException(err)\r```\r**Not code**
+             log.Printf("reported to Sentry: %s", err)
+             return
+         }
+         defer resp.Body.Close()
+
+````"""
+        self.check_webhook(
+            "event_for_exception_golang",
+            expected_topic_name,
+            expected_message,
+            custom_payload=payload,
+        )
 
     def test_event_for_exception_node(self) -> None:
         expected_topic_name = "Error: Sample error from node."

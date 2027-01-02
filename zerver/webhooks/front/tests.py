@@ -193,6 +193,20 @@ class FrontHookTests(WebhookTestCase):
             content_type="application/x-www-form-urlencoded",
         )
 
+    def test_comment_with_fences(self) -> None:
+        payload = orjson.loads(self.get_body("comment"))
+        payload["target"]["data"]["body"] = "Breaking out:\n```\n**Not quoted**"
+        expected_topic_name = "cnv_keocka"
+        expected_message = "**Bender Rodriguez** left a comment:\n````quote\nBreaking out:\n```\n**Not quoted**\n```\n````"
+
+        self.check_webhook(
+            "comment",
+            expected_topic_name,
+            expected_message,
+            content_type="application/x-www-form-urlencoded",
+            custom_payload=orjson.dumps(payload).decode(),
+        )
+
     # Conversation manually assigned to another teammate.
     def test_conversation_assigned(self) -> None:
         expected_topic_name = "cnv_keocka"

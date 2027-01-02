@@ -2,7 +2,7 @@ import string
 from collections import defaultdict
 from typing import Any
 
-from zerver.lib.markdown.fenced_code import get_unused_fence
+from zerver.lib.markdown.fenced_code import wrap_in_quote_block
 from zerver.lib.validator import WildValue
 
 TOPIC_WITH_BRANCH_TEMPLATE = "{repo} / {branch}"
@@ -64,8 +64,6 @@ PULL_REQUEST_OR_ISSUE_MESSAGE_TEMPLATE_WITHOUT_REFERENCE = "{user_name} {action}
 PULL_REQUEST_OR_ISSUE_ASSIGNEE_INFO_TEMPLATE = "(assigned to {assignee})"
 PULL_REQUEST_REVIEWER_INFO_TEMPLATE = "(assigned reviewers: {reviewer})"
 PULL_REQUEST_BRANCH_INFO_TEMPLATE = "from `{target}` to `{base}`"
-
-CONTENT_MESSAGE_TEMPLATE = "\n{fence} quote\n{message}\n{fence}"
 
 COMMITS_COMMENT_MESSAGE_TEMPLATE = "{user_name} {action} on [{sha}]({url})"
 
@@ -212,6 +210,7 @@ def get_pull_request_event_message(
     target_branch: str | None = None,
     base_branch: str | None = None,
     message: str | None = None,
+    default_language: str,
     assignee: str | None = None,
     assignees: list[dict[str, Any]] | None = None,
     assignee_updated: str | None = None,
@@ -292,8 +291,7 @@ def get_pull_request_event_message(
         main_message = f"{emoji} {main_message}"
 
     if message:
-        fence = get_unused_fence(message)
-        main_message += "\n" + CONTENT_MESSAGE_TEMPLATE.format(message=message, fence=fence)
+        main_message += "\n\n" + wrap_in_quote_block(message, default_language=default_language)
     return main_message.rstrip()
 
 
@@ -304,6 +302,7 @@ def get_issue_event_message(
     url: str,
     number: int | None = None,
     message: str | None = None,
+    default_language: str,
     assignee: str | None = None,
     assignees: list[dict[str, Any]] | None = None,
     assignee_updated: str | None = None,
@@ -315,6 +314,7 @@ def get_issue_event_message(
         url=url,
         number=number,
         message=message,
+        default_language=default_language,
         assignee=assignee,
         assignees=assignees,
         assignee_updated=assignee_updated,
@@ -394,7 +394,13 @@ def get_push_tag_event_message(
 
 
 def get_commits_comment_action_message(
-    user_name: str, action: str, commit_url: str, sha: str, message: str | None = None
+    user_name: str,
+    action: str,
+    commit_url: str,
+    sha: str,
+    message: str | None = None,
+    *,
+    default_language: str,
 ) -> str:
     content = COMMITS_COMMENT_MESSAGE_TEMPLATE.format(
         user_name=user_name,
@@ -405,10 +411,7 @@ def get_commits_comment_action_message(
     punctuation = ":" if message else "."
     content = f"{content}{punctuation}"
     if message:
-        content += CONTENT_MESSAGE_TEMPLATE.format(
-            message=message,
-            fence=get_unused_fence(message),
-        )
+        content += "\n" + wrap_in_quote_block(message, default_language=default_language)
 
     return content
 

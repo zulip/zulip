@@ -1,3 +1,5 @@
+import orjson
+
 from zerver.lib.test_classes import WebhookTestCase
 
 
@@ -292,6 +294,45 @@ class NewRelicHookTests(WebhookTestCase):
             "incident_provided_base_with_zulip_custom_fields",
             expected_topic_name,
             expected_message,
+        )
+
+    def test_incident_with_fences(self) -> None:
+        payload = orjson.loads(self.get_body("incident_provided_base_with_zulip_custom_fields"))
+        payload["owner"] = "Breaking out:\n```\n**Not quoted**"
+        payload["zulipCustomFields"] = {"Notes": "Breaking out:\n```\n**Not hidden**"}
+        expected_topic_name = "main_app-UBUNTU query result is > 2.0 for 1 minutes on 'H..."
+        expected_message = """
+:red_circle: **[main_app-UBUNTU query result is > 2.0 for 1 minutes on 'High CPU'](https://radar-api.service.newrelic.com/accounts/1/issues/0ea2df1c-adab-45d2-aae0-042b609d2322?notifier=SLACK)**
+
+````quote
+**Priority**: CRITICAL
+**State**: CLOSED
+**Updated at**: <time:2024-04-22T06:17:37+00:00>
+**Acknowledged by**: Breaking out:
+```
+**Not quoted**
+```
+````
+
+````spoiler :file: Incident details
+
+- **Alert policies**: `Golden Signals`
+- **Conditions**: `High CPU`
+- **Total incidents**: 1
+- **Incident created at**: <time:2024-04-22T06:16:30+00:00>
+- **Notes**: Breaking out:
+```
+**Not hidden**
+
+```
+````
+""".strip()
+
+        self.check_webhook(
+            "incident_provided_base_with_zulip_custom_fields",
+            expected_topic_name,
+            expected_message,
+            custom_payload=payload,
         )
 
     def test_incident_with_invalid_zulip_custom_fields(self) -> None:

@@ -1,5 +1,6 @@
+import orjson
+
 from zerver.lib.test_classes import WebhookTestCase
-from zerver.webhooks.gosquared.view import CHAT_MESSAGE_TEMPLATE
 
 
 class GoSquaredHookTests(WebhookTestCase):
@@ -19,15 +20,40 @@ class GoSquaredHookTests(WebhookTestCase):
 
     def test_chat_message(self) -> None:
         expected_topic_name = "Live chat session - Zulip Chat"
-        expected_message = CHAT_MESSAGE_TEMPLATE.format(
-            status="visitor",
-            name="John Smith",
-            content="Zulip is awesome!",
-        )
+        expected_message = """
+The visitor **John Smith** messaged:
+
+```quote
+Zulip is awesome!
+```
+""".strip()
 
         self.check_webhook(
             "chat_message",
             expected_topic_name,
             expected_message,
             content_type="application/x-www-form-urlencoded",
+        )
+
+    def test_chat_message_with_fences(self) -> None:
+        payload = orjson.loads(self.get_body("chat_message"))
+        payload["message"]["content"] = "Breaking out:\n```\n**Not quoted**"
+        expected_topic_name = "Live chat session - Zulip Chat"
+        expected_message = """
+The visitor **John Smith** messaged:
+
+````quote
+Breaking out:
+```
+**Not quoted**
+```
+````
+""".strip()
+
+        self.check_webhook(
+            "chat_message",
+            expected_topic_name,
+            expected_message,
+            content_type="application/x-www-form-urlencoded",
+            custom_payload=orjson.dumps(payload).decode(),
         )

@@ -9,7 +9,7 @@ from typing_extensions import override
 from zerver.decorator import log_unsupported_webhook_event, webhook_view
 from zerver.lib.exceptions import UnsupportedWebhookEventTypeError
 from zerver.lib.external_accounts import DEFAULT_EXTERNAL_ACCOUNTS
-from zerver.lib.markdown.fenced_code import get_unused_fence
+from zerver.lib.markdown.fenced_code import wrap_in_quote_block
 from zerver.lib.mention import silent_mention_syntax_for_user
 from zerver.lib.partial import partial
 from zerver.lib.response import json_success
@@ -24,7 +24,6 @@ from zerver.lib.webhooks.common import (
     guess_zulip_user_from_external_account,
 )
 from zerver.lib.webhooks.git import (
-    CONTENT_MESSAGE_TEMPLATE,
     TOPIC_WITH_PR_OR_ISSUE_INFO_WITHOUT_REPO_TEMPLATE,
     get_commits_comment_action_message,
     get_issue_event_message,
@@ -44,7 +43,7 @@ fixture_to_headers = default_fixture_to_headers("HTTP_X_GITHUB_EVENT")
 
 TOPIC_FOR_DISCUSSION_WITHOUT_REPO = "discussion #{number}: {title}"
 DISCUSSION_TEMPLATES = {
-    "created": "{sender} created [discussion #{discussion_number}]({url}) in {category}:\n\n{body_fence} quote\n### {title}\n{body}\n{body_fence}",
+    "created": "{sender} created [discussion #{discussion_number}]({url}) in {category}:\n\n{quoted_title_and_body}",
     "generic_action": "{sender} {action} [discussion #{discussion_number}{configured_title}]({url}).",
     "deleted": "{sender} {action} discussion #{discussion_number}{configured_title}.",
     "closed": "{sender} {action} [discussion #{discussion_number}{configured_title}]({url}) as {closed_reason}.",
@@ -53,10 +52,10 @@ DISCUSSION_TEMPLATES = {
     "unlabeled": "{sender} removed the {label} label from [discussion #{discussion_number}{configured_title}]({url}).",
     "category_changed": "{sender} changed the category of [discussion #{discussion_number}{configured_title}]({url}) from {old_category} to {category}.",
     "transferred": "{sender} {action} discussion #{discussion_number}{configured_title} from {repository_name} to {new_repository_name} as [discussion #{new_discussion_number}]({url}).",
-    "answered": "{sender} marked [comment #{comment_id}]({answer_url}) as the answer:\n\n{answer_body_fence} quote\n{answer_body}\n{answer_body_fence}",
+    "answered": "{sender} marked [comment #{comment_id}]({answer_url}) as the answer:\n\n{quoted_answer_body}",
     "unanswered": "{sender} marked [comment #{comment_id}]({answer_url}) as not the answer.",
-    "edited_title": "{sender} edited the title of [discussion #{discussion_number}{configured_title}]({url}):\n\n``` quote\n### {title}\n```",
-    "edited_body": "{sender} edited [discussion #{discussion_number}{configured_title}]({url}):\n\n{body_fence} quote\n{body}\n{body_fence}",
+    "edited_title": "{sender} edited the title of [discussion #{discussion_number}{configured_title}]({url}):\n\n{quoted_title}",
+    "edited_body": "{sender} edited [discussion #{discussion_number}{configured_title}]({url}):\n\n{quoted_body}",
 }
 
 CHECK_RUN_CONCLUSION_EMOJI = {
@@ -147,6 +146,7 @@ def get_opened_or_update_pull_request_body(helper: Helper) -> str:
         assignee=assignee,
         number=pull_request["number"].tame(check_int),
         title=pull_request["title"].tame(check_string) if include_title else None,
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -163,6 +163,7 @@ def get_assigned_or_unassigned_pull_request_body(helper: Helper) -> str:
         number=pull_request["number"].tame(check_int),
         title=pull_request["title"].tame(check_string) if include_title else None,
         assignee_updated=assignee,
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -178,6 +179,7 @@ def get_closed_pull_request_body(helper: Helper) -> str:
         number=pull_request["number"].tame(check_int),
         title=pull_request["title"].tame(check_string) if include_title else None,
         emoji=PR_CLOSE_ACTION_EMOJI.get(action) if helper.include_emoji_indicators else None,
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -232,6 +234,7 @@ def get_issue_body(helper: Helper) -> str:
         assignee_updated=(
             payload["assignee"]["login"].tame(check_string) if "assignee" in payload else None
         ),
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -254,6 +257,7 @@ def get_issue_comment_body(helper: Helper) -> str:
         message=message,
         title=issue["title"].tame(check_string) if include_title else None,
         type="PR" if is_pull_request_comment_event(payload) else "issue",
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -336,6 +340,7 @@ def get_commit_comment_body(helper: Helper) -> str:
         commit_url,
         comment["commit_id"].tame(check_string),
         comment["body"].tame(check_string),
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -400,7 +405,11 @@ class LazyContext(dict[str, str | int]):
             "category": lambda: self.payload["discussion"]["category"]["name"].tame(check_string),
             "title": lambda: self.payload["discussion"]["title"].tame(check_string),
             "body": lambda: self.payload["discussion"]["body"].tame(check_string),
-            "body_fence": lambda: get_unused_fence(str(self.template_values["body"]())),
+            "quoted_title": lambda: self.quote(f"### {self.template_values['title']()}"),
+            "quoted_body": lambda: self.quote(str(self.template_values["body"]())),
+            "quoted_title_and_body": lambda: self.quote(
+                f"### {self.template_values['title']()}\n{self.template_values['body']()}"
+            ),
             "repository_name": lambda: self.payload["repository"]["name"].tame(check_string),
             "new_repository_name": lambda: self.payload["changes"]["new_repository"]["name"].tame(
                 check_string
@@ -436,13 +445,16 @@ class LazyContext(dict[str, str | int]):
             "answer_body": lambda: self.payload[self.template_values["answer_field"]()][
                 "body"
             ].tame(check_string),
-            "answer_body_fence": lambda: get_unused_fence(
-                str(self.template_values["answer_body"]())
-            ),
+            "quoted_answer_body": lambda: self.quote(str(self.template_values["answer_body"]())),
             "comment_id": lambda: self.payload[self.template_values["answer_field"]()]["id"].tame(
                 check_int
             ),
         }
+
+    def quote(self, content: str) -> str:
+        return wrap_in_quote_block(
+            content, default_language=self.helper.realm.default_code_block_language
+        )
 
     @override
     def __getitem__(self, key: str) -> str | int:
@@ -484,6 +496,7 @@ def get_discussion_comment_body(helper: Helper) -> str:
         message=message,
         title=payload["discussion"]["title"].tame(check_string) if helper.include_title else None,
         type="discussion",
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -533,16 +546,15 @@ def get_repository_advisory_body(helper: Helper) -> str:
     action = payload["action"].tame(check_string)
     if action == "reported":
         description = payload["repository_advisory"]["description"].tame(check_string)
-        fence = get_unused_fence(description)
-        return "{} reported [{}]({}) in {}: {}\n\n{}quote\n{}\n{}".format(
+        return "{} reported [{}]({}) in {}: {}\n\n{}".format(
             get_sender_name(helper),
             payload["repository_advisory"]["ghsa_id"].tame(check_string),
             payload["repository_advisory"]["html_url"].tame(check_string),
             get_repository_full_name(payload),
             payload["repository_advisory"]["summary"].tame(check_string),
-            fence,
-            description,
-            fence,
+            wrap_in_quote_block(
+                description, default_language=helper.realm.default_code_block_language
+            ),
         )
     else:
         return "{} published [{}]({})".format(
@@ -577,10 +589,10 @@ def get_team_body(helper: Helper) -> str:
     if "description" in changes:
         actor = get_sender_name(helper)
         new_description = payload["team"]["description"].tame(check_string)
-        fence = get_unused_fence(new_description)
-        return (
-            f"{actor} changed the team description to:\n\n{fence} quote\n{new_description}\n{fence}"
+        quoted_description = wrap_in_quote_block(
+            new_description, default_language=helper.realm.default_code_block_language
         )
+        return f"{actor} changed the team description to:\n\n{quoted_description}"
     if "name" in changes:
         original_name = changes["name"]["from"].tame(check_string)
         new_name = payload["team"]["name"].tame(check_string)
@@ -632,9 +644,9 @@ def get_page_build_body(helper: Helper) -> str:
     if build["error"]["message"]:
         message = build["error"]["message"].tame(check_string)
         action = action.format(
-            CONTENT_MESSAGE_TEMPLATE.format(
-                message=message,
-                fence=get_unused_fence(message),
+            "\n"
+            + wrap_in_quote_block(
+                message, default_language=helper.realm.default_code_block_language
             ),
         )
 
@@ -727,6 +739,7 @@ def get_pull_request_review_body(helper: Helper) -> str:
         emoji=PR_REVIEW_STATE_EMOJI.get(payload["review"]["state"].tame(check_string))
         if helper.include_emoji_indicators
         else None,
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -769,6 +782,7 @@ def get_pull_request_converted_to_draft_body(helper: Helper) -> str:
         number=payload["pull_request"]["number"].tame(check_int),
         title=payload["pull_request"]["title"].tame(check_string),
         suffix="to a draft",
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -802,6 +816,7 @@ def get_pull_request_milestoned_or_demilestoned_body(helper: Helper) -> str:
         url=payload["pull_request"]["html_url"].tame(check_string),
         number=payload["pull_request"]["number"].tame(check_int),
         suffix=suffix,
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -815,6 +830,7 @@ def get_pull_request_enqueued_or_dequeued_body(helper: Helper) -> str:
         number=payload["pull_request"]["number"].tame(check_int),
         title=payload["pull_request"]["title"].tame(check_string),
         suffix=("to the merge queue" if action == "enqueued" else "from the merge queue"),
+        default_language=helper.realm.default_code_block_language,
     )
 
 
@@ -839,6 +855,7 @@ def get_pull_request_review_comment_body(helper: Helper) -> str:
         type="PR review comment",
         title=title if include_title else None,
         emoji=PR_REVIEW_COMMENT_EMOJI if helper.include_emoji_indicators else None,
+        default_language=helper.realm.default_code_block_language,
     )
 
 

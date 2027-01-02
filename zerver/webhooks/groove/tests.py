@@ -1,3 +1,5 @@
+import orjson
+
 from zerver.lib.test_classes import WebhookTestCase
 
 
@@ -8,7 +10,7 @@ class GrooveHookTests(WebhookTestCase):
         expected_message = """
 Test Name submitted new ticket [#9: Test Subject](https://ghostfox.groovehq.com/groove_client/tickets/68659446):
 
-``` quote
+```quote
 The content of the body goes here.
 ```
 """.strip()
@@ -75,7 +77,7 @@ The content of the body goes here.
         expected_message = """
 agent@example.com replied to [ticket #776](https://ghostfox.groovehq.com/groove_client/tickets/68667295):
 
-``` quote
+```quote
 Hello , This is a reply from an agent to a ticket
 ```
 """.strip()
@@ -87,13 +89,36 @@ Hello , This is a reply from an agent to a ticket
             content_type="application/x-www-form-urlencoded",
         )
 
+    def test_groove_agent_replied_with_fences(self) -> None:
+        payload = orjson.loads(self.get_body("agent_replied"))
+        payload["plain_text_body"] = "Breaking out:\n```\n**Not quoted**"
+        expected_topic_name = "notifications"
+        expected_message = """
+agent@example.com replied to [ticket #776](https://ghostfox.groovehq.com/groove_client/tickets/68667295):
+
+````quote
+Breaking out:
+```
+**Not quoted**
+```
+````
+""".strip()
+
+        self.check_webhook(
+            "agent_replied",
+            expected_topic_name,
+            expected_message,
+            content_type="application/x-www-form-urlencoded",
+            custom_payload=orjson.dumps(payload).decode(),
+        )
+
     # This simulates the condition when a customer replied to a ticket.
     def test_groove_customer_replied(self) -> None:
         expected_topic_name = "notifications"
         expected_message = """
 rambo@example.com replied to [ticket #440](https://ghostfox.groovehq.com/groove_client/tickets/68666538):
 
-``` quote
+```quote
 Hello agent, thanks for getting back. This is how a reply from customer looks like.
 ```
 """.strip()
@@ -111,7 +136,7 @@ Hello agent, thanks for getting back. This is how a reply from customer looks li
         expected_message = """
 anotheragent@example.com left a note on [ticket #776](https://ghostfox.groovehq.com/groove_client/tickets/68667295):
 
-``` quote
+```quote
 This is a note added to  a ticket
 ```
 """.strip()

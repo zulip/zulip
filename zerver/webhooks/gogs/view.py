@@ -77,7 +77,9 @@ def format_new_branch_event(payload: WildValue) -> str:
     return get_create_branch_event_message(**data)
 
 
-def format_pull_request_event(payload: WildValue, include_title: bool = False) -> str:
+def format_pull_request_event(
+    payload: WildValue, *, include_title: bool = False, default_language: str
+) -> str:
     if payload["pull_request"]["merged"].tame(check_bool):
         user_name = payload["pull_request"]["merged_by"]["username"].tame(check_string)
         action = "merged"
@@ -107,10 +109,13 @@ def format_pull_request_event(payload: WildValue, include_title: bool = False) -
         base_branch=base_branch,
         title=title,
         assignee_updated=stringified_assignee,
+        default_language=default_language,
     )
 
 
-def format_issues_event(payload: WildValue, include_title: bool = False) -> str:
+def format_issues_event(
+    payload: WildValue, *, include_title: bool = False, default_language: str
+) -> str:
     issue_nr = payload["issue"]["number"].tame(check_int)
     assignee = payload["issue"]["assignee"]
     stringified_assignee = assignee["login"].tame(check_string) if assignee else None
@@ -124,10 +129,13 @@ def format_issues_event(payload: WildValue, include_title: bool = False) -> str:
         assignee=stringified_assignee,
         title=payload["issue"]["title"].tame(check_string) if include_title else None,
         assignee_updated=stringified_assignee if action == "assigned" else None,
+        default_language=default_language,
     )
 
 
-def format_issue_comment_event(payload: WildValue, include_title: bool = False) -> str:
+def format_issue_comment_event(
+    payload: WildValue, *, include_title: bool = False, default_language: str
+) -> str:
     action = payload["action"].tame(check_string)
     comment = payload["comment"]
     issue = payload["issue"]
@@ -151,6 +159,7 @@ def format_issue_comment_event(payload: WildValue, include_title: bool = False) 
         message=comment["body"].tame(check_string),
         title=issue["title"].tame(check_string) if include_title else None,
         type="PR" if is_pr_comment else "issue",
+        default_language=default_language,
     )
 
 
@@ -192,7 +201,9 @@ def api_gogs_webhook(
 
 
 class FormatPullRequestEvent(Protocol):
-    def __call__(self, payload: WildValue, include_title: bool) -> str: ...
+    def __call__(
+        self, payload: WildValue, *, include_title: bool, default_language: str
+    ) -> str: ...
 
 
 def gogs_webhook_main(
@@ -226,6 +237,7 @@ def gogs_webhook_main(
         body = format_pull_request_event(
             payload,
             include_title=user_specified_topic is not None,
+            default_language=user_profile.realm.default_code_block_language,
         )
         topic_name = TOPIC_WITH_PR_OR_ISSUE_INFO_TEMPLATE.format(
             repo=repo,
@@ -237,6 +249,7 @@ def gogs_webhook_main(
         body = format_issues_event(
             payload,
             include_title=user_specified_topic is not None,
+            default_language=user_profile.realm.default_code_block_language,
         )
         topic_name = TOPIC_WITH_PR_OR_ISSUE_INFO_TEMPLATE.format(
             repo=repo,
@@ -248,6 +261,7 @@ def gogs_webhook_main(
         body = format_issue_comment_event(
             payload,
             include_title=user_specified_topic is not None,
+            default_language=user_profile.realm.default_code_block_language,
         )
         topic_name = TOPIC_WITH_PR_OR_ISSUE_INFO_TEMPLATE.format(
             repo=repo,

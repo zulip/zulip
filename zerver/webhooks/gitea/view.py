@@ -15,7 +15,9 @@ from zerver.webhooks.gogs.view import gogs_webhook_main
 fixture_to_headers = default_fixture_to_headers("HTTP_X_GITEA_EVENT")
 
 
-def format_pull_request_event(payload: WildValue, include_title: bool = False) -> str:
+def format_pull_request_event(
+    payload: WildValue, *, include_title: bool = False, default_language: str
+) -> str:
     assignee = payload["pull_request"]["assignee"]
 
     if payload["pull_request"]["merged"].tame(check_bool):
@@ -47,6 +49,7 @@ def format_pull_request_event(payload: WildValue, include_title: bool = False) -
         title=title,
         assignee=stringified_assignee,
         assignee_updated=stringified_assignee if action == "assigned" else None,
+        default_language=default_language,
     )
 
 

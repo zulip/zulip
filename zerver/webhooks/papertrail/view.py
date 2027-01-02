@@ -6,6 +6,7 @@ from pydantic import Json
 
 from zerver.decorator import webhook_view
 from zerver.lib.exceptions import JsonableError
+from zerver.lib.markdown.fenced_code import wrap_in_quote_block
 from zerver.lib.response import json_success
 from zerver.lib.timestamp import datetime_to_global_time
 from zerver.lib.typed_endpoint import typed_endpoint
@@ -16,9 +17,7 @@ from zerver.models import UserProfile
 MATCHES_TEMPLATE = '[Search for "{name}"]({url}) found **{number}** matches:\n'
 SEARCH_TEMPLATE = """
 {timestamp} - {source} - {query}:
-``` quote
-{message}
-```
+{quoted_message}
 """.strip()
 
 
@@ -47,7 +46,10 @@ def api_papertrail_webhook(
             ),
             source=event["source_name"].tame(check_string),
             query=payload["saved_search"]["query"].tame(check_string),
-            message=event["message"].tame(check_string),
+            quoted_message=wrap_in_quote_block(
+                event["message"].tame(check_string),
+                default_language=user_profile.realm.default_code_block_language,
+            ),
         )
 
         message.append(event_text)

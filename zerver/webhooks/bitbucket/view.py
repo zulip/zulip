@@ -289,6 +289,7 @@ def get_commit_comment_body(request: HttpRequest, payload: WildValue, include_ti
         comment["commit"]["links"]["html"]["href"].tame(check_string),
         comment["commit"]["hash"].tame(check_string),
         comment["content"]["raw"].tame(check_string),
+        default_language=get_default_code_block_language(request),
     )
 
 
@@ -338,6 +339,7 @@ def get_issue_action_body(
         message=message,
         assignee=assignee,
         title=issue["title"].tame(check_string) if include_title else None,
+        default_language=get_default_code_block_language(request),
     )
 
 
@@ -359,6 +361,7 @@ def get_pull_request_action_body(
         target_branch=target_branch,
         base_branch=base_branch,
         title=pull_request["title"].tame(check_string) if include_title else None,
+        default_language=get_default_code_block_language(request),
     )
 
 
@@ -388,6 +391,7 @@ def get_pull_request_created_or_updated_body(
         message=pull_request["description"].tame(check_string),
         assignee=assignee,
         title=pull_request["title"].tame(check_string) if include_title else None,
+        default_language=get_default_code_block_language(request),
     )
 
 
@@ -428,6 +432,7 @@ def get_pull_request_comment_action_body(
         number=payload["pullrequest"]["id"].tame(check_int),
         message=payload["comment"]["content"]["raw"].tame(check_string),
         title=payload["pullrequest"]["title"].tame(check_string) if include_title else None,
+        default_language=get_default_code_block_language(request),
     )
 
 
@@ -502,6 +507,11 @@ def get_repository_name(repository_payload: WildValue) -> str:
 
 def get_repository_full_name(repository_payload: WildValue) -> str:
     return repository_payload["full_name"].tame(check_string)
+
+
+def get_default_code_block_language(request: HttpRequest) -> str:
+    assert isinstance(request.user, UserProfile)
+    return request.user.realm.default_code_block_language
 
 
 def get_user_info(request: HttpRequest, user: WildValue) -> str:

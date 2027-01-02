@@ -2,6 +2,7 @@
 from django.http import HttpRequest, HttpResponse
 
 from zerver.decorator import webhook_view
+from zerver.lib.markdown.fenced_code import wrap_in_quote_block
 from zerver.lib.response import json_success
 from zerver.lib.typed_endpoint import JsonBodyPayload, typed_endpoint
 from zerver.lib.validator import WildValue, check_string
@@ -24,11 +25,12 @@ def api_mention_webhook(
     template = """
 **[{title}]({url})**:
 
-``` quote
-{description}
-```
+{quoted_description}
 """.strip()
-    body = template.format(title=title, url=source_url, description=description)
+    quoted_description = wrap_in_quote_block(
+        description, default_language=user_profile.realm.default_code_block_language
+    )
+    body = template.format(title=title, url=source_url, quoted_description=quoted_description)
     topic_name = "news"
 
     # send the message
