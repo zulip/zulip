@@ -13,10 +13,15 @@ from typing import Any, Literal
 
 import orjson
 from openapi_core import OpenAPI
+from openapi_core.datatypes import RequestParameters
 from openapi_core.protocols import Request, Response
+from openapi_core.security.factories import SecurityProviderFactory
+from openapi_core.security.providers import BaseProvider
 from openapi_core.testing import MockRequest, MockResponse
 from openapi_core.validation.exceptions import ValidationError as OpenAPIValidationError
+from openapi_core.validation.request.validators import V30RequestValidator
 from pydantic import BaseModel
+from typing_extensions import override
 
 OPENAPI_SPEC_PATH = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "../openapi/zulip.yaml")
@@ -73,6 +78,17 @@ def naively_merge_allOf_dict(obj: dict[str, object]) -> dict[str, object]:
     return {key: naively_merge_allOf(value) for key, value in obj.items()}
 
 
+class SessionAuthProvider(BaseProvider):
+    @override
+    def __call__(self, parameters: RequestParameters) -> None:
+        # Unlike the other providers, don't require any credentials.
+        pass
+
+
+class SessionAuthProviderFactory(SecurityProviderFactory):
+    PROVIDERS = dict.fromkeys(SecurityProviderFactory.PROVIDERS, SessionAuthProvider)
+
+
 class OpenAPISpec:
     def __init__(self, openapi_path: str) -> None:
         self.openapi_path = openapi_path
@@ -80,6 +96,7 @@ class OpenAPISpec:
         self._openapi: dict[str, Any] = {}
         self._endpoints_dict: dict[str, str] = {}
         self._spec: OpenAPI | None = None
+        self._json_request_validator: V30RequestValidator | None = None
 
     def check_reload(self) -> None:
         # Because importing yaml takes significant time, and we only
@@ -106,6 +123,9 @@ class OpenAPISpec:
 
         spec = OpenAPI.from_dict(openapi)
         self._spec = spec
+        self._json_request_validator = V30RequestValidator(
+            spec.spec, security_provider_factory=SessionAuthProviderFactory()
+        )
         self._openapi = naively_merge_allOf_dict(JsonRef.replace_refs(openapi))
         self.create_endpoints_dict()
         self.mtime = mtime
@@ -171,6 +191,15 @@ class OpenAPISpec:
         self.check_reload()
         assert self._spec is not None
         return self._spec
+
+    def json_request_validator(self) -> V30RequestValidator:
+        """Like the request validator of spec(), but for /json/ requests,
+        which authenticate with a session cookie rather than the HTTP
+        basic auth the API documents.
+        """
+        self.check_reload()
+        assert self._json_request_validator is not None
+        return self._json_request_validator
 
 
 class SchemaError(Exception):
@@ -607,7 +636,10 @@ def validate_test_request(
     # Now using the openapi_core APIs, validate the request schema
     # against the OpenAPI documentation.
     try:
-        openapi_spec.spec().validate_request(request)
+        if request.path.startswith("/json/"):
+            openapi_spec.json_request_validator().validate(request)
+        else:
+            openapi_spec.spec().validate_request(request)
     except OpenAPIValidationError as error:
         # Show a block error message explaining the options for fixing it.
         msg = f"""

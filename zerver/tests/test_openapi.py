@@ -7,6 +7,7 @@ import yaml
 from django.http import HttpResponse
 from django.urls import URLPattern
 from django.utils import regex_helper
+from openapi_core.testing import MockRequest
 from pydantic import TypeAdapter
 
 from zerver.lib.request import arguments_map
@@ -28,6 +29,7 @@ from zerver.openapi.openapi import (
     validate_against_openapi_schema,
     validate_request,
     validate_schema,
+    validate_test_request,
 )
 from zerver.tornado.views import get_events, get_events_backend
 from zilencer.auth import remote_server_dispatch
@@ -993,11 +995,15 @@ class OpenAPIRequestValidatorTest(ZulipTestCase):
         The tests cover both cases such as catching valid requests marked
         as invalid and making sure invalid requests are marked properly
         """
+        auth = {"Authorization": self.encode_email(self.example_email("hamlet"))}
         # `/users/me/subscriptions` doesn't require any parameters
-        validate_request("/users/me/subscriptions", "get", {}, {}, False, "200")
+        validate_request("/users/me/subscriptions", "get", {}, auth, False, "200")
+        with self.assertRaises(SchemaError):
+            # API requests must authenticate with HTTP basic auth
+            validate_request("/users/me/subscriptions", "get", {}, {}, False, "200")
         with self.assertRaises(SchemaError):
             # `/messages` POST does not work on an empty response
-            validate_request("/messages", "post", {}, {}, False, "200")
+            validate_request("/messages", "post", {}, auth, False, "200")
         # 400 responses are allowed to fail validation.
         validate_request("/messages", "post", {}, {}, False, "400")
         # `intentionally_undocumented` allows validation errors on
@@ -1005,6 +1011,15 @@ class OpenAPIRequestValidatorTest(ZulipTestCase):
         validate_request(
             "/dev_fetch_api_key", "post", {}, {}, False, "200", intentionally_undocumented=True
         )
+
+    def test_json_request_validator(self) -> None:
+        # /json/ requests don't need HTTP basic auth.
+        request = MockRequest("http://zulip.testserver/", "get", "/json/users/me/subscriptions")
+        validate_test_request(request, "200")
+        # Their parameters and body are still validated.
+        request = MockRequest("http://zulip.testserver/", "post", "/json/messages")
+        with self.assertRaises(SchemaError):
+            validate_test_request(request, "200")
 
 
 class APIDocsSidebarTest(ZulipTestCase):
