@@ -178,6 +178,7 @@ class MessageFieldForDirectMessageEvent(BaseEventModel):
     client: str
     content: str
     content_type: Literal["text/html"]
+    edit_history_disabled: bool | MISSING = MISSING
     id: int
     is_me_message: bool
     reactions: list[dict[str, object]]
@@ -259,6 +260,7 @@ class MessageFieldForMessageEvent(BaseEventModel):
     client: str
     content: str
     content_type: Literal["text/html"]
+    edit_history_disabled: bool | MISSING = MISSING
     id: int
     is_me_message: bool
     reactions: list[dict[str, object]]
@@ -1124,6 +1126,7 @@ class UpdateMessageOptionalFields(BaseEventModel):
     new_stream_id: int | MISSING = MISSING
     propagate_mode: PropagateMode | MISSING = MISSING
     orig_subject: str | MISSING = MISSING
+    edit_history_disabled: bool | MISSING = MISSING
 
 
 class UpdateMessageEvent(UpdateMessageCoreEvent, UpdateMessageOptionalFields):

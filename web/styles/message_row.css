@@ -1122,11 +1122,7 @@
     overflow-x: clip;
     text-overflow: ellipsis;
     padding-right: 5.5px;
-    cursor: pointer;
-}
-
-.edit-notifications.has-edit-history {
-    cursor: pointer;
+    cursor: default;
 }
 
 .fade-in-message {
@@ -1141,8 +1137,12 @@
     }
 }
 
-.message_edit_notice_hover:hover {
-    opacity: 1;
+.message_edit_notice_hover {
+    cursor: pointer;
+
+    &:hover {
+        opacity: 1;
+    }
 }
 
 /* Locally echoed messages. */

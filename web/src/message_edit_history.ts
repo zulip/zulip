@@ -12,6 +12,7 @@ import * as channel from "./channel.ts";
 import {$t, $t_html} from "./i18n.ts";
 import * as loading from "./loading.ts";
 import * as message_lists from "./message_lists.ts";
+import * as message_store from "./message_store.ts";
 import type {Message} from "./message_store.ts";
 import * as messages_overlay_ui from "./messages_overlay_ui.ts";
 import * as overlays from "./overlays.ts";
@@ -25,7 +26,6 @@ import {realm} from "./state_data.ts";
 import {get_recipient_bar_color} from "./stream_color.ts";
 import {get_color} from "./stream_data.ts";
 import * as sub_store from "./sub_store.ts";
-import * as submessage from "./submessage.ts";
 import * as timerender from "./timerender.ts";
 import * as util from "./util.ts";
 
@@ -33,7 +33,6 @@ type EditHistoryEntry = {
     initial_entry_for_move_history: boolean;
     edited_at_time: string;
     edited_by_notice: string;
-    timestamp: number; // require to set data-message-id for overlay message row
     is_stream: boolean;
     recipient_bar_color: string | undefined;
     body_to_render: string | undefined;
@@ -65,6 +64,8 @@ const server_message_history_schema = z.object({
         }),
     ),
 });
+
+let latest_history_request_id = 0;
 
 // This will be used to handle up and down keyws
 const keyboard_handling_context: messages_overlay_ui.Context = {
@@ -115,23 +116,44 @@ function hide_loading_indicator(): void {
     );
 }
 
-export function fetch_and_render_message_history(message: Message): void {
-    assert(message_lists.current !== undefined);
-    const message_container = message_lists.current.view.message_containers.get(message.id);
-    assert(message_container !== undefined);
-    const move_history_only =
+export function shows_content_edit_history(message: Message): boolean {
+    return (
         realm.realm_message_edit_history_visibility_policy ===
-        message_edit_history_visibility_policy_values.moves_only.code;
-    $("#message-edit-history-overlay-container").html(
-        render_message_history_overlay({
-            moved: message_container.moved,
-            edited: message_container.edited,
-            move_history_only,
-        }),
+            message_edit_history_visibility_policy_values.always.code &&
+        !message.edit_history_disabled
     );
-    $("#message-edit-history-overlay-container").attr("data-message-id", message.id);
-    open_overlay();
-    show_loading_indicator();
+}
+
+export function can_view_message_history(message: Message): boolean {
+    // Poll edits and edits that are still being saved can mark a message
+    // as edited without being in its edit history, so this checks the
+    // timestamps that the server sends.
+    return (
+        (shows_content_edit_history(message) && message.last_edit_timestamp !== undefined) ||
+        (realm.realm_message_edit_history_visibility_policy !==
+            message_edit_history_visibility_policy_values.never.code &&
+            message.last_moved_timestamp !== undefined)
+    );
+}
+
+function get_overlay_heading(message: Message): string {
+    if (shows_content_edit_history(message) && message.last_edit_timestamp !== undefined) {
+        if (message.last_moved_timestamp !== undefined) {
+            return $t({defaultMessage: "Message edit and move history"});
+        }
+        return $t({defaultMessage: "Message edit history"});
+    }
+    return $t({defaultMessage: "Message move history"});
+}
+
+function fetch_and_render_history_entries(message: Message): void {
+    const move_history_only = !shows_content_edit_history(message);
+    latest_history_request_id += 1;
+    const request_id = latest_history_request_id;
+    // Only the response to the latest request is rendered, so that a
+    // slow response can't replace a newer history.
+    const is_latest_request = (): boolean =>
+        overlays.message_edit_history_open() && request_id === latest_history_request_id;
     void channel.get({
         url: "/json/messages/" + message.id + "/history",
         data: {
@@ -139,11 +161,7 @@ export function fetch_and_render_message_history(message: Message): void {
             allow_empty_topic_name: true,
         },
         success(raw_data) {
-            if (
-                !overlays.message_edit_history_open() ||
-                $("#message-edit-history-overlay-container").attr("data-message-id") !==
-                    String(message.id)
-            ) {
+            if (!is_latest_request()) {
                 return;
             }
             const data = server_message_history_schema.parse(raw_data);
@@ -230,7 +248,6 @@ export function fetch_and_render_message_history(message: Message): void {
                     initial_entry_for_move_history,
                     edited_at_time,
                     edited_by_notice,
-                    timestamp: msg.timestamp,
                     is_stream: message.is_stream,
                     recipient_bar_color: undefined,
                     body_to_render,
@@ -288,9 +305,15 @@ export function fetch_and_render_message_history(message: Message): void {
             const rendered_list_html = render_message_edit_history({
                 edited_messages: content_edit_history,
             });
-            $("#message-history-overlay").attr("data-message-id", message.id);
+            const $entries_list = $("#message-history-overlay .overlay-messages-list");
+            const had_entries = $entries_list.children().length > 0;
+            const $active_box = $entries_list.find(".message-edit-message-info-box.active");
+            const active_entry_id = $active_box.parent().attr("data-message-edit-history-id");
+            const active_entry_had_focus = $active_box.is(":focus");
+            $(".message-history-overlay-heading").text(get_overlay_heading(message));
             hide_loading_indicator();
-            $("#message-history-overlay .overlay-messages-list").append($(rendered_list_html));
+            $("#message-history-error").empty().hide();
+            $entries_list.html(rendered_list_html);
 
             // Pass the history through rendered_markdown.ts
             // to update dynamic_elements in the content.
@@ -316,13 +339,29 @@ export function fetch_and_render_message_history(message: Message): void {
                     $img.removeClass("image-loading-placeholder");
                 });
 
-            const first_element_id = content_edit_history[0]!.timestamp;
-            messages_overlay_ui.set_initial_element(
-                String(first_element_id),
-                keyboard_handling_context,
-            );
+            const entry_ids = keyboard_handling_context.get_items_ids();
+            if (!had_entries) {
+                messages_overlay_ui.set_initial_element(entry_ids[0], keyboard_handling_context);
+                return;
+            }
+
+            // Rerendering replaces the active entry, so activate its
+            // replacement, or the first entry if it's gone. This doesn't
+            // scroll to it, since the user may be reading another entry.
+            const entry_index = entry_ids.indexOf(active_entry_id ?? "");
+            const box = $entries_list.children().get(Math.max(entry_index, 0))?.firstElementChild;
+            if (box instanceof HTMLElement) {
+                if (active_entry_had_focus) {
+                    messages_overlay_ui.activate_element(box, keyboard_handling_context);
+                } else {
+                    box.classList.add("active");
+                }
+            }
         },
         error(xhr) {
+            if (!is_latest_request()) {
+                return;
+            }
             const error_message = channel.xhr_error_message(
                 $t_html({defaultMessage: "Error fetching message edit history."}),
                 xhr,
@@ -341,6 +380,35 @@ export function fetch_and_render_message_history(message: Message): void {
             $banner_container.show();
         },
     });
+}
+
+export function fetch_and_render_message_history(message: Message): void {
+    $("#message-edit-history-overlay-container").html(
+        render_message_history_overlay({heading: get_overlay_heading(message)}),
+    );
+    $("#message-edit-history-overlay-container").attr("data-message-id", message.id);
+    open_overlay();
+    show_loading_indicator();
+    fetch_and_render_history_entries(message);
+}
+
+export function maybe_rerender_overlay(message_ids: number[]): void {
+    if (!overlays.message_edit_history_open()) {
+        return;
+    }
+    const message_id = Number($("#message-edit-history-overlay-container").attr("data-message-id"));
+    if (!message_ids.includes(message_id)) {
+        return;
+    }
+    const message = message_store.get(message_id);
+    if (message === undefined) {
+        return;
+    }
+    if (!can_view_message_history(message)) {
+        overlays.close_overlay("message_edit_history");
+        return;
+    }
+    fetch_and_render_history_entries(message);
 }
 
 export function open_overlay(): void {
@@ -366,10 +434,11 @@ export function initialize(): void {
         "mouseenter",
         ".message_edit_notice, .edit-notifications.has-edit-history",
         (e) => {
-            if (
-                realm.realm_message_edit_history_visibility_policy !==
-                message_edit_history_visibility_policy_values.never.code
-            ) {
+            const message_id = rows.id($(e.currentTarget).closest(".message_row"));
+            assert(message_lists.current !== undefined);
+            const message = message_lists.current.get(message_id);
+            assert(message !== undefined);
+            if (can_view_message_history(message)) {
                 $(e.currentTarget).addClass("message_edit_notice_hover");
             }
         },
@@ -379,12 +448,7 @@ export function initialize(): void {
         "mouseleave",
         ".message_edit_notice, .edit-notifications.has-edit-history",
         (e) => {
-            if (
-                realm.realm_message_edit_history_visibility_policy !==
-                message_edit_history_visibility_policy_values.never.code
-            ) {
-                $(e.currentTarget).removeClass("message_edit_notice_hover");
-            }
+            $(e.currentTarget).removeClass("message_edit_notice_hover");
         },
     );
 
@@ -402,33 +466,17 @@ export function initialize(): void {
             const message = message_lists.current.get(row_id);
             assert(message !== undefined);
 
+            if (!can_view_message_history(message)) {
+                return;
+            }
+
             if (page_params.is_spectator) {
                 spectators.login_to_access();
                 return;
             }
 
-            // Poll messages can show an EDITED marker for widget edits
-            // (question changes, new options) that have no server-side
-            // edit history. Skip the overlay when the message has no
-            // text edits or moves to display.
-            if (
-                submessage.is_poll_message(message) &&
-                message.last_edit_timestamp === undefined &&
-                message.last_moved_timestamp === undefined
-            ) {
-                return;
-            }
-
-            if (
-                realm.realm_message_edit_history_visibility_policy ===
-                    message_edit_history_visibility_policy_values.always.code ||
-                (realm.realm_message_edit_history_visibility_policy ===
-                    message_edit_history_visibility_policy_values.moves_only.code &&
-                    message.last_moved_timestamp !== undefined)
-            ) {
-                fetch_and_render_message_history(message);
-                $("#message-history-overlay .exit-sign").trigger("focus");
-            }
+            fetch_and_render_message_history(message);
+            $("#message-history-overlay .exit-sign").trigger("focus");
         },
     );
 

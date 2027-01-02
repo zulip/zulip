@@ -141,6 +141,33 @@ class MessagePOSTTest(ZulipTestCase):
             )
             self.assert_json_success(result)
 
+    def test_send_message_with_edit_history_disabled(self) -> None:
+        bot = self.example_user("default_bot")
+        self.subscribe(bot, "Verona")
+        params = {
+            "type": "channel",
+            "to": orjson.dumps("Verona").decode(),
+            "content": "Status: running",
+            "topic": "Status",
+            "disable_edit_history": orjson.dumps(True).decode(),
+        }
+
+        result = self.api_post(self.example_user("hamlet"), "/api/v1/messages", params)
+        self.assert_json_error(result, "Only bots can disable edit history.")
+
+        with self.capture_send_event_calls(expected_num_events=1) as events:
+            result = self.api_post(bot, "/api/v1/messages", params)
+        msg_id = self.assert_json_success(result)["id"]
+        self.assertTrue(Message.objects.get(id=msg_id).edit_history_disabled)
+        self.assertTrue(events[0]["event"]["message_dict"]["edit_history_disabled"])
+        result = self.api_get(bot, f"/api/v1/messages/{msg_id}")
+        self.assertTrue(self.assert_json_success(result)["message"]["edit_history_disabled"])
+
+        msg_id = self.send_stream_message(bot, "Verona")
+        self.assertFalse(Message.objects.get(id=msg_id).edit_history_disabled)
+        result = self.api_get(bot, f"/api/v1/messages/{msg_id}")
+        self.assertNotIn("edit_history_disabled", self.assert_json_success(result)["message"])
+
     def test_api_message_to_stream_by_name(self) -> None:
         """
         Same as above, but for the API view

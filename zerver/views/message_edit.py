@@ -81,12 +81,6 @@ def fill_edit_history_entries(
             prev_content = formatted_entry["prev_content"]
             formatted_entry["prev_rendered_content"] = edit_history_event["prev_rendered_content"]
             prev_rendered_content = formatted_entry["prev_rendered_content"]
-            assert prev_rendered_content is not None
-            rendered_content = formatted_entry["rendered_content"]
-            assert rendered_content is not None
-            formatted_entry["content_html_diff"] = highlight_html_differences(
-                prev_rendered_content, rendered_content, message.id
-            )
 
         if "prev_stream" in edit_history_event:
             formatted_entry["prev_stream"] = edit_history_event["prev_stream"]
@@ -139,8 +133,20 @@ def get_message_edit_history(
     )
 
     visible_message_edit_history = visible_edit_history_for_message(
-        user_realm_message_edit_history_visibility_policy, message_edit_history
+        user_realm_message_edit_history_visibility_policy,
+        message_edit_history,
+        edit_history_disabled=message.edit_history_disabled,
     )
+
+    for entry in visible_message_edit_history:
+        if "prev_rendered_content" in entry:
+            prev_rendered_content = entry["prev_rendered_content"]
+            assert prev_rendered_content is not None
+            rendered_content = entry["rendered_content"]
+            assert rendered_content is not None
+            entry["content_html_diff"] = highlight_html_differences(
+                prev_rendered_content, rendered_content, message.id
+            )
 
     return json_success(
         request, data={"message_history": list(reversed(visible_message_edit_history))}
@@ -153,6 +159,7 @@ def update_message_backend(
     user_profile: UserProfile,
     *,
     content: str | None = None,
+    disable_edit_history: Json[bool] | None = None,
     message_id: PathOnly[NonNegativeInt],
     prev_content_sha256: str | None = None,
     propagate_mode: PropagateMode = "change_one",
@@ -171,6 +178,7 @@ def update_message_backend(
         send_notification_to_new_thread,
         content,
         prev_content_sha256,
+        disable_edit_history=disable_edit_history,
     )
 
     # Include the number of messages changed in the logs

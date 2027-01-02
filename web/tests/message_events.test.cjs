@@ -7,7 +7,6 @@ const {make_stream} = require("./lib/example_stream.cjs");
 const {make_user} = require("./lib/example_user.cjs");
 const {mock_esm, zrequire} = require("./lib/namespace.cjs");
 const {run_test, noop} = require("./lib/test.cjs");
-const {$} = require("./lib/zjquery.cjs");
 
 const message_edit = mock_esm("../src/message_edit");
 const message_lists = mock_esm("../src/message_lists");
@@ -138,10 +137,6 @@ run_test("update_messages", ({override, override_rewire}) => {
         settings_config.message_edit_history_visibility_policy_values.never.code,
     );
 
-    const $message_edit_history_modal = $.create("#message-edit-history");
-    const $modal = $.create("micromodal").addClass("modal--open");
-    $message_edit_history_modal.set_parents_result(".micromodal", $modal);
-
     // TEST THIS:
     message_events.update_messages(events);
 
@@ -183,6 +178,78 @@ run_test("update_messages", ({override, override_rewire}) => {
             unread: true,
         },
     ]);
+});
+
+run_test("update_messages with edit history disabled", ({override, override_rewire}) => {
+    override_rewire(message_events, "update_views_filtered_on_message_property", () => {});
+    override(
+        realm,
+        "realm_message_edit_history_visibility_policy",
+        settings_config.message_edit_history_visibility_policy_values.always.code,
+    );
+    override(message_edit, "end_message_edit", noop);
+    override(message_notifications, "received_messages", noop);
+    override(unread_ui, "update_unread_counts", noop);
+    override(stream_list, "update_streams_sidebar", noop);
+    override(pm_list, "update_private_messages", noop);
+    message_lists.current.view = {rerender_messages: noop};
+
+    const message = message_helper.process_new_message({
+        type: "server_message",
+        raw_message: {
+            id: 112,
+            display_recipient: denmark.name,
+            flags: [],
+            sender_id: alice.user_id,
+            stream_id: denmark.stream_id,
+            topic: "status",
+            type: "stream",
+            content: "<p>Status: running</p>",
+            reactions: [],
+            submessages: [],
+            avatar_url: `/avatar/${alice.user_id}`,
+            edit_history: [
+                {
+                    user_id: alice.user_id,
+                    timestamp: 500,
+                    prev_content: "Status: queued",
+                    prev_rendered_content: "<p>Status: queued</p>",
+                    prev_topic: "queue",
+                    topic: "status",
+                },
+            ],
+        },
+    }).message;
+
+    function edit_content(content, extra_event_fields) {
+        message_events.update_messages([
+            {
+                message_id: message.id,
+                user_id: alice.user_id,
+                flags: [],
+                edit_timestamp: 1000,
+                orig_content: message.raw_content ?? "Status: running",
+                orig_rendered_content: message.content,
+                content,
+                rendered_content: `<p>${content}</p>`,
+                ...extra_event_fields,
+            },
+        ]);
+    }
+
+    edit_content("Status: testing", {});
+    assert.equal(message.edit_history.length, 2);
+    assert.equal(message.edit_history_disabled, undefined);
+
+    const move_history = [
+        {user_id: alice.user_id, timestamp: 500, prev_topic: "queue", topic: "status"},
+    ];
+    edit_content("Status: done", {edit_history_disabled: true});
+    assert.equal(message.edit_history_disabled, true);
+    assert.deepEqual(message.edit_history, move_history);
+    edit_content("Status: failed", {});
+    assert.deepEqual(message.edit_history, move_history);
+    assert.equal(message.content, "<p>Status: failed</p>");
 });
 
 run_test(
@@ -240,9 +307,6 @@ run_test(
             },
         ];
 
-        const $message_edit_history_modal = $.create("#message-edit-history");
-        $message_edit_history_modal.set_parents_result(".micromodal", $.create("micromodal"));
-
         message_events.update_messages(events);
 
         assert.equal(original_message.topic, new_topic);
@@ -261,10 +325,6 @@ run_test(
         });
         message_store.clear_topic_links_for_testing();
         message_lists.current.view = {rerender_messages: noop};
-        // update_messages checks whether the edit history modal is open.
-        const $message_edit_history_modal = $.create("#message-edit-history");
-        $message_edit_history_modal.set_parents_result(".micromodal", $.create("micromodal"));
-
         const old_topic = "weekend plans";
         const new_topic = "Weekend plans";
         const link = {

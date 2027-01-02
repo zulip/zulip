@@ -654,6 +654,8 @@ def check_update_message(
     has_topic: bool,
     has_new_stream_id: bool,
     is_embedded_update_only: bool,
+    *,
+    disables_edit_history: bool = False,
 ) -> None:
     # Always check the basic schema first.
     _check_update_message(var_name, event)
@@ -699,6 +701,10 @@ def check_update_message(
             ORIG_TOPIC,
             "propagate_mode",
         }
+
+    if disables_edit_history:
+        expected_keys.add("edit_history_disabled")
+        assert event["edit_history_disabled"] is True
 
     if is_embedded_update_only:
         expected_keys |= {
