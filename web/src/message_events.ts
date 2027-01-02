@@ -1036,3 +1036,18 @@ export function remove_messages(message_ids: number[]): void {
     starred_messages_ui.rerender_ui();
     message_store.remove(message_ids);
 }
+export function refresh_deleted_attachment_images(path_id: string, message_ids: number[]): void {
+    for (const message_id of message_ids) {
+        const $rows = message_lists.all_rendered_row_for_message_id(message_id);
+        $rows.find("img").each(function () {
+            const src = this.getAttribute("src");
+            if (src?.includes(path_id)) {
+                // Use a distinct URL so the browser requests the image
+                // again instead of reusing its cached copy.
+                const url = new URL(src, window.location.origin);
+                url.searchParams.set("deleted", "1");
+                this.setAttribute("src", url.pathname + url.search);
+            }
+        });
+    }
+}
