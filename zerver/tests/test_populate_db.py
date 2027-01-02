@@ -2,11 +2,13 @@ from collections import defaultdict
 from datetime import timedelta
 from math import floor
 
+from django.utils.timezone import now as timezone_now
+
 from zerver.lib.stream_subscription import get_active_subscriptions_for_stream_ids
 from zerver.lib.test_classes import ZulipTestCase
-from zerver.models import Stream
+from zerver.models import Message, Stream, UserMessage
 from zerver.models.realms import get_realm
-from zilencer.management.commands.populate_db import choose_date_sent
+from zilencer.management.commands.populate_db import choose_date_sent, mark_all_messages_as_read
 
 
 class TestChoosePubDate(ZulipTestCase):
@@ -72,3 +74,39 @@ class TestSubscribeUsers(ZulipTestCase):
                 stream of ID ({stream.id}) should have a subscriber_count of {expected_subscriber_count[stream.id]}.
                 """,
             )
+
+
+class TestMarkAllMessagesAsRead(ZulipTestCase):
+    def test_recent_messages_remain_unread(self) -> None:
+        hamlet = self.example_user("hamlet")
+        iago = self.example_user("iago")
+
+        # Create an old message and a recent message from iago to hamlet.
+        old_message_id = self.send_personal_message(iago, hamlet, "Old message")
+        recent_message_id = self.send_personal_message(iago, hamlet, "Recent message")
+
+        # Create a recent message sent by hamlet.
+        own_message_id = self.send_personal_message(hamlet, iago, "My message")
+
+        # Make the first message older than eight hours.
+        Message.objects.filter(id=old_message_id).update(
+            date_sent=timezone_now() - timedelta(hours=9)
+        )
+
+        old_message = UserMessage.objects.get(
+            user_profile=hamlet,
+            message_id=old_message_id,
+        )
+        old_message.flags |= UserMessage.flags.starred
+        old_message.save(update_fields=["flags"])
+
+        mark_all_messages_as_read()
+
+        old_message = UserMessage.objects.get(user_profile=hamlet, message_id=old_message_id)
+        recent_message = UserMessage.objects.get(user_profile=hamlet, message_id=recent_message_id)
+        own_message = UserMessage.objects.get(user_profile=hamlet, message_id=own_message_id)
+
+        self.assertTrue(old_message.flags.read)
+        self.assertFalse(recent_message.flags.read)
+        self.assertTrue(own_message.flags.read)
+        self.assertTrue(old_message.flags.starred)
