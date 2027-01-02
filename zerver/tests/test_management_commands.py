@@ -4,6 +4,7 @@ import re
 import tempfile
 import uuid
 from datetime import timedelta
+from email.utils import parseaddr
 from typing import Any
 from unittest import mock, skipUnless
 from unittest.mock import MagicMock, call, patch
@@ -714,6 +715,7 @@ class TestSendCustomEmail(ZulipTestCase):
             f"--path={path}",
             f"--campaign-name={campaign_name}",
             f"-u={iago.delivery_email},{prospero.delivery_email}",
+            "--no-distinct-email",
         )
 
         # Verify RealmAuditLog entries were created
@@ -730,6 +732,7 @@ class TestSendCustomEmail(ZulipTestCase):
                 f"--path={path}",
                 f"--campaign-name={campaign_name}",
                 f"-u={iago.delivery_email},{prospero.delivery_email},{othello.delivery_email}",
+                "--no-distinct-email",
             )
 
             self.assertEqual(
@@ -869,6 +872,104 @@ class TestSendCustomEmail(ZulipTestCase):
         )
         self.assert_length(audit_logs_after_second_send, 1)  # Still only 1
 
+    def test_entire_server_email_sent_once_per_address(self) -> None:
+        path = "zerver/tests/fixtures/email/custom_emails/email_base_headers_custom_test.md"
+        campaign_name = "entire_server_campaign_01"
+
+        hamlet = self.example_user("hamlet")
+        hamlet_in_lear = do_create_user(
+            email=hamlet.delivery_email.upper(),
+            password=None,
+            realm=get_realm("lear"),
+            full_name="Hamlet in Lear",
+            acting_user=None,
+            tos_version=settings.TERMS_OF_SERVICE_VERSION,
+        )
+        cordelia = self.example_user("cordelia")
+        cordelia_in_lear = self.lear_user("cordelia")
+        self.assertLess(cordelia.id, cordelia_in_lear.id)
+
+        # An earlier run for this campaign sent the email to one of
+        # Hamlet's two accounts.
+        call_command(
+            self.COMMAND_NAME,
+            f"--path={path}",
+            f"--campaign-name={campaign_name}",
+            "-r=lear",
+            f"-u={hamlet_in_lear.delivery_email}",
+        )
+        self.assert_length(mail.outbox, 1)
+        mail.outbox = []
+
+        with patch("builtins.print") as mock_print:
+            call_command(
+                self.COMMAND_NAME,
+                f"--path={path}",
+                f"--campaign-name={campaign_name}",
+                "--entire-server",
+            )
+        mock_print.assert_called_once_with("Excluded 1 users who already received this email")
+
+        recipients = [parseaddr(message.to[0])[1].lower() for message in mail.outbox]
+        self.assert_length(recipients, len(set(recipients)))
+        self.assertNotIn(hamlet.delivery_email.lower(), recipients)
+        self.assertIn(cordelia.delivery_email.lower(), recipients)
+
+        audit_logs = RealmAuditLog.objects.filter(event_type=AuditLogEventType.CUSTOM_EMAIL_SENT)
+        self.assert_length(audit_logs, len(recipients) + 1)
+        self.assertFalse(audit_logs.filter(modified_user=hamlet).exists())
+        # Of two accounts with the same address, the older one gets the email.
+        self.assertTrue(audit_logs.filter(modified_user=cordelia).exists())
+        self.assertFalse(audit_logs.filter(modified_user=cordelia_in_lear).exists())
+
+        # Every address has the email now, so a new run sends nothing.
+        mail.outbox = []
+        with patch("builtins.print"):
+            call_command(
+                self.COMMAND_NAME,
+                f"--path={path}",
+                f"--campaign-name={campaign_name}",
+                "--entire-server",
+            )
+        self.assert_length(mail.outbox, 0)
+
+    def test_custom_email_no_distinct_email(self) -> None:
+        path = "zerver/tests/fixtures/email/custom_emails/email_base_headers_custom_test.md"
+        cordelia = self.example_user("cordelia")
+        cordelia_in_lear = self.lear_user("cordelia")
+
+        call_command(
+            self.COMMAND_NAME,
+            f"--path={path}",
+            "--campaign-name=no_distinct_email_campaign_01",
+            "--entire-server",
+            "--no-distinct-email",
+        )
+
+        recipients = [parseaddr(message.to[0])[1].lower() for message in mail.outbox]
+        self.assertEqual(recipients.count(cordelia.delivery_email.lower()), 2)
+        audit_logs = RealmAuditLog.objects.filter(
+            event_type=AuditLogEventType.CUSTOM_EMAIL_SENT,
+            modified_user__in=[cordelia, cordelia_in_lear],
+        )
+        self.assert_length(audit_logs, 2)
+
+    def test_custom_email_no_distinct_email_requires_user_targets(self) -> None:
+        path = "zerver/tests/fixtures/email/custom_emails/email_base_headers_custom_test.md"
+
+        with self.assertRaisesRegex(
+            CommandError,
+            "^--no-distinct-email cannot be used with --remote-servers or --announce-release$",
+        ):
+            call_command(
+                self.COMMAND_NAME,
+                "--remote-servers",
+                f"--path={path}",
+                "--campaign-name=no_distinct_email_campaign_02",
+                "--no-distinct-email",
+            )
+        self.assert_length(mail.outbox, 0)
+
     def test_email_sending_failure_does_not_create_audit_log(self) -> None:
         """Test that audit log entries are not created when email sending fails"""
         path = "zerver/tests/fixtures/email/custom_emails/email_base_headers_custom_test.md"
@@ -905,6 +1006,42 @@ class TestSendCustomEmail(ZulipTestCase):
             event_type=AuditLogEventType.CUSTOM_EMAIL_SENT
         ).count()
         self.assertEqual(final_audit_count, initial_audit_count)
+
+    def test_custom_email_max_send_rate(self) -> None:
+        path = "zerver/tests/fixtures/email/custom_emails/email_base_headers_custom_test.md"
+        hamlet = self.example_user("hamlet")
+        cordelia = self.example_user("cordelia")
+        othello = self.example_user("othello")
+
+        with patch("zerver.lib.send_email.time") as mock_time:
+            # The second email waits a quarter second after the first
+            # email.  The third email starts late, so it does not wait.
+            mock_time.monotonic.side_effect = [100.0, 100.0, 100.75]
+            call_command(
+                self.COMMAND_NAME,
+                f"--path={path}",
+                "-r=zulip",
+                "--campaign-name=max_send_rate_campaign_01",
+                f"-u={hamlet.delivery_email},{cordelia.delivery_email},{othello.delivery_email}",
+                "--max-send-rate=4",
+            )
+        self.assertEqual(mock_time.sleep.call_args_list, [call(0.25)])
+        self.assert_length(mail.outbox, 3)
+
+    def test_custom_email_max_send_rate_must_be_positive(self) -> None:
+        path = "zerver/tests/fixtures/email/custom_emails/email_base_headers_custom_test.md"
+        hamlet = self.example_user("hamlet")
+
+        with self.assertRaisesRegex(CommandError, "^--max-send-rate must be a positive number$"):
+            call_command(
+                self.COMMAND_NAME,
+                f"--path={path}",
+                "-r=zulip",
+                "--campaign-name=max_send_rate_campaign_02",
+                f"-u={hamlet.delivery_email}",
+                "--max-send-rate=0",
+            )
+        self.assert_length(mail.outbox, 0)
 
 
 class TestSendZulipUpdateAnnouncements(ZulipTestCase):
