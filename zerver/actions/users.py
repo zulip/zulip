@@ -1024,6 +1024,19 @@ def do_send_password_reset_email(
 
 @transaction.atomic(durable=True)
 def do_change_is_imported_stub(user_profile: UserProfile) -> None:
+    # We have an import loop here; it's intentional, because we want
+    # to keep all the onboarding code in zerver/lib/onboarding.py.
+    from zerver.lib.onboarding import (
+        has_messages_from_welcome_bot,
+        send_initial_direct_messages_to_user,
+    )
+
+    # Lock the UserProfile row, so that only one of several
+    # simultaneous first logins does the below.
+    user_profile.refresh_from_db(from_queryset=UserProfile.objects.select_for_update(no_key=True))
+    if not user_profile.is_imported_stub:
+        return
+
     user_profile.is_imported_stub = False
     user_profile.save(update_fields=["is_imported_stub"])
 
@@ -1039,3 +1052,11 @@ def do_change_is_imported_stub(user_profile: UserProfile) -> None:
         person=PersonIsImportedStub(user_id=user_profile.id, is_imported_stub=False)
     )
     send_event_on_commit(user_profile.realm, event, get_user_ids_who_can_access_user(user_profile))
+
+    # Before Zulip 14.0, these messages were sent during the import, so
+    # users who were imported then may already have them.
+    if not has_messages_from_welcome_bot(user_profile):
+        send_initial_direct_messages_to_user(
+            user_profile,
+            welcome_message_custom_text=user_profile.realm.welcome_message_custom_text,
+        )

@@ -21,6 +21,7 @@ from zerver.lib.compatibility import LAST_SERVER_UPGRADE_TIME, is_outdated_serve
 from zerver.lib.events import has_pending_sponsorship_request
 from zerver.lib.home import get_furthest_read_time, promote_sponsoring_zulip_in_realm
 from zerver.lib.initial_password import initial_password
+from zerver.lib.onboarding import send_initial_direct_messages_to_user
 from zerver.lib.soft_deactivation import do_soft_deactivate_users
 from zerver.lib.test_classes import ZulipTestCase
 from zerver.lib.test_helpers import (
@@ -30,7 +31,7 @@ from zerver.lib.test_helpers import (
 )
 from zerver.lib.timestamp import datetime_to_timestamp
 from zerver.lib.users import max_message_id_for_user
-from zerver.models import DefaultStream, Draft, Realm, UserActivity, UserProfile
+from zerver.models import DefaultStream, Draft, Message, Realm, UserActivity, UserProfile
 from zerver.models.clients import get_client
 from zerver.models.realms import get_realm
 from zerver.models.streams import get_stream
@@ -876,6 +877,102 @@ class HomeTest(ZulipTestCase):
             self.assertEqual(result.status_code, 302)
             user.refresh_from_db()
             self.assertEqual(user.date_joined, api_login_time)
+
+    def test_accept_terms_of_service_sends_initial_direct_messages(self) -> None:
+        """
+        Imported users get the initial Welcome Bot messages when they first
+        log in, unless they already have them, e.g., because an older
+        version sent them during the import.
+        """
+        imported_user = self.example_user("imported_user")
+        welcome_bot = get_system_bot(settings.WELCOME_BOT, imported_user.realm_id)
+        initial_direct_messages = Message.objects.filter(
+            realm=imported_user.realm,
+            sender=welcome_bot,
+            usermessage__user_profile=imported_user,
+        )
+        self.assertFalse(initial_direct_messages.exists())
+
+        self.login_user(imported_user)
+        result = self.client_post("/accounts/accept_terms/", {"terms": True})
+        self.assertEqual(result.status_code, 302)
+        message = initial_direct_messages.get()
+        self.assertTrue(message.content.startswith("Hello, and welcome to Zulip!"))
+
+        # Accepting the terms of service again isn't a first login.
+        result = self.client_post("/accounts/accept_terms/", {"terms": True})
+        self.assertEqual(result.status_code, 302)
+        self.assertEqual(initial_direct_messages.get(), message)
+
+    def test_accept_terms_of_service_with_existing_initial_direct_messages(self) -> None:
+        imported_user = self.example_user("imported_user")
+        message_id = send_initial_direct_messages_to_user(
+            imported_user
+        ).welcome_bot_intro_message_id
+
+        self.login_user(imported_user)
+        result = self.client_post("/accounts/accept_terms/", {"terms": True})
+        self.assertEqual(result.status_code, 302)
+        imported_user.refresh_from_db()
+        self.assertFalse(imported_user.is_imported_stub)
+        self.assertEqual(
+            Message.objects.get(
+                realm=imported_user.realm,
+                sender=get_system_bot(settings.WELCOME_BOT, imported_user.realm_id),
+                usermessage__user_profile=imported_user,
+            ).id,
+            message_id,
+        )
+
+    def test_accept_terms_of_service_retries_initial_direct_messages(self) -> None:
+        """
+        If sending the initial Welcome Bot messages fails, the user still
+        needs to accept the terms of service, which tries again.
+        """
+        imported_user = self.example_user("imported_user")
+        self.login_user(imported_user)
+        with (
+            patch("zerver.lib.onboarding.do_send_messages", side_effect=RuntimeError("Not sent")),
+            self.assertLogs(level="ERROR"),
+            self.assertRaisesRegex(RuntimeError, "Not sent"),
+        ):
+            self.client_post("/accounts/accept_terms/", {"terms": True})
+        imported_user.refresh_from_db()
+        self.assertTrue(imported_user.is_imported_stub)
+        self.assertEqual(imported_user.tos_version, UserProfile.TOS_VERSION_BEFORE_FIRST_LOGIN)
+
+        result = self.client_post("/accounts/accept_terms/", {"terms": True})
+        self.assertEqual(result.status_code, 302)
+        imported_user.refresh_from_db()
+        self.assertFalse(imported_user.is_imported_stub)
+        self.assertEqual(
+            Message.objects.filter(
+                realm=imported_user.realm,
+                sender=get_system_bot(settings.WELCOME_BOT, imported_user.realm_id),
+                usermessage__user_profile=imported_user,
+            ).count(),
+            1,
+        )
+
+    def test_accept_terms_of_service_sends_custom_welcome_message(self) -> None:
+        imported_user = self.example_user("imported_user")
+        do_set_realm_property(
+            imported_user.realm,
+            "welcome_message_custom_text",
+            "Read our guidelines!",
+            acting_user=None,
+        )
+
+        self.login_user(imported_user)
+        result = self.client_post("/accounts/accept_terms/", {"terms": True})
+        self.assertEqual(result.status_code, 302)
+        [initial_message, custom_message] = Message.objects.filter(
+            realm=imported_user.realm,
+            sender=get_system_bot(settings.WELCOME_BOT, imported_user.realm_id),
+            usermessage__user_profile=imported_user,
+        ).order_by("id")
+        self.assertTrue(initial_message.content.startswith("Hello, and welcome to Zulip!"))
+        self.assertIn("Read our guidelines!", custom_message.content)
 
     def test_accept_terms_of_service_after_web_activity(self) -> None:
         """

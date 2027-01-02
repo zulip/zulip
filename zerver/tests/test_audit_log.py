@@ -1887,8 +1887,13 @@ class TestRealmAuditLog(ZulipTestCase):
         hamlet.is_imported_stub = True
         hamlet.save()
 
+        # Fetched before the change below, like in a simultaneous login.
+        stale_hamlet = self.example_user("hamlet")
+
         now = timezone_now()
         do_change_is_imported_stub(hamlet)
+        do_change_is_imported_stub(stale_hamlet)
+        self.assertFalse(stale_hamlet.is_imported_stub)
 
         audit_log_entries = RealmAuditLog.objects.filter(
             acting_user=hamlet,

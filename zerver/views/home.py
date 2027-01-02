@@ -52,6 +52,12 @@ def accounts_accept_terms(request: HttpRequest) -> HttpResponse:
             # This needs the user's tos_version from before they accept
             # the terms of service.
             do_set_date_joined_on_first_login(request.user)
+
+            # Do this before recording that the user accepted the terms
+            # of service, so that it's tried again if it fails.
+            if request.user.is_imported_stub:
+                do_change_is_imported_stub(request.user)
+
             do_change_tos_version(request.user, settings.TERMS_OF_SERVICE_VERSION)
 
             email_address_visibility = form.cleaned_data["email_address_visibility"]
@@ -77,9 +83,6 @@ def accounts_accept_terms(request: HttpRequest) -> HttpResponse:
                     enable_marketing_emails,
                     acting_user=request.user,
                 )
-
-            if request.user.is_imported_stub:
-                do_change_is_imported_stub(request.user)
 
             return redirect(home)
     else:

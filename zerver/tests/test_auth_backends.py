@@ -109,6 +109,7 @@ from zerver.lib.validator import (
 from zerver.models import (
     CustomProfileField,
     CustomProfileFieldValue,
+    Message,
     MultiuseInvite,
     NamedUserGroup,
     PreregistrationUser,
@@ -123,7 +124,12 @@ from zerver.models.clients import get_client
 from zerver.models.groups import SystemGroups, UserGroupMembership
 from zerver.models.realm_audit_logs import AuditLogEventType
 from zerver.models.realms import clear_supported_auth_backends_cache, get_realm
-from zerver.models.users import ExternalAuthID, PasswordTooWeakError, get_user_by_delivery_email
+from zerver.models.users import (
+    ExternalAuthID,
+    PasswordTooWeakError,
+    get_system_bot,
+    get_user_by_delivery_email,
+)
 from zerver.signals import JUST_CREATED_THRESHOLD
 from zerver.views.auth import log_into_subdomain, maybe_send_to_registration
 from zproject.backends import (
@@ -6906,6 +6912,15 @@ class FetchAPIKeyTest(ZulipTestCase):
                 ).count(),
                 1,
             )
+        # Nor does it send the initial direct messages again.
+        self.assertEqual(
+            Message.objects.filter(
+                realm=imported_user.realm,
+                sender=get_system_bot(settings.WELCOME_BOT, imported_user.realm_id),
+                usermessage__user_profile=imported_user,
+            ).count(),
+            1,
+        )
 
     def test_success_sets_date_joined_on_first_login(self) -> None:
         # Like a user created via the API who hasn't logged in yet.

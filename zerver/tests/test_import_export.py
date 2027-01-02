@@ -21,7 +21,7 @@ from typing_extensions import override
 from analytics.models import UserCount
 from version import ZULIP_VERSION
 from zerver.actions.alert_words import do_add_alert_words
-from zerver.actions.create_user import do_create_user
+from zerver.actions.create_user import do_create_user, do_reactivate_user
 from zerver.actions.custom_profile_fields import try_add_realm_custom_profile_field
 from zerver.actions.muted_users import do_mute_user
 from zerver.actions.navigation_views import do_add_navigation_view
@@ -41,7 +41,11 @@ from zerver.actions.user_activity import do_update_user_activity_interval
 from zerver.actions.user_settings import do_change_user_delivery_email, do_change_user_setting
 from zerver.actions.user_status import do_update_user_status
 from zerver.actions.user_topics import do_set_user_topic_visibility_policy
-from zerver.actions.users import do_deactivate_user, do_delete_user_preserving_messages
+from zerver.actions.users import (
+    do_change_is_imported_stub,
+    do_deactivate_user,
+    do_delete_user_preserving_messages,
+)
 from zerver.lib import import_realm, upload
 from zerver.lib.avatar_hash import user_avatar_path
 from zerver.lib.bot_config import set_bot_config
@@ -2621,6 +2625,45 @@ class RealmImportExportTest(ExportFile):
                 sender=get_system_bot(settings.WELCOME_BOT, imported_realm.id),
             ).exists()
         )
+
+    def test_import_third_party_export_initial_messages(self) -> None:
+        original_realm = get_realm("zulip")
+        do_deactivate_user(self.example_user("cordelia"), acting_user=None)
+        UserProfile.objects.filter(realm=original_realm, is_bot=False).update(is_imported_stub=True)
+
+        self.export_realm_and_create_auditlog(original_realm)
+
+        # Simulate a third-party export.
+        realm_data = read_json("realm.json")
+        realm_data["import_source"] = "slack"
+        realm_data["zerver_realm"][0]["zulip_update_announcements_level"] = None
+        with open(os.path.join(get_output_dir(), "realm.json"), "wb") as f:
+            f.write(orjson.dumps(realm_data))
+
+        with self.settings(BILLING_ENABLED=False), self.assertLogs(level="INFO"):
+            imported_realm = do_import_realm(get_output_dir(), "test-zulip")
+
+        # Only the channel messages are sent during the import.
+        welcome_bot_messages = Message.objects.filter(
+            realm=imported_realm,
+            sender=get_system_bot(settings.WELCOME_BOT, imported_realm.id),
+        )
+        announcements_channel = imported_realm.zulip_update_announcements_stream
+        assert announcements_channel is not None
+        self.assertEqual(
+            set(welcome_bot_messages.values_list("recipient_id", flat=True)),
+            {announcements_channel.recipient_id},
+        )
+
+        # Users get their direct messages when they first log in, even
+        # if they were deactivated during the import.
+        cordelia = get_user_by_delivery_email("cordelia@zulip.com", imported_realm)
+        self.assertFalse(cordelia.is_active)
+        do_reactivate_user(cordelia, acting_user=None)
+        do_change_is_imported_stub(cordelia)
+        message = welcome_bot_messages.exclude(recipient=announcements_channel.recipient).get()
+        self.assertTrue(message.content.startswith("Hello, and welcome to Zulip!"))
+        self.assertTrue(UserMessage.objects.filter(user_profile=cordelia, message=message).exists())
 
     @activate_push_notification_service()
     def test_import_realm_notify_bouncer(self) -> None:
