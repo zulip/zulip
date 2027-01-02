@@ -172,6 +172,7 @@ rules:
       - pattern-either:
           - pattern: zerver.lib.migrate.add_index(...)
           - pattern: zerver.lib.migrate.remove_index(...)
+          - pattern: zerver.lib.migrate.remove_field_indexes(...)
       - pattern-not-inside: |
           class Migration(migrations.Migration):
               ...
@@ -182,7 +183,7 @@ rules:
               ...
               atomic = not settings.MIGRATIONS_ADD_REMOVE_INDEXES_CONCURRENTLY
               ...
-    message: 'A migration using add_index/remove_index must set "atomic = not settings.MIGRATIONS_ADD_REMOVE_INDEXES_CONCURRENTLY" on the Migration class, or "atomic = False" if another operation, such as a RunPython backfill, must not run in a single transaction'
+    message: 'A migration using add_index/remove_index/remove_field_indexes must set "atomic = not settings.MIGRATIONS_ADD_REMOVE_INDEXES_CONCURRENTLY" on the Migration class, or "atomic = False" if another operation, such as a RunPython backfill, must not run in a single transaction'
     languages: [python]
     severity: ERROR
     paths:
