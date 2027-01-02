@@ -60,8 +60,8 @@ class Addressee:
         topic_name: str | None = None,
     ) -> None:
         assert msg_type in ["stream", "private"]
-        if msg_type == "stream" and topic_name is None:
-            raise JsonableError(_("Missing topic"))
+        if msg_type == "stream":
+            assert topic_name is not None
         self._msg_type = msg_type
         self._user_profiles = user_profiles
         self._stream = stream
@@ -119,8 +119,7 @@ class Addressee:
             realm = sender.realm
 
         if recipient_type_name == "stream":
-            if len(message_to) > 1:
-                raise JsonableError(_("Cannot send to multiple channels"))
+            assert len(message_to) <= 1
 
             if message_to:
                 stream_name_or_id = message_to[0]
@@ -152,7 +151,7 @@ class Addressee:
                 user_ids = cast(Sequence[int], message_to)
                 return Addressee.for_user_ids(user_ids=user_ids, realm=realm)
         else:
-            raise JsonableError(_("Invalid message type"))
+            raise AssertionError(f"Invalid message type: {recipient_type_name}")
 
     @staticmethod
     def for_stream(stream: Stream, topic_name: str) -> "Addressee":
