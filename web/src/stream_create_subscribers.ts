@@ -94,7 +94,7 @@ function build_pill_widget({
         $pill_container,
         get_potential_subscribers,
         get_user_groups,
-        with_add_button: false,
+        with_action_button: false,
         onPillCreateAction(user_ids) {
             // This runs after subscriber data is fetched, by which
             // time the form may have been closed and rebuilt with a

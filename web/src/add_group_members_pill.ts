@@ -178,7 +178,10 @@ export function create({
     });
 
     if (with_add_button) {
-        add_subscribers_pill.set_up_handlers_for_add_button_state(pill_widget, $pill_container);
+        add_subscribers_pill.set_up_handlers_for_pill_action_button_state(
+            pill_widget,
+            $pill_container,
+        );
     }
 
     return pill_widget;
@@ -217,7 +220,7 @@ export function set_up_handlers({
         const pill_widget = get_pill_widget();
         const $loading_spinner = $parent_container.find(spinner_selector);
         const $add_button = $parent_container.find(button_selector);
-        const $add_button_container = $add_button.closest(".add-button-container");
+        const $add_button_container = $add_button.closest(".pill-action-container");
         void (async () => {
             loading.make_indicator($loading_spinner, {
                 height: 28, // 2em at 14px / 1em
