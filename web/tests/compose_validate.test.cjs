@@ -435,6 +435,47 @@ test_ui("validate_stream_message", ({override, mock_template}) => {
     assert.ok(wildcards_not_allowed_rendered);
 });
 
+test_ui("stream_does_not_exist_error_uses_modern_banner", ({mock_template}) => {
+    mock_banners();
+
+    mock_template("stream_does_not_exist_error_message.hbs", true, (data, html) => {
+        assert.equal(data.channel_name, "missing-channel");
+        return html;
+    });
+
+    let rendered_banner;
+    let rendered_html;
+    mock_template("components/banner.hbs", true, (data, html) => {
+        rendered_banner = data;
+        rendered_html = html;
+        return "<banner-stub>";
+    });
+
+    compose_banner.show_stream_does_not_exist_error("missing-channel");
+
+    assert.equal(rendered_banner.intent, "danger");
+    const rendered_message = rendered_banner.label.toString();
+    assert.match(rendered_message, /<b class="highlighted-element">#missing-channel<\/b>/);
+    assert.match(rendered_message, /<a href='#channels\/all'>on your Channels page<\/a>/);
+    assert.deepEqual(rendered_banner.buttons, []);
+    assert.equal(rendered_banner.close_button, true);
+    assert.equal(
+        rendered_banner.custom_classes,
+        `${compose_banner.ERROR} ${compose_banner.CLASSNAMES.stream_does_not_exist}`,
+    );
+    assert.match(rendered_html, /banner-close-action/);
+
+    let removed = false;
+    const error_selector = "#compose_banners .error:not(.upload_banner)";
+    $.reset_selector(error_selector);
+    const $error = $.set_results(error_selector, [$.create("stream-does-not-exist-error")[0]]);
+    $error[0].remove = () => {
+        removed = true;
+    };
+    compose_banner.clear_validation_errors();
+    assert.ok(removed);
+});
+
 test_ui("test_stream_posting_permission", ({mock_template, override}) => {
     mock_banners();
 
