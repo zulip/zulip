@@ -1282,6 +1282,15 @@ export class MessageListView {
         rendered_markdown.update_elements($content);
 
         const id = rows.id($row);
+        if ($content.find(".remove-preview-button").length > 0) {
+            // Touch and keyboard users can reach this button without
+            // hovering the message, which is when these classes are
+            // otherwise set.
+            const message = message_store.get(id);
+            assert(message !== undefined);
+            message_list_hover.update_edit_content_classes($row, message);
+        }
+
         // Message lists other than the current one, like the cached
         // combined feed, restore their edit forms via
         // restore_edit_state_after_message_view_change when they
