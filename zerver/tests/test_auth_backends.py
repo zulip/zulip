@@ -163,6 +163,7 @@ from zproject.backends import (
     dev_auth_enabled,
     discord_auth_enabled,
     email_belongs_to_ldap,
+    ensure_missing_groups,
     get_external_method_dicts,
     github_auth_enabled,
     gitlab_auth_enabled,
@@ -2731,6 +2732,9 @@ class SocialAuthBaseWithSyncAttrTest(SocialAuthBase, ABC):
                         "newtestgroup",
                         # Not a valid group name. We will want to verify it gets logged and ignored.
                         "@@@@",
+                        # Differs from an existing group only in case, so it is
+                        # logged and ignored too, rather than created.
+                        "TestGroup2",
                     ]
                 ),
                 sync_attrs_config=sync_custom_attrs_dict,
@@ -2761,6 +2765,10 @@ class SocialAuthBaseWithSyncAttrTest(SocialAuthBase, ABC):
             )
         )
 
+        self.assertFalse(
+            NamedUserGroup.objects.filter(name="TestGroup2", realm_for_sharding=realm).exists()
+        )
+
         # newtestgroup exists now. It was created because the zulip_groups attribute implied the user should
         # be a member of the group.
         new_test_group = NamedUserGroup.objects.get(name="newtestgroup", realm_for_sharding=realm)
@@ -2775,21 +2783,21 @@ class SocialAuthBaseWithSyncAttrTest(SocialAuthBase, ABC):
         # Verify the expected log line revealing the internal details of the incoming groups -> Zulip groups translation.
         self.assertIn(
             self.logger_output(
-                f"social_auth_sync_user_attributes:<user:{hamlet.id}>: received group names: ['@@@@', 'newtestgroup', 'testgroup1', 'testgroup2']|intended Zulip groups: ['@@@@', 'newtestgroup', 'testgroup1', 'testgroup2']. group mapping used: {{'hamletcharacters': 'hamletcharacters', 'testgroup1': 'testgroup1', 'testgroup2': 'testgroup2', 'newtestgroup': 'newtestgroup', '@@@@': '@@@@'}}",
+                f"social_auth_sync_user_attributes:<user:{hamlet.id}>: received group names: ['@@@@', 'TestGroup2', 'newtestgroup', 'testgroup1', 'testgroup2']|intended Zulip groups: ['@@@@', 'TestGroup2', 'newtestgroup', 'testgroup1', 'testgroup2']. group mapping used: {{'hamletcharacters': 'hamletcharacters', 'testgroup1': 'testgroup1', 'testgroup2': 'testgroup2', 'newtestgroup': 'newtestgroup', '@@@@': '@@@@', 'TestGroup2': 'TestGroup2'}}",
                 type="info",
             ),
             mock_log.output,
         )
         self.assertIn(
             self.logger_output(
-                f"User {hamlet.id} should be added to groups ['@@@@', 'newtestgroup'], but they don't exist. Creating them first.",
+                f"User {hamlet.id} should be added to groups ['@@@@', 'TestGroup2', 'newtestgroup'], but they don't exist. Creating them first.",
                 type="info",
             ),
             mock_log.output,
         )
         self.assertIn(
             self.logger_output(
-                "ensure_missing_groups: received invalid groups names: ['@@@@']",
+                "ensure_missing_groups: received invalid groups names: ['@@@@', 'TestGroup2']",
                 type="warning",
             ),
             mock_log.output,
@@ -10459,6 +10467,24 @@ class JWTFetchAPIKeyTest(ZulipTestCase):
 
 
 class LDAPGroupSyncTest(ZulipTestCase):
+    def test_ensure_missing_groups_case_variants(self) -> None:
+        realm = get_realm("zulip")
+        logger = logging.getLogger("zulip.ldap")
+        with self.assertLogs(logger, "WARNING") as mock_log:
+            created_groups = ensure_missing_groups({"Newgroup", "newgroup"}, realm, logger)
+
+        # Only one of two names differing only in case is created.
+        self.assertEqual([group.name for group in created_groups], ["Newgroup"])
+        self.assertFalse(
+            NamedUserGroup.objects.filter(name="newgroup", realm_for_sharding=realm).exists()
+        )
+        self.assertEqual(
+            mock_log.output,
+            [
+                "WARNING:zulip.ldap:ensure_missing_groups: received invalid groups names: ['newgroup']"
+            ],
+        )
+
     @override_settings(AUTHENTICATION_BACKENDS=("zproject.backends.ZulipLDAPAuthBackend",))
     def test_ldap_sync_role_from_groups(self) -> None:
         self.init_default_ldap_database()

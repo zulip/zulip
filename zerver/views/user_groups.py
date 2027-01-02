@@ -95,7 +95,7 @@ def add_user_group(
     user_profiles = user_ids_to_users(
         members, user_profile.realm, allow_deactivated=False, allow_bots=True
     )
-    name = check_user_group_name(name)
+    name = check_user_group_name(name, user_profile.realm)
 
     group_settings_map = {}
     request_settings_dict = locals()
@@ -185,7 +185,7 @@ def edit_user_group(
     )
 
     if name is not None and name != user_group.name:
-        name = check_user_group_name(name)
+        name = check_user_group_name(name, user_profile.realm, user_group=user_group)
         do_update_user_group_name(user_group, name, acting_user=user_profile)
 
     if description is not None and description != user_group.description:

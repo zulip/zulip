@@ -1371,6 +1371,22 @@ class TestSCIMGroup(SCIMTestCase):
             },
         )
 
+        # Names differing only in case conflict too.
+        payload["displayName"] = new_group.name.upper()
+        result = self.client_post(
+            "/scim/v2/Groups", payload, content_type="application/json", **self.scim_headers()
+        )
+        self.assertEqual(
+            orjson.loads(result.content),
+            {
+                "schemas": ["urn:ietf:params:scim:api:messages:2.0:Error"],
+                "detail": f"Group name already in use: {new_group.name.upper()}",
+                "status": 409,
+                "scimType": "uniqueness",
+            },
+        )
+        self.assertEqual(NamedUserGroup.objects.count(), original_group_count + 2)
+
     def test_put_change_name_and_members(self) -> None:
         realm = get_realm("zulip")
         hamlet = self.example_user("hamlet")
@@ -1422,6 +1438,25 @@ class TestSCIMGroup(SCIMTestCase):
             },
         )
 
+        payload["displayName"] = conflicting_group.name.lower()
+        result = self.json_put(f"/scim/v2/Groups/{test_group.id}", payload, **self.scim_headers())
+        self.assertEqual(
+            orjson.loads(result.content),
+            {
+                "schemas": ["urn:ietf:params:scim:api:messages:2.0:Error"],
+                "detail": f"Group name already in use: {conflicting_group.name.lower()}",
+                "status": 409,
+                "scimType": "uniqueness",
+            },
+        )
+
+        # A group can change the case of its own name.
+        payload["displayName"] = test_group.name.upper()
+        result = self.json_put(f"/scim/v2/Groups/{test_group.id}", payload, **self.scim_headers())
+        self.assertEqual(result.status_code, 200)
+        test_group.refresh_from_db()
+        self.assertEqual(test_group.name, "NEW TEST GROUP NAME")
+
         # Deactivated groups are invisible to SCIM.
         do_deactivate_user_group(test_group, acting_user=None)
 
@@ -1441,7 +1476,7 @@ class TestSCIMGroup(SCIMTestCase):
             },
         )
         test_group.refresh_from_db()
-        self.assertEqual(test_group.name, "New test group name")
+        self.assertEqual(test_group.name, "NEW TEST GROUP NAME")
 
     def test_patch_add_remove_operations(self) -> None:
         realm = get_realm("zulip")

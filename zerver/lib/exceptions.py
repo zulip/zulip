@@ -196,6 +196,12 @@ class ChannelExistsError(JsonableError):
         return _("Channel '{channel_name}' already exists")
 
 
+class UserGroupNameInUseError(JsonableError):
+    # Lets callers such as SCIM tell a name conflict apart from
+    # other invalid names.
+    pass
+
+
 class StreamDoesNotExistError(JsonableError):
     code = ErrorCode.STREAM_DOES_NOT_EXIST
     data_fields = ["stream"]

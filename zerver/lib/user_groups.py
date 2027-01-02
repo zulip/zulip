@@ -15,6 +15,7 @@ from zerver.lib.exceptions import (
     JsonableError,
     PreviousSettingValueMismatchedError,
     SystemGroupRequiredError,
+    UserGroupNameInUseError,
 )
 from zerver.lib.timestamp import datetime_to_timestamp
 from zerver.lib.types import (
@@ -554,7 +555,9 @@ def access_user_group_for_setting(
     return user_group
 
 
-def check_user_group_name(group_name: str) -> str:
+def check_user_group_name(
+    group_name: str, realm: Realm, *, user_group: NamedUserGroup | None = None
+) -> str:
     if group_name.strip() == "":
         raise JsonableError(_("User group name can't be empty!"))
 
@@ -570,6 +573,18 @@ def check_user_group_name(group_name: str) -> str:
             raise JsonableError(
                 _("User group name cannot start with '{prefix}'.").format(prefix=invalid_prefix)
             )
+
+    # Group names are unique ignoring case, including deactivated and
+    # system groups; a group may change the case of its own name.
+    existing_groups = NamedUserGroup.objects.filter(
+        realm_for_sharding=realm, name__iexact=group_name
+    )
+    if user_group is not None:
+        existing_groups = existing_groups.exclude(id=user_group.id)
+    if existing_groups.exists():
+        raise UserGroupNameInUseError(
+            _("User group '{group_name}' already exists.").format(group_name=group_name)
+        )
 
     return group_name
 

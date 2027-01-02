@@ -433,19 +433,35 @@ class MentionData:
         user_group_names_mentions = possible_user_group_mentions(content)
         if user_group_names_mentions:
             named_user_groups = NamedUserGroup.objects.filter(
-                realm_for_sharding_id=realm_id, name__in=user_group_names_mentions
-            )
+                functools.reduce(
+                    lambda a, b: a | b,
+                    [Q(name__iexact=name) for name in user_group_names_mentions],
+                ),
+                realm_for_sharding_id=realm_id,
+            ).order_by("id")
 
             # No filter here as we need user_group_name_info for all groups mentions.
-            self.user_group_name_info = {group.name.lower(): group for group in named_user_groups}
+            for group in named_user_groups:
+                # Existing groups may have names that differ only in
+                # case; prefer the one matching the mention exactly.
+                if (
+                    group.name in user_group_names_mentions
+                    or group.name.lower() not in self.user_group_name_info
+                ):
+                    self.user_group_name_info[group.name.lower()] = group
+
+            non_silent_mentions = {
+                name.lower()
+                for name, mention_type in user_group_names_mentions.items()
+                if mention_type == "non-silent"
+            }
 
             # We only fetch group membership mentions that can
             # possibly trigger notifications.
             filtered_group_ids = [
                 group.id
-                for group in named_user_groups
-                if not group.deactivated
-                and user_group_names_mentions.get(group.name) == "non-silent"
+                for group in self.user_group_name_info.values()
+                if not group.deactivated and group.name.lower() in non_silent_mentions
             ]
 
             # Avoid doing a database query if there's nothing to fetch.

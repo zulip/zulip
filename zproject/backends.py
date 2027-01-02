@@ -2299,25 +2299,24 @@ def ensure_missing_groups(
         can_add_members_group=group_owners,
         can_manage_group=group_owners,
     )
-    valid_groups_names: set[str] = set()
-    for group_name in missing_group_names:
-        try:
-            check_user_group_name(group_name)
-        except JsonableError:
-            continue
-        valid_groups_names.add(group_name)
-    if valid_groups_names != missing_group_names:
-        logger.warning(
-            "ensure_missing_groups: received invalid groups names: %s",
-            sorted(missing_group_names - valid_groups_names),
-        )
-
     created_groups = []
-    for group_name in valid_groups_names:
+    invalid_group_names = []
+    # Validating each name just before creating it means that names
+    # in this batch differing only in case don't both get created.
+    for group_name in sorted(missing_group_names):
+        try:
+            check_user_group_name(group_name, realm)
+        except JsonableError:
+            invalid_group_names.append(group_name)
+            continue
         user_group = check_add_user_group_core(
             realm, group_name, [], group_settings_map=group_settings_map, acting_user=None
         )
         created_groups.append(user_group)
+    if invalid_group_names:
+        logger.warning(
+            "ensure_missing_groups: received invalid groups names: %s", invalid_group_names
+        )
 
     return created_groups
 
