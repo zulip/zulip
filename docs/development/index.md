@@ -10,6 +10,7 @@ Recommended setup <setup-recommended>
 Advanced setup <setup-advanced>
 Using the development environment <using>
 Developing remotely <remote>
+Using a cloud coding agent <cloud-agents>
 Authentication in the development environment <authentication>
 Testing the installer <test-install>
 ```
