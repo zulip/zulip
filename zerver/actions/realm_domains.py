@@ -2,8 +2,8 @@ from django.db import transaction
 from django.utils.timezone import now as timezone_now
 
 from zerver.actions.realm_settings import do_set_realm_property
-from zerver.lib.event_types import RealmDomain as RealmDomainData
 from zerver.lib.event_types import (
+    RealmDomainFields,
     RealmDomainsAddEvent,
     RealmDomainsChangeEvent,
     RealmDomainsRemoveEvent,
@@ -36,7 +36,7 @@ def do_add_realm_domain(
     )
 
     event = RealmDomainsAddEvent(
-        realm_domain=RealmDomainData(
+        realm_domain=RealmDomainFields(
             domain=realm_domain.domain, allow_subdomains=realm_domain.allow_subdomains
         ),
     )
@@ -68,7 +68,7 @@ def do_change_realm_domain(
     )
 
     event = RealmDomainsChangeEvent(
-        realm_domain=RealmDomainData(
+        realm_domain=RealmDomainFields(
             domain=realm_domain.domain, allow_subdomains=realm_domain.allow_subdomains
         ),
     )

@@ -10,8 +10,10 @@ from zerver.lib.event_types import (
     TypingEditMessageStartEvent,
     TypingEditMessageStopEvent,
     TypingPerson,
-    TypingStartEvent,
-    TypingStopEvent,
+    TypingStartDirectMessageEvent,
+    TypingStartStreamMessageEvent,
+    TypingStopDirectMessageEvent,
+    TypingStopStreamMessageEvent,
 )
 from zerver.lib.exceptions import JsonableError
 from zerver.lib.recipient_users import check_sender_can_access_recipients
@@ -35,13 +37,13 @@ def do_send_typing_notification(
     ]
     event: BaseEvent
     if operator == "start":
-        event = TypingStartEvent(
+        event = TypingStartDirectMessageEvent(
             message_type="direct",
             sender=sender_typing_person,
             recipients=recipient_typing_persons,
         )
     else:
-        event = TypingStopEvent(
+        event = TypingStopDirectMessageEvent(
             message_type="direct",
             sender=sender_typing_person,
             recipients=recipient_typing_persons,
@@ -100,14 +102,14 @@ def do_send_stream_typing_notification(
 
     event: BaseEvent
     if operator == "start":
-        event = TypingStartEvent(
+        event = TypingStartStreamMessageEvent(
             message_type="stream",
             sender=sender_typing_person,
             stream_id=stream.id,
             topic=topic_name,
         )
     else:
-        event = TypingStopEvent(
+        event = TypingStopStreamMessageEvent(
             message_type="stream",
             sender=sender_typing_person,
             stream_id=stream.id,

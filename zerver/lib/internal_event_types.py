@@ -10,8 +10,8 @@ from zerver.lib.event_types import (
     DeleteMessageEvent,
     LegacyPresence,
     ModernPresence,
-    RealmEmoji,
     RealmEmojiAddEvent,
+    RealmEmojiFields,
     RealmEmojiUpdateOneEvent,
     RealmUserAddEvent,
     StreamCreateEvent,
@@ -26,11 +26,11 @@ class InternalRealmEmojiAddEvent(RealmEmojiAddEvent):
     # The full emoji dict, which process_realm_emoji_event sends as a
     # realm_emoji/update event to clients without the
     # individual_emoji_changes capability.
-    realm_emoji: dict[str, RealmEmoji]
+    realm_emoji: dict[str, RealmEmojiFields]
 
 
 class InternalRealmEmojiUpdateOneEvent(RealmEmojiUpdateOneEvent):
-    realm_emoji: dict[str, RealmEmoji]
+    realm_emoji: dict[str, RealmEmojiFields]
 
 
 class InternalRealmUserAddEvent(RealmUserAddEvent):

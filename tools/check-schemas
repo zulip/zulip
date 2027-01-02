@@ -72,6 +72,11 @@ def get_event_checker(event: dict[str, Any]) -> Callable[[str, dict[str, Any]], 
     if name == "Presence":
         name = "Modern" + name
 
+    # Typing events have separate types for direct and stream messages,
+    # like TypingStartDirectMessageEvent.
+    if event["type"] == "typing":
+        name += event["message_type"].title() + "Message"
+
     # And add the suffix.
     name = name + "Event"
 

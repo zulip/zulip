@@ -150,12 +150,11 @@ def create_attachment(
         content_type=content_type,
     )
     maybe_thumbnail(file_vips_data, content_type, path_id, realm.id)
-    from zerver.lib.event_types import Attachment as AttachmentData
-    from zerver.lib.event_types import AttachmentAddEvent
+    from zerver.lib.event_types import AttachmentAddEvent, AttachmentFields
     from zerver.tornado.django_api import send_event_on_commit
 
     event = AttachmentAddEvent(
-        attachment=AttachmentData(**attachment.to_dict()),
+        attachment=AttachmentFields(**attachment.to_dict()),
         upload_space_used=user_profile.realm.currently_used_upload_space_bytes(),
     )
     send_event_on_commit(user_profile.realm, event, [user_profile.id])

@@ -16,7 +16,7 @@ from analytics.lib.counts import COUNT_STATS
 from analytics.models import RealmCount
 from zerver.lib.cache import generic_bulk_cached_fetch, to_dict_cache_key_id
 from zerver.lib.display_recipient import get_display_recipient_by_id
-from zerver.lib.event_types import MessageDetails
+from zerver.lib.event_types import DirectMessageDetails, MessageDetails, StreamMessageDetails
 from zerver.lib.exceptions import JsonableError, MissingAuthenticationError
 from zerver.lib.markdown import MessageRenderingResult
 from zerver.lib.mention import MentionData, sender_can_mention_group, silent_mention_syntax_for_user
@@ -1308,7 +1308,8 @@ def format_unread_message_details(
     my_user_id: int,
     raw_unread_data: RawUnreadMessagesResult,
 ) -> dict[str, MessageDetails]:
-    unread_data = {}
+    unread_data: dict[str, MessageDetails] = {}
+    message_details: MessageDetails
 
     for message_id, private_message_details in raw_unread_data["pm_dict"].items():
         other_user_id = private_message_details["other_user_id"]
@@ -1319,7 +1320,7 @@ def format_unread_message_details(
 
         # Note that user_ids excludes ourself, even for the case we send messages
         # to ourself.
-        message_details = MessageDetails(
+        message_details = DirectMessageDetails(
             type="private",
             user_ids=user_ids,
         )
@@ -1330,7 +1331,7 @@ def format_unread_message_details(
     for message_id, stream_message_details in raw_unread_data["stream_dict"].items():
         unmuted_stream_msg = message_id in raw_unread_data["unmuted_stream_msgs"]
 
-        message_details = MessageDetails(
+        message_details = StreamMessageDetails(
             type="stream",
             stream_id=stream_message_details["stream_id"],
             topic=stream_message_details["topic"],
@@ -1349,7 +1350,7 @@ def format_unread_message_details(
             for s in huddle_message_details["user_ids_string"].split(",")
             if (user_id := int(s)) != my_user_id
         )
-        message_details = MessageDetails(
+        message_details = DirectMessageDetails(
             type="private",
             user_ids=user_ids,
         )
