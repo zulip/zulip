@@ -296,6 +296,8 @@ function do_hashchange_overlay(old_hash: string | undefined): void {
     let base = hash_parser.get_current_hash_category();
     const old_base = hash_parser.get_hash_category(old_hash);
     let section = hash_parser.get_current_hash_section();
+    // Check this before validation fills in a default section.
+    const has_explicit_section = section !== "";
 
     if (base === "groups" && current_user.is_guest) {
         // The #groups settings page is unfinished, and disabled in production.
@@ -439,6 +441,9 @@ function do_hashchange_overlay(old_hash: string | undefined): void {
             }
         }
         settings_toggle.goto(base);
+        if (has_explicit_section) {
+            settings_panel_menu.mobile_activate_section();
+        }
         return;
     }
 
@@ -506,6 +511,9 @@ function do_hashchange_overlay(old_hash: string | undefined): void {
         settings.build_page();
         admin.build_page();
         settings.launch(section, get_settings_tab(section));
+        if (has_explicit_section) {
+            settings_panel_menu.mobile_activate_section();
+        }
         return;
     }
 
@@ -513,6 +521,9 @@ function do_hashchange_overlay(old_hash: string | undefined): void {
         settings.build_page();
         admin.build_page();
         admin.launch(section, get_settings_tab(section));
+        if (has_explicit_section) {
+            settings_panel_menu.mobile_activate_section();
+        }
         return;
     }
 

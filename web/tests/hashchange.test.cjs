@@ -24,6 +24,12 @@ const overlays = mock_esm("../src/overlays");
 const popovers = mock_esm("../src/popovers");
 const recent_view_ui = mock_esm("../src/recent_view_ui");
 const settings = mock_esm("../src/settings");
+const settings_panel_menu = mock_esm("../src/settings_panel_menu", {
+    normal_settings: {
+        current_tab: "profile",
+        get_settings_tab() {},
+    },
+});
 mock_esm("../src/settings_data", {
     user_can_create_public_streams: () => true,
 });
@@ -161,6 +167,7 @@ function test_helper({override, override_rewire, change_tab}) {
     stub(message_viewport, "stop_auto_scrolling");
     stub(overlays, "close_for_hash_change");
     stub(settings, "launch");
+    stub(settings_panel_menu, "mobile_activate_section");
     stub(settings, "build_page");
     stub(stream_settings_ui, "launch");
     stub(ui_util, "blur_active_element");
@@ -424,6 +431,20 @@ run_test("hash_interactions", ({override, override_rewire}) => {
         [settings, "build_page"],
         [admin, "build_page"],
         [settings, "launch"],
+        [settings_panel_menu, "mobile_activate_section"],
+    ]);
+
+    // A link without a section leaves the section list on screen.
+    window.location.hash = "#settings";
+    override(history, "replaceState", noop);
+
+    helper.clear_events();
+    $window_stub.trigger("hashchange");
+    helper.assert_events([
+        [overlays, "close_for_hash_change"],
+        [settings, "build_page"],
+        [admin, "build_page"],
+        [settings, "launch"],
     ]);
 
     window.location.hash = "#organization/users/active";
@@ -435,6 +456,7 @@ run_test("hash_interactions", ({override, override_rewire}) => {
         [settings, "build_page"],
         [admin, "build_page"],
         [admin, "launch", ["users", "active"]],
+        [settings_panel_menu, "mobile_activate_section"],
     ]);
 
     let fixed_url;
@@ -457,6 +479,7 @@ run_test("hash_interactions", ({override, override_rewire}) => {
         [settings, "build_page"],
         [admin, "build_page"],
         [admin, "launch", ["users", "active"]],
+        [settings_panel_menu, "mobile_activate_section"],
     ]);
 
     helper.clear_events();
