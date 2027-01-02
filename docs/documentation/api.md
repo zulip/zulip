@@ -474,20 +474,21 @@ navigating Zulip's large and detailed OpenAPI file; see
 
 ### Deconstructing the error output
 
-To start with a clear example, let's imagine that we are writing the
-documentation for the REST API endpoint for uploading a file,
+To start with a clear example, consider the REST API endpoint for
+uploading a file,
 [POST /api/v1/user_uploads](https://zulip.com/api/upload-file).
 
-There are no parameters for this endpoint, and only one return value
-specific to this endpoint, `uri`, which is the URL of the uploaded file.
-If we comment out that return value and example from the existing API
-documentation in `zerver/openapi/zulip.yaml`, for example:
+The endpoint returns the URL of the uploaded file in `url`, its
+deprecated alias `uri`, and the stored filename in `filename`.
+
+To demonstrate a schema validation error, temporarily comment out
+the `url` property and its example in `zerver/openapi/zulip.yaml`:
 
 ```yaml
   /user_uploads:
     post:
       operationId: upload-file
-...
+      # ...
       responses:
         "200":
           description: Success.
@@ -500,104 +501,90 @@ documentation in `zerver/openapi/zulip.yaml`, for example:
                     properties:
                       result: {}
                       msg: {}
-                      # uri:
+                      ignored_parameters_unsupported: {}
+                      uri:
+                        type: string
+                        deprecated: true
+                        description: |
+                          The URL of the uploaded file. Alias of `url`.
+
+                          **Changes**: Deprecated in Zulip 9.0 (feature level 272). The term
+                          "URI" is deprecated in [web standards](https://url.spec.whatwg.org/#goals).
+                      # url:
                       #   type: string
                       #   description: |
-                      #     The URI of the uploaded file.
+                      #     The URL of the uploaded file.
+
+                      #     **Changes**: New in Zulip 9.0 (feature level 272). Previously,
+                      #     this property was only available under the legacy `uri` name.
+                      filename:
+                        type: string
+                        description: |
+                          The filename that Zulip stored the upload as. This usually
+                          differs from the basename of the URL when HTML escaping is
+                          required to generate a valid URL.
+
+                          Clients generating a Markdown link to a newly uploaded file
+                          should do so by combining the `url` and `filename` fields in the
+                          response as follows: `[{filename}]({url})`, with care taken to
+                          clean `filename` of `[` and `]` characters that might break
+                          Markdown rendering.
+
+                          **Changes**: New in Zulip 10.0 (feature level 285).
                     example:
                       {
                         "msg": "",
                         "result": "success",
-                        # "uri": "/user_uploads/1/4e/m2A3MSqFnWRLUf9SaPzQ0Up_/zulip.txt",
+                        "uri": "/user_uploads/1/4e/m2A3MSqFnWRLUf9SaPzQ0Up_/zulip.txt",
+                        # "url": "/user_uploads/1/4e/m2A3MSqFnWRLUf9SaPzQ0Up_/zulip.txt",
+                        "filename": "zulip.txt",
                       }
 ```
 
-We will now get an error when we run the API documentation test suite
-in the development environment (`tools/test-api`):
+Running the API documentation test suite in the development
+environment (`tools/test-api`) produces an error similar to
+the following (with repository paths shortened):
 
 ```console
-Running API tests...
-2022-12-19 15:05:42.347 WARN [django.server] "POST /api/v1/users HTTP/1.1" 400 88
-Waiting for children to stop...
 Traceback (most recent call last):
-  File "tools/test-api", line 93, in <module>
-    test_the_api(client, nonadmin_client, owner_client)
-  File "/srv/zulip/zerver/openapi/python_examples.py", line 1636, in test_the_api
+  File "tools/test-api", line 123, in <module>
+    test_the_api(client, nonadmin_client, owner_client, bot_client)
+  File "zerver/openapi/python_examples.py", line 2372, in test_the_api
     test_users(client, owner_client)
-  File "/srv/zulip/zerver/openapi/python_examples.py", line 1555, in test_users
+  File "zerver/openapi/python_examples.py", line 2232, in test_users
     upload_file(client)
-  File "/srv/zulip/zerver/openapi/python_examples.py", line 52, in _record_calls_wrapper
+  File "zerver/openapi/python_examples.py", line 58, in _record_calls_wrapper
     return test_func(*args, **kwargs)
-  File "/srv/zulip/zerver/openapi/python_examples.py", line 1284, in upload_file
+  File "zerver/openapi/python_examples.py", line 1808, in upload_file
     validate_against_openapi_schema(result, "/user_uploads", "post", "200")
-  File "/srv/zulip/zerver/openapi/openapi.py", line 489, in validate_against_openapi_schema
+  File "zerver/openapi/openapi.py", line 449, in validate_against_openapi_schema
+    return validate_test_response(mock_request, mock_response)
+  File "zerver/openapi/openapi.py", line 500, in validate_test_response
     raise SchemaError(message) from None
-zerver.openapi.openapi.SchemaError: 1 response validation error(s) at post /api/v1/user_uploads (200):
+zerver.openapi.openapi.SchemaError: Response validation error at post /api/v1/user_uploads (200):
 
-ValidationError: Additional properties are not allowed ('uri' was unexpected)
-
-Failed validating 'additionalProperties' in schema['allOf'][2]:
-    {'additionalProperties': False,
-     'example': {'msg': '',
-                 'result': 'success',
-     'properties': {'msg': {}, 'result': {}}}
-
-On instance:
-    {'msg': '',
-     'result': 'success',
-     'uri': '/user_uploads/2/85/XoqF0K7XEOLVGylgdpof80RB/img.jpg'}
-
+InvalidData: InvalidData: Value {'result': 'success', 'msg': '', 'uri': '/user_uploads/2/e6/EOlw4iVSudW6dxfj2474WHDY/img.jpg', 'url': '/user_uploads/2/e6/EOlw4iVSudW6dxfj2474WHDY/img.jpg', 'filename': 'img.jpg'} not valid for schema of type any: (<ValidationError: "Additional properties are not allowed ('url' was unexpected)">,)
 ```
 
-We can see in the traceback that a `SchemaError` was raised in
-`validate_against_openapi_schema`:
+The traceback shows that `validate_against_openapi_schema`
+calls `validate_test_response`, which raises a `SchemaError`.
 
-```console
-  File "/srv/zulip/zerver/openapi/openapi.py", line 478, in validate_against_openapi_schema
-    raise SchemaError(message) from None
+The error identifies the endpoint, HTTP method, and response status
+code: `POST /api/v1/user_uploads (200)`.
+
+The `InvalidData` message includes the actual response returned by
+the endpoint. The nested validation error explains the problem:
+
+```text
+Additional properties are not allowed ('url' was unexpected)
 ```
 
-The next line in the output, lets us know how many errors were found
-and for what endpoint.
+The API returned a `url` property that is no longer defined in the
+modified schema. This demonstrates how schema validation detects
+undocumented response properties.
 
-```console
-zerver.openapi.openapi.SchemaError: 1 response validation error(s) at post /api/v1/user_uploads (200):
-```
-
-As expected from commenting out the code above, there was one validation
-error for the `POST /api/v1/user_uploads` endpoint. The next line gives
-more information about that error.
-
-```console
-ValidationError: Additional properties are not allowed ('uri' was unexpected)
-```
-
-We see that there was a `uri` value returned by the endpoint that hasn't
-been documented. The next few lines of output, show us what return values
-are documented (again due to our changes) for this endpoint.
-
-```console
-Failed validating 'additionalProperties' in schema['allOf'][2]:
-    {'additionalProperties': False,
-     'example': {'msg': '',
-                 'result': 'success',
-     'properties': {'msg': {}, 'result': {}}}
-```
-
-And finally, we see the test instance that did not match our current
-documentation, which includes the `uri` return value.
-
-```console
-On instance:
-    {'msg': '',
-     'result': 'success',
-     'uri': '/user_uploads/2/85/XoqF0K7XEOLVGylgdpof80RB/img.jpg'}
-```
-
-This is a useful example because the endpoint's documentation is short
-and straightforward, helping to easily identify the parts of the
-error output that are useful in debugging these errors when testing the
-API documentation.
+After reproducing the error, restore the original schema by undoing
+the temporary changes.
 
 ### Adding a realm setting
 
