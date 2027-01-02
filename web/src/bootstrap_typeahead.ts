@@ -156,6 +156,12 @@
  *   shows a loading indicator with this text in place of the items,
  *   rather than a partial list. Nothing can be selected then, so
  *   Enter and Tab act as if no typeahead were shown.
+ *
+ * 20. Ignore typeahead selection for IME composition and confirming Enter (#23595):
+ *
+ *   Keys owned by an IME (including Enter/Tab/Escape during composition, and
+ *   the confirming Enter immediately after compositionend) must not navigate
+ *   or select a typeahead item, while lookup still updates suggestions.
  * ============================================================ */
 
 import {$} from "jquery";
@@ -193,6 +199,24 @@ export let MAX_ITEMS = 50;
 
 export function rewire_MAX_ITEMS(value: typeof MAX_ITEMS): void {
     MAX_ITEMS = value;
+}
+
+const IME_KEY_CODE = 229;
+
+export function is_ime_provider_input(
+    event: JQuery.KeyboardEventBase,
+    in_ime_composition: boolean,
+): boolean {
+    if (in_ime_composition) {
+        return true;
+    }
+    const original = event.originalEvent;
+    if (original?.isComposing) {
+        return true;
+    }
+    // keyCode 229 (Unidentified) catches Safari IME keys during composition.
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
+    return original?.keyCode === IME_KEY_CODE;
 }
 
 /* TYPEAHEAD PUBLIC CLASS DEFINITION
@@ -289,6 +313,14 @@ export class Typeahead<ItemType extends string | object> {
     hideOnEmptyAfterBackspace: boolean;
     // Used for adding a custom classname to the typeahead link.
     getCustomItemClassname: ((item: ItemType) => string) | undefined;
+    // Tracks active IME composition between compositionstart and compositionend.
+    in_ime_composition = false;
+    // Armed on compositionend so the confirming Enter (which may arrive after
+    // compositionend with isComposing already false) does not select an item.
+    ignore_next_enter_for_selection = false;
+    // Timer clearing ignore_next_enter_for_selection after the immediate turn so
+    // non-Enter IME commits (Space, number key, mouse click) don't swallow a later Enter.
+    ignore_enter_timer: ReturnType<typeof setTimeout> | undefined;
 
     constructor(input_element: TypeaheadInputElement, options: TypeaheadOptions<ItemType>) {
         this.input_element = input_element;
@@ -803,6 +835,8 @@ export class Typeahead<ItemType extends string | object> {
             .on("click", this.element_click.bind(this))
             .on("focus", this.element_focus.bind(this))
             .on("keydown", this.keydown.bind(this))
+            .on("compositionstart", this.compositionstart.bind(this))
+            .on("compositionend", this.compositionend.bind(this))
             .on("typeahead.refreshPosition", this.refreshPosition.bind(this));
 
         this.$menu
@@ -820,12 +854,58 @@ export class Typeahead<ItemType extends string | object> {
     }
 
     unlisten(): void {
+        this.reset_ime_state();
         this.hide();
         this.$container.remove();
-        const events = ["blur", "keydown", "keyup", "keypress", "click", "focus"];
+        const events = [
+            "blur",
+            "keydown",
+            "keyup",
+            "keypress",
+            "click",
+            "focus",
+            "compositionstart",
+            "compositionend",
+        ];
         for (const event of events) {
             $(this.input_element.$element).off(event);
         }
+    }
+
+    clear_ignore_next_enter_for_selection(): void {
+        this.ignore_next_enter_for_selection = false;
+        if (this.ignore_enter_timer !== undefined) {
+            clearTimeout(this.ignore_enter_timer);
+            this.ignore_enter_timer = undefined;
+        }
+    }
+
+    reset_ime_state(): void {
+        this.in_ime_composition = false;
+        this.clear_ignore_next_enter_for_selection();
+    }
+
+    compositionstart(): void {
+        this.in_ime_composition = true;
+        this.clear_ignore_next_enter_for_selection();
+    }
+
+    compositionend(): void {
+        this.in_ime_composition = false;
+        this.clear_ignore_next_enter_for_selection();
+        this.ignore_next_enter_for_selection = true;
+        this.ignore_enter_timer = setTimeout(() => {
+            this.ignore_enter_timer = undefined;
+            this.ignore_next_enter_for_selection = false;
+        }, 0);
+        this.lookup(false);
+    }
+
+    should_ignore_key_for_ime(event: JQuery.KeyboardEventBase): boolean {
+        if (is_ime_provider_input(event, this.in_ime_composition)) {
+            return true;
+        }
+        return event.key === "Enter" && this.ignore_next_enter_for_selection;
     }
 
     resizeHandler(): void {
@@ -885,6 +965,12 @@ export class Typeahead<ItemType extends string | object> {
     }
 
     keydown(e: JQuery.KeyDownEvent): void {
+        if (this.should_ignore_key_for_ime(e)) {
+            return;
+        }
+        if (e.key !== "Enter") {
+            this.clear_ignore_next_enter_for_selection();
+        }
         if (this.is_loading && (e.key === "Enter" || e.key === "Tab")) {
             // Nothing can be selected while loading, so these keys do
             // what they do when no typeahead is shown, like sending
@@ -905,6 +991,9 @@ export class Typeahead<ItemType extends string | object> {
     }
 
     keypress(e: JQuery.KeyPressEvent): void {
+        if (this.should_ignore_key_for_ime(e)) {
+            return;
+        }
         if (!this.suppressKeyPressRepeat) {
             this.move(e);
             return;
@@ -922,9 +1011,17 @@ export class Typeahead<ItemType extends string | object> {
         switch (e.key) {
             case "ArrowDown":
             case "ArrowUp":
+                if (is_ime_provider_input(e, this.in_ime_composition)) {
+                    return;
+                }
+                this.clear_ignore_next_enter_for_selection();
                 break;
 
             case "Tab":
+                if (is_ime_provider_input(e, this.in_ime_composition)) {
+                    return;
+                }
+                this.clear_ignore_next_enter_for_selection();
                 // If the typeahead is not shown or tabIsEnter option is not set, do nothing and return
                 if (!this.tabIsEnter || !this.shown) {
                     return;
@@ -943,6 +1040,12 @@ export class Typeahead<ItemType extends string | object> {
                 break;
 
             case "Enter":
+                if (this.should_ignore_key_for_ime(e)) {
+                    if (!is_ime_provider_input(e, this.in_ime_composition)) {
+                        this.clear_ignore_next_enter_for_selection();
+                    }
+                    return;
+                }
                 if (!this.shown) {
                     return;
                 }
@@ -950,6 +1053,10 @@ export class Typeahead<ItemType extends string | object> {
                 break;
 
             case "Escape":
+                if (is_ime_provider_input(e, this.in_ime_composition)) {
+                    return;
+                }
+                this.clear_ignore_next_enter_for_selection();
                 if (this.select_on_escape_condition()) {
                     this.select(e);
                 }
@@ -963,6 +1070,7 @@ export class Typeahead<ItemType extends string | object> {
                 break;
 
             default:
+                this.clear_ignore_next_enter_for_selection();
                 // to stop typeahead from showing up momentarily
                 // when shift + tabbing to the topic field
                 if (
@@ -976,6 +1084,9 @@ export class Typeahead<ItemType extends string | object> {
                     return;
                 }
                 this.lookup(false);
+                if (is_ime_provider_input(e, this.in_ime_composition)) {
+                    return;
+                }
         }
 
         this.maybeStopAdvance(e);
@@ -998,6 +1109,7 @@ export class Typeahead<ItemType extends string | object> {
                 // We do not hide the typeahead in case it is being hovered over,
                 // or if the focus is immediately back in the input field (likely
                 // when using compose formatting buttons).
+                this.reset_ime_state();
                 this.hide();
             } else if (this.shown) {
                 // refocus the input if the user clicked on the typeahead
@@ -1009,6 +1121,7 @@ export class Typeahead<ItemType extends string | object> {
     }
 
     element_click(): void {
+        this.clear_ignore_next_enter_for_selection();
         if (!this.showOnClick) {
             // If showOnClick is false, we don't want to show the typeahead
             // when the user clicks anywhere on the input element.
