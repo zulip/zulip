@@ -59,6 +59,10 @@
             transform: scale(var(--scale-message-reaction-active));
         }
 
+        &.reaction-received {
+            animation: reaction-received-pop 800ms;
+        }
+
         .emoji {
             margin: 1px 3px;
             /* 17px at 14px/1em */
@@ -193,6 +197,32 @@
         &:hover .message_reaction_count {
             color: var(--color-message-reaction-button-text-hover);
         }
+    }
+}
+
+@keyframes reaction-received-pop {
+    0% {
+        transform: scale(1);
+        animation-timing-function: cubic-bezier(0.337, 0.372, 0.67, 0.704);
+    }
+
+    9.4% {
+        transform: translateY(-1px) scale(1.25);
+        animation-timing-function: cubic-bezier(0.337, 0.394, 0.669, 0.724);
+    }
+
+    21.7% {
+        transform: scale(0.98);
+        animation-timing-function: cubic-bezier(0.335, 0.407, 0.668, 0.735);
+    }
+
+    33.6% {
+        transform: scale(1.007);
+        animation-timing-function: cubic-bezier(0.323, 1.437, 0.642, 1);
+    }
+
+    100% {
+        transform: scale(1);
     }
 }
 

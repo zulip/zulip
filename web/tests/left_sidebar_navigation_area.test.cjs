@@ -6,15 +6,47 @@ const {mock_esm, set_global, zrequire} = require("./lib/namespace.cjs");
 const {run_test} = require("./lib/test.cjs");
 const {$} = require("./lib/zjquery.cjs");
 
+const message_viewport = mock_esm("../src/message_viewport");
 mock_esm("../src/resize", {
     resize_stream_filters_container() {},
 });
 
 const {Filter} = zrequire("../src/filter");
 const left_sidebar_navigation_area = zrequire("left_sidebar_navigation_area");
+const message_store = zrequire("message_store");
+const new_reactions = zrequire("new_reactions");
+const people = zrequire("people");
 const scheduled_messages = zrequire("scheduled_messages");
 const message_reminder = zrequire("message_reminder");
 const ui_util = zrequire("ui_util");
+const unread_ops = zrequire("unread_ops");
+
+const me = {user_id: 1, email: "me@example.com", full_name: "Me Myself"};
+const alice = {user_id: 2, email: "alice@example.com", full_name: "Alice"};
+const bob = {user_id: 3, email: "bob@example.com", full_name: "Bob"};
+people.add_active_user(me);
+people.add_active_user(alice);
+people.add_active_user(bob);
+people.initialize_current_user(me.user_id);
+
+function cache_my_message(message_id) {
+    // A new reaction counts only while its message is cached.
+    message_store.update_message_cache({
+        message: {id: message_id, type: "private", sender_id: me.user_id, topic_links: []},
+    });
+}
+
+function add_new_reactions(message_id, user_ids) {
+    const events = user_ids.map((user_id) => ({
+        message_id,
+        message_sender_id: me.user_id,
+        user_id,
+        reaction_type: "unicode_emoji",
+        emoji_name: "tada",
+        emoji_code: "1f389",
+    }));
+    new_reactions.increment_new_reaction_count(message_id, events);
+}
 
 run_test("narrowing", ({override_rewire}) => {
     override_rewire(
@@ -23,6 +55,7 @@ run_test("narrowing", ({override_rewire}) => {
         (narrow_to_activate) => {
             const targets = [
                 ".top_left_mentions",
+                ".top_left_my_reactions",
                 ".top_left_starred_messages",
                 ".top_left_all_messages",
                 ".top_left_recent_view",
@@ -52,6 +85,49 @@ run_test("narrowing", ({override_rewire}) => {
     left_sidebar_navigation_area.handle_narrow_activated(filter);
     assert.ok($(".top_left_all_messages").hasClass("top-left-active-filter"));
 
+    // Opening the reactions view clears the count.
+    $(".top_left_my_reactions").set_find_results(".unread_count", $("<my-reactions-narrow-count>"));
+    cache_my_message(1);
+    add_new_reactions(1, [2]);
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 1);
+    filter = new Filter([
+        {operator: "sender", operand: me.user_id},
+        {operator: "has", operand: "reaction"},
+    ]);
+    left_sidebar_navigation_area.handle_narrow_activated(filter);
+    assert.ok($(".top_left_my_reactions").hasClass("top-left-active-filter"));
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 0);
+    assert.equal($("<my-reactions-narrow-count>").text(), "");
+
+    // A reaction that arrives while the view is open counts until the user leaves it.
+    const my_reactions_filter = filter;
+    add_new_reactions(1, [2]);
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 1);
+    filter = new Filter([
+        {operator: "sender", operand: 2},
+        {operator: "has", operand: "reaction"},
+    ]);
+    left_sidebar_navigation_area.handle_narrow_activated(filter);
+    assert.ok(!$(".top_left_my_reactions").hasClass("top-left-active-filter"));
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 0);
+
+    // Moving between other views leaves the count alone.
+    add_new_reactions(1, [2]);
+    left_sidebar_navigation_area.handle_narrow_activated(filter);
+    left_sidebar_navigation_area.handle_narrow_activated(
+        new Filter([{operator: "is", operand: "starred"}]),
+    );
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 1);
+
+    // Leaving Reactions view for a view that is not a narrow, such as Inbox, clears it.
+    set_global("setTimeout", (f) => {
+        f();
+    });
+    left_sidebar_navigation_area.handle_narrow_activated(my_reactions_filter);
+    add_new_reactions(1, [2]);
+    left_sidebar_navigation_area.highlight_inbox_view();
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 0);
+
     // deactivating narrow
 
     left_sidebar_navigation_area.handle_narrow_activated(new Filter([]));
@@ -62,9 +138,6 @@ run_test("narrowing", ({override_rewire}) => {
     assert.ok(!$(".top_left_recent_view").hasClass("top-left-active-filter"));
     assert.ok(!$(".top_left_inbox").hasClass("top-left-active-filter"));
 
-    set_global("setTimeout", (f) => {
-        f();
-    });
     left_sidebar_navigation_area.highlight_recent_view();
     assert.ok(!$(".top_left_all_messages").hasClass("top-left-active-filter"));
     assert.ok(!$(".top_left_mentions").hasClass("top-left-active-filter"));
@@ -86,6 +159,50 @@ run_test("narrowing", ({override_rewire}) => {
     assert.ok(!$(".top_left_recent_view").hasClass("top-left-active-filter"));
     assert.ok(!$(".top_left_inbox").hasClass("top-left-active-filter"));
     assert.ok($(".top_left_all_messages").hasClass("top-left-active-filter"));
+});
+
+run_test("reactions on screen", ({override}) => {
+    $(".top_left_my_reactions").set_find_results(".unread_count", $("<my-reactions-narrow-count>"));
+    new_reactions.mark_all_new_reactions_as_seen();
+    cache_my_message(41);
+    cache_my_message(42);
+    add_new_reactions(41, [alice.user_id, bob.user_id]);
+    add_new_reactions(42, [alice.user_id]);
+
+    let viewport_is_visible_and_focused = true;
+    let on_screen_message_ids = new Set();
+    override(
+        message_viewport,
+        "viewport_is_visible_and_focused",
+        () => viewport_is_visible_and_focused,
+    );
+    const measured_message_ids = [];
+    override(message_viewport, "is_message_visible", (message_id) => {
+        measured_message_ids.push(message_id);
+        return on_screen_message_ids.has(message_id);
+    });
+
+    unread_ops.process_visible();
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 3);
+    // Each message is measured once, however many of its reactions count.
+    assert.deepEqual(measured_message_ids, [41, 42]);
+
+    // Reactions keep counting while the window is unfocused or covered.
+    viewport_is_visible_and_focused = false;
+    on_screen_message_ids = new Set([41]);
+    unread_ops.process_visible();
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 3);
+    viewport_is_visible_and_focused = true;
+
+    // Reactions stop counting once their message comes into view.
+    unread_ops.process_visible();
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 1);
+    assert.equal($("<my-reactions-narrow-count>").text(), "1");
+
+    on_screen_message_ids = new Set([42]);
+    unread_ops.process_visible();
+    assert.equal(new_reactions.get_new_reaction_count_for_left_sidebar(), 0);
+    assert.equal($("<my-reactions-narrow-count>").text(), "");
 });
 
 run_test("update_count_in_dom", () => {
@@ -127,6 +244,11 @@ run_test("update_count_in_dom", () => {
 
     make_elem($(".top_left_reminders"), "<reminders-count>");
 
+    make_elem($(".top_left_my_reactions"), "<my-reactions-count>");
+
+    cache_my_message(10);
+    add_new_reactions(10, [2, 3]);
+
     left_sidebar_navigation_area.update_dom_with_unread_counts(counts, false);
     left_sidebar_navigation_area.update_starred_count(444, false);
     left_sidebar_navigation_area.update_scheduled_messages_row();
@@ -138,10 +260,13 @@ run_test("update_count_in_dom", () => {
     assert.equal($("<starred-count>").text(), "444");
     assert.equal($("<scheduled-count>").text(), "2");
     assert.equal($("<reminders-count>").text(), "1");
+    assert.equal($("<my-reactions-count>").text(), "2");
     assert.ok(!$(".top_left_scheduled_messages").hasClass("hidden-by-filters"));
     assert.ok(!$(".top_left_reminders").hasClass("hidden-by-filters"));
+    assert.ok($(".top_left_my_reactions").hasClass("new-unread"));
 
     counts.mentioned_message_count = 0;
+    new_reactions.mark_all_new_reactions_as_seen();
     message_reminder.set_reminders_by_id_for_testing(new Map());
     scheduled_messages.set_scheduled_messages_by_id_for_testing(new Map());
 
@@ -157,6 +282,8 @@ run_test("update_count_in_dom", () => {
     assert.ok($(".top_left_starred_messages").hasClass("hide_starred_message_count"));
     assert.ok($(".top_left_scheduled_messages").hasClass("hidden-by-filters"));
     assert.ok($(".top_left_reminders").hasClass("hidden-by-filters"));
+    assert.ok(!$("<my-reactions-count>").visible());
+    assert.equal($("<my-reactions-count>").text(), "");
 });
 
 function capture_timeouts() {
@@ -182,6 +309,7 @@ function start_new_mention_highlight() {
         ".top_left_mentions",
         ".selected-home-view",
         ".top_left_condensed_unread_marker",
+        ".top_left_my_reactions",
     ]) {
         $(selector).set_find_results(".unread_count", $.create(`${selector} .unread_count`));
     }
