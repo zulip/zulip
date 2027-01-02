@@ -50,6 +50,21 @@ function _save_narrow_state(): void {
         narrow_pointer,
         narrow_offset,
     };
+
+    // Locally echoed messages have a temporary fractional ID, which isn't
+    // valid in a permalink. echo.reify_message_id updates the URL once
+    // the server ID is known.
+    const has_server_id = Number.isSafeInteger(narrow_pointer);
+    if (has_server_id && current_filter.has_exactly_channel_topic_operators()) {
+        // Adjust the URL to include the /with/ operator so topic links are
+        // permalinks. Updating the existing history entry avoids requiring
+        // an extra Back press to leave the topic.
+        current_filter.adjust_with_operand_to_message(narrow_pointer);
+        const new_hash = hash_util.search_terms_to_hash(current_filter.terms());
+        browser_history.update_current_history_state_data(narrow_data, new_hash);
+        return;
+    }
+
     browser_history.update_current_history_state_data(narrow_data);
 }
 
