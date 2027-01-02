@@ -53,7 +53,7 @@ export function update_stream_color(sub: StreamSubscription, color: string): voi
         color,
     );
     $(
-        `#subscription_overlay .subscription_settings[data-stream-id='${CSS.escape(stream_id)}'] .stream-settings-color-preview`,
+        `#subscription_overlay .subscription_settings[data-stream-id='${CSS.escape(stream_id)}'] .choose_stream_color .stream-settings-color-preview`,
     ).css("background-color", color);
     $(
         `#subscription_overlay .subscription_settings[data-stream-id='${CSS.escape(

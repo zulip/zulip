@@ -896,6 +896,7 @@ class BasicStreamFields(BaseEventModel):
     creator_id: int | None
     date_created: int
     default_code_block_language: str
+    default_color: str | None
     default_push_notifications: bool
     description: str
     first_message_id: int | None
@@ -971,6 +972,7 @@ class SingleSubscription(BaseEventModel):
     creator_id: int | None
     date_created: int
     default_code_block_language: str
+    default_color: str | None
     default_push_notifications: bool
     description: str
     first_message_id: int | None
@@ -986,8 +988,10 @@ class SingleSubscription(BaseEventModel):
     stream_id: int
     stream_post_policy: int
     stream_weekly_traffic: int | None
+    auto_color: str
     audible_notifications: bool | None
     color: str
+    color_is_default: bool
     desktop_notifications: bool | None
     email_notifications: bool | None
     in_home_view: bool
@@ -1038,6 +1042,13 @@ class SubscriptionUpdateEvent(BaseEvent):
     property: str
     stream_id: int
     value: bool | int | str
+
+
+class SubscriptionColorUpdateEvent(SubscriptionUpdateEvent):
+    property: Literal["color"]
+    value: str
+    auto_color: str
+    color_is_default: bool
 
 
 class TypingPerson(BaseEventModel):

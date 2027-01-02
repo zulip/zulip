@@ -23,7 +23,7 @@
             <div role="group" class="color-swatch-list" aria-label="{{t 'Stream color' }}">
                 {{#each stream_color_palette as |row|}}
                     {{#each row as |hex_color|}}
-                        <input type="radio" id="color-{{hex_color}}" class="color-swatch-input" name="color-picker-select" data-swatch-color="{{hex_color}}" {{#if (eq hex_color ../../stream_color)}}checked{{/if}} />
+                        <input type="radio" id="color-{{hex_color}}" class="color-swatch-input" name="color-picker-select" data-swatch-color="{{hex_color}}" {{#if (eq hex_color ../../selected_color)}}checked{{/if}} />
                         <label role="menuitemradio" class="color-swatch-label tippy-zulip-delayed-tooltip" for="color-{{hex_color}}" style="background-color: {{hex_color}};" aria-label="{{hex_color}}" data-tippy-content="{{hex_color}}" data-swatch-color="{{hex_color}}" data-row="{{@../index}}" data-column="{{@index}}" tabindex="0"></label>
                     {{/each}}
                 {{/each}}
@@ -36,6 +36,21 @@
                 <span class="popover-menu-label">{{t "Custom color"}}</span>
                 <input type="color" class="color-picker-input" tabindex="-1" value="{{stream_color}}" />
             </label>
+        </li>
+        <li role="separator" class="popover-menu-separator"></li>
+        <li role="none" class="link-item popover-menu-list-item">
+            <a role="menuitem" class="reset-channel-color popover-menu-link" tabindex="0">
+                {{#if (and default_color (not is_default_color_picker))}}
+                <i class="custom-color-swatch-icon popover-menu-icon" style="background: {{default_color}};" aria-hidden="true"></i>
+                {{else}}
+                <i class="zulip-icon zulip-icon-reset popover-menu-icon" aria-hidden="true"></i>
+                {{/if}}
+                {{#if is_default_color_picker}}
+                <span class="popover-menu-label">{{t "Use automatic colors"}}</span>
+                {{else}}
+                <span class="popover-menu-label">{{t "Use channel default"}}</span>
+                {{/if}}
+            </a>
         </li>
     </ul>
 </div>
