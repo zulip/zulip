@@ -50,9 +50,14 @@ def delete_logo_backend(
     # We don't actually delete the logo because it might still
     # be needed if the URL was cached and it is rewritten
     # in any case after next update.
-    do_change_logo_source(
-        user_profile.realm, user_profile.realm.LOGO_DEFAULT, night, acting_user=user_profile
-    )
+    if night:
+        logo_source = user_profile.realm.night_logo_source
+    else:
+        logo_source = user_profile.realm.logo_source
+    if logo_source == user_profile.realm.LOGO_UPLOADED:
+        do_change_logo_source(
+            user_profile.realm, user_profile.realm.LOGO_DEFAULT, night, acting_user=user_profile
+        )
     return json_success(request)
 
 

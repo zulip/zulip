@@ -62,6 +62,7 @@ from zerver.models import (
     Message,
     OnboardingStep,
     Realm,
+    RealmAuditLog,
     RealmDomain,
     Stream,
     UserProfile,
@@ -2248,6 +2249,19 @@ class RealmIconTest(UploadSerializeMixin, ZulipTestCase):
         self.assertEqual(response_dict["icon_url"], realm_icon_url(realm))
         self.assertEqual(realm.icon_source, Realm.ICON_FROM_GRAVATAR)
 
+        # Deleting when there is no uploaded icon makes no changes.
+        icon_version = realm.icon_version
+        now = timezone_now()
+        with self.capture_send_event_calls(expected_num_events=0):
+            result = self.client_delete("/json/realm/icon")
+
+        response_dict = self.assert_json_success(result)
+        realm = get_realm("zulip")
+        self.assertEqual(response_dict["icon_url"], realm_icon_url(realm))
+        self.assertEqual(realm.icon_source, Realm.ICON_FROM_GRAVATAR)
+        self.assertEqual(realm.icon_version, icon_version)
+        self.assertFalse(RealmAuditLog.objects.filter(realm=realm, event_time__gte=now).exists())
+
     def test_realm_icon_version(self) -> None:
         self.login("iago")
         realm = get_realm("zulip")
@@ -2438,6 +2452,49 @@ class RealmLogoTest(UploadSerializeMixin, ZulipTestCase):
         self.login_user(user_profile)
         realm = user_profile.realm
         do_change_logo_source(realm, Realm.LOGO_UPLOADED, self.night, acting_user=user_profile)
+        result = self.client_delete(
+            "/json/realm/logo", {"night": orjson.dumps(self.night).decode()}
+        )
+        self.assert_json_success(result)
+        realm = get_realm("zulip")
+        if self.night:
+            self.assertEqual(realm.night_logo_source, Realm.LOGO_DEFAULT)
+        else:
+            self.assertEqual(realm.logo_source, Realm.LOGO_DEFAULT)
+
+        # Deleting when there is no uploaded logo makes no changes.
+        if self.night:
+            version = realm.night_logo_version
+        else:
+            version = realm.logo_version
+        now = timezone_now()
+        with self.capture_send_event_calls(expected_num_events=0):
+            result = self.client_delete(
+                "/json/realm/logo", {"night": orjson.dumps(self.night).decode()}
+            )
+
+        self.assert_json_success(result)
+        realm = get_realm("zulip")
+        if self.night:
+            self.assertEqual(realm.night_logo_source, Realm.LOGO_DEFAULT)
+            self.assertEqual(realm.night_logo_version, version)
+        else:
+            self.assertEqual(realm.logo_source, Realm.LOGO_DEFAULT)
+            self.assertEqual(realm.logo_version, version)
+        self.assertFalse(RealmAuditLog.objects.filter(realm=realm, event_time__gte=now).exists())
+
+    def test_delete_logo_limited_plan_type(self) -> None:
+        """
+        On a limited plan, an uploaded logo is not displayed, but deleting it
+        should still reset the stored logo, so that it isn't displayed again
+        if the organization upgrades.
+        """
+        user_profile = self.example_user("iago")
+        self.login_user(user_profile)
+        realm = user_profile.realm
+        do_change_logo_source(realm, Realm.LOGO_UPLOADED, self.night, acting_user=user_profile)
+        do_change_realm_plan_type(realm, Realm.PLAN_TYPE_LIMITED, acting_user=None)
+
         result = self.client_delete(
             "/json/realm/logo", {"night": orjson.dumps(self.night).decode()}
         )
