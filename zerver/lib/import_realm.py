@@ -121,6 +121,7 @@ from zerver.models import (
     UserStatus,
     UserTopic,
 )
+from zerver.models.bots import get_default_bot_triggers
 from zerver.models.groups import SystemGroups
 from zerver.models.messages import SubMessage
 from zerver.models.presence import PresenceSequence
@@ -512,6 +513,17 @@ def fix_service_tokens(data: ImportedTableData, table: TableName) -> None:
     """
     for item in data[table]:
         item["token"] = generate_api_key()
+
+
+def fix_service_triggers(data: ImportedTableData, table: TableName) -> None:
+    """
+    Exports from servers older than 14.0 have no service triggers;
+    give those services the triggers they had before triggers became
+    configurable.
+    """
+    for item in data[table]:
+        if not item.get("triggers"):
+            item["triggers"] = get_default_bot_triggers()
 
 
 def process_direct_message_group_hash(data: ImportedTableData, table: TableName) -> None:
@@ -1983,6 +1995,7 @@ def do_import_realm(
     if "zerver_service" in data:
         re_map_foreign_keys(data, "zerver_service", "user_profile", related_table="user_profile")
         fix_service_tokens(data, "zerver_service")
+        fix_service_triggers(data, "zerver_service")
         update_model_ids(Service, data, "service")
         bulk_import_model(data, Service)
 

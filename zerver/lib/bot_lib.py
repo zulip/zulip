@@ -1,6 +1,6 @@
 import importlib
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from django.conf import settings
@@ -23,6 +23,8 @@ from zerver.lib.bot_storage import (
 from zerver.lib.integrations import EMBEDDED_BOTS
 from zerver.lib.topic import get_topic_from_message_info
 from zerver.models import UserProfile
+from zerver.models.bots import Service, get_default_bot_triggers
+from zerver.models.scheduled_jobs import NotificationTriggers
 from zerver.models.users import get_active_user
 
 
@@ -164,3 +166,54 @@ def do_flag_message_triggered_bots_messages_as_processed(
         and bot_profile.bot_type in UserProfile.MESSAGE_TRIGGERED_BOT_TYPES
     )
     do_update_message_flags(bot_profile, "add", "read", message_ids)
+
+
+BOT_SERVICE_TRIGGER_EVENT_NAME = {
+    Service.BOT_TRIGGER_CHANNEL_DIRECT_MENTIONS: "mention",
+    Service.BOT_TRIGGER_DIRECT_MESSAGES: NotificationTriggers.DIRECT_MESSAGE,
+}
+
+# When a message matches several of a bot's triggers, the bot is told
+# about the one with the lowest number here, as the most specific.
+BOT_SERVICE_TRIGGER_PRIORITY = {
+    Service.BOT_TRIGGER_CHANNEL_DIRECT_MENTIONS: 0,
+    Service.BOT_TRIGGER_DIRECT_MESSAGES: 1,
+}
+
+
+def get_received_trigger_events(event: Mapping[str, Any]) -> list[str]:
+    # TODO/compatibility: Events queued by servers older than 14.0
+    # have a single `trigger` event name instead of
+    # `received_trigger_events`. Remove this when one can no longer
+    # directly upgrade from 13.x to main.
+    if "received_trigger_events" not in event:
+        trigger_by_event_name = {
+            event_name: trigger for trigger, event_name in BOT_SERVICE_TRIGGER_EVENT_NAME.items()
+        }
+        return [trigger_by_event_name[event["trigger"]]]
+    return event["received_trigger_events"]
+
+
+def get_bot_trigger_event(
+    received_trigger_events: list[str], configured_triggers: list[str]
+) -> str | None:
+    """
+    Returns the event name of the most specific trigger in
+    `received_trigger_events` that matches the bot's triggers, or
+    `None` if none match.
+    """
+    effective_triggers = (
+        # For bots with no configured triggers, return the default triggers.
+        # They're most likely bots created before the multiple
+        # triggers system was implemented.
+        configured_triggers if configured_triggers != [] else get_default_bot_triggers()
+    )
+    matching_triggers = [
+        trigger for trigger in received_trigger_events if trigger in effective_triggers
+    ]
+    if matching_triggers == []:
+        return None
+    most_specific_trigger = min(
+        matching_triggers, key=lambda trigger: BOT_SERVICE_TRIGGER_PRIORITY[trigger]
+    )
+    return BOT_SERVICE_TRIGGER_EVENT_NAME[most_specific_trigger]

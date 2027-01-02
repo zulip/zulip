@@ -195,9 +195,15 @@ def add_service(
     base_url: str,
     interface: int,
     token: str,
+    triggers: list[str],
 ) -> None:
     Service.objects.create(
-        name=name, user_profile=user_profile, base_url=base_url, interface=interface, token=token
+        name=name,
+        user_profile=user_profile,
+        base_url=base_url,
+        interface=interface,
+        token=token,
+        triggers=triggers,
     )
 
 
@@ -235,7 +241,13 @@ def check_valid_bot_service_and_config_update(
     service_payload_url: str | None,
     config_data: Mapping[str, str] | None,
     service_interface: int | None,
+    triggers: list[str] | None,
 ) -> None:
+    if triggers is not None:
+        if bot_type not in UserProfile.MESSAGE_TRIGGERED_BOT_TYPES:
+            raise JsonableError(_("Only message-triggered bots have triggers."))
+        if len(triggers) < 1:
+            raise JsonableError(_("The bot triggers are not specified."))
     if service_payload_url is not None and bot_type != UserProfile.OUTGOING_WEBHOOK_BOT:
         raise JsonableError(_("Only outgoing-webhook bots have service_payload_url."))
     if service_interface is not None:

@@ -166,7 +166,7 @@ from zerver.actions.users import (
     do_change_is_imported_stub,
     do_deactivate_user,
     do_update_bot_config_data,
-    do_update_outgoing_webhook_service,
+    do_update_bot_service,
 )
 from zerver.actions.video_calls import do_set_video_call_provider_token
 from zerver.lib import event_types
@@ -319,7 +319,7 @@ from zerver.models import (
     UserStatus,
     UserTopic,
 )
-from zerver.models.bots import get_bot_services
+from zerver.models.bots import get_bot_services, get_default_bot_triggers
 from zerver.models.clients import get_client
 from zerver.models.groups import SystemGroups
 from zerver.models.realm_audit_logs import AuditLogEventType
@@ -3577,6 +3577,7 @@ class NormalActionsTest(BaseAction):
                 payload_url=orjson.dumps("https://foo.bar.com").decode(),
                 interface_type=Service.GENERIC,
                 bot_type=UserProfile.OUTGOING_WEBHOOK_BOT,
+                triggers=orjson.dumps(get_default_bot_triggers()).decode(),
             )
         # The third event is the second call of notify_created_bot, which contains additional
         # data for services (in contrast to the first call).
@@ -3591,6 +3592,25 @@ class NormalActionsTest(BaseAction):
                 bot_type=UserProfile.EMBEDDED_BOT,
             )
         check_realm_bot_add("events[3]", events[3], UserProfile.EMBEDDED_BOT)
+
+        with self.verify_action(num_events=4) as events:
+            self.create_bot(
+                "test_embedded_without_config",
+                full_name="Embedded Bot Without Config",
+                service_name="converter",
+                bot_type=UserProfile.EMBEDDED_BOT,
+            )
+        check_realm_bot_add("events[3]", events[3], UserProfile.EMBEDDED_BOT)
+        self.assertEqual(
+            events[3]["bot"]["services"],
+            [
+                {
+                    "config_data": {},
+                    "service_name": "converter",
+                    "triggers": get_default_bot_triggers(),
+                }
+            ],
+        )
 
     def test_change_bot_full_name(self) -> None:
         bot = self.create_bot("test")
@@ -3687,7 +3707,7 @@ class NormalActionsTest(BaseAction):
         self.assertEqual(events[1]["bot"]["default_sending_stream"], "Verona")
         check_direct_message("events[2]", events[2])
 
-    def test_do_update_outgoing_webhook_service(self) -> None:
+    def test_do_update_bot_service(self) -> None:
         self.user_profile = self.example_user("iago")
         bot = self.create_test_bot(
             "test",
@@ -3696,12 +3716,14 @@ class NormalActionsTest(BaseAction):
             bot_type=UserProfile.OUTGOING_WEBHOOK_BOT,
             payload_url=orjson.dumps("http://hostname.domain2.com").decode(),
             interface_type=Service.GENERIC,
+            triggers=orjson.dumps(get_default_bot_triggers()).decode(),
         )
         with self.verify_action() as events:
-            do_update_outgoing_webhook_service(
+            do_update_bot_service(
                 bot,
                 interface=2,
                 base_url="http://hostname.domain2.com",
+                triggers=[Service.BOT_TRIGGER_DIRECT_MESSAGES],
                 acting_user=self.user_profile,
             )
 
@@ -3715,21 +3737,49 @@ class NormalActionsTest(BaseAction):
                 "base_url": bot_service.base_url,
                 "interface": bot_service.interface,
                 "token": bot_service.token,
+                "triggers": bot_service.triggers,
             },
             event_data_service,
         )
 
         with self.verify_action(num_events=0, state_change_expected=False) as events:
-            do_update_outgoing_webhook_service(bot, acting_user=self.user_profile)
+            do_update_bot_service(bot, acting_user=self.user_profile)
 
         # Trying to update with the same value as existing value results in no op.
         with self.verify_action(num_events=0, state_change_expected=False) as events:
-            do_update_outgoing_webhook_service(
+            do_update_bot_service(
                 bot,
                 interface=2,
                 base_url="http://hostname.domain2.com",
+                triggers=[Service.BOT_TRIGGER_DIRECT_MESSAGES],
                 acting_user=self.user_profile,
             )
+
+    def test_do_update_embedded_bot_service_triggers(self) -> None:
+        bot = self.create_bot(
+            "test_embedded",
+            full_name="Embedded Bot",
+            service_name="converter",
+            bot_type=UserProfile.EMBEDDED_BOT,
+        )
+        with self.verify_action() as events:
+            do_update_bot_service(
+                bot,
+                triggers=[Service.BOT_TRIGGER_DIRECT_MESSAGES],
+                acting_user=self.user_profile,
+            )
+
+        check_realm_bot_update("events[0]", events[0], "services")
+        self.assertEqual(
+            events[0]["bot"]["services"],
+            [
+                {
+                    "service_name": "converter",
+                    "config_data": {},
+                    "triggers": [Service.BOT_TRIGGER_DIRECT_MESSAGES],
+                }
+            ],
+        )
 
     def test_do_update_bot_config_data(self) -> None:
         bot = self.create_bot(
@@ -3745,7 +3795,13 @@ class NormalActionsTest(BaseAction):
         check_realm_bot_update("events[0]", events[0], "services")
         self.assertEqual(
             events[0]["bot"]["services"],
-            [{"service_name": "helloworld", "config_data": {"foo": "baz"}}],
+            [
+                {
+                    "service_name": "helloworld",
+                    "config_data": {"foo": "baz"},
+                    "triggers": get_default_bot_triggers(),
+                }
+            ],
         )
 
     def test_do_deactivate_bot(self) -> None:

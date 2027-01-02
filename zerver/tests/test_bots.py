@@ -31,7 +31,7 @@ from zerver.lib.test_helpers import avatar_disk_path, get_test_image_file, most_
 from zerver.lib.utils import assert_is_not_none
 from zerver.lib.webhooks.common import WebhookConfigOption
 from zerver.models import RealmUserDefault, Service, Subscription, UserProfile
-from zerver.models.bots import get_bot_services
+from zerver.models.bots import get_bot_services, get_default_bot_triggers
 from zerver.models.groups import NamedUserGroup, SystemGroups
 from zerver.models.realms import get_realm
 from zerver.models.streams import get_stream
@@ -1678,12 +1678,14 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
             "bot_type": UserProfile.OUTGOING_WEBHOOK_BOT,
             "payload_url": orjson.dumps("http://foo.bar.com").decode(),
             "interface_type": Service.GENERIC,
+            "triggers": orjson.dumps(get_default_bot_triggers()).decode(),
         }
         result = self.client_post("/json/bots", bot_info)
         self.assert_json_success(result)
         bot_info = {
             "service_payload_url": orjson.dumps("http://foo.bar2.com").decode(),
             "service_interface": Service.SLACK,
+            "triggers": orjson.dumps([Service.BOT_TRIGGER_CHANNEL_DIRECT_MENTIONS]).decode(),
         }
         email = "hambot-bot@zulip.testserver"
         bot = self.get_bot_user(email)
@@ -1780,6 +1782,12 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         )
         self.assert_json_error(result, "Only embedded bots have config_data.")
 
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {"triggers": orjson.dumps(get_default_bot_triggers()).decode()},
+        )
+        self.assert_json_error(result, "Only message-triggered bots have triggers.")
+
     def test_patch_embedded_bot_rejects_service_fields(self) -> None:
         self.create_test_bot(
             short_name="embeddedservicebot",
@@ -1802,6 +1810,23 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         )
         self.assert_json_error(result, "Only outgoing-webhook bots have service_payload_url.")
 
+    def test_patch_embedded_bot_service_triggers(self) -> None:
+        self.create_test_bot(
+            short_name="embeddedservicebot",
+            user_profile=self.example_user("hamlet"),
+            bot_type=UserProfile.EMBEDDED_BOT,
+            service_name="converter",
+        )
+        bot = self.get_bot_user("embeddedservicebot-bot@zulip.testserver")
+
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {"triggers": orjson.dumps([Service.BOT_TRIGGER_DIRECT_MESSAGES]).decode()},
+        )
+        self.assert_json_success(result)
+        [service] = get_bot_services(bot.id)
+        self.assertEqual(service.triggers, [Service.BOT_TRIGGER_DIRECT_MESSAGES])
+
     def test_patch_incoming_webhook_bot_rejects_service_fields(self) -> None:
         self.login("hamlet")
         self.create_bot(
@@ -1822,6 +1847,12 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
             {"service_payload_url": orjson.dumps("http://foo.bar.com").decode()},
         )
         self.assert_json_error(result, "Only outgoing-webhook bots have service_payload_url.")
+
+        result = self.client_patch(
+            f"/json/bots/{bot.id}",
+            {"triggers": orjson.dumps(get_default_bot_triggers()).decode()},
+        )
+        self.assert_json_error(result, "Only message-triggered bots have triggers.")
 
     def test_patch_outgoing_webhook_bot_rejects_config_data(self) -> None:
         self.login("hamlet")
@@ -1871,6 +1902,77 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
         self.assert_json_error(result, "Only embedded bots have config_data.")
 
+    def test_patch_bot_service_triggers(self) -> None:
+        self.login("hamlet")
+        original_configured_triggers = get_default_bot_triggers()
+        bot_info = {
+            "full_name": "The Bot of Hamlet",
+            "short_name": "hambot",
+            "bot_type": UserProfile.OUTGOING_WEBHOOK_BOT,
+            "payload_url": orjson.dumps("http://foo.bar.com").decode(),
+            "interface_type": Service.GENERIC,
+            "triggers": orjson.dumps(original_configured_triggers).decode(),
+        }
+        result = self.client_post("/json/bots", bot_info)
+        self.assert_json_success(result)
+        bot_user_id = orjson.loads(result.content)["user_id"]
+        service = get_bot_services(bot_user_id)[0]
+        self.assertEqual(sorted(service.triggers), sorted(original_configured_triggers))
+
+        email = "hambot-bot@zulip.testserver"
+
+        bot_info = {
+            "triggers": orjson.dumps([]).decode(),
+        }
+        result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
+        self.assert_json_error(result, "The bot triggers are not specified.")
+        service = get_bot_services(bot_user_id)[0]
+        self.assertEqual(sorted(service.triggers), sorted(original_configured_triggers))
+
+        new_triggers_with_unknown_value = [
+            "bogus_trigger",
+            "invalid_trigger",
+            "invalid_trigger",
+            Service.BOT_TRIGGER_CHANNEL_DIRECT_MENTIONS,
+        ]
+        bot_info = {
+            "triggers": orjson.dumps(new_triggers_with_unknown_value).decode(),
+        }
+        result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
+        self.assert_json_error(
+            result, "Invalid bot service trigger(s): bogus_trigger, invalid_trigger"
+        )
+        service = get_bot_services(bot_user_id)[0]
+        # Triggers should be unchanged because the patch failed.
+        self.assertNotEqual(sorted(service.triggers), sorted(new_triggers_with_unknown_value))
+        self.assertEqual(sorted(service.triggers), sorted(original_configured_triggers))
+
+        # all caps, extra white space, and duplicate trigger. This passes because
+        # `validate_bot_triggers` also cleans the input.
+        bot_info = {
+            "triggers": orjson.dumps(
+                [
+                    Service.BOT_TRIGGER_CHANNEL_DIRECT_MENTIONS.upper(),
+                    Service.BOT_TRIGGER_CHANNEL_DIRECT_MENTIONS,
+                    Service.BOT_TRIGGER_DIRECT_MESSAGES + "    ",
+                ]
+            ).decode(),
+        }
+        result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
+        self.assert_json_success(result)
+        service = get_bot_services(bot_user_id)[0]
+        self.assertEqual(sorted(service.triggers), sorted(get_default_bot_triggers()))
+
+        # Test successful patching of service triggers.
+        for trigger in Service.BOT_SERVICE_TRIGGERS:
+            bot_info = {
+                "triggers": orjson.dumps([trigger]).decode(),
+            }
+            result = self.client_patch(f"/json/bots/{self.get_bot_user(email).id}", bot_info)
+            self.assert_json_success(result)
+            service = get_bot_services(bot_user_id)[0]
+            self.assertEqual(service.triggers, [trigger])
+
     def test_outgoing_webhook_invalid_interface(self) -> None:
         self.login("hamlet")
         bot_info = {
@@ -1879,6 +1981,7 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
             "bot_type": UserProfile.OUTGOING_WEBHOOK_BOT,
             "payload_url": orjson.dumps("http://127.0.0.1:5002").decode(),
             "interface_type": -1,
+            "triggers": orjson.dumps(get_default_bot_triggers()).decode(),
         }
         result = self.client_post("/json/bots", bot_info)
         self.assert_json_error(result, "Invalid interface type")
@@ -1894,6 +1997,7 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
             "short_name": "outgoingservicebot",
             "bot_type": UserProfile.OUTGOING_WEBHOOK_BOT,
             "payload_url": orjson.dumps("http://127.0.0.1:5002").decode(),
+            "triggers": orjson.dumps(get_default_bot_triggers()).decode(),
         }
         bot_info.update(extras)
         result = self.client_post("/json/bots", bot_info)
@@ -1912,6 +2016,28 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
         bot_info["payload_url"] = orjson.dumps("http://127.0.0.:5002").decode()
         result = self.client_post("/json/bots", bot_info)
         self.assert_json_error(result, "Invalid payload_url: Value error, Not a URL")
+
+        # invalid service triggers.
+        bot_info["payload_url"] = orjson.dumps("http://127.0.0.1:5002").decode()
+        bot_info["triggers"] = orjson.dumps(["unknown_trigger"]).decode()
+        result = self.client_post("/json/bots", bot_info)
+        self.assert_json_error(result, "Invalid bot service trigger(s): unknown_trigger")
+
+        # no service triggers.
+        bot_info["payload_url"] = orjson.dumps("http://127.0.0.1:5002").decode()
+        bot_info["triggers"] = orjson.dumps([]).decode()
+        bot_info["short_name"] = "notriggerbot"
+        result = self.client_post("/json/bots", bot_info)
+        self.assert_json_error(result, "The bot triggers are not specified.")
+
+        # Omitted service triggers default to the original triggers.
+        del bot_info["triggers"]
+        bot_info["full_name"] = "Default triggers bot"
+        bot_info["short_name"] = "defaulttriggersbot"
+        result = self.client_post("/json/bots", bot_info)
+        bot_user_id = self.assert_json_success(result)["user_id"]
+        service = get_bot_services(bot_user_id)[0]
+        self.assertEqual(service.triggers, get_default_bot_triggers())
 
     def test_add_outgoing_webhook_bot_requires_payload_url(self) -> None:
         hamlet = self.example_user("hamlet")
@@ -1968,6 +2094,7 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
             "bot_type": UserProfile.OUTGOING_WEBHOOK_BOT,
             "payload_url": orjson.dumps("http://127.0.0.1:5002").decode(),
             "interface_type": -1,
+            "triggers": orjson.dumps(get_default_bot_triggers()).decode(),
         }
         result = self.client_post("/json/bots", bot_info)
         self.assert_json_error(result, "Invalid interface type")
@@ -2035,6 +2162,7 @@ class BotTest(ZulipTestCase, UploadSerializeMixin):
             "bot_type": UserProfile.EMBEDDED_BOT,
             "service_name": "giphy",
             "config_data": orjson.dumps(incorrect_bot_config_info).decode(),
+            "triggers": orjson.dumps(get_default_bot_triggers()).decode(),
         }
         bot_info.update(extras)
         with patch(
