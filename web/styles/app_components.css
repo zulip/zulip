@@ -884,7 +884,8 @@ input.settings_text_input {
 
     /* min-height: 0 lets the tab pane shrink inside the 1fr grid row
        (grid items default to min-height: auto). */
-    .drafts-tab-pane {
+    .drafts-tab-pane,
+    .outbox-tab-pane {
         min-height: 0;
     }
 
@@ -939,8 +940,12 @@ input.settings_text_input {
             padding: 10px;
 
             .message_content {
-                cursor: pointer;
                 grid-area: message;
+
+                /* Outbox rows aren't restorable, so aren't clickable. */
+                &.restore-overlay-message {
+                    cursor: pointer;
+                }
             }
 
             .message_top_line {
@@ -980,7 +985,9 @@ input.settings_text_input {
                 }
             }
 
-            .delete-overlay-message {
+            .delete-overlay-message,
+            .outbox-resend-message,
+            .outbox-cancel-message {
                 cursor: pointer;
                 padding: 0;
                 font-size: 1.2em;
