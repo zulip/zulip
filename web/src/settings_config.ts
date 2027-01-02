@@ -689,6 +689,9 @@ export const preferences_settings_labels = {
     web_inbox_show_channel_folders: $t({
         defaultMessage: "Group channels by folder in the inbox",
     }),
+    web_left_sidebar_collapse_views_on_scroll: $t({
+        defaultMessage: "Collapse views section on scroll",
+    }),
     web_left_sidebar_show_channel_folders: $t({
         defaultMessage: "Group channels by folder in the left sidebar",
     }),

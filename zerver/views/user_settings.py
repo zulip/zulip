@@ -364,6 +364,7 @@ def json_change_settings(
     web_font_size_px: Json[int] | None = None,
     web_home_view: Annotated[str, check_string_in_validator(web_home_view_options)] | None = None,
     web_inbox_show_channel_folders: Json[bool] | None = None,
+    web_left_sidebar_collapse_views_on_scroll: Json[bool] | None = None,
     web_left_sidebar_show_channel_folders: Json[bool] | None = None,
     web_left_sidebar_topics_order: Annotated[
         Json[int],
