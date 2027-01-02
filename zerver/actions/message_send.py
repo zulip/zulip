@@ -1386,11 +1386,15 @@ def do_send_messages(
                         UserTopic.VisibilityPolicy.FOLLOWED,
                     ],
                 )
-                skip_follow_users = {
-                    user_topic.user_profile for user_topic in user_topics_query_set
-                }
+                skip_follow_user_ids = set(
+                    user_topics_query_set.values_list("user_profile_id", flat=True)
+                )
 
-                to_follow_users = list(expect_follow_user_profiles - skip_follow_users)
+                to_follow_users = [
+                    user_profile
+                    for user_profile in expect_follow_user_profiles
+                    if user_profile.id not in skip_follow_user_ids
+                ]
 
                 if to_follow_users:
                     bulk_do_set_user_topic_visibility_policy(

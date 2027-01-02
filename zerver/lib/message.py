@@ -59,7 +59,7 @@ from zerver.models import (
 from zerver.models.constants import MAX_TOPIC_NAME_LENGTH
 from zerver.models.messages import get_usermessage_by_message_id
 from zerver.models.realms import MessageEditHistoryVisibilityPolicyEnum
-from zerver.models.recipients import DirectMessageGroup
+from zerver.models.recipients import DirectMessageGroup, bulk_get_direct_message_group_user_ids
 
 
 class MessageDetailsDict(TypedDict, total=False):
@@ -1040,15 +1040,15 @@ def extract_unread_data_from_um_rows(
 
         return False
 
-    direct_message_group_cache: dict[int, str] = {}
-
-    def get_direct_message_group_users(recipient_id: int) -> str:
-        if recipient_id in direct_message_group_cache:
-            return direct_message_group_cache[recipient_id]
-
-        user_ids_string = direct_message_group_users(recipient_id)
-        direct_message_group_cache[recipient_id] = user_ids_string
-        return user_ids_string
+    direct_message_group_user_ids = bulk_get_direct_message_group_user_ids(
+        list(
+            {
+                row["recipient_id"]
+                for row in rows
+                if row["recipient__type"] == Recipient.DIRECT_MESSAGE_GROUP
+            }
+        )
+    )
 
     for row in rows:
         total_unreads += 1
@@ -1067,8 +1067,7 @@ def extract_unread_data_from_um_rows(
                 unmuted_stream_msgs.add(message_id)
 
         elif msg_type == Recipient.DIRECT_MESSAGE_GROUP:
-            user_ids_string = get_direct_message_group_users(recipient_id)
-            user_ids = [int(uid) for uid in user_ids_string.split(",")]
+            user_ids = sorted(direct_message_group_user_ids[recipient_id])
 
             # For API compatibility, we populate pm_dict for 1:1 and self DMs
             # so clients relying on pm_dict continue to work during the migration.
@@ -1086,7 +1085,7 @@ def extract_unread_data_from_um_rows(
                 )
             else:
                 direct_message_group_dict[message_id] = dict(
-                    user_ids_string=user_ids_string,
+                    user_ids_string=",".join(str(user_id) for user_id in user_ids),
                 )
 
         # TODO: Add support for alert words here as well.

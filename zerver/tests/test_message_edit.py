@@ -5,10 +5,11 @@ from unittest import mock
 
 import orjson
 import time_machine
+from django.db.models import F, QuerySet
 from django.utils.timezone import now as timezone_now
 
 from zerver.actions.create_user import do_activate_mirror_dummy_user
-from zerver.actions.message_edit import get_mentions_for_message_updates
+from zerver.actions.message_edit import get_mentions_for_message_updates, update_user_message_flags
 from zerver.actions.muted_users import do_mute_user
 from zerver.actions.realm_settings import (
     do_change_realm_permission_group_setting,
@@ -25,6 +26,7 @@ from zerver.actions.user_settings import do_change_user_setting
 from zerver.actions.user_topics import do_set_user_topic_visibility_policy
 from zerver.actions.users import do_deactivate_user
 from zerver.lib import utils
+from zerver.lib.markdown import MessageRenderingResult
 from zerver.lib.message import messages_for_ids, visible_edit_history_for_message
 from zerver.lib.message_cache import MessageDict
 from zerver.lib.stream_topic import StreamTopicTarget
@@ -2280,6 +2282,82 @@ class EditMessageTest(ZulipTestCase):
             flag="stream_wildcard_mentioned",
             check_present=False,
         )
+
+    def test_update_flags_query_count(self) -> None:
+        hamlet = self.example_user("hamlet")
+        cordelia = self.example_user("cordelia")
+        othello = self.example_user("othello")
+        iago = self.example_user("iago")
+        stream_name = "Macbeth"
+        self.make_stream(stream_name)
+        for user in [hamlet, cordelia, othello, iago]:
+            self.subscribe(user, stream_name)
+        self.login_user(hamlet)
+        message_id = self.send_stream_message(
+            hamlet, stream_name, f"Hello @**{cordelia.full_name}**"
+        )
+
+        with queries_captured() as queries:
+            result = self.client_patch(
+                f"/json/messages/{message_id}",
+                {"content": f"Hello @**all** @**{othello.full_name}**"},
+            )
+        self.assert_json_success(result)
+
+        # One query for each distinct change: Cordelia's, Othello's,
+        # and the one shared by Hamlet and Iago.
+        flag_update_queries = [
+            query for query in queries if query.sql.startswith('UPDATE "zerver_usermessage"')
+        ]
+        self.assert_length(flag_update_queries, 3)
+
+        flags_by_user_id = {
+            um.user_profile_id: um.flags_list()
+            for um in UserMessage.objects.filter(message_id=message_id)
+        }
+        self.assertEqual(
+            flags_by_user_id,
+            {
+                hamlet.id: ["read", "stream_wildcard_mentioned"],
+                cordelia.id: ["stream_wildcard_mentioned"],
+                othello.id: ["mentioned", "stream_wildcard_mentioned"],
+                iago.id: ["stream_wildcard_mentioned"],
+            },
+        )
+
+    def test_edit_preserves_concurrent_flag_changes(self) -> None:
+        hamlet = self.example_user("hamlet")
+        cordelia = self.example_user("cordelia")
+        stream_name = "Macbeth"
+        self.make_stream(stream_name)
+        self.subscribe(hamlet, stream_name)
+        self.subscribe(cordelia, stream_name)
+        self.login_user(hamlet)
+        message_id = self.send_stream_message(hamlet, stream_name, "Hello")
+
+        def mark_as_read_before_updating_flags(
+            rendering_result: MessageRenderingResult,
+            ums: QuerySet[UserMessage],
+            topic_participant_user_ids: set[int],
+        ) -> None:
+            # Make sure the edit has already fetched the old flags.
+            self.assert_length(ums, 2)
+            UserMessage.objects.filter(user_profile=cordelia, message_id=message_id).update(
+                flags=F("flags").bitor(UserMessage.flags.read)
+            )
+            update_user_message_flags(rendering_result, ums, topic_participant_user_ids)
+
+        with mock.patch(
+            "zerver.actions.message_edit.update_user_message_flags",
+            side_effect=mark_as_read_before_updating_flags,
+        ):
+            result = self.client_patch(
+                f"/json/messages/{message_id}", {"content": "Hello @**all**"}
+            )
+        self.assert_json_success(result)
+
+        um = UserMessage.objects.get(user_profile=cordelia, message_id=message_id)
+        self.assertEqual(um.flags_list(), ["read", "stream_wildcard_mentioned"])
 
     def test_stream_wildcard_mention_restrictions_when_editing(self) -> None:
         cordelia = self.example_user("cordelia")

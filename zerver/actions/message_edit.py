@@ -8,7 +8,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, F, OuterRef, Q
 from django.utils.timezone import now as timezone_now
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
@@ -510,19 +510,17 @@ def update_user_message_flags(
     mentioned_ids = rendering_result.mentions_user_ids
     ids_with_alert_words = rendering_result.user_ids_with_alert_words
     stream_wildcard_mentioned = rendering_result.mentions_stream_wildcard
-    changed_ums: set[UserMessage] = set()
+    um_ids_by_flag_changes: dict[tuple[int, int], list[int]] = defaultdict(list)
 
     def update_flag(um: UserMessage, should_set: bool, flag: int) -> None:
         if should_set:
-            if not (um.flags & flag):
-                um.flags |= flag
-                changed_ums.add(um)
+            um.flags |= flag
         else:
-            if um.flags & flag:
-                um.flags &= ~flag
-                changed_ums.add(um)
+            um.flags &= ~flag
 
     for um in ums:
+        original_flags = int(um.flags)
+
         has_alert_word = um.user_profile_id in ids_with_alert_words
         update_flag(um, has_alert_word, UserMessage.flags.has_alert_word)
 
@@ -534,8 +532,17 @@ def update_user_message_flags(
         topic_wildcard_mentioned = um.user_profile_id in topic_participant_user_ids
         update_flag(um, topic_wildcard_mentioned, UserMessage.flags.topic_wildcard_mentioned)
 
-    for um in changed_ums:
-        um.save(update_fields=["flags"])
+        added_flags = int(um.flags) & ~original_flags
+        removed_flags = original_flags & ~int(um.flags)
+        if added_flags or removed_flags:
+            um_ids_by_flag_changes[added_flags, removed_flags].append(um.id)
+
+    # We only write the bits we're changing, since another request may
+    # have changed other flags, like read, since we fetched these rows.
+    for (added_flags, removed_flags), um_ids in um_ids_by_flag_changes.items():
+        UserMessage.objects.filter(id__in=um_ids).update(
+            flags=F("flags").bitor(added_flags).bitand(~removed_flags)
+        )
 
 
 def do_update_embedded_data(
