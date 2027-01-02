@@ -1407,17 +1407,10 @@ class TestCreateStreams(ZulipTestCase):
         # And for the "/channels/create" endpoint, by making the name
         # availability check not see it.
         with mock.patch("zerver.views.streams.check_stream_name_available"):
-            result = self.api_post(
-                hamlet,
-                "/api/v1/channels/create",
-                {
-                    "name": "new_stream",
-                    "subscribers": orjson.dumps([hamlet.id]).decode(),
-                    **extra_post_data,
-                },
+            result = self.create_channel_via_post(
+                hamlet, name="new_stream", extra_post_data=extra_post_data
             )
-        self.assert_json_success(result)
-        self.assertEqual(result.json()["id"], stream.id)
+        self.assert_json_error(result, "Channel 'new_stream' already exists", status_code=409)
 
         stream.refresh_from_db()
         self.assertEqual(
@@ -1430,6 +1423,37 @@ class TestCreateStreams(ZulipTestCase):
         )
         self.assertEqual(UserGroupMembership.objects.count(), original_user_membership_count)
         self.assertEqual(GroupGroupMembership.objects.count(), original_group_membership_count)
+
+    def test_create_channel_race_does_not_modify_existing_channel(self) -> None:
+        """
+        If another user creates a channel with the same name after our
+        availability check, we should return an error, rather than
+        subscribing users to a channel they may not have access to.
+        """
+        cordelia = self.example_user("cordelia")
+        iago = self.example_user("iago")
+        hamlet = self.example_user("hamlet")
+
+        self.assert_json_success(
+            self.create_channel_via_post(cordelia, name="secret plans", invite_only=True)
+        )
+        private_channel = get_stream("secret plans", cordelia.realm)
+
+        # Simulate the race by making the name availability check not
+        # see the channel that is already there.
+        with mock.patch("zerver.views.streams.check_stream_name_available"):
+            result = self.create_channel_via_post(
+                hamlet, [hamlet.id, iago.id], name="secret plans", invite_only=True
+            )
+        self.assert_json_error(result, "Channel 'secret plans' already exists", status_code=409)
+        self.assertEqual(
+            set(
+                Subscription.objects.filter(
+                    recipient=private_channel.recipient, active=True
+                ).values_list("user_profile_id", flat=True)
+            ),
+            {cordelia.id},
+        )
 
     def test_create_stream_with_default_push_notifications(self) -> None:
         """An admin can set default_push_notifications=True when creating a stream.
