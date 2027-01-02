@@ -130,6 +130,74 @@ test("basics", () => {
     });
 });
 
+test("get_unsorted_recent_topics", () => {
+    const stream_id = 56;
+
+    for (const [message_id, topic_name] of [
+        [101, "topic1"],
+        [103, "topic2"],
+        [102, "topic3"],
+    ]) {
+        stream_topic_history.add_message({stream_id, message_id, topic_name});
+    }
+
+    // The same topics as the sorted getter, each with the ID of its
+    // latest message, so callers can sort them by recency themselves.
+    assert.deepEqual(
+        stream_topic_history
+            .get_unsorted_recent_topics(stream_id)
+            .toSorted((a, b) => b.message_id - a.message_id),
+        [
+            {
+                topic_name: "topic2",
+                message_id: 103,
+                lowercase_name_with_diacritics_removed: "topic2",
+            },
+            {
+                topic_name: "topic3",
+                message_id: 102,
+                lowercase_name_with_diacritics_removed: "topic3",
+            },
+            {
+                topic_name: "topic1",
+                message_id: 101,
+                lowercase_name_with_diacritics_removed: "topic1",
+            },
+        ],
+    );
+    assert.deepEqual(stream_topic_history.get_recent_topic_names(stream_id), [
+        "topic2",
+        "topic3",
+        "topic1",
+    ]);
+
+    // For matching, each topic also comes lowercased with diacritics
+    // removed.  That value is cached, and must stay right when a newer
+    // message changes the topic's capitalization.
+    function get_topic_with_message_id(message_id) {
+        return stream_topic_history
+            .get_unsorted_recent_topics(stream_id)
+            .find((topic) => topic.message_id === message_id);
+    }
+    stream_topic_history.add_message({stream_id, message_id: 104, topic_name: "Café Ünïcode"});
+    assert.deepEqual(get_topic_with_message_id(104), {
+        topic_name: "Café Ünïcode",
+        message_id: 104,
+        lowercase_name_with_diacritics_removed: "cafe unicode",
+    });
+    stream_topic_history.add_message({stream_id, message_id: 105, topic_name: "CAFÉ ÜNÏCODE"});
+    assert.deepEqual(get_topic_with_message_id(105), {
+        topic_name: "CAFÉ ÜNÏCODE",
+        message_id: 105,
+        lowercase_name_with_diacritics_removed: "cafe unicode",
+    });
+
+    // A channel we have no history for returns nothing, and asking does
+    // not create a cached history for it.
+    assert.deepEqual(stream_topic_history.get_unsorted_recent_topics(9999), []);
+    assert.ok(!stream_topic_history.stream_has_topics(9999));
+});
+
 test("server_history", () => {
     const sub = make_stream({
         name: "devel",

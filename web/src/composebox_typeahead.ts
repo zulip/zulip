@@ -17,6 +17,7 @@ import type {EmojiDict} from "./emoji.ts";
 import * as flatpickr from "./flatpickr.ts";
 import {$t} from "./i18n.ts";
 import * as keydown_util from "./keydown_util.ts";
+import * as linkifiers from "./linkifiers.ts";
 import * as message_lists from "./message_lists.ts";
 import * as message_store from "./message_store.ts";
 import * as message_util from "./message_util.ts";
@@ -107,6 +108,14 @@ export type TopicSuggestion = {
     is_new_topic: boolean;
 };
 
+export type StreamTopicSuggestion = {
+    topic: string;
+    topic_display_name: string;
+    is_empty_string_topic: boolean;
+    type: "stream_topic";
+    stream_data: StreamPillData;
+};
+
 type TimeJumpSuggestion = {
     message: string;
     type: "time_jump";
@@ -125,6 +134,7 @@ export type TypeaheadSuggestion =
     | TimeJumpSuggestion
     | LanguageSuggestion
     | TopicSuggestion
+    | StreamTopicSuggestion
     | EmojiSuggestion
     | SlashCommandSuggestion;
 
@@ -255,11 +265,28 @@ export function get_slash_matcher(query: string): (item: SlashCommand) => boolea
     };
 }
 
-function get_topic_matcher(query: string): (topic: string) => boolean {
+// Callers matching many topics can pass each topic's name lowercased
+// with diacritics removed, if they have it cached, to avoid
+// recomputing it for every query.
+function get_topic_matcher(
+    query: string,
+): (topic: string, lowercase_name_with_diacritics_removed?: string) => boolean {
     query = typeahead.clean_query_lowercase(query);
     const should_remove_diacritics = !typeahead.contains_diacritics(query);
 
-    return function (topic: string): boolean {
+    return function (topic: string, lowercase_name_with_diacritics_removed?: string): boolean {
+        // The empty topic is matched by its display name instead.
+        if (
+            should_remove_diacritics &&
+            lowercase_name_with_diacritics_removed !== undefined &&
+            topic !== ""
+        ) {
+            return typeahead.query_matches_string_in_order_assume_canonicalized(
+                query,
+                lowercase_name_with_diacritics_removed,
+                " ",
+            );
+        }
         const topic_display_name = util.get_final_topic_display_name(topic);
         return typeahead.query_matches_string_in_order(
             query,
@@ -268,6 +295,118 @@ function get_topic_matcher(query: string): (topic: string) => boolean {
             should_remove_diacritics,
         );
     };
+}
+
+function query_starts_with_linkifier_match(query: string): boolean {
+    for (const pattern of linkifiers.get_linkifier_map().keys()) {
+        // A linkifier can also match text later in the query, like an
+        // issue number in the name of a topic, so we only look for a
+        // match from the start.
+        if (pattern.matcher(query).lookingAt()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+type TopicMatch = {
+    sub: StreamPillData;
+    topic: string;
+    message_id: number;
+};
+
+function get_best_topic_suggestions(
+    token: string,
+    topic_matches: TopicMatch[],
+    current_stream_id: number | undefined,
+    max_suggestions: number,
+): StreamTopicSuggestion[] {
+    // Better matches come first.  Among equally good ones, topics in the
+    // current channel come first, as we do for people.  Then topics are
+    // ordered by their channel, with the same priorities as channel
+    // suggestions.  Finally, recently active topics come first, as after
+    // `#**channel>`.
+    function compare_topic_matches(a: TopicMatch, b: TopicMatch): number {
+        let diff = typeahead_helper.prefer_true(
+            a.sub.stream_id === current_stream_id,
+            b.sub.stream_id === current_stream_id,
+        );
+        if (diff !== 0) {
+            return diff;
+        }
+        diff = typeahead_helper.compare_by_stream_priority(a.sub, b.sub);
+        if (diff !== 0) {
+            return diff;
+        }
+        return b.message_id - a.message_id;
+    }
+    // Only the best `max_suggestions` fit in the typeahead, so we only
+    // sort and build suggestions for those.  We can't stop matching
+    // early instead, since the best matches can come from any channel.
+    const {matches, rest} = typeahead.triage(
+        token,
+        topic_matches,
+        (match) => util.get_final_topic_display_name(match.topic),
+        compare_topic_matches,
+        max_suggestions,
+    );
+    return [...matches, ...rest].map(({sub, topic}): StreamTopicSuggestion => ({
+        topic,
+        topic_display_name: util.get_final_topic_display_name(topic),
+        is_empty_string_topic: topic === "",
+        type: "stream_topic",
+        stream_data: sub,
+    }));
+}
+
+// Finds topics matching `token` in every channel, so `#keyword` can
+// suggest topics without picking a channel first.  Only topic history
+// the client already has is used; fetching every channel on each
+// keystroke would be too slow.
+function find_topic_matches(
+    token: string,
+    candidate_list: StreamPillData[],
+    current_stream_id: number | undefined,
+): TopicMatch[] {
+    const topic_matcher = get_topic_matcher(token);
+    const matches: TopicMatch[] = [];
+    for (const sub of candidate_list) {
+        const is_current_stream = sub.stream_id === current_stream_id;
+        const is_empty_topic_only_channel = stream_data.is_empty_topic_only_channel(sub.stream_id);
+        const recent_topics = stream_topic_history.get_unsorted_recent_topics(sub.stream_id);
+        for (const {
+            topic_name: topic,
+            message_id,
+            lowercase_name_with_diacritics_removed,
+        } of recent_topics) {
+            if (!topic_matcher(topic, lowercase_name_with_diacritics_removed)) {
+                continue;
+            }
+            // Skip the empty topic elsewhere; it exists in nearly every
+            // channel and would bury real topics.
+            if (topic === "" && !is_current_stream) {
+                continue;
+            }
+            // Like after `#**channel>`, an empty-topic-only channel only
+            // offers its empty topic, even if older topics remain.
+            if (topic !== "" && is_empty_topic_only_channel) {
+                continue;
+            }
+            matches.push({sub, topic, message_id});
+        }
+    }
+    return matches;
+}
+
+function get_stream_topic_suggestions(
+    token: string,
+    candidate_list: StreamPillData[],
+    input_element: TypeaheadInputElement,
+    max_suggestions: number,
+): StreamTopicSuggestion[] {
+    const current_stream_id = get_stream_topic_data(input_element).stream_id;
+    const matches = find_topic_matches(token, candidate_list, current_stream_id);
+    return get_best_topic_suggestions(token, matches, current_stream_id, max_suggestions);
 }
 
 export function should_enter_send(e: JQuery.KeyDownEvent): boolean {
@@ -1325,7 +1464,8 @@ export function get_candidates(
         }
 
         current_token = current_token.slice(1);
-        if (current_token.startsWith("**")) {
+        const uses_channel_mention_syntax = current_token.startsWith("**");
+        if (uses_channel_mention_syntax) {
             current_token = current_token.slice(2);
         }
 
@@ -1344,7 +1484,34 @@ export function get_candidates(
             }));
         const matcher = get_stream_matcher(token);
         const matches = candidate_list.filter((item) => matcher(item));
-        return typeahead_helper.sort_streams(matches, token);
+        const sorted_stream_matches = typeahead_helper.sort_streams(matches, token);
+
+        // People often type `#` to write an issue number, so when the
+        // query starts with a linkifier match, we only open the
+        // typeahead if a channel matches too.  Linkifier patterns
+        // usually include the `#`, so we test what the user typed;
+        // `#**` starts a channel or topic link rather than an issue
+        // number, so it is exempt.
+        if (
+            sorted_stream_matches.length === 0 &&
+            !uses_channel_mention_syntax &&
+            query_starts_with_linkifier_match("#" + token)
+        ) {
+            return [];
+        }
+
+        if (sorted_stream_matches.length >= max_num_items) {
+            return sorted_stream_matches;
+        }
+        return [
+            ...sorted_stream_matches,
+            ...get_stream_topic_suggestions(
+                token,
+                candidate_list,
+                input_element,
+                max_num_items - sorted_stream_matches.length,
+            ),
+        ];
     }
 
     if (ALLOWED_MARKDOWN_FEATURES.timestamp) {
@@ -1397,6 +1564,8 @@ export function content_item_html(
                 }
                 return typeahead_helper.render_stream_topic(item);
             }
+            case "stream_topic":
+                return typeahead_helper.render_stream_and_topic(item);
             case "time_jump":
                 return typeahead_helper.render_typeahead_item({primary: item.message});
             default:
@@ -1601,6 +1770,20 @@ export function content_typeahead_selected(
             beginning = beginning.slice(0, syntax_start_index) + replacement_text + " ";
             break;
         }
+        case "stream_topic": {
+            // Like the "stream" case: the token excludes the `#` and
+            // the `**`, so remove the `#*` left behind.
+            beginning = beginning.slice(0, -token.length - 1);
+            if (beginning.endsWith("#*")) {
+                beginning = beginning.slice(0, -2);
+            }
+
+            void compose_validate.warn_if_private_stream_is_linked(item.stream_data, $textbox);
+            beginning +=
+                topic_link_util.get_stream_topic_link_syntax(item.stream_data.name, item.topic) +
+                " ";
+            break;
+        }
         case "time_jump": {
             let timestring = beginning.slice(Math.max(0, beginning.lastIndexOf("<time:")));
             if (timestring.startsWith("<time:") && timestring.endsWith(">")) {
@@ -1712,7 +1895,10 @@ export function initialize_topic_edit_typeahead(
             };
         },
         matcher(query: string): (item: string) => boolean {
-            return get_topic_matcher(query);
+            const topic_matcher = get_topic_matcher(query);
+            // Typeahead also passes each item's index, which must not
+            // reach the topic matcher's optional second parameter.
+            return (item: string): boolean => topic_matcher(item);
         },
         sorter(items: string[], query: string): string[] {
             const sorted = typeahead_helper.sorter(query, items, (x) =>
@@ -1850,10 +2036,10 @@ export function initialize_compose_typeahead(
             trigger_selection: compose_trigger_selection,
             footer_html: get_footer_html,
             loading_text: () => is_mention_waiting_for_users && get_users_loading_text(),
-            hideAfterSelect() {
+            hideAfterSelect(item) {
                 // After selecting a stream, we immediately show topic options,
                 // so we don't want to hide the typeahead.
-                return completing !== "stream";
+                return item.type !== "stream";
             },
             getCustomItemClassname(item) {
                 // Inject this class for non stream items in the typeahead menu to remove extra

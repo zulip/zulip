@@ -9,6 +9,7 @@ import * as compose_state from "./compose_state.ts";
 import type {
     LanguageSuggestion,
     SlashCommandSuggestion,
+    StreamTopicSuggestion,
     TopicSuggestion,
 } from "./composebox_typeahead.ts";
 import type {InputPillContainer} from "./input_pill.ts";
@@ -68,6 +69,8 @@ export let render_typeahead_item = (args: {
     stream?: StreamData;
     emoji_code?: string | undefined;
     topic_object?: TopicSuggestion;
+    topic_in_stream_display_name?: string;
+    is_empty_string_topic_in_stream?: boolean;
     is_stream_topic?: boolean;
     is_empty_string_topic?: boolean;
     is_default_language?: boolean;
@@ -226,6 +229,16 @@ export const render_stream_topic = (topic_object: TopicSuggestion): string =>
     render_typeahead_item({
         topic_object,
         is_stream_topic: true,
+    });
+
+// `render_stream_topic` shows a topic under an already-chosen channel.
+// This shows the channel and topic together, for topic suggestions
+// that can come from any channel.
+export const render_stream_and_topic = (item: StreamTopicSuggestion): string =>
+    render_typeahead_item({
+        stream: item.stream_data,
+        topic_in_stream_display_name: item.topic_display_name,
+        is_empty_string_topic_in_stream: item.is_empty_string_topic,
     });
 
 export function rewire_render_stream(value: typeof render_stream): void {
@@ -1066,8 +1079,48 @@ export function sort_slash_commands(
 
 // Comparator for a boolean property that sorts truthy values before
 // falsy ones.
-function prefer_true(a: boolean, b: boolean): number {
+export function prefer_true(a: boolean, b: boolean): number {
     return (b ? 1 : 0) - (a ? 1 : 0);
+}
+
+// Compare streams by checking each property below in priority order,
+// deciding as soon as the two streams differ on one of them.  Returns 0
+// if they don't differ on any, so callers can use their own tiebreaker.
+export function compare_by_stream_priority(
+    stream_a: StreamSubscription,
+    stream_b: StreamSubscription,
+): number {
+    // Archived channels sort below all unarchived channels, and within
+    // each of those groups subscribed channels sort above unsubscribed
+    // ones.
+    let diff = prefer_true(!stream_a.is_archived, !stream_b.is_archived);
+    if (diff !== 0) {
+        return diff;
+    }
+    diff = prefer_true(stream_a.subscribed, stream_b.subscribed);
+    if (diff !== 0) {
+        return diff;
+    }
+
+    if (stream_a.subscribed) {
+        // Among subscribed channels of the same archived status, order
+        // them by the same priorities as the left sidebar: pinned, then
+        // recently active, then unmuted. Unsubscribed channels aren't
+        // ranked by these.
+        diff = prefer_true(stream_a.pin_to_top, stream_b.pin_to_top);
+        if (diff !== 0) {
+            return diff;
+        }
+        diff = prefer_true(
+            stream_list_sort.has_recent_activity(stream_a),
+            stream_list_sort.has_recent_activity(stream_b),
+        );
+        if (diff !== 0) {
+            return diff;
+        }
+        return prefer_true(!stream_a.is_muted, !stream_b.is_muted);
+    }
+    return 0;
 }
 
 // Sort streams by checking each property below in priority order,
@@ -1087,38 +1140,9 @@ export function compare_by_activity(
         return diff;
     }
 
-    // Archived channels sort below all unarchived channels, and within
-    // each of those groups subscribed channels sort above unsubscribed
-    // ones.
-    diff = prefer_true(!stream_a.is_archived, !stream_b.is_archived);
+    diff = compare_by_stream_priority(stream_a, stream_b);
     if (diff !== 0) {
         return diff;
-    }
-    diff = prefer_true(stream_a.subscribed, stream_b.subscribed);
-    if (diff !== 0) {
-        return diff;
-    }
-
-    if (stream_a.subscribed) {
-        // Among subscribed channels of the same archived status, order
-        // them by the same priorities as the left sidebar: pinned, then
-        // recently active, then unmuted. Unsubscribed channels aren't
-        // ranked by these, falling through to the tiebreakers below.
-        diff = prefer_true(stream_a.pin_to_top, stream_b.pin_to_top);
-        if (diff !== 0) {
-            return diff;
-        }
-        diff = prefer_true(
-            stream_list_sort.has_recent_activity(stream_a),
-            stream_list_sort.has_recent_activity(stream_b),
-        );
-        if (diff !== 0) {
-            return diff;
-        }
-        diff = prefer_true(!stream_a.is_muted, !stream_b.is_muted);
-        if (diff !== 0) {
-            return diff;
-        }
     }
 
     // Fall back to recent traffic, and then the channel name.

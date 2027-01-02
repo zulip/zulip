@@ -1549,8 +1549,7 @@ function should_disable_save_button_for_stream_settings(stream_id: number): bool
     // current channel.
     const topics_policy_value = $("#id_topics_policy").val();
     if (
-        topics_policy_value ===
-            settings_config.get_stream_topics_policy_values().empty_topic_only.code &&
+        topics_policy_value === settings_config.stream_topics_policy_codes.empty_topic_only &&
         stream_topic_history.stream_has_locally_available_named_topics(stream_id)
     ) {
         $("#settings-topics-already-exist-error").show();

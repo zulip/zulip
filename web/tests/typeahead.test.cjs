@@ -276,6 +276,53 @@ run_test("triage: ASCII query matches diacritic item via word boundary", () => {
     );
 });
 
+run_test("triage: max_results", () => {
+    // One or more items for each group that triage ranks separately
+    // for the query "é", in an order that ranking has to change.
+    const items = [
+        {name: "tomé", id: 1},
+        {name: "café é", id: 2},
+        {name: "to é", id: 3},
+        {name: "Eve", id: 4},
+        {name: "eel", id: 5},
+        {name: "élan", id: 6},
+        {name: "Étude", id: 7},
+        {name: "É", id: 8},
+        {name: "zoo", id: 9},
+    ];
+    const by_newest = (a, b) => b.id - a.id;
+
+    for (const comparator of [undefined, by_newest]) {
+        const all = typeahead.triage("é", items, (r) => r.name, comparator);
+        assert.equal(all.matches.length, 7);
+        assert.equal(all.rest.length, 2);
+
+        // Any limit gives the start of the unlimited results, whether it
+        // falls inside a group, between two groups, or past the end.
+        for (let max_results = 0; max_results <= items.length + 1; max_results += 1) {
+            const limited = typeahead.triage("é", items, (r) => r.name, comparator, max_results);
+            assert.deepEqual(limited, {
+                matches: all.matches.slice(0, max_results),
+                rest: all.rest.slice(0, Math.max(0, max_results - all.matches.length)),
+            });
+        }
+    }
+
+    // Groups that don't fit are not sorted.
+    const compared_ids = new Set();
+    typeahead.triage(
+        "é",
+        items,
+        (r) => r.name,
+        (a, b) => {
+            compared_ids.add(a.id).add(b.id);
+            return by_newest(a, b);
+        },
+        2,
+    );
+    assert.deepEqual(compared_ids, new Set([6, 7]));
+});
+
 run_test("triage_raw: diacritic-prefix and diacritic-stripped fallback", () => {
     const adam_diacritic = {names: ["Ądam"]};
     const joe_ascii = {names: ["Joe Maria"]};

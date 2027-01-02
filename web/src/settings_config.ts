@@ -345,16 +345,23 @@ type StreamTopicsPolicyValues = {
     empty_topic_only: PolicyValue;
 } & RealmTopicsPolicyValues;
 
+export const stream_topics_policy_codes = {
+    inherit: "inherit",
+    allow_empty_topic: "allow_empty_topic",
+    disable_empty_topic: "disable_empty_topic",
+    empty_topic_only: "empty_topic_only",
+} as const;
+
 export const get_realm_topics_policy_values = (): RealmTopicsPolicyValues => {
     const empty_topic_name = util.get_final_topic_display_name("");
 
     return {
         allow_empty_topic: {
-            code: "allow_empty_topic",
+            code: stream_topics_policy_codes.allow_empty_topic,
             description: $t({defaultMessage: "Allow “{empty_topic_name}”"}, {empty_topic_name}),
         },
         disable_empty_topic: {
-            code: "disable_empty_topic",
+            code: stream_topics_policy_codes.disable_empty_topic,
             description: $t({defaultMessage: "No “{empty_topic_name}” topic"}, {empty_topic_name}),
         },
     };
@@ -366,7 +373,7 @@ export const get_stream_topics_policy_values = (): StreamTopicsPolicyValues => {
 
     return {
         inherit: {
-            code: "inherit",
+            code: stream_topics_policy_codes.inherit,
             description: $t(
                 {defaultMessage: "Organization default ({org_level_topics_policy})"},
                 {
@@ -377,7 +384,7 @@ export const get_stream_topics_policy_values = (): StreamTopicsPolicyValues => {
         },
         ...realm_topics_policy_values,
         empty_topic_only: {
-            code: "empty_topic_only",
+            code: stream_topics_policy_codes.empty_topic_only,
             description: $t(
                 {defaultMessage: "Only “{empty_topic_name}” topic allowed"},
                 {empty_topic_name},

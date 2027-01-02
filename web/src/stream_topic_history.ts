@@ -6,6 +6,7 @@ import * as internal_url from "./internal_url.ts";
 import * as message_util from "./message_util.ts";
 import * as resolved_topics from "./resolved_topic.ts";
 import * as sub_store from "./sub_store.ts";
+import * as typeahead from "./typeahead.ts";
 import * as unread from "./unread.ts";
 
 // stream_id -> PerStreamHistory object
@@ -79,6 +80,7 @@ export type TopicHistoryEntry = {
     count: number;
     message_id: number;
     pretty_name: string;
+    lowercase_name_with_diacritics_removed?: string;
 };
 
 type ServerTopicHistoryEntry = {
@@ -100,6 +102,9 @@ export class PerStreamHistory {
         * count: Number of known messages in the topic.  Used to detect
           when the last messages in a topic were moved to other topics or
           deleted.
+        * lowercase_name_with_diacritics_removed: Cached form of
+          pretty_name for matching typeahead queries, computed when first
+          needed. This relies on pretty_name only ever changing in case.
     */
 
     topics = new FoldDict<TopicHistoryEntry>();
@@ -221,7 +226,10 @@ export class PerStreamHistory {
         }
     }
 
-    get_recent_topic_names(): string[] {
+    get_local_echo_and_server_topics(): {
+        local_echo_topics: {pretty_name: string; message_id: number}[];
+        server_topics: {pretty_name: string; message_id: number}[];
+    } {
         // Combines several data sources to produce a complete picture
         // of topics the client knows about.
         //
@@ -244,11 +252,16 @@ export class PerStreamHistory {
             local_echo_topics.map((message_topic) => message_topic.pretty_name.toLowerCase()),
         );
 
-        // We first sort the topics without locally echoed messages,
-        // and then prepend topics with locally echoed messages.
         const server_topics = [...my_recents, ...missing_topics].filter(
             (message_topic) => !local_echo_set.has(message_topic.pretty_name.toLowerCase()),
         );
+        return {local_echo_topics, server_topics};
+    }
+
+    get_recent_topic_names(): string[] {
+        const {local_echo_topics, server_topics} = this.get_local_echo_and_server_topics();
+        // We first sort the topics without locally echoed messages,
+        // and then prepend topics with locally echoed messages.
         server_topics.sort((a, b) => b.message_id - a.message_id);
         return [...local_echo_topics, ...server_topics].map((obj) => obj.pretty_name);
     }
@@ -376,6 +389,40 @@ export function get_recent_topic_names(stream_id: number): string[] {
     const history = find_or_create(stream_id);
 
     return history.get_recent_topic_names();
+}
+
+function get_lowercase_name_with_diacritics_removed(topic: {
+    pretty_name: string;
+    lowercase_name_with_diacritics_removed?: string;
+}): string {
+    // Removing diacritics is expensive, so we cache the result on the
+    // topic; only entries in a channel's history live long enough for
+    // that to help.  Those are keyed case-insensitively, so their
+    // `pretty_name` only changes in case, which leaves this unchanged.
+    topic.lowercase_name_with_diacritics_removed ??= typeahead.remove_diacritics(
+        topic.pretty_name.toLowerCase(),
+    );
+    return topic.lowercase_name_with_diacritics_removed;
+}
+
+// The topics `get_recent_topic_names` returns, in no particular order,
+// with the ID of each topic's latest message, for callers that filter
+// to a few topics and sort only those by recency.  For matching against
+// a query, each also comes lowercased with diacritics removed.
+export function get_unsorted_recent_topics(stream_id: number): {
+    topic_name: string;
+    message_id: number;
+    lowercase_name_with_diacritics_removed: string;
+}[] {
+    // We avoid `find_or_create`, since it would add an empty history
+    // for every channel the user can access.
+    const history = stream_dict.get(stream_id) ?? new PerStreamHistory(stream_id);
+    const {local_echo_topics, server_topics} = history.get_local_echo_and_server_topics();
+    return [...local_echo_topics, ...server_topics].map((obj) => ({
+        topic_name: obj.pretty_name,
+        message_id: obj.message_id,
+        lowercase_name_with_diacritics_removed: get_lowercase_name_with_diacritics_removed(obj),
+    }));
 }
 
 export function get_max_message_id(stream_id: number): number {

@@ -215,3 +215,28 @@ run_test("customize_stream_notifications_table_row_data", () => {
         },
     ]);
 });
+
+run_test("get_stream_topics_policy_values", ({override}) => {
+    // The "inherit" option describes the organization's policy, and
+    // every option names the empty topic by its display name.
+    override(realm, "realm_topics_policy", "disable_empty_topic");
+    override(realm, "realm_empty_topic_display_name", "lobby");
+    assert.deepEqual(settings_config.get_stream_topics_policy_values(), {
+        inherit: {
+            code: "inherit",
+            description: "translated: Organization default (translated: No “lobby” topic)",
+        },
+        allow_empty_topic: {
+            code: "allow_empty_topic",
+            description: "translated: Allow “lobby”",
+        },
+        disable_empty_topic: {
+            code: "disable_empty_topic",
+            description: "translated: No “lobby” topic",
+        },
+        empty_topic_only: {
+            code: "empty_topic_only",
+            description: "translated: Only “lobby” topic allowed",
+        },
+    });
+});
