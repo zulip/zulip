@@ -273,6 +273,7 @@ def sanitize_name(value: str, *, strict: bool = False) -> str:
     * limiting the length of the result.
 
     """
+    original_value = value
     if strict:
         value = re.sub(r"[^A-Za-z0-9_ .-]", "", value).strip()
     else:
@@ -290,6 +291,14 @@ def sanitize_name(value: str, *, strict: bool = False) -> str:
     # value.
     if value in {"", ".", ".."}:
         return "uploaded-file"
+
+    # In strict mode, removing non-ASCII characters can leave only
+    # the file extension. Preserve the extension with a safe fallback.
+    if strict and value.startswith(".") and (
+        not original_value.startswith(".") or value.startswith("..")
+    ):
+        return "uploaded-file." + value.lstrip(".")
+
     return value
 
 
