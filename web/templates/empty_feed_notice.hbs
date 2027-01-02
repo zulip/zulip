@@ -13,6 +13,15 @@
             {{/each}}
         </div>
         {{/if}}
+    {{else if reaction_emoji}}
+        <h4 class="empty-feed-notice-title">
+            {{#tr}}
+                There are no messages with <z-emoji></z-emoji> reaction.
+                {{#*inline "z-emoji"}}
+                    {{~> reaction_emoji reaction_emoji~}}
+                {{/inline}}
+            {{/tr}}
+        </h4>
     {{else if notice_html}}
         <div class="empty-feed-notice-description">
             {{{ notice_html }}}

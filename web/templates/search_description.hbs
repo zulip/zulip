@@ -24,6 +24,11 @@
         {{~ else ~}}
         {{this.prefix_for_operator}}
         {{~/if~}}
+    {{else if (eq this.type "reaction")}}
+        {{~!-- squash whitespace --~}}
+        {{this.verb}}messages with&#32;{{~> reaction_emoji this.emoji_details~}}
+        &#32;reaction
+        {{~!-- squash whitespace --~}}
     {{else if (eq this.type "is_operator")}}
         {{#if (eq this.operand "mentioned")}}
             {{~!-- squash whitespace --~}}
