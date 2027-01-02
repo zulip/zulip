@@ -12,6 +12,8 @@ export {
 export {get_stream_id, get_sub, get_subscriber_count} from "./stream_data.ts";
 export {get_by_user_id as get_person_by_user_id, get_user_id_from_name} from "./people.ts";
 export {last_visible as last_visible_row, id as row_id} from "./rows.ts";
+export {actively_scrolling} from "./message_scroll_state.ts";
+export {_old_width as resize_handler_width} from "./resize_handler.ts";
 export {cancel as cancel_compose} from "./compose_actions.ts";
 export {page_params, page_params_parse_time} from "./base_page_params.ts";
 export {initiate as initiate_reload} from "./reload.ts";
