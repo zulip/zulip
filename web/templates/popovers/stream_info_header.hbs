@@ -7,14 +7,6 @@
     </span>
     <span class="popover-stream-name">{{stream.name}}</span>
 </li>
-{{#if show_description}}
-<li role="none" class="popover-stream-info-menu-description text-item popover-menu-list-item">
-    {{> ../stream_settings/stream_description
-      rendered_description=stream.rendered_description
-      use_view_only_styling=false
-      }}
-</li>
-{{/if}}
 {{#if show_subscribers_count}}
 <li role="none" class="popover-stream-subscriber-count popover-menu-list-item text-item italic hidden-for-spectators">
     {{#tr}}

@@ -116,7 +116,7 @@ async function navigate_using_navbar_channel_menu(page: Page): Promise<void> {
         ),
         `${subscriber_count} subscribers`,
     );
-    assert.ok(!(await menu_has_item(page, ".popover-stream-info-menu-description")));
+    assert.ok(!(await menu_has_item(page, ".popover-card-description")));
     assert.ok(!(await menu_has_item(page, ".pin_to_top")));
     assert.ok(!(await menu_has_item(page, ":is(.mark_stream_as_read, .mark_stream_as_unread)")));
     await page.click(`${menu_selector} .stream-popover-go-to-list-of-topics`);
