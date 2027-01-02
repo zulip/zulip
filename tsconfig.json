@@ -39,6 +39,8 @@
         /* Projects */
         "composite": true,
     },
+    // By default, TypeScript skips directories that start with a dot.
+    "include": ["**/*", ".claude/skills/**/*"],
     "exclude": [
         // This is a separate package with its own TypeScript configuration.
         "starlight_help",

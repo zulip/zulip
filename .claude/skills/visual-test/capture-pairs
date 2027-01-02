@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+"""Captures the same UI states before and after a change.
+
+Runs a visual test script from web/e2e-tests at every width and theme
+below, against two servers in turn: one running the commit where this
+branch left upstream/main, and one running the checkout as it is now,
+including uncommitted changes. Then compares the screenshots pixel by
+pixel, and crops the pairs that differ to the part that changed.
+
+The "before" server runs from a copy in var/visual-test/merge-base, so
+nothing here touches the checkout's files, index or branch.
+
+See SKILL.md in this directory for how to write the script.
+"""
+
+import argparse
+import fcntl
+import filecmp
+import glob
+import json
+import os
+import platform
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import TypedDict
+
+ZULIP_PATH = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ZULIP_PATH))
+
+from tools.lib import sanity_check
+
+sanity_check.check_venv(__file__)
+
+import pyvips
+
+from tools.lib.test_script import assert_provisioning_status_ok, find_js_test_files
+
+# The widths in .claude/rules/ui-testing.md. At 768px, the narrowest
+# common tablet, the left sidebar is still shown next to the messages.
+WIDTHS = [1920, 1280, 768, 480]
+THEMES = ["light", "dark"]
+CAPTURES = [{"width": width, "theme": theme} for theme in THEMES for width in WIDTHS]
+
+CAPTURE_SCRIPT = Path(__file__).with_name("capture.ts")
+# Screenshots have this many pixels per CSS pixel.
+SCALE = 2
+# How many CSS pixels of the surroundings to show around a difference.
+CROP_MARGIN = 100
+
+VISUAL_TEST_PATH = ZULIP_PATH / "var/visual-test"
+MERGE_BASE_PATH = VISUAL_TEST_PATH / "merge-base"
+
+
+class CaptureResult(TypedDict):
+    """What capture.ts writes for each width and theme."""
+
+    # For each state, the box of the element the script named, if any.
+    states: dict[str, dict[str, float] | None]
+    error: str | None
+
+
+def git(*args: str) -> str:
+    return subprocess.check_output(["git", *args], text=True).strip()
+
+
+def export_merge_base(commit: str) -> None:
+    commit_file = MERGE_BASE_PATH / ".visual-test-commit"
+    if not commit_file.exists() or commit_file.read_text() != commit:
+        shutil.rmtree(MERGE_BASE_PATH, ignore_errors=True)
+        MERGE_BASE_PATH.mkdir(parents=True)
+        with subprocess.Popen(["git", "archive", commit], stdout=subprocess.PIPE) as archive:
+            subprocess.check_call(["tar", "-x", "-C", MERGE_BASE_PATH], stdin=archive.stdout)
+        if archive.returncode != 0:
+            sys.exit(f"Couldn't copy {commit}.")
+        commit_file.write_text(commit)
+
+
+def link(path: str) -> None:
+    target = MERGE_BASE_PATH / path
+    if not os.path.lexists(target):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.symlink_to(ZULIP_PATH / path)
+
+
+def link_untracked_files() -> None:
+    """Gives the merge-base the files that provisioning generates.
+
+    Sharing var/ also lets both servers keep track of which migrations
+    the test database has.
+    """
+    ignored_paths = git("ls-files", "-z", "-o", "-i", "--exclude-standard", "--directory")
+    for path in ignored_paths.rstrip("\0").split("\0"):
+        path = path.rstrip("/")
+        if os.path.basename(path) not in (
+            "__pycache__",
+            # See install_dependencies.
+            "node_modules",
+            ".venv",
+            # What webpack builds from each version of the code.
+            "webpack-bundles",
+            "webpack-stats-production.json",
+        ) and not path.endswith(".pyc"):
+            link(path)
+    uuid_file = VISUAL_TEST_PATH / ".zulip-dev-uuid"
+    if not uuid_file.exists():
+        uuid_file.symlink_to(ZULIP_PATH.parent / ".zulip-dev-uuid")
+
+
+def install_dependencies() -> None:
+    """Shares the checkout's dependencies, unless the branch changes them."""
+    node_modules = MERGE_BASE_PATH / "node_modules"
+    if filecmp.cmp("pnpm-lock.yaml", MERGE_BASE_PATH / "pnpm-lock.yaml", shallow=False):
+        # webpack discards its cache when it was written for another
+        # directory, so don't share that.
+        for name in set(os.listdir("node_modules")) - {".cache"}:
+            link(f"node_modules/{name}")
+    else:
+        if (node_modules / ".pnpm").is_symlink():
+            shutil.rmtree(node_modules)
+        subprocess.check_call(
+            [
+                "/usr/local/bin/corepack",
+                "pnpm",
+                "install",
+                "--frozen-lockfile",
+                "--prefer-offline",
+                "--loglevel=error",
+            ],
+            cwd=MERGE_BASE_PATH,
+        )
+
+    venv = MERGE_BASE_PATH / ".venv"
+    if filecmp.cmp("uv.lock", MERGE_BASE_PATH / "uv.lock", shallow=False):
+        link(".venv")
+    else:
+        if venv.is_symlink():
+            venv.unlink()
+        subprocess.check_call(
+            ["uv", "sync", "--frozen", "--no-managed-python", "--quiet"], cwd=MERGE_BASE_PATH
+        )
+
+
+def provision_version(root: Path) -> str:
+    with open(root / "version.py") as version_file:
+        return next(line for line in version_file if line.startswith("PROVISION_VERSION"))
+
+
+def run_captures(side: str, script: str, output_path: Path, clock: int) -> dict[str, CaptureResult]:
+    side_path = output_path / side
+    side_path.mkdir(parents=True)
+    log_path = output_path / f"{side}.log"
+    env = {
+        **os.environ,
+        "VISUAL_TEST_CONFIG": json.dumps(
+            {
+                "side": side,
+                "script": script,
+                "output_dir": str(side_path),
+                "captures": CAPTURES,
+                "clock": clock,
+            }
+        ),
+    }
+    # This resets the test database after each file, so every width and
+    # theme starts from the same data.
+    command = ["./tools/test-js-with-puppeteer", *[str(CAPTURE_SCRIPT)] * len(CAPTURES)]
+    cwd = ZULIP_PATH
+    if side == "before":
+        cwd = MERGE_BASE_PATH
+        if provision_version(ZULIP_PATH) != provision_version(MERGE_BASE_PATH):
+            # The check compares with the checkout's provisioning, but we
+            # installed what the merge-base needs.
+            command.insert(1, "--skip-provision-check")
+        venv = MERGE_BASE_PATH / ".venv"
+        if not venv.is_symlink():
+            env["VIRTUAL_ENV"] = str(venv)
+            env["PATH"] = f"{venv}/bin:{env['PATH']}"
+
+    with log_path.open("wb") as log:
+        process = subprocess.Popen(
+            command,
+            cwd=cwd,
+            env=env,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            # So that Ctrl-C reaches it once, through us.
+            start_new_session=True,
+        )
+        try:
+            process.wait()
+        except KeyboardInterrupt:
+            print("Stopping the test server...")
+            os.killpg(process.pid, signal.SIGINT)
+            process.wait()
+            raise
+
+    results: dict[str, CaptureResult] = {}
+    for capture in CAPTURES:
+        name = "{width}-{theme}".format(**capture)
+        result_path = side_path / f"{name}.json"
+        if result_path.exists():
+            results[name] = json.loads(result_path.read_text())
+            if side == "after" and results[name]["error"] is not None:
+                sys.exit(
+                    f"The script failed at {name}: {results[name]['error']}\n"
+                    f"Screenshot: {relative(side_path / f'failed-{name}.png')}\n"
+                    f"Log: {relative(log_path)}"
+                )
+    if process.returncode != 0:
+        sys.exit(f"The tests didn't run; see {relative(log_path)}")
+    return results
+
+
+def relative(path: Path) -> str:
+    return str(path.relative_to(ZULIP_PATH))
+
+
+def first_nonzero(image: pyvips.Image) -> tuple[int, int]:
+    """The distance of the first nonzero pixel from the left and the top."""
+    columns, rows = image.profile()
+    return int(rows.min()), int(columns.min())
+
+
+def crop_pair(
+    before_path: Path, after_path: Path, pair_path: str, boxes: list[dict[str, float]]
+) -> str | None:
+    """Describes the difference, and saves the part of both screenshots
+    that shows it and the given boxes."""
+    before = pyvips.Image.new_from_file(str(before_path))
+    after = pyvips.Image.new_from_file(str(after_path))
+    changed = (before != after).bandor()
+    changed_pixels = changed.avg() / 255 * changed.width * changed.height
+    if changed_pixels == 0:
+        return None
+    # The changed pixels in red, enlarged so that single ones show.
+    diff = changed.rank(5, 5, 24).ifthenelse([255, 0, 0], after[0:3] * 0.3 + 178)
+
+    left, top = first_nonzero(changed)
+    right, bottom = first_nonzero(changed.rot180())
+    right, bottom = changed.width - right, changed.height - bottom
+    description = (
+        f"{max(round(changed_pixels / SCALE**2), 1):,} px differ, in a "
+        f"{(right - left) / SCALE:g}x{(bottom - top) / SCALE:g} area "
+        f"at ({left / SCALE:g}, {top / SCALE:g})"
+    )
+
+    for box in boxes:
+        left = min(left, int(box["x"] * SCALE))
+        top = min(top, int(box["y"] * SCALE))
+        right = max(right, int((box["x"] + box["width"]) * SCALE))
+        bottom = max(bottom, int((box["y"] + box["height"]) * SCALE))
+    margin = CROP_MARGIN * SCALE
+    left, top = max(left - margin, 0), max(top - margin, 0)
+    right, bottom = min(right + margin, changed.width), min(bottom + margin, changed.height)
+    for suffix, image in [("before", before), ("after", after), ("diff", diff)]:
+        image.crop(left, top, right - left, bottom - top).pngsave(f"{pair_path}-{suffix}.png")
+    return description
+
+
+def write_pairs(results: dict[str, dict[str, CaptureResult]], output_path: Path) -> None:
+    pairs_path = output_path / "pairs"
+    pairs_path.mkdir()
+    table = []
+    # In the order in which the script captured them.
+    states = dict.fromkeys(
+        state
+        for side in ["after", "before"]
+        for result in results[side].values()
+        for state in result["states"]
+    )
+    for state in states:
+        lines = []
+        for name in results["before"]:
+            before_path = output_path / f"before/{state}-{name}.png"
+            after_path = output_path / f"after/{state}-{name}.png"
+            failed_path = output_path / f"before/failed-{name}.png"
+            note = ""
+            if not before_path.exists() and failed_path.exists():
+                before_path = failed_path
+                note = " (not reached before)"
+            missing = [path for path in (before_path, after_path) if not path.exists()]
+            if missing:
+                # The script can skip a state, for example at some widths.
+                if len(missing) == 1:
+                    lines.append(f"  {name}: only captured on one side")
+                continue
+            boxes = [
+                box
+                for side in ["before", "after"]
+                if (box := results[side][name]["states"].get(state)) is not None
+            ]
+            difference = crop_pair(before_path, after_path, f"{pairs_path}/{state}-{name}", boxes)
+            lines.append(f"  {name}: {difference or 'identical'}{note}")
+            if difference is not None:
+                table.append(
+                    f"| {state}<br>{name}{note} "
+                    f"| ![before]({state}-{name}-before.png) | ![after]({state}-{name}-after.png) |"
+                )
+        if all(line.endswith(": identical") for line in lines):
+            lines = [f"  identical in all {len(lines)} captures"]
+        print(f"\n{state}:", *lines, sep="\n")
+    for error in {result["error"] for result in results["before"].values()} - {None}:
+        print(f"\nError before the change: {error}")
+    if table:
+        table_path = pairs_path / "table.md"
+        table_path.write_text(
+            "\n".join(["| | Before | After |", "| --- | --- | --- |", *table]) + "\n"
+        )
+        print(f"\nBefore-and-after table: {relative(table_path)}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("script", help="script in web/e2e-tests; a prefix of its name is enough")
+    parser.add_argument(
+        "--base",
+        default="upstream/main",
+        help="branch or commit that this branch started from (default: %(default)s)",
+    )
+    args = parser.parse_args()
+
+    os.chdir(ZULIP_PATH)
+    # Stop the test server however we're told to exit, and even if we were
+    # started in the background, where shells make programs ignore Ctrl-C.
+    for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(signum, signal.default_int_handler)
+    assert_provisioning_status_ok(False)
+    if platform.machine() == "aarch64" and "PUPPETEER_EXECUTABLE_PATH" not in os.environ:
+        # The Chrome that comes with Puppeteer is only built for x86_64.
+        chromes = glob.glob(
+            os.path.expanduser("~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome")
+        )
+        if not chromes:
+            sys.exit("Install a browser first: npx --yes playwright install chromium")
+        os.environ["PUPPETEER_EXECUTABLE_PATH"] = max(
+            chromes, key=lambda chrome: int(re.findall(r"chromium-(\d+)", chrome)[0])
+        )
+
+    script = str(ZULIP_PATH / f"web/e2e-tests/{args.script}.ts")
+    if not os.path.exists(script):
+        try:
+            [script] = find_js_test_files("web/e2e-tests", [args.script])
+        except Exception:
+            sys.exit(f"No script in web/e2e-tests starts with {args.script}.")
+    if "export async function visual_test(" not in Path(script).read_text():
+        sys.exit(f"{script} must export a visual_test function; see SKILL.md.")
+    try:
+        commit = git("merge-base", "HEAD", args.base)
+    except subprocess.CalledProcessError:
+        sys.exit(f"Can't find where this branch started from {args.base}; pass --base.")
+
+    VISUAL_TEST_PATH.mkdir(parents=True, exist_ok=True)
+    lock_file = (VISUAL_TEST_PATH / "lock").open("w")
+    try:
+        fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit("Another capture-pairs run is in progress.")
+    with socket.socket() as sock:
+        if sock.connect_ex(("127.0.0.1", 9981)) == 0:
+            sys.exit("Another test server is using port 9981; stop it first.")
+    output_path = VISUAL_TEST_PATH / Path(script).name.split(".")[0]
+    shutil.rmtree(output_path, ignore_errors=True)
+
+    print("Script:", relative(Path(script)))
+    print("Before:", git("log", "-1", "--format=%h %s", commit))
+    print("After: ", git("log", "-1", "--format=%h %s"), "(and any uncommitted changes)")
+    export_merge_base(commit)
+    link_untracked_files()
+    install_dependencies()
+
+    # Start with the checkout, to find mistakes in the script early. But
+    # going back over a migration rebuilds the test database, so start
+    # with the merge-base then, for both to show the same messages.
+    sides = ["after", "before"]
+    migrations = "*/migrations/*.py"
+    if set(glob.glob(migrations)) != set(glob.glob(migrations, root_dir=MERGE_BASE_PATH)):
+        sides.reverse()
+    clock = int(time.time()) // 60 * 60 * 1000
+    results: dict[str, dict[str, CaptureResult]] = {}
+    for side in sides:
+        print(f"Capturing {side}...", flush=True)
+        results[side] = run_captures(side, script, output_path, clock)
+    write_pairs(results, output_path)
+    if "tools/rebuild-test-database" in (output_path / f"{sides[1]}.log").read_text():
+        print(
+            "\nThis branch changes how test data is generated, so avatars and "
+            "message times differ for no other reason."
+        )
+    if provision_version(ZULIP_PATH) != provision_version(MERGE_BASE_PATH):
+        print(
+            "\nThis branch changes PROVISION_VERSION. Both sides use the files "
+            "that provisioning generated for this branch, such as emoji."
+        )
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(130)
