@@ -79,14 +79,14 @@ export function highlight_alert_words(content: string): string {
 }
 
 export function process_message(message: Message): void {
-    // Parsing for alert words is expensive, so we rely on the host
-    // to tell us if there are any alert words to even look for.
-    if (!message.alerted) {
-        return;
+    const unhighlighted_content = message.content.replaceAll(
+        /<span class='alert-word'>([\s\S]*?)<\/span>/g,
+        "$1",
+    );
+    const updated_content = highlight_alert_words(unhighlighted_content);
+    if (updated_content !== message.content) {
+        message_store.update_message_content(message, updated_content, false);
     }
-
-    const updated_content = highlight_alert_words(message.content);
-    message_store.update_message_content(message, updated_content, false);
 }
 
 export function notifies(message: Message): boolean {
