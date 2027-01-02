@@ -134,6 +134,15 @@ class zulip::common {
       },
     },
 
+    # https://github.com/grafana/loki/releases
+    'loki' => {
+      'version' => '3.7.11',
+      'sha256'  => {
+        'amd64'   => '85063c20203a7c1f24c2eaab3b057ae088a849118a1ee7828351785ce195af79',
+        'aarch64' => 'd298898ecc1452337db75a5eef71250a541d1d18b8277730ce5987920ec8d1e3',
+      },
+    },
+
     # https://prometheus.io/download/#node_exporter
     'node_exporter' => {
       'version' => '1.10.2',

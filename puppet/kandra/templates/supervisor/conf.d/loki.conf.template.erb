@@ -1,0 +1,9 @@
+[program:loki]
+command=<%= @bin %> -config.file=/etc/loki/loki.yaml
+directory=<%= @data_dir %>
+priority=10
+autostart=true
+autorestart=true
+user=loki
+redirect_stderr=true
+stdout_logfile=/var/log/loki.log
