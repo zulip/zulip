@@ -19,8 +19,9 @@ the data that the third-party service you're working with will send to
 Zulip.
 
 Use [Zulip's JSON integration](https://zulip.com/integrations/json),
-<https://webhook.site/>, or a similar tool to capture outgoing webhook
-payload(s) from the service. Examining this data allows you to:
+<https://webhook.site/>, <https://inspect.hookdeck.com/>, or a similar
+tool to capture outgoing webhook payload(s) from the service. Examining
+this data allows you to:
 
 - Determine how you will structure your webhook integration code,
   including what event types your integration should support and how.
