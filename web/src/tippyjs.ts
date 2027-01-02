@@ -529,6 +529,15 @@ export function initialize(): void {
     });
 
     tippy.delegate("body", {
+        target: "#change_password_modal .reset-api-key-tooltip",
+        // Avoid being clipped by the modal's scrollable content area.
+        appendTo: () => document.body,
+        onHidden(instance) {
+            instance.destroy();
+        },
+    });
+
+    tippy.delegate("body", {
         target: "#full_name_input_container.disabled_setting_tooltip",
         content: $t({
             defaultMessage:

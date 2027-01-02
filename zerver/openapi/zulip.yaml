@@ -23838,6 +23838,23 @@ paths:
                     The `old_password` parameter must be included in the request.
                   type: string
                   example: new12345
+                reset_api_key:
+                  description: |
+                    Whether to also reset the user's [API key](/api/api-keys) when changing
+                    their password. This logs the user out of the Zulip mobile apps, and
+                    invalidates any other use of the old API key, including by the client
+                    making this request.
+
+                    Changing the password always logs the user out of their other browser and
+                    desktop app sessions, regardless of the value of this parameter.
+
+                    Ignored unless the `new_password` parameter is included in the request.
+
+                    **Changes**: New in Zulip 14.0 (feature level ZF-24b9d9). Previously, changing
+                    the password never reset the user's API key.
+                  type: boolean
+                  default: false
+                  example: true
                 twenty_four_hour_time:
                   description: |
                     Whether time should be [displayed in 24-hour notation](/help/change-the-time-format).
@@ -24581,6 +24598,8 @@ paths:
               web_channel_default_view:
                 contentType: application/json
               starred_message_counts:
+                contentType: application/json
+              reset_api_key:
                 contentType: application/json
               receives_typing_notifications:
                 contentType: application/json

@@ -7,11 +7,17 @@ import orjson
 from django.http import HttpRequest
 from django.test import override_settings
 
-from zerver.actions.user_settings import do_change_user_setting
+from zerver.actions.user_settings import do_change_password, do_change_user_setting
 from zerver.lib.initial_password import initial_password
-from zerver.lib.test_classes import ZulipTestCase
+from zerver.lib.test_classes import ZulipTestCase, ZulipTransactionTestCase
 from zerver.lib.test_helpers import get_test_image_file, ratelimit_rule
-from zerver.models import Draft, NamedUserGroup, ScheduledMessageNotificationEmail, UserProfile
+from zerver.models import (
+    Device,
+    Draft,
+    NamedUserGroup,
+    ScheduledMessageNotificationEmail,
+    UserProfile,
+)
 from zerver.models.scheduled_jobs import NotificationTriggers
 from zerver.models.users import ResolvedTopicNoticeAutoReadPolicyEnum, get_user_profile_by_api_key
 
@@ -95,6 +101,85 @@ class ChangeSettingsTest(ZulipTestCase):
                 ),
             )
             self.assert_json_success(json_result)
+
+    def test_password_change_with_reset_api_key(self) -> None:
+        hamlet = self.example_user("hamlet")
+        old_password = initial_password(hamlet.delivery_email)
+        assert old_password is not None
+        cordelia = self.example_user("cordelia")
+        cordelia_device = Device.objects.create(user=cordelia)
+        Device.objects.create(user=hamlet)
+
+        # This also puts the old API key in the authentication cache,
+        # so that we verify below that it gets flushed.
+        self.assert_json_success(self.api_get(hamlet, "/api/v1/users/me"))
+
+        self.login_user(hamlet)
+        result = self.client_patch(
+            "/json/settings",
+            dict(
+                old_password=old_password,
+                new_password="foobar1",
+                reset_api_key=orjson.dumps(True).decode(),
+            ),
+        )
+        self.assert_json_success(result)
+
+        # The current browser session remains logged in.
+        self.assert_json_success(self.client_get("/json/users/me"))
+
+        # hamlet still has the old API key, since we have not
+        # refreshed the object from the database.
+        result = self.api_get(hamlet, "/api/v1/users/me")
+        self.assert_json_error(result, "Invalid API key", status_code=401)
+
+        self.assert_json_success(self.api_get(self.example_user("hamlet"), "/api/v1/users/me"))
+        self.assertFalse(Device.objects.filter(user=hamlet).exists())
+
+        # Other users are unaffected.
+        self.assert_json_success(self.api_get(cordelia, "/api/v1/users/me"))
+        self.assertTrue(Device.objects.filter(id=cordelia_device.id).exists())
+
+    def test_password_change_without_reset_api_key(self) -> None:
+        hamlet = self.example_user("hamlet")
+        old_password = initial_password(hamlet.delivery_email)
+        assert old_password is not None
+        Device.objects.create(user=hamlet)
+        self.login_user(hamlet)
+
+        # Clients that do not send reset_api_key get the same behavior
+        # as those that explicitly decline it.
+        result = self.client_patch(
+            "/json/settings", dict(old_password=old_password, new_password="foobar1")
+        )
+        self.assert_json_success(result)
+        self.assert_json_success(self.api_get(hamlet, "/api/v1/users/me"))
+
+        result = self.client_patch(
+            "/json/settings",
+            dict(
+                old_password="foobar1",
+                new_password="foobar2",
+                reset_api_key=orjson.dumps(False).decode(),
+            ),
+        )
+        self.assert_json_success(result)
+        self.assert_json_success(self.api_get(hamlet, "/api/v1/users/me"))
+        self.assertTrue(Device.objects.filter(user=hamlet).exists())
+
+    def test_failed_password_change_does_not_reset_api_key(self) -> None:
+        hamlet = self.example_user("hamlet")
+        self.login_user(hamlet)
+        result = self.client_patch(
+            "/json/settings",
+            dict(
+                old_password="wrong",
+                new_password="foobar1",
+                reset_api_key=orjson.dumps(True).decode(),
+            ),
+        )
+        self.assert_json_error(result, "Wrong password!")
+        self.assert_json_success(self.api_get(hamlet, "/api/v1/users/me"))
 
     def test_illegal_name_changes(self) -> None:
         user = self.example_user("hamlet")
@@ -848,3 +933,24 @@ class UserDraftSettingsTests(ZulipTestCase):
         aaron = self.example_user("aaron")
         self.assertFalse(aaron.enable_drafts_synchronization)
         self.assertEqual(Draft.objects.count() - initial_count, 0)
+
+
+class ChangePasswordTransactionTest(ZulipTransactionTestCase):
+    def test_password_unchanged_if_resetting_api_key_fails(self) -> None:
+        hamlet = self.example_user("hamlet")
+        old_password_hash = hamlet.password
+        old_api_key = hamlet.api_key
+
+        with (
+            mock.patch(
+                "zerver.actions.user_settings.queue_event_on_commit",
+                side_effect=RuntimeError("queue failure"),
+            ),
+            self.assertRaisesRegex(RuntimeError, "queue failure"),
+        ):
+            do_change_password(hamlet, "new_password", reset_api_key=True)
+
+        hamlet = self.example_user("hamlet")
+        self.assertEqual(hamlet.password, old_password_hash)
+        self.assertEqual(hamlet.api_key, old_api_key)
+        self.assertEqual(get_user_profile_by_api_key(old_api_key).id, hamlet.id)

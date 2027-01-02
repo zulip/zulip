@@ -1295,9 +1295,15 @@ button#register_auth_button_gitlab {
                 margin-top: -1px;
             }
 
-            &.marketing_emails_checkbox {
+            &.marketing_emails_checkbox,
+            &.reset_api_key_checkbox {
                 text-indent: -24px;
                 margin-left: 24px;
+            }
+
+            /* Don't inherit the hanging indent into the icon. */
+            .fa {
+                text-indent: 0;
             }
         }
     }

@@ -219,7 +219,14 @@ def do_start_email_change_process(user_profile: UserProfile, new_email: str) -> 
     )
 
 
-def do_change_password(user_profile: UserProfile, password: str, commit: bool = True) -> None:
+@transaction.atomic(savepoint=False)
+def do_change_password(
+    user_profile: UserProfile,
+    password: str,
+    commit: bool = True,
+    *,
+    reset_api_key: bool = False,
+) -> None:
     user_profile.set_password(password)
     if commit:
         user_profile.save(update_fields=["password"])
@@ -236,6 +243,12 @@ def do_change_password(user_profile: UserProfile, password: str, commit: bool = 
         event_type=AuditLogEventType.USER_PASSWORD_CHANGED,
         event_time=event_time,
     )
+
+    # Changing the password invalidates the user's browser sessions,
+    # but the mobile apps and API clients authenticate using the API
+    # key, which is otherwise unaffected by a password change.
+    if reset_api_key:
+        do_regenerate_api_key(user_profile, acting_user=user_profile)
 
 
 @transaction.atomic(savepoint=False)

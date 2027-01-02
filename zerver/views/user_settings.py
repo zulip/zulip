@@ -330,6 +330,7 @@ def json_change_settings(
     ]
     | None = None,
     receives_typing_notifications: Json[bool] | None = None,
+    reset_api_key: Json[bool] = False,
     resolved_topic_notice_auto_read_policy: Annotated[
         str | None,
         AfterValidator(
@@ -502,7 +503,7 @@ def json_change_settings(
         if not check_password_strength(new_password):
             raise JsonableError(_("New password is too weak!"))
 
-        do_change_password(user_profile, new_password)
+        do_change_password(user_profile, new_password, reset_api_key=reset_api_key)
         # Password changes invalidates sessions, see
         # https://docs.djangoproject.com/en/5.2/topics/auth/default/#session-invalidation-on-password-change
         # for details. To avoid this logging the user out of their own

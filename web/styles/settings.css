@@ -1209,6 +1209,10 @@ input[type="checkbox"] {
 
 #api_key_form,
 #change_password_modal {
+    .settings-password-div + .input-group {
+        margin-top: 0.75em; /* 12px at 16px/em */
+    }
+
     .settings-password-div {
         display: flex;
         flex-wrap: wrap;
