@@ -1702,13 +1702,20 @@ def check_time_limit_for_change_all_propagate_mode(
     user_profile: UserProfile,
     topic_name: str | None = None,
     stream_id: int | None = None,
+    *,
+    topic_resolve_toggled: bool,
 ) -> None:
     realm = user_profile.realm
 
     topic_edit_deadline_seconds = None
-    if topic_name is not None and realm.move_messages_within_stream_limit_seconds is not None:
+    if (
+        topic_name is not None
+        and not topic_resolve_toggled
+        and realm.move_messages_within_stream_limit_seconds is not None
+    ):
         # We set topic_edit_deadline_seconds only if topic is actually
-        # changed and there is some time limit to edit topic.
+        # changed and there is some time limit to edit topic. Resolving
+        # or unresolving a topic is not subject to this limit.
         topic_edit_deadline_seconds = (
             realm.move_messages_within_stream_limit_seconds + MESSAGE_EDIT_TIME_LIMIT_BUFFER_SECONDS
         )
@@ -2073,11 +2080,15 @@ def check_update_message(
             propagate_mode == "change_all"
             and not user_profile.is_moderator
             and message_edit_request.is_message_moved
-            and not message_edit_request.topic_resolved
-            and not message_edit_request.topic_unresolved
         ):
             check_time_limit_for_change_all_propagate_mode(
-                message, message_edit_request.orig_stream, user_profile, topic_name, stream_id
+                message,
+                message_edit_request.orig_stream,
+                user_profile,
+                topic_name,
+                stream_id,
+                topic_resolve_toggled=message_edit_request.topic_resolved
+                or message_edit_request.topic_unresolved,
             )
 
         if (
