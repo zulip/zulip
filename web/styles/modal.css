@@ -1013,7 +1013,7 @@
     #add-todo-form {
         display: flex;
         flex-direction: column;
-        overflow: hidden;
+        overflow: visible;
         height: 100%;
 
         .poll-label,
@@ -1039,7 +1039,8 @@
             height: 0;
             overflow: auto;
             flex-grow: 1;
-            padding-top: 2px;
+            padding-top: 8px;
+            padding-bottom: 8px;
             padding-right: var(--width-simplebar-scroll-hover);
 
             .option-row {
